@@ -16,8 +16,8 @@
 ## Structure of `triage.md`
 
 1. **Header.** The date of the update, the PR counts, what the pass does not do, and the order of the file.
-2. **Attention first.** The few items that the maintainer must see before all others.
-3. **Must land in the release.** The ready PRs with importance high or effort low, from the **Release** line of the entry. Do not list a PR because it can land; list it because it must. Use three parts, each sorted by the wait, longest first: a table "High importance or release milestone" (importance high with any effort, each PR of the release milestone, and each draft that replaces or competes with a PR in the table), a table for effort low with importance normal, and one line of PR numbers for effort low with importance low. Leave out PRs with the verdict "Close", Renovate PRs, other drafts, and PRs that do not target trunk. A PR in this section also has its row in a priority section.
+2. **Waiting on you.** The purpose of this file is that no PR waits on cwfitzgerald for a long time without his knowledge. Read the **Waiting on** line of each ready PR that is assigned to him, requests his review or is his own. List each PR that cannot move without him in one table, sorted by the wait, longest first, with one or two sentences on what he owes. After the table, give one line with the PRs that are assigned to him but wait on a different reviewer.
+3. **Attention first, and critical fixes.** The few other items that the maintainer must see. Then one table of the ready PRs with importance high and effort low, and one sentence that names the other PRs with importance high. The release does not wait for PRs; only a critical bug holds a release. Do not write a list of the PRs that can land or must land.
 4. **Priority 1.** Ready PRs that are assigned to cwfitzgerald, not by cwfitzgerald.
 5. **Priority 2.** Ready PRs that are not assigned to cwfitzgerald and not by cwfitzgerald.
 6. **Priority 3.** cwfitzgerald's own PRs, drafts, Renovate PRs, and the issues assigned to cwfitzgerald.
@@ -77,7 +77,7 @@ Drafts, Renovate PRs and PRs by cwfitzgerald get a **Status note**: state, CI, w
    - **Unchanged:** all other PRs. Keep the entry.
 4. For every open PR, read the merge state and the check runs (`gh pr view N --json mergeable,statusCheckRollup`), and write the **State** and **Waiting** lines again. GitHub computes `mergeable` on demand; if it is `UNKNOWN`, ask a second time.
 5. For red CI on a new or changed PR, read the failed job log and find out if the PR or the infrastructure caused the failure.
-6. Write the summary (header, Attention first, Must land in the release, priorities 1 to 3, cross-cutting notes) again from the entries. Read the open items of the release milestone (`gh api 'repos/gfx-rs/wgpu/issues?milestone=N&state=open'`) and name them in "Attention first". Check each row of a gone or changed PR, each count in a heading, and each cross-reference in "Dependencies and landing order".
+6. Write the summary (header, Waiting on you, Attention first, critical fixes, priorities 1 to 3, cross-cutting notes) again from the entries. Read the open items of the release milestone (`gh api 'repos/gfx-rs/wgpu/issues?milestone=N&state=open'`) and name them in "Attention first". Check each row of a gone or changed PR, each count in a heading, and each cross-reference in "Dependencies and landing order".
 7. Run `python3 linkify.py triage.md`. It adds links to PR, issue and user references and keeps links that exist.
 8. Check the result: each open PR has one entry and is in the summary; no entry is for a PR that is not open.
 9. Commit to the branch `claude/wgpu-review-queue-triage-iw4rg6` and push to the `cwfitzgerald` remote.
