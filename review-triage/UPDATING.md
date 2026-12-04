@@ -16,17 +16,21 @@
 ## Structure of `triage.md`
 
 1. **Header.** The date of the update, the PR counts, what the pass does not do, and the order of the file.
-2. **Waiting on you.** The purpose of this file is that no PR waits on cwfitzgerald for a long time without his knowledge. Read the **Waiting on** line of each ready PR that is assigned to him, requests his review or is his own. List each PR that cannot move without him in one table, sorted by the wait, longest first, with one or two sentences on what he owes. After the table, give one line with the PRs that are assigned to him but wait on a different reviewer.
-3. **Attention first, and critical fixes.** The few other items that the maintainer must see. Then one table of the ready PRs with importance high and effort low, and one sentence that names the other PRs with importance high. The release does not wait for PRs; only a critical bug holds a release. Do not write a list of the PRs that can land or must land.
-4. **Priority 1.** Ready PRs that are assigned to cwfitzgerald, not by cwfitzgerald.
-5. **Priority 2.** Ready PRs that are not assigned to cwfitzgerald and not by cwfitzgerald.
-6. **Priority 3.** cwfitzgerald's own PRs, drafts, Renovate PRs, and the issues assigned to cwfitzgerald.
-7. **Cross-cutting notes.** Decisions, highest-severity findings, agent-written PR policy, dependencies and landing order, CI infrastructure problems, limits of the pass.
-8. **Details.** One entry for each open PR and each assigned issue, grouped by area and sorted by number.
+2. **Needs attention soon.** The purpose of this file is that no PR waits on cwfitzgerald for a long time without his knowledge, and that no serious fix is lost in the queue. One table, with one or two sentences on why and the next step. A PR is in this table if one of these is true:
+   - It is in "Waiting on you" and the wait is 14 days or more.
+   - Its entry has an **Attention** line.
+   - It fell out of the merge queue, or a problem that is not in a PR blocks other PRs or CI. Give such a problem as a line after the table.
+3. **Quick wins.** The ready PRs that one short action lands: an approved PR that needs only the queue command or a member approval, or a PR with effort low, no open high or medium finding, and no conflict that is not trivial. One table, with the action.
+4. **Yours.** The PRs that cwfitzgerald wrote, then the PRs by other people that are assigned to him or request his review. The second group has four tables: "Waiting on you" (the PR cannot move without a review, a decision or a command from him), "Waiting on a different maintainer", "Waiting on the author", and "Drafts". Then the issues that are assigned to him.
+5. **By other people.** All other PRs: "Waiting on a maintainer", "Waiting on the author", "Drafts", and "Renovate PRs". All Renovate PRs are in this table, also one that is assigned to cwfitzgerald.
+6. **Cross-cutting notes.** Decisions, highest-severity findings, agent-written PR policy, dependencies and landing order, CI infrastructure problems, limits of the pass.
+7. **Details.** One entry for each open PR and each assigned issue, grouped by area and sorted by number.
 
-In priorities 1 and 2, use two tables: "Waiting on a maintainer" first, then "Waiting on the author". Sort each table by the wait, longest first, and give the wait in the column "Waiting (days)".
+The file has no priority ranks and no release planning. Do not write about releases, milestones, or what a release needs. A backport PR is "a PR against the v30 branch".
 
-The wait is the number of days since the event that started the current wait. A review contact is a review, a comment or an inline comment by a user with the member, owner or collaborator association who is not the author. Bot comments, `@mergifyio` commands, assignments, labels and merges of trunk are not contact. A member comment that reviews nothing and asks nothing is not contact. The `authorAssociation` field of `gh pr view --json comments,reviews` and the `author_association` field of the inline comments give the association. Events come from `gh api repos/gfx-rs/wgpu/issues/N/timeline`.
+Sort each table of ready PRs by the wait, longest first, and give the wait in the column "Waiting (days)". Sort the tables of drafts by number.
+
+The wait is the number of days since the event that started the current wait. A review contact is a review, a comment or an inline comment by a user with the member, owner or collaborator association who is not the author. Bot comments, `@mergifyio` commands, assignments, labels and merges of trunk are not contact. A member comment that reviews nothing and asks nothing is not contact. The `authorAssociation` field of `gh pr view --json comments,reviews` and the `author_association` field of the inline comments give the association. GitHub gives `CONTRIBUTOR` for a maintainer whose organization membership is private (andyleiserson, Vecvec); count a user whose review sets the review decision as a maintainer. Events come from `gh api repos/gfx-rs/wgpu/issues/N/timeline`.
 
 - The PR has no review contact: the wait starts at the last `ready_for_review` event, or on the day the PR was opened.
 - The author acted after the last review contact: the wait starts at the first such action. An action is a force push (`head_ref_force_pushed`), a commit that is not a merge, a reply, or a `ready_for_review` event.
@@ -34,7 +38,7 @@ The wait is the number of days since the event that started the current wait. A 
 
 A draft has no wait.
 
-Each open PR has one entry in the details and one place in the priority sections.
+Each open PR has one entry in the details and one row in "Yours" or "By other people". A PR in "Needs attention soon" or "Quick wins" also keeps that row.
 
 ## Entry format
 
@@ -44,7 +48,8 @@ Each open PR has one entry in the details and one place in the priority sections
 - **State (<date of the update>):** <ready | draft>; <mergeable | has conflicts>; CI <green | red (N failed) | N cancelled jobs | pending | no runs>; last update <date>.
 - **Waiting:** <N> days, since <date> (<which rule started the wait>). Last review contact: <date, who, kind | none>. Not for drafts.
 - **Verdict:** Land as is | Needs a bit of work | Needs a lot of work | Close | Status note
-- **Release:** effort <low | medium | high>; importance <high | normal | low>; <one sentence that gives the reason for both>
+- **Effort:** <low | medium | high>; <one sentence that gives the reason>
+- **Attention:** <one sentence that gives the reason>. Only for a PR that needs attention soon.
 - **Waiting on:** <who, and why>
 - **Last activity:** <date, who, what>
 - **Approvals:** <who, or none>
@@ -59,9 +64,13 @@ Each open PR has one entry in the details and one place in the priority sections
 
 **Effort** is the work that is left before a merge, for the maintainers and the author together. `low`: one review of a small or mechanical diff, plus at most small fixes that an agent can make (a changelog entry, a docs line, a typo, a rebase, a test, or a small code fix with a test); start such a step with "Agent fix:". `medium`: a real review of code that is not trivial, a diff of some hundred lines, or one decision. `high`: design decisions, hardware tests, a large diff, or a rework.
 
-**Importance** is the cost of a release without the PR. `high`: it fixes undefined behavior that safe API can reach, a panic or a hang on untrusted input (naga, wgpu-core), a validation hole, a crash, device loss, wrong output or unbounded leak that users hit on common hardware, a regression against the last release, or a problem that blocks the release or CI. `normal`: a real bug fix or feature with a limited audience. `low`: refactors, lints, docs, experiments, niche platforms. Be strict with `high`.
+**Attention** marks a PR that the maintainer must look at soon. Be strict. Write the line only if one of these is true:
 
-Drafts, Renovate PRs and PRs by cwfitzgerald get a **Status note**: state, CI, what blocks them, the next step. The **Release** line is optional for a draft. Review a draft in full only if it competes with a ready PR.
+- The PR fixes undefined behavior that safe API can reach, a panic or a hang on untrusted input (naga, wgpu-core), a validation hole, or a crash, device loss, wrong output or unbounded leak that users hit on common hardware.
+- The PR must not land as it is because of a high finding, and it is close to a merge (approved, or a member said that they will merge it).
+- The PR blocks other PRs or CI.
+
+Drafts, Renovate PRs and PRs by cwfitzgerald get a **Status note**: state, CI, what blocks them, the next step. The **Effort** line is optional for a draft. Review a draft in full only if it competes with a ready PR.
 
 ## Procedure
 
@@ -77,7 +86,7 @@ Drafts, Renovate PRs and PRs by cwfitzgerald get a **Status note**: state, CI, w
    - **Unchanged:** all other PRs. Keep the entry.
 4. For every open PR, read the merge state and the check runs (`gh pr view N --json mergeable,statusCheckRollup`), and write the **State** and **Waiting** lines again. GitHub computes `mergeable` on demand; if it is `UNKNOWN`, ask a second time.
 5. For red CI on a new or changed PR, read the failed job log and find out if the PR or the infrastructure caused the failure.
-6. Write the summary (header, Waiting on you, Attention first, critical fixes, priorities 1 to 3, cross-cutting notes) again from the entries. Read the open items of the release milestone (`gh api 'repos/gfx-rs/wgpu/issues?milestone=N&state=open'`) and name them in "Attention first". Check each row of a gone or changed PR, each count in a heading, and each cross-reference in "Dependencies and landing order".
+6. Write the summary (header, Needs attention soon, Quick wins, Yours, By other people, cross-cutting notes) again from the entries. Check each row of a gone or changed PR, each count in a heading, and each cross-reference in "Dependencies and landing order".
 7. Run `python3 linkify.py triage.md`. It adds links to PR, issue and user references and keeps links that exist.
 8. Check the result: each open PR has one entry and is in the summary; no entry is for a PR that is not open.
 9. Commit to the branch `claude/wgpu-review-queue-triage-iw4rg6` and push to the `cwfitzgerald` remote.

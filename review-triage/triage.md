@@ -1,21 +1,18 @@
 # wgpu PR triage
 
-Last update: 2026-11-30. All dates are UTC, as GitHub gives them.
+Last update: 2026-12-04. All dates are UTC, as GitHub gives them.
 
-This is a pre-review pass over the open PRs in gfx-rs/wgpu: 184 open PRs (131 ready for review, 53 drafts), and the 3 issues assigned to [@cwfitzgerald](https://github.com/cwfitzgerald). Merge queue PRs from Mergify are not counted. PRs that a member approved and sent to the merge queue are not in this file, merged or not. It is read only. No code was built or tested, and nothing was posted to GitHub. CI status comes from GitHub check runs. Findings that are reasoned from code, not run, are marked as such in the details.
+This is a pre-review pass over the open PRs in gfx-rs/wgpu: 185 open PRs (132 ready for review, 53 drafts), and the 3 issues assigned to [@cwfitzgerald](https://github.com/cwfitzgerald). Merge queue PRs from Mergify are not counted. PRs that a member approved and sent to the merge queue are not in this file, merged or not. This pass is read only. No code was built or tested, and nothing was posted to GitHub. CI status comes from GitHub check runs. Findings that are reasoned from code, not run, are marked as such in the details.
 
 **Order of this file.**
 
-1. Waiting on you: the ready PRs that need an action from you, longest wait first.
-2. Attention first, then the critical fixes that are close to a merge.
-3. Priority 1: all ready PRs that are assigned to you.
-4. Priority 2: ready PRs by other people that are not assigned to you.
-5. Priority 3: your own PRs, drafts, Renovate PRs, issues.
-6. Cross-cutting notes, then one entry for each PR.
+1. Needs attention soon: the PRs that wait on you for 14 days or more, and the fixes for serious problems.
+2. Quick wins: the PRs that one short action lands or closes.
+3. Yours (53): the PRs that you wrote, and the PRs by other people that are assigned to you or request your review.
+4. By other people (132): all other PRs.
+5. Cross-cutting notes, then one entry for each PR.
 
-The release does not wait for the PRs in this file. Only a critical bug holds a release.
-
-In priorities 1 and 2, the PRs that wait on a maintainer come first, because a maintainer can move them. Each table is sorted by the wait, longest first.
+A PR in "Needs attention soon" or "Quick wins" also has its row in "Yours" or "By other people". Each table of ready PRs is sorted by the wait, longest first; drafts come last.
 
 **Waiting (days)** is the number of days since the event that started the current wait:
 
@@ -23,271 +20,339 @@ In priorities 1 and 2, the PRs that wait on a maintainer come first, because a m
 - the day the PR was marked ready or opened, if it has no review contact;
 - the last review contact, if the author did nothing after it. This is the usual case in "Waiting on the author", and for a PR that waits on a maintainer for an approval, a decision or the queue command.
 
-A review contact is a review, a comment or an inline comment by a member, owner or collaborator who is not the author. The **Waiting** line of each entry gives the start date and the reason. Drafts have no wait.
+A review contact is a review, a comment or an inline comment by a maintainer who is not the author. The **Waiting** line of each entry gives the start date and the reason. Drafts have no wait.
 
-## Waiting on you (14)
+## Needs attention soon
 
-These ready PRs cannot move without you: a review, a decision or a command that only you can give. The other PRs that are assigned to you wait on their author or on a different reviewer; they are in Priority 1.
+### Waiting on you for 14 days or more (11)
 
-| PR | Title | Waiting (days) | What it needs from you |
-|---|---|---|---|
-| [#10506](https://github.com/gfx-rs/wgpu/issues/10506) | Reduce Metal command-buffer memory for multi-pass encoders | 61 | Design sign-off on Metal pass merging. No maintainer has reviewed it. It has a high finding (ICB setup order) and conflicts. |
-| [#10438](https://github.com/gfx-rs/wgpu/issues/10438) | Add `create_render_pipeline_async` and `create_compute_pipeline_async… | 57 | Sign-off on the `Result`-returning async pipeline API; this is the only open item. The author asked you on 2026-10-24. Mergeable, CI green. |
-| [#10778](https://github.com/gfx-rs/wgpu/issues/10778) | Make `wayland-sys`'s `dlopen` feature togglable | 32 | Decide if compile-time libwayland linking is wanted. If no, close. As written it breaks the macOS, iOS and Android builds. |
-| [#10862](https://github.com/gfx-rs/wgpu/issues/10862) | Reuse command buffer and pass trackers | 15 | Decide the agent-disclosure question (both boxes checked). inner-daemons reviews after that. |
-| [#10959](https://github.com/gfx-rs/wgpu/issues/10959) | Fix indirect draw validation panic on noop | 14 | Yours. Approved by andyleiserson on 2026-11-16. Queue it. |
-| [#10880](https://github.com/gfx-rs/wgpu/issues/10880) | [hal vulkan] Trim command pools to what the last submission used | 12 | Accept or reject the public `command_pool_trim_window` backend option. You or inner-daemons. |
-| [#10890](https://github.com/gfx-rs/wgpu/issues/10890) | [deno] Expose chromium-experimental-multi-draw-indirect | 12 | Decide: split out and land the count-draw validation, and hold the feature (recommended), or reject. |
-| [#10981](https://github.com/gfx-rs/wgpu/issues/10981) | Prefer an 8-bit-per-channel EGL config when choosing the GLES framebu… | 12 | First review, and the agent-policy decision. Medium finding: 10-bit EGL configs can sort first. |
-| [#10985](https://github.com/gfx-rs/wgpu/issues/10985) | [v30] Fix crash on older Vulkan drivers when `poolSizeCount == 0` (ba… | 12 | Decide on a v30.0.3, then approve. The v30 MSRV job needs the `libtest-mimic` fix first. |
-| [#11000](https://github.com/gfx-rs/wgpu/issues/11000) | Return a timeout instead of losing the device when the Vulkan acquire… | 11 | Approve the CI workflow runs (first-time contributor), decide on agent authorship, then review. It fixes device loss on Windows. |
-| [#10990](https://github.com/gfx-rs/wgpu/issues/10990) | [naga spv-out] Initialize workgroup arrays with distributed loops | 10 | Decide between this PR and inner-daemons' request to hold it for the shared zero-init pass. |
-| [#11038](https://github.com/gfx-rs/wgpu/issues/11038) | Keep surface contents between presents and report buffer age (DX12 di… | 10 | Decide if you want the surface buffer-age API; compare it with your `damage-present-regions` work. |
-| [#8653](https://github.com/gfx-rs/wgpu/issues/8653) | Texture format testing | 9 | Review. The author did the history cleanup that you asked for and marked it ready. Merge with rebase, not squash. |
-| [#11030](https://github.com/gfx-rs/wgpu/issues/11030) | perf(vulkan): keep the framebuffers of render passes that are recorde… | 9 | Re-review. The author pushed the LRU that you asked for on 2026-11-20. |
+These ready PRs cannot move without a review, a decision or a command from you.
 
-Assigned to you or requesting your review, but a different reviewer has the next step: [#10597](https://github.com/gfx-rs/wgpu/issues/10597) (jimblandy, 30 days), [#10609](https://github.com/gfx-rs/wgpu/issues/10609) (inner-daemons, 21 days), [#10979](https://github.com/gfx-rs/wgpu/issues/10979) (inner-daemons, 12 days), [#10991](https://github.com/gfx-rs/wgpu/issues/10991) (inner-daemons, 11 days), [#10957](https://github.com/gfx-rs/wgpu/issues/10957) (andyleiserson, 9 days), [#11077](https://github.com/gfx-rs/wgpu/issues/11077) (Vecvec, 6 days).
+| PR | Title | Waiting (days) | Verdict | Next step |
+|---|---|---|---|---|
+| [#10506](https://github.com/gfx-rs/wgpu/issues/10506) | Reduce Metal command-buffer memory for multi-pass encoders | 65 | Needs a bit of work | Decide the design question (new HAL capability or Metal-local solution), and tell the author that finding 1 is a blocker. |
+| [#10438](https://github.com/gfx-rs/wgpu/issues/10438) | Add `create_render_pipeline_async` and `create_compute_pipeline_async`… | 61 | Land as is (after a maintainer sign-off on the API shape) | Decide on the `Result`-returning async API shape. If you accept it, approve. |
+| [#10778](https://github.com/gfx-rs/wgpu/issues/10778) | Make `wayland-sys`'s `dlopen` feature togglable | 36 | Needs a lot of work | Decide whether wgpu should offer compile-time libwayland linking at all. If yes, ping the author with the "dlopen stays default at the hal level" constraint. If no, close it with that reason. |
+| [#10862](https://github.com/gfx-rs/wgpu/issues/10862) | Reuse command buffer and pass trackers | 19 | Needs a bit of work | Decide the agent-disclosure question, then let inner-daemons review. Ask rowanG077 to open his `clear` change as a PR on top of this one. |
+| [#10890](https://github.com/gfx-rs/wgpu/issues/10890) | [deno] Expose chromium-experimental-multi-draw-indirect | 16 | Needs a bit of work | Decide: split the encoder validation into its own PR and land it, and hold the Deno feature until wgpu's multi-draw API matches the proposal and core validates count draws. |
+| [#10979](https://github.com/gfx-rs/wgpu/issues/10979) | Fix running debug builds, GPU tests and the CTS on Oculus Quest 1 (Adre… | 16 | Needs a bit of work | Decide on agent authorship, review the `deno_webgpu` line, and ask inner-daemons on the OOM thread if the Vulkan 1.2 gate is acceptable. |
+| [#10981](https://github.com/gfx-rs/wgpu/issues/10981) | Prefer an 8-bit-per-channel EGL config when choosing the GLES framebuff… | 16 | Needs a bit of work | Ask the author about configs with more than 8 bits per channel on desktop Mesa. |
+| [#10985](https://github.com/gfx-rs/wgpu/issues/10985) | [v30] Fix crash on older Vulkan drivers when `poolSizeCount == 0` (back… | 16 | Land as is | Push a branch that holds 9979b3c to cwfitzgerald/libtest-mimic, rerun the MSRV job, then approve and merge into v30. |
+| [#11000](https://github.com/gfx-rs/wgpu/issues/11000) | Return a timeout instead of losing the device when the Vulkan acquire f… | 15 | Land as is | Decide on the agent-authorship policy for this PR, and approve the workflow runs. |
+| [#10990](https://github.com/gfx-rs/wgpu/issues/10990) | [naga spv-out] Initialize workgroup arrays with distributed loops | 14 | Needs a bit of work | Decide with inner-daemons if a per-backend SPIR-V polyfill can land as a fix for devices without the extension, or if it waits for [#10456](https://github.com/gfx-rs/wgpu/issues/10456). |
+| [#11038](https://github.com/gfx-rs/wgpu/issues/11038) | Keep surface contents between presents and report buffer age (DX12 dirt… | 14 | Needs a bit of work | Compare with the `damage-present-regions` branch and post the API decision on the PR. |
 
-## Attention first
+### Fixes for serious problems (18)
 
-- **Two more approved PRs need only the queue command:** [#11168](https://github.com/gfx-rs/wgpu/issues/11168) (approved by Vecvec) and [#10992](https://github.com/gfx-rs/wgpu/issues/10992) (approved by ErichDonGubler).
-- **Five PRs wait only on a member approval.** [#11090](https://github.com/gfx-rs/wgpu/issues/11090) and [#10901](https://github.com/gfx-rs/wgpu/issues/10901) (approved by inner-daemons), [#11108](https://github.com/gfx-rs/wgpu/issues/11108) and [#11165](https://github.com/gfx-rs/wgpu/issues/11165) (sagudev) and [#11080](https://github.com/gfx-rs/wgpu/issues/11080) (JMS55) show `REVIEW_REQUIRED`, because GitHub does not count a collaborator approval.
-- **Three PRs must not land as they are.** [#11120](https://github.com/gfx-rs/wgpu/issues/11120) makes acceleration structure builds reachable from untrusted content, and wgpu-core does no same-device check on them (high, from code). [#11042](https://github.com/gfx-rs/wgpu/issues/11042) lets a short WGSL shader with a large `@size` make naga allocate gigabytes (high, from code). [#11128](https://github.com/gfx-rs/wgpu/issues/11128) gives safe API a buffer that a different process can write.
-- **[#10866](https://github.com/gfx-rs/wgpu/issues/10866) fell out of the merge queue.** teoxoy approved and queued it on 2026-11-23. Its own test does not compile on trunk (`texture_binding_view_dimension` is missing, `tests/tests/wgpu-gpu/framebuffer_reuse.rs:30`). The author must fix it.
-- **The v31 milestone has two open items.** [#11077](https://github.com/gfx-rs/wgpu/issues/11077) (indirect trace rays) has an open "changes requested" review from Vecvec; the blocking item is fixed, and one design question is open. Issue [#10659](https://github.com/gfx-rs/wgpu/issues/10659) (`debugPrintf` format strings are not unescaped) has no PR and no assignee.
-- **The v30 branch cannot pass its MSRV Minimal Versions job.** `Cargo.toml` on v30 patches `libtest-mimic` to your fork at rev `9979b3c`, which no branch of the fork holds. Push a branch that holds `9979b3c`, or drop the patch on v30. This blocks [#10985](https://github.com/gfx-rs/wgpu/issues/10985) and any v30.0.3. A second user asked for a v30.0.3 on [#10985](https://github.com/gfx-rs/wgpu/issues/10985) and has no reply.
+Each of these fixes undefined behavior that safe API can reach, a panic or a hang on untrusted input, or a crash, device loss or wrong output on common hardware. The **Attention** line of the entry gives the reason. [#10985](https://github.com/gfx-rs/wgpu/issues/10985) and [#11000](https://github.com/gfx-rs/wgpu/issues/11000) are also in the table above. [#11120](https://github.com/gfx-rs/wgpu/issues/11120) is the opposite case: it must not land as it is (see "Highest-severity findings").
 
-## Critical fixes that are close to a merge (7)
-
-No PR in this file holds the release. These are the ready PRs with high importance and low effort: each fixes a panic or a hang on untrusted input, a validation hole, or wrong output or an unbounded leak on common hardware, and each needs one review of a small diff. The **Release** line of each entry gives the rating and the reason.
-
-| PR | Title | Waiting (days) | Effort | Reason | Step |
+| PR | Title | Whose | Waiting (days) | Problem that it fixes | Next step |
 |---|---|---|---|---|---|
-| [#10661](https://github.com/gfx-rs/wgpu/issues/10661) | naga: Fix process_overrides panic on anonymous overrides | 14 | low | About 50 lines that fix a naga panic on untrusted shaders; it needs a snapshot test and a rebase. | Ping author (SAY-5) about the requested snapshot test. If the author does not reply, take over (the change is about 50 lines). |
-| [#11044](https://github.com/gfx-rs/wgpu/issues/11044) | fix(naga): limit inlined function size in validator | 9 | low | The diff is small and written by a maintainer, and it stops a short untrusted shader from making an exponentially large program for drivers that inline all calls ([#10900](https://github.com/gfx-rs/wgpu/issues/10900)). | Decide the limit value, then approve. |
-| [#11069](https://github.com/gfx-rs/wgpu/issues/11069) | [dx12] Free intermediate copy buffers through the allocator | 9 | low | The fix is 15 lines with a regression test, and it stops an unbounded GPU memory leak on the default Windows back end for each buffer/texture copy at an unaligned offset. | Approve. |
-| [#11081](https://github.com/gfx-rs/wgpu/issues/11081) | naga: enforce callee ordering on Statement::Call during handle valida… | 8 | low | A three-line validator fix stops a panic in the analyzer that a forward or recursive `void` call causes, and glsl-in on trunk makes such calls from valid and from recursive GLSL. | Approve and queue. It does not depend on [#11088](https://github.com/gfx-rs/wgpu/issues/11088). |
-| [#11090](https://github.com/gfx-rs/wgpu/issues/11090) | Address the first instance offset being misused | 7 | low | The change is about 90 lines in one file with good snapshots, and it fixes wrong rendering that users hit on DX12 (all Bevy 0.20 sprites, on Intel and NVIDIA). | Approve and queue; it is a high-impact DX12 fix with a collaborator approval and a third-party confirmation. |
-| [#11123](https://github.com/gfx-rs/wgpu/issues/11123) | fix(core): Validate all cmdbufs before deferred query set resolution | 4 | low | Untrusted content can make wgpu-core copy never-written query slots, which on Vulkan can hang the GPU or lose the device, and the fix is a small code move. | Approve. |
-| [#11124](https://github.com/gfx-rs/wgpu/issues/11124) | [naga] Reject out-of-range `f16` conversions in const-expressions | 4 | low | It fixes a naga panic on untrusted WGSL (`i32(f16(65520i))` with `enable f16`, reachable from WebGPU), and the remaining fix is a one-line range check. | Ask the author for the spec range check and the template sections. Land it in either order with [#11047](https://github.com/gfx-rs/wgpu/issues/11047) (only `CHANGELOG.md` conflicts between them). |
+| [#9940](https://github.com/gfx-rs/wgpu/issues/9940) | fix(naga): Additional cases of vector flattening | others | 44 | Wrong constant results and a const-eval panic on untrusted WGSL. | It waits on its author since 2026-10-21, and its SPIR-V constant writer is exponential. The draft [#11037](https://github.com/gfx-rs/wgpu/issues/11037) is the alternative; decide which continues. |
+| [#10661](https://github.com/gfx-rs/wgpu/issues/10661) | naga: Fix process_overrides panic on anonymous overrides | others | 18 | A naga panic in `process_overrides` on anonymous overrides. | The author owes the snapshot test that inner-daemons requested on 2026-10-22, and a rebase. Take it over; the change is about 50 lines. |
+| [#10985](https://github.com/gfx-rs/wgpu/issues/10985) | [v30] Fix crash on older Vulkan drivers when `poolSizeCount == 0` (back… | yours | 16 | A crash at device creation on common Intel GPUs on Windows with v30; three users report it. | Push a branch that holds `9979b3c` to `cwfitzgerald/libtest-mimic`, rerun the MSRV job, approve. |
+| [#11000](https://github.com/gfx-rs/wgpu/issues/11000) | Return a timeout instead of losing the device when the Vulkan acquire f… | yours | 15 | Device loss on Windows when the Vulkan acquire times out under heavy GPU load. | Decide on agent authorship and approve the workflow runs. |
+| [#11065](https://github.com/gfx-rs/wgpu/issues/11065) | vulkan: align VK_EXT_memory_budget checks with gpu-allocator | others | 13 | False out-of-memory errors and device loss on Vulkan on discrete GPUs without ReBAR when memory budget thresholds are set, as Deno sets them ([#9745](https://github.com/gfx-rs/wgpu/issues/9745)). | andyleiserson reviews. Decide if a copy of the gpu-allocator memory-type selection is acceptable. |
+| [#11124](https://github.com/gfx-rs/wgpu/issues/11124) | [naga] Reject out-of-range `f16` conversions in const-expressions | others | 8 | A naga panic on untrusted WGSL (`i32(f16(65520i))` with `enable f16`). | Ask the author for the range check of the specification, then approve. |
+| [#11169](https://github.com/gfx-rs/wgpu/issues/11169) | Complete outstanding work when the hal reports device loss during poll | others | 5 | `Device::poll` panics on each device loss, on all back ends. | It needs a rebase and a careful review of the wgpu-core lifecycle change. |
+| [#11044](https://github.com/gfx-rs/wgpu/issues/11044) | fix(naga): limit inlined function size in validator | yours | 4 | A short untrusted shader can make an exponentially large program that hangs drivers that inline all calls ([#10900](https://github.com/gfx-rs/wgpu/issues/10900)). | None from you. The author must make the changes that you requested on 2026-11-30. |
+| [#11197](https://github.com/gfx-rs/wgpu/issues/11197) | [naga spv-out] Use unsigned ones for Restrict image coordinate bounds | others | 3 | Invalid SPIR-V goes to the Vulkan driver for valid WGSL (`textureLoad` with `u32` coordinates) on devices without robust image access. | Review and approve; the author must rebase and confirm the self-review box. |
+| [#11205](https://github.com/gfx-rs/wgpu/issues/11205) | gles: resolve the whole MSAA attachment regardless of the scissor rect | others | 2 | On GLES, an MSAA render pass that ends with a scissor rect resolves only that rect. | Approve and merge. |
+| [#11209](https://github.com/gfx-rs/wgpu/issues/11209) | fix(metal): don't create ICBs in Simulator | yours | 2 | `Adapter::request_device` aborts the process in every iOS Simulator on trunk. | Fix the CHANGELOG link, then merge. |
+| [#11081](https://github.com/gfx-rs/wgpu/issues/11081) | naga: enforce callee ordering on Statement::Call during handle validati… | others | 1 | A panic in the naga validator on a module that glsl-in makes from valid or recursive GLSL. | Ask the author to rebase (this also makes CI green), then approve and queue. |
+| [#11091](https://github.com/gfx-rs/wgpu/issues/11091) | fix: return a SPIR-V writer error for unsupported pointer arguments | others | 0 | A panic in the SPIR-V writer on untrusted WGSL (`take(&s.a)`, [#4540](https://github.com/gfx-rs/wgpu/issues/4540)). | andyleiserson re-reviews. The new validator rule rejects valid GLSL `out` arguments (from code); post that finding. |
+| [#11231](https://github.com/gfx-rs/wgpu/issues/11231) | fix(gles): create depth textures with `NEAREST` filtering | others | 0 | Under WebGL2, each `textureLoad` from a depth texture returns 0 ([#10878](https://github.com/gfx-rs/wgpu/issues/10878)). | Ask the author to cover the two depth-stencil formats; decide on the agent disclosure. |
+| [#11233](https://github.com/gfx-rs/wgpu/issues/11233) | fix(wgpu-core): validate buffer ownership and bounds before mutating tr… | others | 0 | Safe `Queue::write_buffer_with` with a buffer of a different device writes out of bounds in the buffer tracker of wgpu-core, and a failed `writeBuffer` from untrusted content can remove a later barrier (checked in code). | The fix is a 5-line reorder with no test. Both agent boxes are checked and the author did not compile it. Take the fix over, or ask for a test. |
+| [#10804](https://github.com/gfx-rs/wgpu/issues/10804) | Multiview fixes | others | draft | The same uninitialized multiview layers as [#11051](https://github.com/gfx-rs/wgpu/issues/11051), in a 57-file branch. | Decide with [#11051](https://github.com/gfx-rs/wgpu/issues/11051) which PR keeps the layer tracking; ask the author to rebase and split. |
+| [#11037](https://github.com/gfx-rs/wgpu/issues/11037) | fix(naga): Move vector flattening from IR to frontends | others | draft | Invalid SPIR-V (a Firefox bug) and wrong constant evaluation in naga. | Ask the author when it leaves draft; decide between it and [#9940](https://github.com/gfx-rs/wgpu/issues/9940). |
+| [#11051](https://github.com/gfx-rs/wgpu/issues/11051) | Apply multiview load and store operations only to masked layers | yours | draft | Safe API can read uninitialized memory in multiview layers that the view mask does not cover. | Rebase and undraft. The draft [#10804](https://github.com/gfx-rs/wgpu/issues/10804) fixes the same problem. |
 
-High importance, but not close to a merge: [#11000](https://github.com/gfx-rs/wgpu/issues/11000) (device loss on Vulkan acquire timeout; see "Waiting on you"), [#11169](https://github.com/gfx-rs/wgpu/issues/11169) (`Device::poll` panics on device loss; needs a rebase and a careful review), [#11091](https://github.com/gfx-rs/wgpu/issues/11091) (SPIR-V writer panic; the fix must move to the validator), [#9940](https://github.com/gfx-rs/wgpu/issues/9940) (vector flattening; it has a high finding, and the draft [#11037](https://github.com/gfx-rs/wgpu/issues/11037) replaces it), and the multiview uninitialized-memory read, which your draft [#11051](https://github.com/gfx-rs/wgpu/issues/11051) and the draft [#10804](https://github.com/gfx-rs/wgpu/issues/10804) both fix.
+Other items:
+
+- **[#11211](https://github.com/gfx-rs/wgpu/issues/11211) is in the merge queue but cannot merge.** kpreid sent the queue command on 2026-12-04, but his changes-requested review is not dismissed and the PR has no approval.
+- **`cargo-deny` is red on PRs with an old base.** `pin-project-lite 0.2.17` was yanked; trunk has 0.2.19. A rebase or a merge of trunk makes [#11065](https://github.com/gfx-rs/wgpu/issues/11065), [#11081](https://github.com/gfx-rs/wgpu/issues/11081), [#11088](https://github.com/gfx-rs/wgpu/issues/11088), [#11171](https://github.com/gfx-rs/wgpu/issues/11171) and [#11217](https://github.com/gfx-rs/wgpu/issues/11217) green.
+- **The v30 branch cannot pass its MSRV Minimal Versions job.** `Cargo.toml` on v30 patches `libtest-mimic` to your fork at rev `9979b3c`, which no branch of the fork holds. Push a branch that holds `9979b3c`, or drop the patch on v30. This blocks [#10985](https://github.com/gfx-rs/wgpu/issues/10985).
+
+## Quick wins (26)
+
+One short action from a maintainer lands or closes each of these. "Member approval" means: a collaborator approved, GitHub does not count that approval, and a member must approve.
+
+| PR | Title | Whose | Waiting (days) | Action |
+|---|---|---|---|---|
+| [#10811](https://github.com/gfx-rs/wgpu/issues/10811) | [naga msl-out] Fix clip distances in mesh shader vertex outputs | yours | 13 | Review the 25-line change, then ask for a rebase. |
+| [#11047](https://github.com/gfx-rs/wgpu/issues/11047) | fix(naga): const-evaluate casts from f64, i64 and u64 | others | 13 | Review and ask for a rebase. |
+| [#11067](https://github.com/gfx-rs/wgpu/issues/11067) | tests: set acceleration structure limits in BLAS/TLAS OOM tests | yours | 13 | Review and merge; one file, 6 lines. |
+| [#11075](https://github.com/gfx-rs/wgpu/issues/11075) | [hal] Don't reprocess overrides that wgpu-core already resolved | others | 12 | Close; `process_overrides` already borrows on the second call. |
+| [#11076](https://github.com/gfx-rs/wgpu/issues/11076) | [naga-types, wgpu-core-remote] Enable `allow_attributes` and `allow_att… | others | 12 | Approve. Lint series. |
+| [#11085](https://github.com/gfx-rs/wgpu/issues/11085) | Update tombi-toml/setup-tombi action to v1.11.4 | others | 11 | Merge. Renovate, assigned to you; [#11175](https://github.com/gfx-rs/wgpu/issues/11175) is the same case. |
+| [#11132](https://github.com/gfx-rs/wgpu/issues/11132) | [naga spv-out] Don't give types that contain a bool a layout | others | 7 | Close in favor of [#11034](https://github.com/gfx-rs/wgpu/issues/11034). |
+| [#11141](https://github.com/gfx-rs/wgpu/issues/11141) | [naga] Enable `allow_attributes` and `allow_attributes_without_reason`… | others | 6 | Approve. Lint series. |
+| [#11153](https://github.com/gfx-rs/wgpu/issues/11153) | tests: accept usable Suboptimal frames after surface reconfiguration | others | 5 | Approve. |
+| [#11164](https://github.com/gfx-rs/wgpu/issues/11164) | fix(naga): parse `--` in expressions as two minus signs | others | 5 | Review and approve. |
+| [#11167](https://github.com/gfx-rs/wgpu/issues/11167) | gles/egl: request the newest desktop GL version | others | 5 | Close in favor of [#11062](https://github.com/gfx-rs/wgpu/issues/11062); the author offered this. |
+| [#11171](https://github.com/gfx-rs/wgpu/issues/11171) | [hlsl] Just set the tracker to be initialized instead of or-ing it. | others | 5 | Ask for a merge of trunk, then approve. Land it before [#11170](https://github.com/gfx-rs/wgpu/issues/11170). |
+| [#11182](https://github.com/gfx-rs/wgpu/issues/11182) | [tests, deno_webgpu, benches, naga-test, xtask] Enable `allow_attribute… | others | 4 | Approve. Lint series. |
+| [#11197](https://github.com/gfx-rs/wgpu/issues/11197) | [naga spv-out] Use unsigned ones for Restrict image coordinate bounds | others | 3 | Review and approve; ask for a rebase. |
+| [#11165](https://github.com/gfx-rs/wgpu/issues/11165) | fix(naga): let `const_assert` conditions accepts parenthesized subexpre… | others | 2 | Member approval; sagudev approved. |
+| [#11202](https://github.com/gfx-rs/wgpu/issues/11202) | docs(changelog): Fix placeholder PR links | others | 2 | Approve and merge; it fixes placeholder links in the changelog. |
+| [#11205](https://github.com/gfx-rs/wgpu/issues/11205) | gles: resolve the whole MSAA attachment regardless of the scissor rect | others | 2 | Approve and merge. |
+| [#11209](https://github.com/gfx-rs/wgpu/issues/11209) | fix(metal): don't create ICBs in Simulator | yours | 2 | Fix the CHANGELOG link, then merge. |
+| [#11215](https://github.com/gfx-rs/wgpu/issues/11215) | ci: skip upstream-only workflow runs in forks | others | 2 | Decide if the fork-only CI change is wanted; if yes, approve. |
+| [#11081](https://github.com/gfx-rs/wgpu/issues/11081) | naga: enforce callee ordering on Statement::Call during handle validati… | others | 1 | Ask for a rebase, then approve and queue. |
+| [#11119](https://github.com/gfx-rs/wgpu/issues/11119) | [naga wgsl-in] Report `@group`/`@binding` on non-`var` declarations | others | 1 | Approved by ErichDonGubler. Rerun the cancelled WebAssembly job, then queue. |
+| [#11211](https://github.com/gfx-rs/wgpu/issues/11211) | Lower bloat from glsl::Writer | others | 1 | Ask kpreid to approve; the queue then merges it. |
+| [#11227](https://github.com/gfx-rs/wgpu/issues/11227) | vulkan: query descriptor indexing features on Vulkan 1.2 devices withou… | others | 0 | Member approval; JMS55 approved. Both agent boxes are checked. |
+| [#11230](https://github.com/gfx-rs/wgpu/issues/11230) | fix(gles): refuse a lost WebGL2 context instead of panicking in glow | others | 0 | Decide if the agent-created PR is acceptable; if yes, approve. |
+| [#11232](https://github.com/gfx-rs/wgpu/issues/11232) | Report too many bind group layouts or vertex buffers as validation erro… | others | 0 | Approve. |
+| [#11238](https://github.com/gfx-rs/wgpu/issues/11238) | wgpu-core: transition default_external_texture_params_buffer from empty… | others | 0 | Approve, or close it if [#11129](https://github.com/gfx-rs/wgpu/issues/11129) lands first; [#11129](https://github.com/gfx-rs/wgpu/issues/11129) has the same line. |
 
 ---
 
-# Priority 1: ready PRs assigned to you (28)
+# Yours (53)
 
-### Waiting on a maintainer (17)
+## PRs that you wrote (10, all drafts)
+
+| PR | Title | State | Next step |
+|---|---|---|---|
+| [#9794](https://github.com/gfx-rs/wgpu/issues/9794) | Experiment: Port VMA/D3D12MA to Rust in place of existing allocator sta… | has conflicts; CI red (5 failed) | Stalled; has conflicts. |
+| [#9853](https://github.com/gfx-rs/wgpu/issues/9853) | Upstream Bindless Implementation | has conflicts; CI red (8 failed) | Stalled; has conflicts. |
+| [#10354](https://github.com/gfx-rs/wgpu/issues/10354) | Add fern log capture and test shader debugPrintf output | mergeable; CI red (1 failed) | Decide how to handle debugPrintf on Metal CI (expected failure or skip), then undraft. |
+| [#10396](https://github.com/gfx-rs/wgpu/issues/10396) | Update repository MSRV values together with Renovate | mergeable; CI green | Stalled; the description is the empty template. |
+| [#10983](https://github.com/gfx-rs/wgpu/issues/10983) | Add changelog fragment tooling | mergeable; CI green | Self-review, check the box, and mark it ready. |
+| [#10984](https://github.com/gfx-rs/wgpu/issues/10984) | Switch to changelog fragments after v31 | mergeable; CI red (1 failed) | None. It lands after [#10983](https://github.com/gfx-rs/wgpu/issues/10983). |
+| [#11051](https://github.com/gfx-rs/wgpu/issues/11051) | Apply multiview load and store operations only to masked layers | has conflicts; CI green | Rebase, undraft, and tell the author of [#10804](https://github.com/gfx-rs/wgpu/issues/10804) which PR has the layer tracking. |
+| [#11052](https://github.com/gfx-rs/wgpu/issues/11052) | Keep indirect validation flags out of the offset words | mergeable; CI green | Run it on the M5 machine, then undraft. |
+| [#11053](https://github.com/gfx-rs/wgpu/issues/11053) | Update macOS test expectations for macOS 27 and MoltenVK 1.4.2 | mergeable; CI green | Undraft and merge after one review. |
+| [#11214](https://github.com/gfx-rs/wgpu/issues/11214) | [test run] Build cts_runner once and shard the CTS | mergeable; CI green | Read the CI run for the three open questions, then decide whether to keep the sharding. |
+
+## Assigned to you or requesting your review (43)
+
+### Waiting on you (23)
 
 | PR | Title | Opened | Waiting (days) | Verdict | Next step |
 |---|---|---|---|---|---|
-| [#10506](https://github.com/gfx-rs/wgpu/issues/10506) | Reduce Metal command-buffer memory for multi-pass encoders | 2026-09-30 | 61 | Needs a bit of work | Decide the design question (new HAL capability or Metal-local solution), and tell the author that finding 1 is a blocker. The author has not answered anything since 2026-11-05. |
-| [#10438](https://github.com/gfx-rs/wgpu/issues/10438) | Add `create_render_pipeline_async` and `create_compute_pipeline_async`… | 2026-09-23 | 57 | Land as is (after a maintainer sign-off on the API shape) | Decide on the `Result`-returning async API shape. If you accept it, approve. |
-| [#10778](https://github.com/gfx-rs/wgpu/issues/10778) | Make `wayland-sys`'s `dlopen` feature togglable | 2026-10-29 | 32 | Needs a lot of work | Decide whether wgpu should offer compile-time libwayland linking at all. If yes, ping the author with the "dlopen stays default at the hal level" constraint. If no, close it with that reason. |
-| [#10609](https://github.com/gfx-rs/wgpu/issues/10609) | naga: Support GLSL matrix interfaces and column component access | 2026-10-13 | 21 | Needs a bit of work | Ping inner-daemons for review, or reassign. The GLSL frontend has low priority for them. |
-| [#10862](https://github.com/gfx-rs/wgpu/issues/10862) | Reuse command buffer and pass trackers | 2026-11-06 | 15 | Needs a bit of work | Decide the agent-disclosure question, then let inner-daemons review. Ask rowanG077 to open his `clear` change as a PR on top of this one. |
-| [#10880](https://github.com/gfx-rs/wgpu/issues/10880) | [hal vulkan] Trim command pools to what the last submission used | 2026-11-08 | 12 | Needs a bit of work | Inner-daemons or cwfitzgerald says on the thread if `command_pool_trim_window` is acceptable public API. |
-| [#10890](https://github.com/gfx-rs/wgpu/issues/10890) | [deno] Expose chromium-experimental-multi-draw-indirect | 2026-11-09 | 12 | Needs a bit of work | Decide: split the encoder validation into its own PR and land it, and hold the Deno feature until wgpu's multi-draw API matches the proposal and core validates count draws. |
-| [#10979](https://github.com/gfx-rs/wgpu/issues/10979) | Fix running debug builds, GPU tests and the CTS on Oculus Quest 1 (Adre… | 2026-11-18 | 12 | Needs a bit of work | Ask inner-daemons on the OOM thread if the 1.2 gate is acceptable, and ask the author to fix the description. |
-| [#10981](https://github.com/gfx-rs/wgpu/issues/10981) | Prefer an 8-bit-per-channel EGL config when choosing the GLES framebuff… | 2026-11-18 | 12 | Needs a bit of work | Ask the author about configs with more than 8 bits per channel on desktop Mesa. |
-| [#10985](https://github.com/gfx-rs/wgpu/issues/10985) | [v30] Fix crash on older Vulkan drivers when `poolSizeCount == 0` (back… | 2026-11-18 | 12 | Land as is | Push a branch that holds `9979b3c` to `cwfitzgerald/libtest-mimic`, rerun the MSRV job, then approve, merge to `v30`, and answer jjjsood about a 30.0.3. |
-| [#10991](https://github.com/gfx-rs/wgpu/issues/10991) | [hal vulkan] Work around Adreno 5xx OpArrayLength and indirect dispatch… | 2026-11-18 | 11 | Needs a bit of work | Ask inner-daemons (requested reviewer) to say if a push-constant path in naga is acceptable before a line-by-line review. |
-| [#11000](https://github.com/gfx-rs/wgpu/issues/11000) | Return a timeout instead of losing the device when the Vulkan acquire f… | 2026-11-19 | 11 | Land as is | Decide on the agent-authorship policy for this PR, and approve the workflow runs. |
-| [#10990](https://github.com/gfx-rs/wgpu/issues/10990) | [naga spv-out] Initialize workgroup arrays with distributed loops | 2026-11-18 | 10 | Needs a bit of work | Decide with inner-daemons if a per-backend SPIR-V polyfill can land as a fix for devices without the extension, or if it waits for [#10456](https://github.com/gfx-rs/wgpu/issues/10456). |
-| [#11038](https://github.com/gfx-rs/wgpu/issues/11038) | Keep surface contents between presents and report buffer age (DX12 dirt… | 2026-11-20 | 10 | Needs a bit of work | Compare with the `damage-present-regions` branch and post the API decision on the PR. |
-| [#8653](https://github.com/gfx-rs/wgpu/issues/8653) | Texture format testing | 2025-12-04 | 9 | Needs a bit of work | Review the fix commits one by one, and ask Erich to dismiss his 2025 review or re-review. |
-| [#10957](https://github.com/gfx-rs/wgpu/issues/10957) | [naga] Implement bitcast in constant evaluator | 2026-11-14 | 9 | Needs a bit of work | Ask andyleiserson to answer szymros's two questions (restrict to spec overloads? which type in the error?), then review. |
-| [#11030](https://github.com/gfx-rs/wgpu/issues/11030) | perf(vulkan): keep the framebuffers of render passes that are recorded… | 2026-11-20 | 9 | Land as is | Re-review `3498543ab` and answer the author's offer of a per-device cache. |
+| [#10506](https://github.com/gfx-rs/wgpu/issues/10506) | Reduce Metal command-buffer memory for multi-pass encoders | 2026-09-30 | 65 | Needs a bit of work | Decide the design question (new HAL capability or Metal-local solution), and tell the author that finding 1 is a blocker. |
+| [#10438](https://github.com/gfx-rs/wgpu/issues/10438) | Add `create_render_pipeline_async` and `create_compute_pipeline_async`… | 2026-09-23 | 61 | Land as is (after a maintainer sign-off on the API shape) | Decide on the `Result`-returning async API shape. If you accept it, approve. |
+| [#10778](https://github.com/gfx-rs/wgpu/issues/10778) | Make `wayland-sys`'s `dlopen` feature togglable | 2026-10-29 | 36 | Needs a lot of work | Decide whether wgpu should offer compile-time libwayland linking at all. If yes, ping the author with the "dlopen stays default at the hal level" constraint. If no, close it with that reason. |
+| [#10862](https://github.com/gfx-rs/wgpu/issues/10862) | Reuse command buffer and pass trackers | 2026-11-06 | 19 | Needs a bit of work | Decide the agent-disclosure question, then let inner-daemons review. Ask rowanG077 to open his `clear` change as a PR on top of this one. |
+| [#10890](https://github.com/gfx-rs/wgpu/issues/10890) | [deno] Expose chromium-experimental-multi-draw-indirect | 2026-11-09 | 16 | Needs a bit of work | Decide: split the encoder validation into its own PR and land it, and hold the Deno feature until wgpu's multi-draw API matches the proposal and core validates count draws. |
+| [#10979](https://github.com/gfx-rs/wgpu/issues/10979) | Fix running debug builds, GPU tests and the CTS on Oculus Quest 1 (Adre… | 2026-11-18 | 16 | Needs a bit of work | Decide on agent authorship, review the `deno_webgpu` line, and ask inner-daemons on the OOM thread if the Vulkan 1.2 gate is acceptable. |
+| [#10981](https://github.com/gfx-rs/wgpu/issues/10981) | Prefer an 8-bit-per-channel EGL config when choosing the GLES framebuff… | 2026-11-18 | 16 | Needs a bit of work | Ask the author about configs with more than 8 bits per channel on desktop Mesa. |
+| [#10985](https://github.com/gfx-rs/wgpu/issues/10985) | [v30] Fix crash on older Vulkan drivers when `poolSizeCount == 0` (back… | 2026-11-18 | 16 | Land as is | Push a branch that holds 9979b3c to cwfitzgerald/libtest-mimic, rerun the MSRV job, then approve and merge into v30. |
+| [#11000](https://github.com/gfx-rs/wgpu/issues/11000) | Return a timeout instead of losing the device when the Vulkan acquire f… | 2026-11-19 | 15 | Land as is | Decide on the agent-authorship policy for this PR, and approve the workflow runs. |
+| [#10990](https://github.com/gfx-rs/wgpu/issues/10990) | [naga spv-out] Initialize workgroup arrays with distributed loops | 2026-11-18 | 14 | Needs a bit of work | Decide with inner-daemons if a per-backend SPIR-V polyfill can land as a fix for devices without the extension, or if it waits for [#10456](https://github.com/gfx-rs/wgpu/issues/10456). |
+| [#11038](https://github.com/gfx-rs/wgpu/issues/11038) | Keep surface contents between presents and report buffer age (DX12 dirt… | 2026-11-20 | 14 | Needs a bit of work | Compare with the `damage-present-regions` branch and post the API decision on the PR. |
+| [#8653](https://github.com/gfx-rs/wgpu/issues/8653) | Texture format testing | 2025-12-04 | 13 | Needs a bit of work | Review the fix commits one by one, and ask Erich to dismiss his 2025 review or re-review. |
+| [#10811](https://github.com/gfx-rs/wgpu/issues/10811) | [naga msl-out] Fix clip distances in mesh shader vertex outputs | 2026-11-02 | 13 | Land as is | Review the 25-line change; ask for a rebase. |
+| [#11030](https://github.com/gfx-rs/wgpu/issues/11030) | perf(vulkan): keep the framebuffers of render passes that are recorded… | 2026-11-20 | 13 | Land as is | Re-review `3498543ab` and answer the author's offer of a per-device cache. |
+| [#11062](https://github.com/gfx-rs/wgpu/issues/11062) | fix(gles): present and use compute shaders with NVIDIA on X11 | 2026-11-21 | 13 | Needs a bit of work | Decide to take the version change from this PR and close [#11167](https://github.com/gfx-rs/wgpu/issues/11167), then ask for a PRIME-laptop test or accept the risk. |
+| [#11067](https://github.com/gfx-rs/wgpu/issues/11067) | tests: set acceleration structure limits in BLAS/TLAS OOM tests | 2026-11-21 | 13 | Land as is | Review and merge (one file, 6 lines). |
+| [#11048](https://github.com/gfx-rs/wgpu/issues/11048) | Clean up naga WGSL enable extensions file | 2026-11-21 | 12 | Land as is | Ask ErichDonGubler about [#8237](https://github.com/gfx-rs/wgpu/issues/8237)'s use of `UnimplementedEnableExtension`, then review. |
+| [#11073](https://github.com/gfx-rs/wgpu/issues/11073) | HLSL/MSL: fix some mesh/task shader inputs used incorrectly with nested… | 2026-11-22 | 12 | Land as is | Ask the author to check the self-review box, then review. |
+| [#11101](https://github.com/gfx-rs/wgpu/issues/11101) | fix(core): skip the redundant surface transition at present | 2026-11-23 | 11 | Needs a bit of work | Review the 19-line diff against finding 1 and ask the author for the test. |
+| [#11077](https://github.com/gfx-rs/wgpu/issues/11077) | Indirect trace rays | 2026-11-22 | 10 | Needs a bit of work | Finish your review pass, then ask Vecvec to re-review (his blocking item is fixed). |
+| [#11117](https://github.com/gfx-rs/wgpu/issues/11117) | [naga spv-out] Polyfill 16-bit integer shader I/O without `StorageInput… | 2026-11-25 | 9 | Needs a bit of work | Rerun CI and review; it is close to "Land as is". |
+| [#11209](https://github.com/gfx-rs/wgpu/issues/11209) | fix(metal): don't create ICBs in Simulator | 2026-12-02 | 2 | Land as is | Fix the CHANGELOG link (or ask the author to) and merge. |
+| [#11104](https://github.com/gfx-rs/wgpu/issues/11104) | [naga/spv-out] Emit FPRoundingMode RTE on direct f16 storage stores | 2026-11-23 | 1 | Close | Reply with the decision; the recommendation is to close, in agreement with inner-daemons. |
 
-### Waiting on the author (11)
+### Waiting on a different maintainer (6)
 
 | PR | Title | Opened | Waiting (days) | Verdict | Next step |
 |---|---|---|---|---|---|
-| [#10098](https://github.com/gfx-rs/wgpu/issues/10098) | Add immediates support to WebGPU and remove `Features::IMMEDIATES` | 2026-08-18 | 73 | Needs a lot of work |  |
-| [#10414](https://github.com/gfx-rs/wgpu/issues/10414) | feat(naga): support non-square cooperative matrix tiles | 2026-09-21 | 66 | Needs a bit of work |  |
-| [#10838](https://github.com/gfx-rs/wgpu/issues/10838) | Fix sparse tlas instance indices | 2026-11-04 | 26 | Needs a bit of work | Ping author (skip the test on llvmpipe so CI is green; zero-buffer BLAS-input usage), then inner-daemons reviews. |
-| [#9679](https://github.com/gfx-rs/wgpu/issues/9679) | Use Metal ICBs for multi-draw indirect count | 2026-06-15 | 24 | Needs a bit of work | Ask the author to rebase, then re-review the Deno-free diff (cwfitzgerald). |
-| [#10821](https://github.com/gfx-rs/wgpu/issues/10821) | Release the acquired surface texture when the device is lost | 2026-11-03 | 21 | Needs a bit of work (leaning to close) | Decide with inner-daemons and sagudev whether the earlier release alone is worth a merge. If yes, ask for the CHANGELOG line and merge; if not, close. |
-| [#9295](https://github.com/gfx-rs/wgpu/issues/9295) | fix(naga/spv): emit layoutless types for Workgroup storage class variab… | 2026-03-24 | 18 | Needs a lot of work | Ask kvark to take [#10928](https://github.com/gfx-rs/wgpu/issues/10928)'s commit into [#9295](https://github.com/gfx-rs/wgpu/issues/9295) and then fix the mesh wrapper and add a `ptr<workgroup, S>` test. Close [#10928](https://github.com/gfx-rs/wgpu/issues/10928) after that. If kvark does not answer, inner-daemons can adopt [#10928](https://github.com/gfx-rs/wgpu/issues/10928). |
-| [#10596](https://github.com/gfx-rs/wgpu/issues/10596) | Support BF16 type storage and cooperative matrix operations | 2026-10-12 | 17 | Needs a bit of work |  |
-| [#10860](https://github.com/gfx-rs/wgpu/issues/10860) | fix(metal): select modern shader language profiles on watchOS | 2026-11-05 | 14 | Needs a bit of work | Ask the author to rebase and to answer the indirect-dispatch evidence question. Decide if the watchOS policy issue blocks this PR (inner-daemons said it does not). |
-| [#10591](https://github.com/gfx-rs/wgpu/issues/10591) | [core] avoid allocation for single-region texture copies | 2026-10-12 | 10 | Needs a bit of work | None until the author answers. If no numbers come, close the PR. |
-| [#10800](https://github.com/gfx-rs/wgpu/issues/10800) | Fix [#10736](https://github.com/gfx-rs/wgpu/issues/10736) by removing the wg_memory_sizes logic | 2026-11-01 | 10 | Needs a bit of work | Ask matthargett to retest the head `44d19fc4a` on A10X, and treat [#11046](https://github.com/gfx-rs/wgpu/issues/11046) as a blocker for this PR. |
-| [#10901](https://github.com/gfx-rs/wgpu/issues/10901) | Naga coop store emit | 2026-11-10 | 10 | Needs a bit of work | Ask Sandvoxel to make abstract-integer strides `u32` (finding 1); after that, approve. |
+| [#10609](https://github.com/gfx-rs/wgpu/issues/10609) | naga: Support GLSL matrix interfaces and column component access | 2026-10-13 | 25 | Needs a bit of work | Ping inner-daemons for review, or reassign. inner-daemons has not reviewed since the request of 2026-10-14. |
+| [#10880](https://github.com/gfx-rs/wgpu/issues/10880) | [hal vulkan] Trim command pools to what the last submission used | 2026-11-08 | 16 | Needs a bit of work | Inner-daemons or cwfitzgerald says on the thread if command_pool_trim_window is acceptable public API. |
+| [#10991](https://github.com/gfx-rs/wgpu/issues/10991) | [hal vulkan] Work around Adreno 5xx OpArrayLength and indirect dispatch… | 2026-11-18 | 15 | Needs a bit of work | Ask inner-daemons (requested reviewer) to say if a push-constant path in naga is acceptable before a line-by-line review. |
+| [#10957](https://github.com/gfx-rs/wgpu/issues/10957) | [naga] Implement bitcast in constant evaluator | 2026-11-14 | 13 | Needs a bit of work | Ask andyleiserson to answer szymros's two questions (restrict to spec overloads? which type in the error?), then review. |
+| [#11063](https://github.com/gfx-rs/wgpu/issues/11063) | feat(dx12, hlsl-out): Support `clip-distances` on DX12 | 2026-11-21 | 13 | Land as is | Ping ErichDonGubler for the requested review; ask the limit-bucket owner to confirm the `UPLEVEL` change. |
+| [#11064](https://github.com/gfx-rs/wgpu/issues/11064) | feat(gles, glsl-out): Support `clip-distances` on WebGL2 | 2026-11-21 | 13 | Land as is | Ping ErichDonGubler; ask the author for a manual browser check (Chrome has the extension) if no CI job covers it. |
 
----
+### Waiting on the author (12)
 
-# Priority 2: ready PRs by other people, not assigned to you (93)
+| PR | Title | Opened | Waiting (days) | Verdict | Next step |
+|---|---|---|---|---|---|
+| [#10098](https://github.com/gfx-rs/wgpu/issues/10098) | Add immediates support to WebGPU and remove `Features::IMMEDIATES` | 2026-08-18 | 77 | Needs a lot of work | The author asked czoli1976 to open a follow-up PR; none exists. If none comes, close this PR. |
+| [#10414](https://github.com/gfx-rs/wgpu/issues/10414) | feat(naga): support non-square cooperative matrix tiles | 2026-09-21 | 70 | Needs a bit of work | Rebase (the conflict is only in `naga/tests/naga/validation.rs`, and infosave2007's branch already resolves it). Fix the docs/validation mismatch in finding 1. Ask inner-daemons to resolve the threads. |
+| [#10838](https://github.com/gfx-rs/wgpu/issues/10838) | Fix sparse tlas instance indices | 2026-11-04 | 30 | Needs a bit of work | Ping author (skip the test on llvmpipe so CI is green; zero-buffer BLAS-input usage), then inner-daemons reviews. |
+| [#9679](https://github.com/gfx-rs/wgpu/issues/9679) | Use Metal ICBs for multi-draw indirect count | 2026-06-15 | 28 | Needs a bit of work | Ask the author to rebase, then re-review the Deno-free diff (cwfitzgerald). |
+| [#10821](https://github.com/gfx-rs/wgpu/issues/10821) | Release the acquired surface texture when the device is lost | 2026-11-03 | 25 | Needs a bit of work (close if the author does not answer) | None until the author answers sagudev's question about [#10296](https://github.com/gfx-rs/wgpu/issues/10296). If no answer comes, close it. |
+| [#9295](https://github.com/gfx-rs/wgpu/issues/9295) | fix(naga/spv): emit layoutless types for Workgroup storage class variab… | 2026-03-24 | 22 | Needs a lot of work | Ask kvark to take the commit of the closed [#10928](https://github.com/gfx-rs/wgpu/issues/10928) into [#9295](https://github.com/gfx-rs/wgpu/issues/9295), fix the mesh wrapper and add a `ptr<workgroup, S>` test. |
+| [#10596](https://github.com/gfx-rs/wgpu/issues/10596) | Support BF16 type storage and cooperative matrix operations | 2026-10-12 | 21 | Needs a bit of work | Rebase; reject bf16 comparisons in const eval and add a test for it; add snapshot tests that go through spirv-val and the MSL validation; fix the CHANGELOG (remove the stray header, add attribution); justify or fix the unconditional 16-bit-storage capabilities. |
+| [#10860](https://github.com/gfx-rs/wgpu/issues/10860) | fix(metal): select modern shader language profiles on watchOS | 2026-11-05 | 18 | Needs a bit of work | Ask the author to rebase and to answer the indirect-dispatch evidence question. Decide if the watchOS policy issue blocks this PR (inner-daemons said it does not). |
+| [#10591](https://github.com/gfx-rs/wgpu/issues/10591) | [core] avoid allocation for single-region texture copies | 2026-10-12 | 14 | Needs a bit of work | None until the author answers. If no numbers come, close the PR. |
+| [#10800](https://github.com/gfx-rs/wgpu/issues/10800) | Fix [#10736](https://github.com/gfx-rs/wgpu/issues/10736) by removing the wg_memory_sizes logic | 2026-11-01 | 14 | Needs a bit of work | Ask matthargett to retest the head `44d19fc4a` on A10X, and treat [#11046](https://github.com/gfx-rs/wgpu/issues/11046) as a blocker for this PR. |
+| [#10901](https://github.com/gfx-rs/wgpu/issues/10901) | Naga coop store emit | 2026-11-10 | 14 | Needs a bit of work | Ask Sandvoxel to make abstract-integer strides `u32` (finding 1); after that, approve. |
+| [#11044](https://github.com/gfx-rs/wgpu/issues/11044) | fix(naga): limit inlined function size in validator | 2026-11-21 | 4 | Needs a bit of work | Wait for the author; give the limit value decision in the same thread. |
 
-### Waiting on a maintainer (73)
+### Drafts (2)
 
-| PR | Title | Opened | Waiting (days) | Assignee | Verdict | Next step |
-|---|---|---|---|---|---|---|
-| [#10694](https://github.com/gfx-rs/wgpu/issues/10694) | fix(wgsl-in): NotInScope error for `rayQueryGenerateIntersection` argum… | 2026-10-21 | 40 | jimblandy | Land as is | Merge (rerun the SPIR-V validate job, then approve and queue) |
-| [#10600](https://github.com/gfx-rs/wgpu/issues/10600) | refactor(naga spv-out): Add wrapped function preamble helper | 2026-10-12 | 35 | jimblandy | Land as is | Ask jimblandy to review; the code compiles on trunk and CI is green. |
-| [#10731](https://github.com/gfx-rs/wgpu/issues/10731) | fix(metal): Work around legacy Intel compute compiler failures | 2026-10-26 | 35 | andyleiserson | Needs a lot of work | Decide whether wgpu supports OCLP-only Intel compiler workarounds in naga/hal at all. If not, close [#10731](https://github.com/gfx-rs/wgpu/issues/10731) and [#10743](https://github.com/gfx-rs/wgpu/issues/10743) with that reason. If yes, ping andyleiserson to review, with the scoping notes above. |
-| [#10743](https://github.com/gfx-rs/wgpu/issues/10743) | fix(metal): Cache Intel workgroup-size compiler probes | 2026-10-26 | 35 | andyleiserson | Needs a lot of work (blocked on [#10731](https://github.com/gfx-rs/wgpu/issues/10731)) | Ask the author to fold [#10743](https://github.com/gfx-rs/wgpu/issues/10743) into [#10731](https://github.com/gfx-rs/wgpu/issues/10731) (same decision gate as [#10731](https://github.com/gfx-rs/wgpu/issues/10731)). |
-| [#10750](https://github.com/gfx-rs/wgpu/issues/10750) | Add opt-in static HDR metadata submission for Vulkan surfaces | 2026-10-27 | 34 | jimblandy | Needs a lot of work | Decide whether to accept a fully agentic PR with this API shape. If not, close it and point the author to a design issue. |
-| [#10697](https://github.com/gfx-rs/wgpu/issues/10697) | feat(naga, wgsl): Add `rayQueryGetCurrentTMax` function for ray queries | 2026-10-22 | 33 | jimblandy | Needs a bit of work | Decide whether `rayQueryGetCurrentTMax` is an API we want in the `wgpu_ray_query` extension (and ping jimblandy, who is assigned) |
-| [#10597](https://github.com/gfx-rs/wgpu/issues/10597) | naga: make Handle::from_usize public | 2026-10-12 | 30 | jimblandy, inner-daemons | Needs a bit of work | Ask jimblandy to decide yes or no in [#10088](https://github.com/gfx-rs/wgpu/issues/10088) with the use case from 2026-10-31; close the PR if the answer is no. |
-| [#10812](https://github.com/gfx-rs/wgpu/issues/10812) | [core] Add child texture concept that shares underlying data and subset… | 2026-11-02 | 28 | teoxoy | Needs a lot of work | Ping teoxoy to post the design feedback, starting with the double-free (old finding 1). |
-| [#10873](https://github.com/gfx-rs/wgpu/issues/10873) | Plumbing for external textures in SPIR-V backend | 2026-11-06 | 24 | jimblandy | Needs a bit of work | Assign a reviewer (for example, inner-daemons or the maintainer). |
-| [#10287](https://github.com/gfx-rs/wgpu/issues/10287) | [metal] fix BLAS transform layout, duplicate-intersection flag and ray… | 2026-09-08 | 10 | none | Needs a bit of work | Land [#11168](https://github.com/gfx-rs/wgpu/issues/11168) first, then ask acoliver to rebase and drop the duplicate-flag change; ask Vecvec to review the transform and culling fixes. |
-| [#10288](https://github.com/gfx-rs/wgpu/issues/10288) | [naga] fix validator panic on non-constant indexing of acceleration str… | 2026-09-08 | 10 | none | Needs a bit of work | Review the 6-line analyzer change and the Vulkan capability line; decide on the agent-disclosure policy for the acoliver PRs. |
-| [#10292](https://github.com/gfx-rs/wgpu/issues/10292) | [metal] synchronize acceleration structure builds with a seeded fence | 2026-09-09 | 10 | Vecvec | Needs a bit of work | Ask Vecvec to review and to confirm whether his phone race is the separate-command-buffer case; then close [#9645](https://github.com/gfx-rs/wgpu/issues/9645) in favour of this PR. |
-| [#11034](https://github.com/gfx-rs/wgpu/issues/11034) | [naga spv-out] Emit explicit layout decorations only on buffer types | 2026-11-20 | 10 | jimblandy | Needs a bit of work | Decide that this PR is the first step for [#7696](https://github.com/gfx-rs/wgpu/issues/7696) (see the note below), and ask hem4arya to rebase and add the payload address spaces. |
-| [#10811](https://github.com/gfx-rs/wgpu/issues/10811) | [naga msl-out] Fix clip distances in mesh shader vertex outputs | 2026-11-02 | 9 | none | Land as is | Review the 25-line change; ask for a rebase. |
-| [#11040](https://github.com/gfx-rs/wgpu/issues/11040) | fix(naga hlsl-out): Don't generate duplicate image query functions | 2026-11-21 | 9 | none | Needs a bit of work | Review, and ask the author to extend the normalization to storage formats that share an HLSL type. |
-| [#11042](https://github.com/gfx-rs/wgpu/issues/11042) | Msl const explicit padding | 2026-11-21 | 9 | none | Needs a bit of work | Ask the author to bound the padding output and limit it to `constant` initializers. |
-| [#11043](https://github.com/gfx-rs/wgpu/issues/11043) | Msl inline matrix const refs | 2026-11-21 | 9 | none | Land as is | Decide if the fix belongs in the MSL backend or in the SPIR-V frontend; if the backend is acceptable, approve after the rebase. |
-| [#11044](https://github.com/gfx-rs/wgpu/issues/11044) | fix(naga): limit inlined function size in validator | 2026-11-21 | 9 | none | Land as is | Decide the limit value, then approve. |
-| [#11045](https://github.com/gfx-rs/wgpu/issues/11045) | Make GLSL writer API match other backend APIs more closely | 2026-11-21 | 9 | none | Land as is | Decide if this API break goes into v31; if yes, approve. |
-| [#11047](https://github.com/gfx-rs/wgpu/issues/11047) | fix(naga): const-evaluate casts from f64, i64 and u64 | 2026-11-21 | 9 | none | Land as is | Review and ask for a rebase. Land it in either order with [#11124](https://github.com/gfx-rs/wgpu/issues/11124) (only `CHANGELOG.md` conflicts between them). |
-| [#11062](https://github.com/gfx-rs/wgpu/issues/11062) | fix(gles): present and use compute shaders with NVIDIA on X11 | 2026-11-21 | 9 | none | Needs a bit of work | Decide to take the version change from this PR and close [#11167](https://github.com/gfx-rs/wgpu/issues/11167), then ask for a PRIME-laptop test or accept the risk. |
-| [#11063](https://github.com/gfx-rs/wgpu/issues/11063) | feat(dx12, hlsl-out): Support `clip-distances` on DX12 | 2026-11-21 | 9 | none | Land as is | Ping ErichDonGubler for the requested review; ask the limit-bucket owner to confirm the `UPLEVEL` change. |
-| [#11064](https://github.com/gfx-rs/wgpu/issues/11064) | feat(gles, glsl-out): Support `clip-distances` on WebGL2 | 2026-11-21 | 9 | none | Land as is | Ping ErichDonGubler; ask the author for a manual browser check (Chrome has the extension) if no CI job covers it. |
-| [#11065](https://github.com/gfx-rs/wgpu/issues/11065) | vulkan: align VK_EXT_memory_budget checks with gpu-allocator | 2026-11-21 | 9 | none | Needs a bit of work | Assign a Vulkan hal reviewer (inner-daemons or teoxoy); it is the only open fix for [#9745](https://github.com/gfx-rs/wgpu/issues/9745). |
-| [#11067](https://github.com/gfx-rs/wgpu/issues/11067) | tests: set acceleration structure limits in BLAS/TLAS OOM tests | 2026-11-21 | 9 | none | Land as is | Review and merge (one file, 6 lines). |
-| [#11069](https://github.com/gfx-rs/wgpu/issues/11069) | [dx12] Free intermediate copy buffers through the allocator | 2026-11-21 | 9 | none | Land as is | Approve. |
-| [#11048](https://github.com/gfx-rs/wgpu/issues/11048) | Clean up naga WGSL enable extensions file | 2026-11-21 | 8 | none | Land as is | Ask ErichDonGubler about [#8237](https://github.com/gfx-rs/wgpu/issues/8237)'s use of `UnimplementedEnableExtension`, then review. |
-| [#11071](https://github.com/gfx-rs/wgpu/issues/11071) | [hal/dx12] Use native pointer alignment for pipeline stream subobjects | 2026-11-22 | 8 | none | Needs a bit of work | Decide on the agent policy for this PR; the code itself can land. |
-| [#11073](https://github.com/gfx-rs/wgpu/issues/11073) | HLSL/MSL: fix some mesh/task shader inputs used incorrectly with nested… | 2026-11-22 | 8 | none | Land as is | Ask the author to check the self-review box, then review. |
-| [#11075](https://github.com/gfx-rs/wgpu/issues/11075) | [hal] Don't reprocess overrides that wgpu-core already resolved | 2026-11-22 | 8 | none | Close | Comment that `process_overrides` already borrows on the second call (pipeline_constants.rs:98) and ask inner-daemons to close the PR or show the clone in a profile. |
-| [#11076](https://github.com/gfx-rs/wgpu/issues/11076) | [naga-types, wgpu-core-remote] Enable `allow_attributes` and `allow_att… | 2026-11-22 | 8 | none | Land as is | Approve. |
-| [#11081](https://github.com/gfx-rs/wgpu/issues/11081) | naga: enforce callee ordering on Statement::Call during handle validati… | 2026-11-22 | 8 | inner-daemons | Land as is | Approve and queue. It does not depend on [#11088](https://github.com/gfx-rs/wgpu/issues/11088). |
-| [#11080](https://github.com/gfx-rs/wgpu/issues/11080) | Add flags for tlas instances | 2026-11-22 | 7 | none | Needs a bit of work | Approve after the small fixes, and decide the landing order with [#11078](https://github.com/gfx-rs/wgpu/issues/11078). |
-| [#11088](https://github.com/gfx-rs/wgpu/issues/11088) | [naga/glsl-in] Topologically sort `Module::functions` and reject static… | 2026-11-23 | 7 | none | Needs a bit of work | Review after [#11081](https://github.com/gfx-rs/wgpu/issues/11081) or with it; they touch different files and can land in either order. |
-| [#11090](https://github.com/gfx-rs/wgpu/issues/11090) | Address the first instance offset being misused | 2026-11-23 | 7 | none | Land as is | Approve and queue; it is a high-impact DX12 fix with a collaborator approval and a third-party confirmation. |
-| [#11101](https://github.com/gfx-rs/wgpu/issues/11101) | fix(core): skip the redundant surface transition at present | 2026-11-23 | 7 | none | Needs a bit of work | Review the 19-line diff against finding 1 and ask the author for the test. |
-| [#11103](https://github.com/gfx-rs/wgpu/issues/11103) | fix(core): Fix typo in blend factor error message | 2026-11-23 | 7 | none | Land as is | Approve. |
-| [#11077](https://github.com/gfx-rs/wgpu/issues/11077) | Indirect trace rays | 2026-11-22 | 6 | none | Needs a bit of work | Ask Vecvec to re-review (the blocking item is fixed) and to say whether the compute-pass validation is acceptable. |
-| [#11107](https://github.com/gfx-rs/wgpu/issues/11107) | [wgpu-core] Enable `allow_attributes` and `allow_attributes_without_rea… | 2026-11-24 | 6 | none | Land as is | Approve. |
-| [#11108](https://github.com/gfx-rs/wgpu/issues/11108) | [naga wgsl-in] Report the texture_and_sampler_let language extension | 2026-11-24 | 6 | none | Land as is | Approve and queue. Land it before [#11140](https://github.com/gfx-rs/wgpu/issues/11140), and tell the [#11140](https://github.com/gfx-rs/wgpu/issues/11140) author to rebase to `1 << 6`. |
-| [#10992](https://github.com/gfx-rs/wgpu/issues/10992) | fix(vulkan): don't use timeline semaphores on Imagination's proprietary… | 2026-11-19 | 5 | none | Land as is | Queue it (`@mergifyio queue`). |
-| [#11117](https://github.com/gfx-rs/wgpu/issues/11117) | [naga spv-out] Polyfill 16-bit integer shader I/O without `StorageInput… | 2026-11-25 | 5 | none | Needs a bit of work | Rerun CI and review; it is close to "Land as is". |
-| [#11119](https://github.com/gfx-rs/wgpu/issues/11119) | [naga wgsl-in] Report `@group`/`@binding` on non-`var` declarations | 2026-11-25 | 5 | none | Land as is | Review; ask for a rebase. |
-| [#11118](https://github.com/gfx-rs/wgpu/issues/11118) | [msl-out] Fix `modf`/`frexp` using incorrect type names for output | 2026-11-25 | 4 | none | Needs a bit of work | Review; ask for the CHANGELOG move. |
-| [#11123](https://github.com/gfx-rs/wgpu/issues/11123) | fix(core): Validate all cmdbufs before deferred query set resolution | 2026-11-26 | 4 | none | Land as is | Approve. |
-| [#11124](https://github.com/gfx-rs/wgpu/issues/11124) | [naga] Reject out-of-range `f16` conversions in const-expressions | 2026-11-26 | 4 | none | Needs a bit of work | Ask the author for the spec range check and the template sections. Land it in either order with [#11047](https://github.com/gfx-rs/wgpu/issues/11047) (only `CHANGELOG.md` conflicts between them). |
-| [#10725](https://github.com/gfx-rs/wgpu/issues/10725) | fix(metal): Probe MSL support and add version controls | 2026-10-26 | 3 | andyleiserson | Needs a lot of work | Tell the author (or ask andyleiserson to tell the author) the result of the maintainers meeting of 2026-11-18. The proposal of 2026-11-16 also answers part of [#10731](https://github.com/gfx-rs/wgpu/issues/10731) and [#10743](https://github.com/gfx-rs/wgpu/issues/10743). |
-| [#10961](https://github.com/gfx-rs/wgpu/issues/10961) | Fix bitcasting packed vec3 struct field for MSL | 2026-11-15 | 3 | inner-daemons, andyleiserson | Needs a bit of work (rebase, then a member approval) | Ask andyleiserson to re-review and approve, and ask IsseW to rebase. |
-| [#11131](https://github.com/gfx-rs/wgpu/issues/11131) | [naga spv-out] Don't mark multisampled depth images as depth | 2026-11-27 | 3 | none | Needs a bit of work | Ask matthargett to rebase and confirm that he vouches for the change; then review. |
-| [#11132](https://github.com/gfx-rs/wgpu/issues/11132) | [naga spv-out] Don't give types that contain a bool a layout | 2026-11-27 | 3 | none | Close | Tell matthargett that [#11034](https://github.com/gfx-rs/wgpu/issues/11034) covers this bug (except task payloads), and ask him to test [#11034](https://github.com/gfx-rs/wgpu/issues/11034) on the Mali-G52. |
-| [#11133](https://github.com/gfx-rs/wgpu/issues/11133) | [hal vulkan] Work around Mali r20 zero-sized dispatch, depth-stencil la… | 2026-11-27 | 3 | none | Needs a bit of work | Tell the author to renumber against [#10991](https://github.com/gfx-rs/wgpu/issues/10991), then request a Vulkan hal review. |
-| [#11137](https://github.com/gfx-rs/wgpu/issues/11137) | fix(gles): honor indefinite fence waits | 2026-11-27 | 3 | none | Needs a bit of work | Review it and ask the author for the changelog line. |
-| [#11141](https://github.com/gfx-rs/wgpu/issues/11141) | [naga] Enable `allow_attributes` and `allow_attributes_without_reason`… | 2026-11-28 | 2 | none | Land as is | Approve. |
-| [#11155](https://github.com/gfx-rs/wgpu/issues/11155) | [naga] Implement wgpu_int64 enable extension | 2026-11-28 | 2 | none | Needs a bit of work | Decide whether to gate `i64`/`u64` for v31. If yes, land [#11048](https://github.com/gfx-rs/wgpu/issues/11048) first and ask the author to rebase and rewrite the description. |
-| [#11157](https://github.com/gfx-rs/wgpu/issues/11157) | naga: read GLSL.std.450 integer ops with the opcode's signedness in spv… | 2026-11-28 | 2 | none | Needs a bit of work | Decide if the agent-written PR is acceptable; if yes, review the 80-line change. |
-| [#10875](https://github.com/gfx-rs/wgpu/issues/10875) | metal: Lose the device when a command buffer fails | 2026-11-07 | 1 | andyleiserson | Needs a bit of work | Decide whether the iOS background-execution error loses the device, and ask andyleiserson to review [#11169](https://github.com/gfx-rs/wgpu/issues/11169) first. |
-| [#11078](https://github.com/gfx-rs/wgpu/issues/11078) | Raytracing acceleration structure refits | 2026-11-22 | 1 | none | Land as is | Ask Vecvec (requested reviewer, ray tracing owner) to review the API shape first, before a line review of the 1334-line test. |
-| [#11128](https://github.com/gfx-rs/wgpu/issues/11128) | Add a safe import of a linear DMA-buf plane as a read-only texture | 2026-11-26 | 1 | none | Needs a lot of work | Cwfitzgerald confirms inner-daemons' position on the safety claim, so the author does not rework in the wrong direction. |
-| [#11129](https://github.com/gfx-rs/wgpu/issues/11129) | core: lazily initialize default external texture parameters | 2026-11-26 | 1 | none | Needs a bit of work | Ask simzy39 to check the self-review box or say which parts they do not vouch for. |
-| [#11130](https://github.com/gfx-rs/wgpu/issues/11130) | hal(dx12): separate transient and general suballocation pools | 2026-11-26 | 1 | none | Needs a bit of work | Post the decision on the two-pool design. |
-| [#11153](https://github.com/gfx-rs/wgpu/issues/11153) | tests: accept usable Suboptimal frames after surface reconfiguration | 2026-11-28 | 1 | none | Land as is | Approve. |
-| [#11164](https://github.com/gfx-rs/wgpu/issues/11164) | fix(naga): parse `--` in expressions as two minus signs | 2026-11-29 | 1 | none | Land as is | Review; ask for a rebase. |
-| [#11165](https://github.com/gfx-rs/wgpu/issues/11165) | fix(naga): let `const_assert` conditions accepts parenthesized subexpre… | 2026-11-29 | 1 | none | Land as is | Approve after the rebase. |
-| [#11166](https://github.com/gfx-rs/wgpu/issues/11166) | [naga] Enable `allow_attributes` and `allow_attributes_without_reason`… | 2026-11-29 | 1 | none | Needs a bit of work | Ask atorcam102 to use the `msl_out` alias. |
-| [#11167](https://github.com/gfx-rs/wgpu/issues/11167) | gles/egl: request the newest desktop GL version | 2026-11-29 | 1 | none | Close | Close in favor of [#11062](https://github.com/gfx-rs/wgpu/issues/11062), with thanks; the author offered this. |
-| [#11168](https://github.com/gfx-rs/wgpu/issues/11168) | Fix raytracing NO_DUPLICATE_ANY_HIT_INVOCATION on metal | 2026-11-29 | 1 | none | Land as is | Queue it. |
-| [#11169](https://github.com/gfx-rs/wgpu/issues/11169) | Complete outstanding work when the hal reports device loss during poll | 2026-11-29 | 1 | none | Needs a bit of work | Ask the author to rebase, then ask andyleiserson to review, since he asked for the split. |
-| [#10676](https://github.com/gfx-rs/wgpu/issues/10676) | [naga] Check out-of-bounds `let` indices at runtime instead of rejectin… | 2026-10-20 | 0 | jimblandy | Needs a bit of work | Review the PR yourself or assign a naga back-end reviewer (teoxoy or jimblandy; jimblandy is assigned and was pinged on 2026-11-30). Tell the author to fix finding 5. |
-| [#11104](https://github.com/gfx-rs/wgpu/issues/11104) | [naga/spv-out] Emit FPRoundingMode RTE on direct f16 storage stores | 2026-11-23 | 0 | none | Close | Reply with the decision. The recommendation is to close, in agreement with inner-daemons. |
-| [#11120](https://github.com/gfx-rs/wgpu/issues/11120) | feat(remote): prepare Firefox raytracing enablement by remoting experim… | 2026-11-25 | 0 | none | Needs a lot of work | Reply that the ownership validation (the part removed on 2026-11-30) is a precondition, not a separate topic, and ask for an unsafe opt-in instead of a safe instance flag; loop in a Firefox WebGPU maintainer. |
-| [#11180](https://github.com/gfx-rs/wgpu/issues/11180) | Fix performance decrease with dynamically indexed const arrays on glsl… | 2026-11-30 | 0 | none | Needs a bit of work | Tell the author that the approach is acceptable and ask for the test. |
-| [#11181](https://github.com/gfx-rs/wgpu/issues/11181) | gles/egl: request EGL_BACK_BUFFER for Wayland windows | 2026-11-30 | 0 | none | Needs a bit of work | Answer the author's question (Wayland only is the smaller risk) and ask for a changelog line. |
-| [#11182](https://github.com/gfx-rs/wgpu/issues/11182) | [tests, deno_webgpu, benches, naga-test, xtask] Enable `allow_attribute… | 2026-11-30 | 0 | none | Land as is | Approve. |
-
-### Waiting on the author (20)
-
-| PR | Title | Opened | Waiting (days) | Assignee | Verdict | Next step |
-|---|---|---|---|---|---|---|
-| [#9645](https://github.com/gfx-rs/wgpu/issues/9645) | [metal] synchronize acceleration structure builds using fences | 2026-06-04 | 160 | Vecvec | Close | Ask Vecvec to review [#10292](https://github.com/gfx-rs/wgpu/issues/10292) and to say if the phone race is the separate-command-buffer case. Close this PR when [#10292](https://github.com/gfx-rs/wgpu/issues/10292) lands, with thanks to jtbirdsell. |
-| [#10629](https://github.com/gfx-rs/wgpu/issues/10629) | Vulkan multi-planar DMA-buf import support | 2026-10-15 | 46 | jimblandy | Needs a bit of work | Ping author (is it ready for review? add the tests). |
-| [#9940](https://github.com/gfx-rs/wgpu/issues/9940) | fix(naga): Additional cases of vector flattening | 2026-07-24 | 40 | jimblandy | Needs a bit of work | Ping author (andyleiserson) on jimblandy's two 2026-10-21 threads. |
-| [#10515](https://github.com/gfx-rs/wgpu/issues/10515) | Fix support for Emscripten (v6.0.10+) by making it use `web-sys` | 2026-10-02 | 34 | ErichDonGubler | Needs a lot of work | Ping author. Ask whether they plan option 1. If not, close it in favour of a maintainer or community PR (DouglasDwyer has a prototype branch; grovesNL prototyped option 1). |
-| [#10796](https://github.com/gfx-rs/wgpu/issues/10796) | fix(hlsl-out): handle overflowing storage buffer offsets | 2026-10-31 | 21 | inner-daemons | Needs a bit of work | Ask the author to rebase and answer the inline comment; mention finding 1 as a follow-up. |
-| [#10661](https://github.com/gfx-rs/wgpu/issues/10661) | naga: Fix process_overrides panic on anonymous overrides | 2026-10-18 | 14 | jimblandy | Needs a bit of work | Ping author (SAY-5) about the requested snapshot test. If the author does not reply, take over (the change is about 50 lines). |
-| [#10289](https://github.com/gfx-rs/wgpu/issues/10289) | [metal] advertise extended vertex formats and acceleration structure bi… | 2026-09-08 | 5 | Vecvec | Needs a bit of work | None for the maintainer until acoliver splits the PR; then Vecvec decides on the vertex formats with matthargett's device results. |
-| [#11140](https://github.com/gfx-rs/wgpu/issues/11140) | [naga wgsl-in] Implement the `swizzle_assignment` language extension | 2026-11-27 | 3 | none | Needs a bit of work | Ask the author for the LLM Use section and the self-review box; then assign a naga reviewer. |
-| [#11134](https://github.com/gfx-rs/wgpu/issues/11134) | [deno] Don't panic on a lost device, and resolve device.lost after dest… | 2026-11-27 | 2 | none | Needs a bit of work | Tell the author that [#11169](https://github.com/gfx-rs/wgpu/issues/11169) completes the callbacks in wgpu-core, and ask him to rebase on it and follow sagudev's comment. |
-| [#11091](https://github.com/gfx-rs/wgpu/issues/11091) | fix: return a SPIR-V writer error for unsupported pointer arguments | 2026-11-23 | 1 | none | Needs a lot of work | Wait for the rework; ask for the agent-disclosure boxes at the same time. |
-| [#11122](https://github.com/gfx-rs/wgpu/issues/11122) | vulkan: request VK_KHR_portability_enumeration on all platforms | 2026-11-25 | 1 | inner-daemons | Needs a bit of work | Ask inner-daemons if finding 1 changes the approval, and ask the author for the fmt fix. |
-| [#11135](https://github.com/gfx-rs/wgpu/issues/11135) | [hal vulkan] Fail the pipeline, not the device, when the driver rejects… | 2026-11-27 | 1 | none | Needs a bit of work | Ask the author to fix the dead-code error, then ping inner-daemons, who agreed that pipeline rejection should fail only the pipeline. |
-| [#11152](https://github.com/gfx-rs/wgpu/issues/11152) | hal(dx12): return allocations when resource creation fails | 2026-11-28 | 1 | none | Needs a bit of work | Ask the author to fix the test under `internal_error_panic` and to make the fixture smaller. |
-| [#11170](https://github.com/gfx-rs/wgpu/issues/11170) | Ray query tests | 2026-11-29 | 1 | none | Needs a bit of work | Ask Vecvec to drop `using_minimum_supported_ray_tracing_pipeline_values()` so that the test runs on Metal and DX12. |
-| [#11171](https://github.com/gfx-rs/wgpu/issues/11171) | [hlsl] Just set the tracker to be initialized instead of or-ing it. | 2026-11-29 | 1 | none | Needs a bit of work | Ask for a CHANGELOG entry, then approve. |
-| [#9876](https://github.com/gfx-rs/wgpu/issues/9876) | Query Subgroup Size on Metal | 2026-07-15 | 0 | teoxoy | Needs a bit of work | Decide with teoxoy if the query needs a feature, then tell the author. teoxoy is the reviewer; jimblandy does not need to review. |
-| [#10775](https://github.com/gfx-rs/wgpu/issues/10775) | feat(hal/dx12): Extension to restrict enumeration to a specific adapter… | 2026-10-28 | 0 | jimblandy, teoxoy | Needs a bit of work (a design decision is open; the code is in good shape) | Tell andyleiserson and teoxoy which safety mechanism to use (dedicated token or unsafe `set`), so that the thread can close. |
-| [#10831](https://github.com/gfx-rs/wgpu/issues/10831) | Fix truncated trace playback ([#1620](https://github.com/gfx-rs/wgpu/issues/1620)) | 2026-11-03 | 0 | andyleiserson | Needs a bit of work. Policy question first. | Decide the agent-account question. Then ask the author to make the record-separator change. |
-| [#10866](https://github.com/gfx-rs/wgpu/issues/10866) | Detach GLES renderbuffers when reusing draw framebuffers | 2026-11-06 | 0 | teoxoy | Needs a bit of work | None for you. teoxoy has the PR. Wait for the author, then re-queue. |
-| [#11049](https://github.com/gfx-rs/wgpu/issues/11049) | [core] Apply default feature level on features and limits | 2026-11-21 | 0 | teoxoy | Needs a bit of work | Ask sagudev to answer teoxoy's comment with a concrete rule for the native-only limits, and to include `max_non_sampler_bindings` in it. |
-
----
-
-# Priority 3: all other items
-
-## Your own PRs
-
-| PR | State | Next step |
-|---|---|---|
-| [#10959](https://github.com/gfx-rs/wgpu/issues/10959) | Indirect draw validation panic on noop. Approved by andyleiserson on 2026-11-16, CI green | Queue it. His question about where the test lives has no reply. |
-| [#11051](https://github.com/gfx-rs/wgpu/issues/11051) (draft) | Multiview load and store operations only on masked layers. CI green. Has conflicts. The DX12 part is only compile-checked | Rebase and undraft. Tell inner-daemons which of [#11051](https://github.com/gfx-rs/wgpu/issues/11051) and [#10804](https://github.com/gfx-rs/wgpu/issues/10804) has the layer tracking. High importance. |
-| [#11052](https://github.com/gfx-rs/wgpu/issues/11052) (draft) | Keep indirect validation flags out of the offset words; a workaround for a Metal compiler bug on M5 GPUs. CI green | Run it on the M5 machine, then undraft. |
-| [#11053](https://github.com/gfx-rs/wgpu/issues/11053) (draft) | macOS test expectations for macOS 27 and MoltenVK 1.4.2. CI green | Undraft; one review. |
-| [#11109](https://github.com/gfx-rs/wgpu/issues/11109) (draft) | Switch CI to Blacksmith runners. Has conflicts. The head is a "DEBUG: cache-hot test (do not merge)" commit | nazar-pc asked that forks keep the GitHub runners (use Blacksmith only if the owner is `gfx-rs`); you agreed, and the change is not in the PR. |
-| [#10983](https://github.com/gfx-rs/wgpu/issues/10983) (draft) | Changelog fragment tooling. CI green | Self-review, check the box, mark it ready. Can land before v31. |
-| [#10984](https://github.com/gfx-rs/wgpu/issues/10984) (draft) | Switch to changelog fragments after v31. Mac CI red from a Metal poll timeout (infrastructure) | After v31 and [#10983](https://github.com/gfx-rs/wgpu/issues/10983). |
-| [#10354](https://github.com/gfx-rs/wgpu/issues/10354) (draft) | `debug_printf_output` times out on Mac aarch64 Metal | Skip or expect the test on Metal. Waits on [#9389](https://github.com/gfx-rs/wgpu/issues/9389). |
-| [#9794](https://github.com/gfx-rs/wgpu/issues/9794), [#9853](https://github.com/gfx-rs/wgpu/issues/9853), [#10396](https://github.com/gfx-rs/wgpu/issues/10396) (drafts) | Stalled | [#10396](https://github.com/gfx-rs/wgpu/issues/10396) has the empty template description. |
-
-## Drafts assigned to you (2)
-
-| PR | State | Recommended action |
-|---|---|---|
-| [#10016](https://github.com/gfx-rs/wgpu/issues/10016) | Stalled since 2026-09-27 | Decide whether the Vulkan memory model is split out (inner-daemons wants it split, kvark does not). |
-| [#9053](https://github.com/gfx-rs/wgpu/issues/9053) | The branch has 4 commits, one of them for `TextureDescriptor`, as you asked. Has conflicts | Ask the author to answer your review of 2026-08-14 and to rebase. The 12 findings were not checked again. [#11089](https://github.com/gfx-rs/wgpu/issues/11089) is stacked on it. |
-
-## Other drafts (41)
-
-**Close to ready; ask the author to undraft (7):** [#11037](https://github.com/gfx-rs/wgpu/issues/11037) (vector flattening in the front ends; high importance, see "Must land"), [#11058](https://github.com/gfx-rs/wgpu/issues/11058) (HLSL `matCx2` miscompile, [#10658](https://github.com/gfx-rs/wgpu/issues/10658); the smallest fix of the naga stack that can land alone), [#11079](https://github.com/gfx-rs/wgpu/issues/11079) (GLSL reflection refactor; review it with [#11045](https://github.com/gfx-rs/wgpu/issues/11045)), [#10409](https://github.com/gfx-rs/wgpu/issues/10409) (the root of the naga pass stack; after [#11045](https://github.com/gfx-rs/wgpu/issues/11045)), [#9512](https://github.com/gfx-rs/wgpu/issues/9512) (approved by andyleiserson in May; has a conflict), [#9909](https://github.com/gfx-rs/wgpu/issues/9909) (two approvals; CI red; needs a rebase), [#10790](https://github.com/gfx-rs/wgpu/issues/10790) (dx12 driver-reported size; decide if the `texture_from_raw` signature change is acceptable).
-
-**Need your decision (13):**
-- [#8480](https://github.com/gfx-rs/wgpu/issues/8480): is `set_web_canvas_size` the accepted API?
-- [#8849](https://github.com/gfx-rs/wgpu/issues/8849): do you want an `AnyError`-style wrapper?
-- [#8954](https://github.com/gfx-rs/wgpu/issues/8954): which Metal import fix? kvark was asked and did not answer.
-- [#9353](https://github.com/gfx-rs/wgpu/issues/9353): opt-in flag for explicit passthrough binding indices, or wait for precompiled shaders?
-- [#9809](https://github.com/gfx-rs/wgpu/issues/9809): `WriteOnly` volatile writes without `const fn`?
-- [#9888](https://github.com/gfx-rs/wgpu/issues/9888): policy on repro examples that CI cannot run.
-- [#9975](https://github.com/gfx-rs/wgpu/issues/9975): does the CTS time budget allow it?
-- [#10355](https://github.com/gfx-rs/wgpu/issues/10355): an inline pass in naga (stacked on [#10409](https://github.com/gfx-rs/wgpu/issues/10409)).
-- [#10804](https://github.com/gfx-rs/wgpu/issues/10804): multiview fixes; choose between it and your [#11051](https://github.com/gfx-rs/wgpu/issues/11051) for the per-layer initialization. CI red, has conflicts.
-- [#10852](https://github.com/gfx-rs/wgpu/issues/10852): accept a new download action and Mergify retry change, or ask for a smaller PR?
-- [#11054](https://github.com/gfx-rs/wgpu/issues/11054): WGSL parse error tests as snapshot files; the author calls it a proposal.
-- [#11106](https://github.com/gfx-rs/wgpu/issues/11106): drop-based hal wrappers in wgpu-core against resource leaks ([#10159](https://github.com/gfx-rs/wgpu/issues/10159)); the author asks for a design answer first.
-- [#11173](https://github.com/gfx-rs/wgpu/issues/11173): about 14000 changed lines for implicit-layout SPIR-V types by an outside contributor, with no design discussion and no agent-disclosure boxes. Ask for a design issue and a split.
-
-**Ping the author (7):** [#9023](https://github.com/gfx-rs/wgpu/issues/9023), [#9380](https://github.com/gfx-rs/wgpu/issues/9380), [#9485](https://github.com/gfx-rs/wgpu/issues/9485), [#9894](https://github.com/gfx-rs/wgpu/issues/9894), [#10008](https://github.com/gfx-rs/wgpu/issues/10008), [#10282](https://github.com/gfx-rs/wgpu/issues/10282), [#10774](https://github.com/gfx-rs/wgpu/issues/10774).
-
-**Nothing to do (14):** [#9843](https://github.com/gfx-rs/wgpu/issues/9843) and [#11056](https://github.com/gfx-rs/wgpu/issues/11056) (experiments that the author does not want merged), [#9863](https://github.com/gfx-rs/wgpu/issues/9863) (blocked upstream), [#10304](https://github.com/gfx-rs/wgpu/issues/10304) (the author splits it), [#10403](https://github.com/gfx-rs/wgpu/issues/10403) (waits on a glow release), [#10783](https://github.com/gfx-rs/wgpu/issues/10783) (waits on [gpuweb/cts#4723](https://github.com/gpuweb/cts/issues/4723)), [#10803](https://github.com/gfx-rs/wgpu/issues/10803), [#10806](https://github.com/gfx-rs/wgpu/issues/10806), [#10673](https://github.com/gfx-rs/wgpu/issues/10673) (the author made it a draft until [#10800](https://github.com/gfx-rs/wgpu/issues/10800) lands), [#11046](https://github.com/gfx-rs/wgpu/issues/11046) (zero-init pass; waits on [#10409](https://github.com/gfx-rs/wgpu/issues/10409)), [#11055](https://github.com/gfx-rs/wgpu/issues/11055) (naga reflection), [#11070](https://github.com/gfx-rs/wgpu/issues/11070), [#11074](https://github.com/gfx-rs/wgpu/issues/11074) (integration branch of the naga stack), [#11089](https://github.com/gfx-rs/wgpu/issues/11089) (stacked on [#9053](https://github.com/gfx-rs/wgpu/issues/9053); CI red).
-
-## Renovate PRs (9)
-
-| PR | Update | CI | Action |
-|---|---|---|---|
-| [#11084](https://github.com/gfx-rs/wgpu/issues/11084), [#11085](https://github.com/gfx-rs/wgpu/issues/11085), [#11175](https://github.com/gfx-rs/wgpu/issues/11175) | Action patch versions | green | Merge. |
-| [#11087](https://github.com/gfx-rs/wgpu/issues/11087) | `Cargo.lock` refresh (transitive `jiff` 1.0) | green | Merge. |
-| [#11174](https://github.com/gfx-rs/wgpu/issues/11174) | CTS digest | green | Merge; `fail.lst` can need edits after a CTS run. |
-| [#11176](https://github.com/gfx-rs/wgpu/issues/11176) | `libloading` 0.9 | red (18 failed) | Do not merge. wgpu-hal needs code changes. |
-| [#11177](https://github.com/gfx-rs/wgpu/issues/11177), [#11178](https://github.com/gfx-rs/wgpu/issues/11178) | `windows-core` and `windows-result` 0.100 | red | Do not merge. They need one grouped update of all `windows` crates. |
-| [#11179](https://github.com/gfx-rs/wgpu/issues/11179) | `bincode` 3 | red (56 failed) | Do not merge. 3.0.0 has no `serde` feature, which `wgpu-benchmark` uses. Close it or ignore the major version. |
+| PR | Title | Author | State | Next step |
+|---|---|---|---|---|
+| [#9053](https://github.com/gfx-rs/wgpu/issues/9053) | Host texture copies | inner-daemons | has conflicts; CI green | Ask the author to answer the 2026-08-14 review and to rebase. Do not spend review time before that. |
+| [#10016](https://github.com/gfx-rs/wgpu/issues/10016) | Emit spec-compliant SPIR-V under the Vulkan memory model, volatile supp… | kvark | has conflicts; CI green | Maintainer decision on splitting VMM; author rebases, resolves the open threads (image operands or downgrade "Closes", fence uniformity, MSL `OpMemoryBarrier` regression), and marks the PR ready. |
 
 ## Issues assigned to you (3)
 
 | Issue | Recommended action |
 |---|---|
 | [#10622](https://github.com/gfx-rs/wgpu/issues/10622) Encourage PR rationales | Ask kpreid to send the PR, and link CONTRIBUTING "designing new features". |
-| [#9125](https://github.com/gfx-rs/wgpu/issues/9125) Actions job limits | GitHub raised the limit to 40 on 2026-09-17. Reply with the result, then keep the issue open for 60 plus cache storage, or close it as partly resolved. [#11109](https://github.com/gfx-rs/wgpu/issues/11109) changes the question. |
-| [#8354](https://github.com/gfx-rs/wgpu/issues/8354) DXGI swapchain for Vulkan | [#8388](https://github.com/gfx-rs/wgpu/issues/8388) merged on 2026-11-25. Tick its box and state the rollout plan (default early in a release cycle). |
+| [#9125](https://github.com/gfx-rs/wgpu/issues/9125) Actions job limits | GitHub raised the limit to 40 on 2026-09-17. Reply with the result, then keep the issue open for 60 plus cache storage, or close it as partly resolved. [#11109](https://github.com/gfx-rs/wgpu/issues/11109) (merged) moved CI to Blacksmith runners, which changes the question. |
+| [#8354](https://github.com/gfx-rs/wgpu/issues/8354) DXGI swapchain for Vulkan | [#8388](https://github.com/gfx-rs/wgpu/issues/8388) merged on 2026-11-25. Tick its box and state the rollout plan. |
+
+---
+
+# By other people (132)
+
+These PRs are not assigned to you and do not request your review. The Renovate PRs are all here; [#11085](https://github.com/gfx-rs/wgpu/issues/11085) is assigned to you.
+
+### Waiting on a maintainer (71)
+
+| PR | Title | Opened | Waiting (days) | Assignee | Verdict | Next step |
+|---|---|---|---|---|---|---|
+| [#10600](https://github.com/gfx-rs/wgpu/issues/10600) | refactor(naga spv-out): Add wrapped function preamble helper | 2026-10-12 | 39 | jimblandy | Land as is | Ask jimblandy to review; the code compiles on trunk and CI is green. |
+| [#10731](https://github.com/gfx-rs/wgpu/issues/10731) | fix(metal): Work around legacy Intel compute compiler failures | 2026-10-26 | 39 | andyleiserson | Needs a lot of work | Decide whether wgpu carries OCLP-only Intel compiler workarounds; if yes, tell the author to gate the probe and codegen like [#10725](https://github.com/gfx-rs/wgpu/issues/10725) and ask andyleiserson to review, if no, close it and [#10743](https://github.com/gfx-rs/wgpu/issues/10743). |
+| [#10743](https://github.com/gfx-rs/wgpu/issues/10743) | fix(metal): Cache Intel workgroup-size compiler probes | 2026-10-26 | 39 | andyleiserson | Needs a lot of work (blocked on [#10731](https://github.com/gfx-rs/wgpu/issues/10731)) | With the [#10731](https://github.com/gfx-rs/wgpu/issues/10731) decision, ask the author to fold this PR into [#10731](https://github.com/gfx-rs/wgpu/issues/10731). |
+| [#10750](https://github.com/gfx-rs/wgpu/issues/10750) | Add opt-in static HDR metadata submission for Vulkan surfaces | 2026-10-27 | 38 | jimblandy | Needs a lot of work | Decide whether to accept a fully agentic PR with this API shape. If not, close it and point the author to a design issue. |
+| [#10697](https://github.com/gfx-rs/wgpu/issues/10697) | feat(naga, wgsl): Add `rayQueryGetCurrentTMax` function for ray queries | 2026-10-22 | 37 | Vecvec | Needs a bit of work | Decide whether `rayQueryGetCurrentTMax` is an API we want in the `wgpu_ray_query` extension, and ping jimblandy, who is assigned. |
+| [#10597](https://github.com/gfx-rs/wgpu/issues/10597) | naga: make Handle::from_usize public | 2026-10-12 | 34 | jimblandy, inner-daemons | Needs a bit of work | Ask jimblandy to decide yes or no in [#10088](https://github.com/gfx-rs/wgpu/issues/10088) with the use case from 2026-10-31; close the PR if the answer is no. |
+| [#10812](https://github.com/gfx-rs/wgpu/issues/10812) | [core] Add child texture concept that shares underlying data and subset… | 2026-11-02 | 32 | teoxoy | Needs a lot of work | Ping teoxoy to post the design feedback, starting with the double-free of the shared clear views. |
+| [#10873](https://github.com/gfx-rs/wgpu/issues/10873) | Plumbing for external textures in SPIR-V backend | 2026-11-06 | 28 | jimblandy | Needs a bit of work | Assign a reviewer (for example inner-daemons, or you). |
+| [#10287](https://github.com/gfx-rs/wgpu/issues/10287) | [metal] fix BLAS transform layout, duplicate-intersection flag and ray… | 2026-09-08 | 14 | none | Needs a bit of work | Ask acoliver to rebase on trunk, which has [#11168](https://github.com/gfx-rs/wgpu/issues/11168), and to drop the duplicate-flag change; ask Vecvec to review the transform and culling fixes. |
+| [#10288](https://github.com/gfx-rs/wgpu/issues/10288) | [naga] fix validator panic on non-constant indexing of acceleration str… | 2026-09-08 | 14 | none | Needs a bit of work | Review the 6-line analyzer change and the Vulkan capability line; decide on the agent-disclosure policy for the acoliver PRs. |
+| [#10292](https://github.com/gfx-rs/wgpu/issues/10292) | [metal] synchronize acceleration structure builds with a seeded fence | 2026-09-09 | 14 | Vecvec | Needs a bit of work | Ask Vecvec to review and to confirm whether his phone race is the separate-command-buffer case; then close [#9645](https://github.com/gfx-rs/wgpu/issues/9645) in favor of this PR. |
+| [#11034](https://github.com/gfx-rs/wgpu/issues/11034) | [naga spv-out] Emit explicit layout decorations only on buffer types | 2026-11-20 | 14 | jimblandy | Needs a bit of work | Decide that this PR is the first step for [#7696](https://github.com/gfx-rs/wgpu/issues/7696) (see the note below), and ask hem4arya to rebase and add the payload address spaces. |
+| [#11042](https://github.com/gfx-rs/wgpu/issues/11042) | Msl const explicit padding | 2026-11-21 | 13 | none | Needs a bit of work | Ask the author to bound the padding output and limit it to `constant` initializers. |
+| [#11043](https://github.com/gfx-rs/wgpu/issues/11043) | Msl inline matrix const refs | 2026-11-21 | 13 | none | Land as is | Decide if the fix belongs in the MSL backend or in the SPIR-V frontend; if the backend is acceptable, approve after the rebase. |
+| [#11045](https://github.com/gfx-rs/wgpu/issues/11045) | Make GLSL writer API match other backend APIs more closely | 2026-11-21 | 13 | andyleiserson | Land as is | Ask andyleiserson to review it after [#11211](https://github.com/gfx-rs/wgpu/issues/11211) lands, so that the rebase happens once. |
+| [#11047](https://github.com/gfx-rs/wgpu/issues/11047) | fix(naga): const-evaluate casts from f64, i64 and u64 | 2026-11-21 | 13 | andyleiserson | Land as is | Review and ask for a rebase. Land it in either order with [#11124](https://github.com/gfx-rs/wgpu/issues/11124) (only `CHANGELOG.md` conflicts between them). |
+| [#11065](https://github.com/gfx-rs/wgpu/issues/11065) | vulkan: align VK_EXT_memory_budget checks with gpu-allocator | 2026-11-21 | 13 | andyleiserson | Needs a bit of work | Ask andyleiserson to start the review of memory_budget.rs, starting with the decision on copying the gpu-allocator type selection. |
+| [#11071](https://github.com/gfx-rs/wgpu/issues/11071) | [hal/dx12] Use native pointer alignment for pipeline stream subobjects | 2026-11-22 | 12 | Wumpf | Needs a bit of work | Decide on the agent policy for this PR; the code itself can land. |
+| [#11075](https://github.com/gfx-rs/wgpu/issues/11075) | [hal] Don't reprocess overrides that wgpu-core already resolved | 2026-11-22 | 12 | Wumpf | Close | Comment that process_overrides already borrows on the second call and ask inner-daemons to close the PR or show the clone in a profile. |
+| [#11076](https://github.com/gfx-rs/wgpu/issues/11076) | [naga-types, wgpu-core-remote] Enable `allow_attributes` and `allow_att… | 2026-11-22 | 12 | andyleiserson | Land as is | Approve. |
+| [#11088](https://github.com/gfx-rs/wgpu/issues/11088) | [naga/glsl-in] Topologically sort `Module::functions` and reject static… | 2026-11-23 | 11 | inner-daemons | Needs a bit of work | Ask inner-daemons to review it together with [#11081](https://github.com/gfx-rs/wgpu/issues/11081); they can land in either order. |
+| [#11107](https://github.com/gfx-rs/wgpu/issues/11107) | [wgpu-core] Enable `allow_attributes` and `allow_attributes_without_rea… | 2026-11-24 | 10 | andyleiserson | Land as is | Approve. |
+| [#11118](https://github.com/gfx-rs/wgpu/issues/11118) | [msl-out] Fix `modf`/`frexp` using incorrect type names for output | 2026-11-25 | 8 | jimblandy | Needs a bit of work | Review; ask for the CHANGELOG move. |
+| [#11124](https://github.com/gfx-rs/wgpu/issues/11124) | [naga] Reject out-of-range `f16` conversions in const-expressions | 2026-11-26 | 8 | none | Needs a bit of work | Ask the author for the spec range check and the template sections. Land it in either order with [#11047](https://github.com/gfx-rs/wgpu/issues/11047) (only `CHANGELOG.md` conflicts between them). |
+| [#11131](https://github.com/gfx-rs/wgpu/issues/11131) | [naga spv-out] Don't mark multisampled depth images as depth | 2026-11-27 | 7 | none | Needs a bit of work | Ask matthargett to rebase and confirm that he vouches for the change; then review. |
+| [#11132](https://github.com/gfx-rs/wgpu/issues/11132) | [naga spv-out] Don't give types that contain a bool a layout | 2026-11-27 | 7 | none | Close | Tell matthargett that [#11034](https://github.com/gfx-rs/wgpu/issues/11034) covers this bug (except task payloads), and ask him to test [#11034](https://github.com/gfx-rs/wgpu/issues/11034) on the Mali-G52. |
+| [#11133](https://github.com/gfx-rs/wgpu/issues/11133) | [hal vulkan] Work around Mali r20 zero-sized dispatch, depth-stencil la… | 2026-11-27 | 7 | none | Needs a bit of work | Tell the author to renumber against [#10991](https://github.com/gfx-rs/wgpu/issues/10991), then request a Vulkan hal review. |
+| [#11137](https://github.com/gfx-rs/wgpu/issues/11137) | fix(gles): honor indefinite fence waits | 2026-11-27 | 7 | none | Needs a bit of work | Review it and ask the author for the changelog line. |
+| [#11141](https://github.com/gfx-rs/wgpu/issues/11141) | [naga] Enable `allow_attributes` and `allow_attributes_without_reason`… | 2026-11-28 | 6 | none | Land as is | Approve. |
+| [#11155](https://github.com/gfx-rs/wgpu/issues/11155) | [naga] Implement wgpu_int64 enable extension | 2026-11-28 | 6 | none | Needs a bit of work | Decide whether to gate `i64`/`u64`. If yes, land [#11048](https://github.com/gfx-rs/wgpu/issues/11048) first and ask the author to rebase and rewrite the description. |
+| [#11157](https://github.com/gfx-rs/wgpu/issues/11157) | naga: read GLSL.std.450 integer ops with the opcode's signedness in spv… | 2026-11-28 | 6 | none | Needs a bit of work | Decide if the agent-written PR is acceptable; if yes, review the 80-line change. |
+| [#10875](https://github.com/gfx-rs/wgpu/issues/10875) | metal: Lose the device when a command buffer fails | 2026-11-07 | 5 | andyleiserson | Needs a bit of work | Decide whether the iOS background-execution error loses the device, and ask andyleiserson to review [#11169](https://github.com/gfx-rs/wgpu/issues/11169) first. |
+| [#11078](https://github.com/gfx-rs/wgpu/issues/11078) | Raytracing acceleration structure refits | 2026-11-22 | 5 | Vecvec | Land as is | Ask Vecvec (requested reviewer, ray tracing owner) to review the API shape first, before a line review of the 1334-line test. |
+| [#11129](https://github.com/gfx-rs/wgpu/issues/11129) | core: lazily initialize default external texture parameters | 2026-11-26 | 5 | none | Needs a bit of work | Ask simzy39 to check the self-review box or say which parts they do not vouch for. |
+| [#11130](https://github.com/gfx-rs/wgpu/issues/11130) | hal(dx12): separate transient and general suballocation pools | 2026-11-26 | 5 | none | Needs a bit of work | Post the decision on the two-pool design. |
+| [#11152](https://github.com/gfx-rs/wgpu/issues/11152) | hal(dx12): return allocations when resource creation fails | 2026-11-28 | 5 | none | Needs a bit of work | Review the rollback logic and decide on the hand-built WARP fixture. |
+| [#11153](https://github.com/gfx-rs/wgpu/issues/11153) | tests: accept usable Suboptimal frames after surface reconfiguration | 2026-11-28 | 5 | none | Land as is | Approve. |
+| [#11164](https://github.com/gfx-rs/wgpu/issues/11164) | fix(naga): parse `--` in expressions as two minus signs | 2026-11-29 | 5 | none | Land as is | Review and approve. |
+| [#11166](https://github.com/gfx-rs/wgpu/issues/11166) | [naga] Enable `allow_attributes` and `allow_attributes_without_reason`… | 2026-11-29 | 5 | none | Needs a bit of work | Ask atorcam102 to use the `msl_out` alias. |
+| [#11167](https://github.com/gfx-rs/wgpu/issues/11167) | gles/egl: request the newest desktop GL version | 2026-11-29 | 5 | none | Close | Close in favor of [#11062](https://github.com/gfx-rs/wgpu/issues/11062), with thanks; the author offered this. |
+| [#11169](https://github.com/gfx-rs/wgpu/issues/11169) | Complete outstanding work when the hal reports device loss during poll | 2026-11-29 | 5 | none | Needs a bit of work | Ask the author to rebase, then ask andyleiserson to review, since he asked for the split. |
+| [#11171](https://github.com/gfx-rs/wgpu/issues/11171) | [hlsl] Just set the tracker to be initialized instead of or-ing it. | 2026-11-29 | 5 | none | Land as is | Ask for a merge of trunk, then approve. |
+| [#10676](https://github.com/gfx-rs/wgpu/issues/10676) | [naga] Check out-of-bounds `let` indices at runtime instead of rejectin… | 2026-10-20 | 4 | jimblandy | Needs a bit of work | Ask jimblandy (assigned) for a date for his review, or give the review to teoxoy; tell the author to fix finding 5 and rebase. |
+| [#11120](https://github.com/gfx-rs/wgpu/issues/11120) | feat(remote): prepare Firefox raytracing enablement by remoting experim… | 2026-11-25 | 4 | none | Needs a lot of work | Reply that the ownership validation is a precondition, ask for an unsafe opt-in in place of the safe instance flag, answer the test question, and ask a Firefox WebGPU maintainer to look at it. |
+| [#11180](https://github.com/gfx-rs/wgpu/issues/11180) | Fix performance decrease with dynamically indexed const arrays on glsl… | 2026-11-30 | 4 | none | Needs a bit of work | Tell the author and atorcam102 if this PR can land with a separate static HLSL PR, and ask for the test. |
+| [#11181](https://github.com/gfx-rs/wgpu/issues/11181) | gles/egl: request EGL_BACK_BUFFER for Wayland windows | 2026-11-30 | 4 | none | Needs a bit of work | Answer the author's question (Wayland only is the smaller risk) and ask for a changelog line. |
+| [#11182](https://github.com/gfx-rs/wgpu/issues/11182) | [tests, deno_webgpu, benches, naga-test, xtask] Enable `allow_attribute… | 2026-11-30 | 4 | none | Land as is | Approve. |
+| [#11122](https://github.com/gfx-rs/wgpu/issues/11122) | vulkan: request VK_KHR_portability_enumeration on all platforms | 2026-11-25 | 3 | inner-daemons | Needs a bit of work | Ask inner-daemons if the VK_KHR_portability_subset finding changes the approval, and ask the author for the fix and a CHANGELOG line. |
+| [#11197](https://github.com/gfx-rs/wgpu/issues/11197) | [naga spv-out] Use unsigned ones for Restrict image coordinate bounds | 2026-12-01 | 3 | none | Land as is | Review and approve it, and ask the author to rebase and to confirm the self-review box. |
+| [#10409](https://github.com/gfx-rs/wgpu/issues/10409) | Naga IR transformation pass infrastructure | 2026-09-20 | 2 | none | Needs a bit of work | Decide if the pass infrastructure lands before its first pass, and review [#11045](https://github.com/gfx-rs/wgpu/issues/11045) first. |
+| [#10725](https://github.com/gfx-rs/wgpu/issues/10725) | fix(metal): Probe MSL support and add version controls | 2026-10-26 | 2 | andyleiserson | Needs a bit of work | Ask andyleiserson to review the rework of 2026-12-02 against his outline of 2026-11-16. |
+| [#11054](https://github.com/gfx-rs/wgpu/issues/11054) | test(naga): move WGSL parse error tests to snapshot files | 2026-11-21 | 2 | none | Needs a bit of work | Tell the author which test method you want. |
+| [#11165](https://github.com/gfx-rs/wgpu/issues/11165) | fix(naga): let `const_assert` conditions accepts parenthesized subexpre… | 2026-11-29 | 2 | none | Land as is | Approve and merge. |
+| [#11202](https://github.com/gfx-rs/wgpu/issues/11202) | docs(changelog): Fix placeholder PR links | 2026-12-02 | 2 | none | Land as is | Approve and merge. |
+| [#11205](https://github.com/gfx-rs/wgpu/issues/11205) | gles: resolve the whole MSAA attachment regardless of the scissor rect | 2026-12-02 | 2 | none | Land as is | Approve and merge. |
+| [#11215](https://github.com/gfx-rs/wgpu/issues/11215) | ci: skip upstream-only workflow runs in forks | 2026-12-02 | 2 | none | Land as is | Decide if the fork-only change is wanted; if yes, approve and merge. |
+| [#11081](https://github.com/gfx-rs/wgpu/issues/11081) | naga: enforce callee ordering on Statement::Call during handle validati… | 2026-11-22 | 1 | inner-daemons | Land as is | Ask the author to rebase, then approve and queue. |
+| [#11119](https://github.com/gfx-rs/wgpu/issues/11119) | [naga wgsl-in] Report `@group`/`@binding` on non-`var` declarations | 2026-11-25 | 1 | ErichDonGubler | Land as is | Rerun the cancelled job and merge. |
+| [#11211](https://github.com/gfx-rs/wgpu/issues/11211) | Lower bloat from glsl::Writer | 2026-12-02 | 1 | kpreid | Land as is | Ask kpreid to approve; the queue then merges it. |
+| [#11213](https://github.com/gfx-rs/wgpu/issues/11213) | Vulkan: tune bindless descriptor pool sizing and proactive reset | 2026-12-02 | 1 | none | Needs a bit of work | Ask a Vulkan reviewer to decide on the burst slowdown and to review, and ask the author to complete the template. |
+| [#11217](https://github.com/gfx-rs/wgpu/issues/11217) | Vulkan: leave debug utils off when the driver does not return their dev… | 2026-12-03 | 1 | none | Needs a bit of work | Decide if the agent-written PR can continue under the policy; if yes, ask the author to check the agent boxes and request a Vulkan review. |
+| [#11225](https://github.com/gfx-rs/wgpu/issues/11225) | Fix D3D12 debug layer messages being silently dropped | 2026-12-03 | 1 | none | Needs a bit of work | Decide if the 12 failures become expected failures with issues, and tell the author. |
+| [#11226](https://github.com/gfx-rs/wgpu/issues/11226) | refactor(vulkan): Use a single relay semaphore | 2026-12-03 | 1 | none | Needs a bit of work | Review it, and tell the author when to move the CHANGELOG entry. |
+| [#11091](https://github.com/gfx-rs/wgpu/issues/11091) | fix: return a SPIR-V writer error for unsupported pointer arguments | 2026-11-23 | 0 | inner-daemons | Needs a bit of work | Post findings 1 and 2 to the PR, so that andyleiserson and the author can settle the wgpu behavior and the glsl-in case in the next round. |
+| [#11227](https://github.com/gfx-rs/wgpu/issues/11227) | vulkan: query descriptor indexing features on Vulkan 1.2 devices withou… | 2026-12-03 | 0 | none | Land as is | Approve and merge it if the agent disclosure is acceptable. |
+| [#11230](https://github.com/gfx-rs/wgpu/issues/11230) | fix(gles): refuse a lost WebGL2 context instead of panicking in glow | 2026-12-04 | 0 | none | Land as is | Decide if the agent-created PR is acceptable; if yes, approve and merge. |
+| [#11231](https://github.com/gfx-rs/wgpu/issues/11231) | fix(gles): create depth textures with `NEAREST` filtering | 2026-12-04 | 0 | none | Needs a bit of work | Ask the author to cover the combined depth-stencil formats and to add the GPU test. |
+| [#11232](https://github.com/gfx-rs/wgpu/issues/11232) | Report too many bind group layouts or vertex buffers as validation erro… | 2026-12-04 | 0 | none | Land as is | Approve. |
+| [#11233](https://github.com/gfx-rs/wgpu/issues/11233) | fix(wgpu-core): validate buffer ownership and bounds before mutating tr… | 2026-12-04 | 0 | none | Needs a bit of work | Decide on the agent disclosure, then ask for a test and a CHANGELOG line, or take the fix into a maintainer PR with a test. |
+| [#11234](https://github.com/gfx-rs/wgpu/issues/11234) | fix(wgpu-core): merge ray-tracing stage counters in PerStageBindingType… | 2026-12-04 | 0 | none | Needs a bit of work | Decide on the agent disclosure, then ask for the test or take the fix with a test. |
+| [#11238](https://github.com/gfx-rs/wgpu/issues/11238) | wgpu-core: transition default_external_texture_params_buffer from empty… | 2026-12-04 | 0 | none | Land as is | Approve, or close it in favor of [#11129](https://github.com/gfx-rs/wgpu/issues/11129) if [#11129](https://github.com/gfx-rs/wgpu/issues/11129) lands first. |
+
+### Waiting on the author (14)
+
+| PR | Title | Opened | Waiting (days) | Assignee | Verdict | Next step |
+|---|---|---|---|---|---|---|
+| [#9645](https://github.com/gfx-rs/wgpu/issues/9645) | [metal] synchronize acceleration structure builds using fences | 2026-06-04 | 164 | Vecvec | Close | Ask Vecvec to review [#10292](https://github.com/gfx-rs/wgpu/issues/10292) and to say if the phone race is the separate-command-buffer case. Close this PR when [#10292](https://github.com/gfx-rs/wgpu/issues/10292) lands, with thanks to jtbirdsell. |
+| [#10629](https://github.com/gfx-rs/wgpu/issues/10629) | Vulkan multi-planar DMA-buf import support | 2026-10-15 | 50 | jimblandy | Needs a bit of work | Ping author (is it ready for review? add the tests). |
+| [#9940](https://github.com/gfx-rs/wgpu/issues/9940) | fix(naga): Additional cases of vector flattening | 2026-07-24 | 44 | jimblandy | Needs a bit of work | Ping author (andyleiserson) on jimblandy's two 2026-10-21 threads. |
+| [#10515](https://github.com/gfx-rs/wgpu/issues/10515) | Fix support for Emscripten (v6.0.10+) by making it use `web-sys` | 2026-10-02 | 38 | ErichDonGubler | Needs a lot of work | Ping author. Ask whether they plan option 1. If not, close it in favor of a maintainer or community PR (DouglasDwyer has a prototype branch; grovesNL prototyped option 1). |
+| [#10796](https://github.com/gfx-rs/wgpu/issues/10796) | fix(hlsl-out): handle overflowing storage buffer offsets | 2026-10-31 | 25 | inner-daemons | Needs a bit of work | Ask the author to rebase and answer the inline comment; mention finding 1 as a follow-up. |
+| [#10661](https://github.com/gfx-rs/wgpu/issues/10661) | naga: Fix process_overrides panic on anonymous overrides | 2026-10-18 | 18 | jimblandy | Needs a bit of work | Ping author (SAY-5) about the requested snapshot test. If the author does not reply, take over (the change is about 50 lines). |
+| [#10289](https://github.com/gfx-rs/wgpu/issues/10289) | [metal] advertise extended vertex formats and acceleration structure bi… | 2026-09-08 | 9 | Vecvec | Needs a bit of work | None for the maintainer until acoliver splits the PR; then Vecvec decides on the vertex formats with matthargett's device results. |
+| [#11140](https://github.com/gfx-rs/wgpu/issues/11140) | [naga wgsl-in] Implement the `swizzle_assignment` language extension | 2026-11-27 | 7 | none | Needs a bit of work | Ask the author for the LLM Use section and the self-review box; then assign a naga reviewer. |
+| [#11134](https://github.com/gfx-rs/wgpu/issues/11134) | [deno] Don't panic on a lost device, and resolve device.lost after dest… | 2026-11-27 | 6 | none | Needs a bit of work | Tell the author that [#11169](https://github.com/gfx-rs/wgpu/issues/11169) completes the callbacks in wgpu-core, and ask him to rebase on it and follow sagudev's comment. |
+| [#11135](https://github.com/gfx-rs/wgpu/issues/11135) | [hal vulkan] Fail the pipeline, not the device, when the driver rejects… | 2026-11-27 | 5 | none | Needs a bit of work | Ask the author to fix the dead-code error, then ping inner-daemons, who agreed that pipeline rejection should fail only the pipeline. |
+| [#11170](https://github.com/gfx-rs/wgpu/issues/11170) | Ray query tests | 2026-11-29 | 5 | none | Needs a bit of work | Ask Vecvec to drop `using_minimum_supported_ray_tracing_pipeline_values()` so that the test runs on Metal and DX12. |
+| [#10775](https://github.com/gfx-rs/wgpu/issues/10775) | feat(hal/dx12): Extension to restrict enumeration to a specific adapter… | 2026-10-28 | 4 | jimblandy, teoxoy | Needs a bit of work (a design decision is open; the code is in good shape) | Tell andyleiserson and teoxoy which safety mechanism to use (dedicated token or unsafe `set`), so that the thread can close. |
+| [#11128](https://github.com/gfx-rs/wgpu/issues/11128) | Add a safe import of a linear DMA-buf plane as a read-only texture | 2026-11-26 | 3 | none | Needs a lot of work | None for the maintainer now; if the author does not answer, ask whether they will split out the queue-family transfer as andyleiserson suggests. |
+| [#10831](https://github.com/gfx-rs/wgpu/issues/10831) | Fix truncated trace playback ([#1620](https://github.com/gfx-rs/wgpu/issues/1620)) | 2026-11-03 | 2 | andyleiserson | Needs a bit of work | Decide the agent-account question and tell the author, so that the author does not do more work for a PR that cannot land. |
+
+### Drafts (41)
+
+| PR | Title | Author | State | Next step |
+|---|---|---|---|---|
+| [#8480](https://github.com/gfx-rs/wgpu/issues/8480) | Add `set_web_canvas_size` option. | kpreid | has conflicts; CI no runs | Decide whether option 1 is the accepted API, then ping kpreid, or close if a different fix for [#7938](https://github.com/gfx-rs/wgpu/issues/7938) is chosen. |
+| [#8849](https://github.com/gfx-rs/wgpu/issues/8849) | make some error types constructible | jgraef | has conflicts; CI green | Decide whether a custom-backend error wrapper (`AnyError`-style) is wanted; if not, close. |
+| [#8954](https://github.com/gfx-rs/wgpu/issues/8954) | fix(naga): Fix builtin metal imports | madsmtm | has conflicts; CI no runs | Decide which of the three options is acceptable (kvark was asked and did not answer), or ping kvark. |
+| [#9023](https://github.com/gfx-rs/wgpu/issues/9023) | Remove layer from superlayer in `Drop` if needed | madsmtm | has conflicts; CI red (49 failed) | Ping the author: is it tested? Then rebase and mark ready. |
+| [#9353](https://github.com/gfx-rs/wgpu/issues/9353) | fix(wgpu-hal/vk): don't use sequential bindings if pipeline layout is s… | dylanblokhuis | has conflicts; CI 1 cancelled jobs | Decide: an opt-in flag (for example `PRESERVE_BINDING_INDICES`), or wait for the precompiled-shaders API. Then close the PR or ping the author. |
+| [#9380](https://github.com/gfx-rs/wgpu/issues/9380) | use threadgroup pointers instead of references in metal | 39ali | has conflicts; CI green | Ping author (cover mesh/task shaders, rebase) or decide to split mesh/task shaders into a follow-up issue |
+| [#9485](https://github.com/gfx-rs/wgpu/issues/9485) | GLES external texture implementation | cmeissl | has conflicts; CI green | Ping author (or close as inactive if no reply; closes [#4528](https://github.com/gfx-rs/wgpu/issues/4528) and is part of [#4386](https://github.com/gfx-rs/wgpu/issues/4386), so keep unless the author is gone) |
+| [#9512](https://github.com/gfx-rs/wgpu/issues/9512) | [core] Doc fixes related to mapping callback management. | jimblandy | has conflicts; CI green | Ping author to mark ready and rebase, then merge |
+| [#9809](https://github.com/gfx-rs/wgpu/issues/9809) | Make `WriteOnly` use only volatile writes. | kpreid | has conflicts; CI red (45 failed) | Decide whether to merge without `const fn` (as in the first version) or wait for the Rust feature |
+| [#9843](https://github.com/gfx-rs/wgpu/issues/9843) | Experimental AI slop naga cli rewrite | inner-daemons | mergeable; CI red (1 failed) | Nothing. Ask the author to close it when the local experiment is finished. |
+| [#9863](https://github.com/gfx-rs/wgpu/issues/9863) | WIP wgpu-hal: Use `wayland-egl` instead of `wayland-sys` | ids1024 | has conflicts; CI red (5 failed) | Nothing. It waits on a wayland-rs release. Ask the author if the PR is wanted. |
+| [#9888](https://github.com/gfx-rs/wgpu/issues/9888) | Add an example that provokes VUID-vkAcquireNextImageKHR-semaphore-01286 | jimblandy | mergeable; CI green | Decide the policy on repro examples; then tell the author, or close (the underlying bug may be tracked elsewhere) |
+| [#9894](https://github.com/gfx-rs/wgpu/issues/9894) | Expect pass: `wgpu_gpu::clear_texture::clear_texture_uncompressed` | jimblandy | mergeable; CI red (3 failed) | Ping author to rebase, confirm CI is green, mark ready, then review |
+| [#9909](https://github.com/gfx-rs/wgpu/issues/9909) | [hal vulkan] Clean up Vulkan Validation Layer callback. | jimblandy | mergeable; CI red (34 failed) | Ping author to rebase, mark ready, and get a green CI run; then merge |
+| [#9975](https://github.com/gfx-rs/wgpu/issues/9975) | Add `textureSampleLevel:sampled_{1,2,3}d` coverage in CTS | ErichDonGubler | mergeable; CI 1 cancelled jobs | Decide whether the CTS time budget allows this (it blocks on CI cost); if not, close. Otherwise ping author. |
+| [#10008](https://github.com/gfx-rs/wgpu/issues/10008) | Add CTS coverage for `maxStorage{Buffer,Texture}sIn{Vertex,Fragment}Sta… | ErichDonGubler | mergeable; CI green | Ping author (ask what blocks leaving draft; CI is green and the change is tiny). |
+| [#10282](https://github.com/gfx-rs/wgpu/issues/10282) | Change WebGPU backend panics to error callback insertion | Wumpf | has conflicts; CI red (1 failed) | Ask the author if the PR is wanted. A maintainer decides later if synthetic-error injection is an accepted design. |
+| [#10304](https://github.com/gfx-rs/wgpu/issues/10304) | Extension API proposal | andyleiserson | has conflicts; CI red (50 failed) | Nothing. The author is active and agreed to split it. |
+| [#10355](https://github.com/gfx-rs/wgpu/issues/10355) | Naga inline pass | inner-daemons | has conflicts; CI green | Decide on the direction (inline pass with strategy option) after [#10409](https://github.com/gfx-rs/wgpu/issues/10409) lands. |
+| [#10403](https://github.com/gfx-rs/wgpu/issues/10403) | gles: Support `DownlevelFlags::DEPTH_BIAS_CLAMP` | evilpie | mergeable; CI red (43 failed) | Nothing (blocked upstream). Optionally ask whether glow 371 is on a release path. |
+| [#10673](https://github.com/gfx-rs/wgpu/issues/10673) | fix(metal): allocate threadgroup memory for passthrough shaders | lexoliu | has conflicts; CI green | Review [#10800](https://github.com/gfx-rs/wgpu/issues/10800). Close this PR with thanks when [#10800](https://github.com/gfx-rs/wgpu/issues/10800) has merged. |
+| [#10774](https://github.com/gfx-rs/wgpu/issues/10774) | [naga] Implement vec2<u16> ↔ u32 bitcasts | DouglasDwyer | has conflicts; CI green | Ping author (rebase after [#10613](https://github.com/gfx-rs/wgpu/issues/10613), finish description and self-review); close if no answer. |
+| [#10783](https://github.com/gfx-rs/wgpu/issues/10783) | Cover limit checks for workgroup storage size per-variable rounding in… | ErichDonGubler | mergeable; CI red (3 failed) | Nothing until the CTS PR lands; then ping author to revendor and rebase. |
+| [#10790](https://github.com/gfx-rs/wgpu/issues/10790) | [d3d12] Use the driver-reported size for committed texture allocations | navkagleb | has conflicts; CI 10 cancelled jobs | Decide whether the `texture_from_raw` signature change is acceptable, then tell the author to undraft. |
+| [#10803](https://github.com/gfx-rs/wgpu/issues/10803) | Document more features with their own documentation modules in wgpu. | inner-daemons | mergeable; CI green | Nothing (the author is active). |
+| [#10804](https://github.com/gfx-rs/wgpu/issues/10804) | Multiview fixes | inner-daemons | has conflicts; CI red (1 failed) | Ask the author to rebase and split. Decide between this PR and [#11051](https://github.com/gfx-rs/wgpu/issues/11051) for the per-layer initialization fix. |
+| [#10806](https://github.com/gfx-rs/wgpu/issues/10806) | Passthrough shaders rework master | inner-daemons | mergeable; CI red (1 failed) | Nothing. |
+| [#10852](https://github.com/gfx-rs/wgpu/issues/10852) | ci: tolerate transient download failures in the merge queue | matthargett | has conflicts; CI green | Decide whether to accept the new action and the Mergify retry change, or ask for a smaller PR. Review if yes. |
+| [#11037](https://github.com/gfx-rs/wgpu/issues/11037) | fix(naga): Move vector flattening from IR to frontends | andyleiserson | has conflicts; CI green | Ask the author when the PR leaves draft. Decide between this PR and [#9940](https://github.com/gfx-rs/wgpu/issues/9940). |
+| [#11046](https://github.com/gfx-rs/wgpu/issues/11046) | Naga zero init pass | inner-daemons | has conflicts; CI green | Wait for [#10409](https://github.com/gfx-rs/wgpu/issues/10409). Tell the author how this PR relates to [#10990](https://github.com/gfx-rs/wgpu/issues/10990). |
+| [#11055](https://github.com/gfx-rs/wgpu/issues/11055) | Naga reflection | inner-daemons | mergeable; CI green | Nothing until the author undrafts. |
+| [#11056](https://github.com/gfx-rs/wgpu/issues/11056) | Experimental AI slop uniformity analysis | inner-daemons | mergeable; CI red (2 failed) | Nothing. |
+| [#11058](https://github.com/gfx-rs/wgpu/issues/11058) | [naga hlsl] Store whole matCx2 struct members in place | inner-daemons | has conflicts; CI green | Ask the author to rebase and undraft. |
+| [#11070](https://github.com/gfx-rs/wgpu/issues/11070) | Naga uniform matrix layout pass | inner-daemons | has conflicts; CI green | Nothing. |
+| [#11074](https://github.com/gfx-rs/wgpu/issues/11074) | Naga passes combined | inner-daemons | has conflicts; CI green | Nothing. Close it when the separate PRs have landed. |
+| [#11079](https://github.com/gfx-rs/wgpu/issues/11079) | Make GLSL reflection independent of naga module handles | inner-daemons | mergeable; CI green | Review [#11045](https://github.com/gfx-rs/wgpu/issues/11045) and this PR together; ask the author to undraft. |
+| [#11089](https://github.com/gfx-rs/wgpu/issues/11089) | Host copies write texture optimization | inner-daemons | has conflicts; CI red (2 failed) | Nothing until [#9053](https://github.com/gfx-rs/wgpu/issues/9053) moves. |
+| [#11106](https://github.com/gfx-rs/wgpu/issues/11106) | Use drop impl'd hal wrappers to prevent resource leaks. | Vecvec | mergeable; CI green | Reply on the design (drop-based wrappers in wgpu-core). Do not review code yet. |
+| [#11173](https://github.com/gfx-rs/wgpu/issues/11173) | [naga spv, wgpu-hal] Emit implicit-layout types for Workgroup/TaskPaylo… | a1x-an | has conflicts; CI green | Reply to the author: ask for a design issue first and for a split. Check the LLM-use policy of the repository, because the template boxes are missing. |
+| [#11199](https://github.com/gfx-rs/wgpu/issues/11199) | Reset render-pass bindings when executing zero bundles | matthargett | mergeable; CI green | Ask the author to undraft and fill in the template, then review the small wgpu-core change. |
+| [#11229](https://github.com/gfx-rs/wgpu/issues/11229) | Dx12: Implement MULTISAMPLE_ARRAY support | beholdnec | has conflicts; CI green | Wait for the rebase on trunk. Answer the squash question when the PR is ready. |
+
+### Renovate PRs (6)
+
+| PR | Update | CI | Action |
+|---|---|---|---|
+| [#11085](https://github.com/gfx-rs/wgpu/issues/11085), [#11175](https://github.com/gfx-rs/wgpu/issues/11175) | Action patch versions | green | Merge. |
+| [#11176](https://github.com/gfx-rs/wgpu/issues/11176) | `libloading` 0.9 | red (18 failed) | Do not merge. wgpu-hal does not compile: `libloading::AsFilename` is not satisfied. |
+| [#11177](https://github.com/gfx-rs/wgpu/issues/11177), [#11178](https://github.com/gfx-rs/wgpu/issues/11178) | `windows-core` and `windows-result` 0.101 | red | Do not merge. They need one grouped update of all `windows` crates. |
+| [#11179](https://github.com/gfx-rs/wgpu/issues/11179) | `bincode` 3 | red (56 failed) | Do not merge. 3.0.0 has no `serde` feature, which `wgpu-benchmark` uses. Close it or ignore the major version. |
 
 ---
 
@@ -295,57 +360,61 @@ High importance, but not close to a merge: [#11000](https://github.com/gfx-rs/wg
 
 ## Decisions that only a maintainer can make
 
-- **API and design:** [#10438](https://github.com/gfx-rs/wgpu/issues/10438) (async pipeline API; the only open item), [#10775](https://github.com/gfx-rs/wgpu/issues/10775) (`Extensions<T>` token or an unsafe `BackendAdapterOptionsMap::set`; teoxoy and andyleiserson differ), [#10880](https://github.com/gfx-rs/wgpu/issues/10880) (public `command_pool_trim_window` option), [#11078](https://github.com/gfx-rs/wgpu/issues/11078) (breaking change to the acceleration structure build API), [#11077](https://github.com/gfx-rs/wgpu/issues/11077) (indirect validation through a compute pass), [#11038](https://github.com/gfx-rs/wgpu/issues/11038) (surface buffer age and kept contents), [#11045](https://github.com/gfx-rs/wgpu/issues/11045) and [#11048](https://github.com/gfx-rs/wgpu/issues/11048) (breaking naga API changes in v31), [#11155](https://github.com/gfx-rs/wgpu/issues/11155) (`wgpu_int64` enable required at once or in phases), [#10597](https://github.com/gfx-rs/wgpu/issues/10597) (`Handle::from_usize` public; jimblandy objects in [#10088](https://github.com/gfx-rs/wgpu/issues/10088)), [#11063](https://github.com/gfx-rs/wgpu/issues/11063) (`CLIP_DISTANCES` moves to a different limit bucket), [#11181](https://github.com/gfx-rs/wgpu/issues/11181) (`EGL_BACK_BUFFER` on Wayland only or on all platforms), [#10288](https://github.com/gfx-rs/wgpu/issues/10288) (non-uniform acceleration structure indexing under the existing feature), [#10697](https://github.com/gfx-rs/wgpu/issues/10697) (non-standard builtin), [#10506](https://github.com/gfx-rs/wgpu/issues/10506) (Metal pass merging), [#11130](https://github.com/gfx-rs/wgpu/issues/11130) (a separate DX12 pool for transient allocations).
-- **Release scope:** [#10985](https://github.com/gfx-rs/wgpu/issues/10985) (a v30.0.3), [#11077](https://github.com/gfx-rs/wgpu/issues/11077) and issue [#10659](https://github.com/gfx-rs/wgpu/issues/10659) (the v31 milestone).
-- **Validation and safety:** [#11120](https://github.com/gfx-rs/wgpu/issues/11120) (ray query and acceleration structures in the WebGPU masks that content can express), [#11128](https://github.com/gfx-rs/wgpu/issues/11128) (a safe DMA-buf import), [#10890](https://github.com/gfx-rs/wgpu/issues/10890) (count draws from JS), [#11065](https://github.com/gfx-rs/wgpu/issues/11065) (a copy of the gpu-allocator memory-type order that an upgrade can break without a compile error).
-- **Scope:** [#10778](https://github.com/gfx-rs/wgpu/issues/10778) (compile-time libwayland), [#10731](https://github.com/gfx-rs/wgpu/issues/10731) and [#10743](https://github.com/gfx-rs/wgpu/issues/10743) (OCLP workarounds), [#10725](https://github.com/gfx-rs/wgpu/issues/10725) (probing; the author asked on 2026-11-27 what the meeting of 2026-11-18 decided), [#10990](https://github.com/gfx-rs/wgpu/issues/10990) (inner-daemons asks to hold it for the shared zero-init pass).
+- **API and design:** [#10438](https://github.com/gfx-rs/wgpu/issues/10438) (async pipeline API; the only open item), [#10775](https://github.com/gfx-rs/wgpu/issues/10775) (`Extensions<T>` token or an unsafe `BackendAdapterOptionsMap::set`; teoxoy and andyleiserson differ), [#10880](https://github.com/gfx-rs/wgpu/issues/10880) (public `command_pool_trim_window` option), [#11078](https://github.com/gfx-rs/wgpu/issues/11078) (breaking change to the acceleration structure build API), [#11077](https://github.com/gfx-rs/wgpu/issues/11077) (indirect validation through a compute pass), [#11038](https://github.com/gfx-rs/wgpu/issues/11038) (surface buffer age and kept contents), [#11045](https://github.com/gfx-rs/wgpu/issues/11045), [#11048](https://github.com/gfx-rs/wgpu/issues/11048) and [#10409](https://github.com/gfx-rs/wgpu/issues/10409) (breaking naga API changes), [#11155](https://github.com/gfx-rs/wgpu/issues/11155) (`wgpu_int64` enable required at once or in phases), [#10597](https://github.com/gfx-rs/wgpu/issues/10597) (`Handle::from_usize` public; jimblandy objects in [#10088](https://github.com/gfx-rs/wgpu/issues/10088)), [#11063](https://github.com/gfx-rs/wgpu/issues/11063) (`CLIP_DISTANCES` moves to a different limit bucket), [#11181](https://github.com/gfx-rs/wgpu/issues/11181) (`EGL_BACK_BUFFER` on Wayland only or on all platforms), [#10288](https://github.com/gfx-rs/wgpu/issues/10288) (non-uniform acceleration structure indexing under the existing feature), [#10697](https://github.com/gfx-rs/wgpu/issues/10697) (non-standard builtin), [#10506](https://github.com/gfx-rs/wgpu/issues/10506) (Metal pass merging), [#11130](https://github.com/gfx-rs/wgpu/issues/11130) (a separate DX12 pool for transient allocations), [#11054](https://github.com/gfx-rs/wgpu/issues/11054) (naga snapshot files or `expect-test` for WGSL error tests), [#11104](https://github.com/gfx-rs/wgpu/issues/11104) (keep, put behind a writer flag, or close), [#11213](https://github.com/gfx-rs/wgpu/issues/11213) (smaller bindless descriptor pools for slower bursts of large bind groups), [#11106](https://github.com/gfx-rs/wgpu/issues/11106) (drop-based hal wrappers).
+- **Validation and safety:** [#11120](https://github.com/gfx-rs/wgpu/issues/11120) (ray query and acceleration structures in the WebGPU masks that content can express), [#11128](https://github.com/gfx-rs/wgpu/issues/11128) (a safe DMA-buf import; inner-daemons and andyleiserson say that it cannot be safe), [#10890](https://github.com/gfx-rs/wgpu/issues/10890) (count draws from JS), [#11065](https://github.com/gfx-rs/wgpu/issues/11065) (a copy of the gpu-allocator memory-type order that an upgrade can break without a compile error), [#11091](https://github.com/gfx-rs/wgpu/issues/11091) (WGSL such as `take(&s.a)` becomes a validation error on all back ends; andyleiserson wants to keep it on MSL and HLSL), [#11044](https://github.com/gfx-rs/wgpu/issues/11044) (the value of the inlined-size limit).
+- **Scope:** [#10778](https://github.com/gfx-rs/wgpu/issues/10778) (compile-time libwayland), [#10731](https://github.com/gfx-rs/wgpu/issues/10731) and [#10743](https://github.com/gfx-rs/wgpu/issues/10743) (OCLP workarounds; [#10731](https://github.com/gfx-rs/wgpu/issues/10731) probes by default on each Intel Mac, which conflicts with the maintainers' position that andyleiserson gave on [#10725](https://github.com/gfx-rs/wgpu/issues/10725) on 2026-12-01), [#10990](https://github.com/gfx-rs/wgpu/issues/10990) (inner-daemons asks to hold it for the shared zero-init pass), [#10409](https://github.com/gfx-rs/wgpu/issues/10409) (land the pass infrastructure before its first pass, or with it), [#11225](https://github.com/gfx-rs/wgpu/issues/11225) (land with 12 expected DX12 failures, or fix the tests first), [#11226](https://github.com/gfx-rs/wgpu/issues/11226) (the author asks to hold the merge), [#11180](https://github.com/gfx-rs/wgpu/issues/11180) (land with the FXC slowdown that atorcam102 measured, or wait for the HLSL fix).
 
 ## Highest-severity findings
 
+- **[#11233](https://github.com/gfx-rs/wgpu/issues/11233) (high, checked in code, safe-API UB on trunk):** `Queue::write_buffer_with` updates the buffer tracker of the device before the same-device check, and `DeviceBufferTracker::set_single` uses `get_unchecked_mut` with the index from the other device. The PR fixes it.
 - **[#11120](https://github.com/gfx-rs/wgpu/issues/11120) (high, from code, untrusted input):** no same-device check on the BLAS, TLAS, buffers and instances of an acceleration structure build. The gap is on trunk; the PR makes it reachable from content.
 - **[#11120](https://github.com/gfx-rs/wgpu/issues/11120) (high, from code):** `ExperimentalFeatures::enabled()` runs behind `InstanceFlags::ALLOW_EXPERIMENTAL_RAY_QUERY`, which safe code can set.
 - **[#11042](https://github.com/gfx-rs/wgpu/issues/11042) (high, from code, DoS):** one literal `0` for each padding byte; `@size` and `@align` allow padding up to `i32::MAX` bytes.
 - **[#11128](https://github.com/gfx-rs/wgpu/issues/11128) (high):** safe API reads a buffer that a different process can write, and wgpu cannot check that the producer released it.
 - **[#10890](https://github.com/gfx-rs/wgpu/issues/10890) (high, untrusted input):** count draws reach wgpu-core from Deno JS without argument validation on Vulkan and DX12.
 - **[#10812](https://github.com/gfx-rs/wgpu/issues/10812) (high, safe-API UB):** child and parent textures share clear views, but every `Texture::drop` destroys them.
-- **[#10506](https://github.com/gfx-rs/wgpu/issues/10506) (high, UB; your queue):** ICB setup for multi-draws is encoded after the pass that uses it when indirect validation is off.
+- **[#10506](https://github.com/gfx-rs/wgpu/issues/10506) (high, UB; waits on you):** ICB setup for multi-draws is encoded after the pass that uses it when indirect validation is off.
 - **[#9940](https://github.com/gfx-rs/wgpu/issues/9940) (high, DoS):** the SPIR-V constant writer is exponential in nesting depth. Found by jimblandy. The draft [#11037](https://github.com/gfx-rs/wgpu/issues/11037) is the alternative.
+- **[#11091](https://github.com/gfx-rs/wgpu/issues/11091) (medium, from code):** the new validator rule rejects a GLSL `out` or `inout` argument that is an array element or a struct member of a local variable, and wgpu never sets the capability that allows it.
+- **[#11231](https://github.com/gfx-rs/wgpu/issues/11231) (medium, from code):** `Depth24PlusStencil8` and `Depth32FloatStencil8` keep the `LINEAR` filters and continue to read 0.
+- **[#11234](https://github.com/gfx-rs/wgpu/issues/11234) (medium, checked in code, on trunk):** `PerStageBindingTypeCounter::merge` drops the four ray tracing stage counters, so a pipeline layout does not check their sum against the per-stage limits. Only a device with the experimental opt-in can use those stages. The PR fixes it.
 - **[#11132](https://github.com/gfx-rs/wgpu/issues/11132) (medium, from code, DoS):** `contains_bool` has no memo, so a struct graph with shared members takes exponential time. The verdict is "Close" in favor of [#11034](https://github.com/gfx-rs/wgpu/issues/11034).
 - **[#11124](https://github.com/gfx-rs/wgpu/issues/11124) (medium, from code):** it accepts `f16` conversions of values in (65504, 65520), which the WGSL specification makes an error.
-- **[#10796](https://github.com/gfx-rs/wgpu/issues/10796) (medium, from code):** only `stride * index` is checked for overflow; the sum of the offsets can still wrap to an address that is in bounds.
-- **[#11040](https://github.com/gfx-rs/wgpu/issues/11040) (medium, from code):** the duplicate function stays for storage formats that map to one HLSL type, such as `rgba8uint` and `rgba32uint`.
+- **[#10796](https://github.com/gfx-rs/wgpu/issues/10796) (medium, from code):** only `stride * index` is checked for overflow; the sum of the offsets can wrap to an address that is in bounds.
 - **[#11038](https://github.com/gfx-rs/wgpu/issues/11038) (medium):** Vulkan uses `clipped(true)`, so a kept image can report an age above 0 with undefined pixels.
-- **[#11049](https://github.com/gfx-rs/wgpu/issues/11049) (medium):** `max_buffers_and_acceleration_structures_per_shader_stage` stays at the requested value, so a layout that obeys every reported limit can fail. Raised by teoxoy.
 - **[#11122](https://github.com/gfx-rs/wgpu/issues/11122) (medium, from code):** wgpu-hal turns on `VK_KHR_portability_subset` on Apple only; a portability driver on Linux or Windows gets a device without it.
 - **[#10901](https://github.com/gfx-rs/wgpu/issues/10901) (medium, from code):** the new stride check rejects a plain literal stride.
 - **[#10981](https://github.com/gfx-rs/wgpu/issues/10981) (medium, from code):** 10-bit EGL configs can sort first on every EGL platform.
 - **[#10838](https://github.com/gfx-rs/wgpu/issues/10838) (medium):** the empty BLAS reads the zero buffer without BLAS-input usage or a barrier.
 - **[#10875](https://github.com/gfx-rs/wgpu/issues/10875) (medium):** every Metal command buffer error loses the device, including the iOS background error.
 - **[#10676](https://github.com/gfx-rs/wgpu/issues/10676) (medium):** valid WGSL with an override can fail pipeline creation.
-- **Trunk, not in a PR:** `naga/src/back/hlsl/conv.rs:145` maps `Rg32Uint` to `int4` and `Rg32Sint` to `uint4`; the signs look swapped (found during the review of [#11040](https://github.com/gfx-rs/wgpu/issues/11040), from code). `add_object` in the DX12 pipeline stream code reads struct padding bytes as `u8` (found during the review of [#11071](https://github.com/gfx-rs/wgpu/issues/11071), from code).
+- **Trunk, not in a PR:** `naga/src/back/hlsl/conv.rs:145` maps `Rg32Uint` to `int4` and `Rg32Sint` to `uint4`; the signs look swapped (from code). `add_object` in the DX12 pipeline stream code reads struct padding bytes as `u8` (found during the review of [#11071](https://github.com/gfx-rs/wgpu/issues/11071), from code). A failed submit on Vulkan can cause a hang, which [#11226](https://github.com/gfx-rs/wgpu/issues/11226) fixes as a side effect.
 
 ## Policy: agent-written PRs
 
 AGENTS.md does not allow fully agentic PRs. Give one answer for all of these:
 
-- **Both agent boxes checked (code and description):** [#10981](https://github.com/gfx-rs/wgpu/issues/10981), [#10750](https://github.com/gfx-rs/wgpu/issues/10750), [#10831](https://github.com/gfx-rs/wgpu/issues/10831) (agent account), [#10862](https://github.com/gfx-rs/wgpu/issues/10862), [#11000](https://github.com/gfx-rs/wgpu/issues/11000), [#11071](https://github.com/gfx-rs/wgpu/issues/11071) (self-review unchecked), [#11155](https://github.com/gfx-rs/wgpu/issues/11155), [#11157](https://github.com/gfx-rs/wgpu/issues/11157), [#10597](https://github.com/gfx-rs/wgpu/issues/10597), [#10796](https://github.com/gfx-rs/wgpu/issues/10796), and the acoliver stack [#10287](https://github.com/gfx-rs/wgpu/issues/10287), [#10288](https://github.com/gfx-rs/wgpu/issues/10288), [#10289](https://github.com/gfx-rs/wgpu/issues/10289), [#10292](https://github.com/gfx-rs/wgpu/issues/10292) (he says he reviewed it).
-- **"Created by an Agent" checked:** [#11131](https://github.com/gfx-rs/wgpu/issues/11131), [#11132](https://github.com/gfx-rs/wgpu/issues/11132), [#11133](https://github.com/gfx-rs/wgpu/issues/11133), [#11135](https://github.com/gfx-rs/wgpu/issues/11135) and [#11134](https://github.com/gfx-rs/wgpu/issues/11134) (matthargett; the description box is unchecked but the "LLM Use?" text says an agent drafted it), [#10979](https://github.com/gfx-rs/wgpu/issues/10979), [#10990](https://github.com/gfx-rs/wgpu/issues/10990), [#10991](https://github.com/gfx-rs/wgpu/issues/10991) (matthargett), [#11063](https://github.com/gfx-rs/wgpu/issues/11063) and [#11064](https://github.com/gfx-rs/wgpu/issues/11064) ("Entirely LLM generated"), [#11077](https://github.com/gfx-rs/wgpu/issues/11077) (the author says he only skimmed the tests), [#11119](https://github.com/gfx-rs/wgpu/issues/11119).
-- **Self-review box unchecked:** [#11124](https://github.com/gfx-rs/wgpu/issues/11124), [#11140](https://github.com/gfx-rs/wgpu/issues/11140), [#11128](https://github.com/gfx-rs/wgpu/issues/11128), [#11075](https://github.com/gfx-rs/wgpu/issues/11075), [#11073](https://github.com/gfx-rs/wgpu/issues/11073), [#11129](https://github.com/gfx-rs/wgpu/issues/11129), [#11130](https://github.com/gfx-rs/wgpu/issues/11130), [#11152](https://github.com/gfx-rs/wgpu/issues/11152), [#11153](https://github.com/gfx-rs/wgpu/issues/11153), and your own [#10983](https://github.com/gfx-rs/wgpu/issues/10983).
-- **No disclosure section:** [#11091](https://github.com/gfx-rs/wgpu/issues/11091), [#11117](https://github.com/gfx-rs/wgpu/issues/11117), [#11104](https://github.com/gfx-rs/wgpu/issues/11104), [#11069](https://github.com/gfx-rs/wgpu/issues/11069), [#11038](https://github.com/gfx-rs/wgpu/issues/11038), [#11103](https://github.com/gfx-rs/wgpu/issues/11103), [#11122](https://github.com/gfx-rs/wgpu/issues/11122), the lint series ([#11076](https://github.com/gfx-rs/wgpu/issues/11076), [#11107](https://github.com/gfx-rs/wgpu/issues/11107), [#11141](https://github.com/gfx-rs/wgpu/issues/11141), [#11166](https://github.com/gfx-rs/wgpu/issues/11166), [#11182](https://github.com/gfx-rs/wgpu/issues/11182)), and the draft [#11173](https://github.com/gfx-rs/wgpu/issues/11173).
+- **Both agent boxes checked (code and description):** [#10981](https://github.com/gfx-rs/wgpu/issues/10981), [#10750](https://github.com/gfx-rs/wgpu/issues/10750), [#10831](https://github.com/gfx-rs/wgpu/issues/10831) (agent account), [#10862](https://github.com/gfx-rs/wgpu/issues/10862), [#11000](https://github.com/gfx-rs/wgpu/issues/11000), [#11071](https://github.com/gfx-rs/wgpu/issues/11071) (self-review unchecked), [#11155](https://github.com/gfx-rs/wgpu/issues/11155), [#11157](https://github.com/gfx-rs/wgpu/issues/11157), [#10597](https://github.com/gfx-rs/wgpu/issues/10597), [#10796](https://github.com/gfx-rs/wgpu/issues/10796), [#11227](https://github.com/gfx-rs/wgpu/issues/11227), [#11230](https://github.com/gfx-rs/wgpu/issues/11230), [#11231](https://github.com/gfx-rs/wgpu/issues/11231), [#11119](https://github.com/gfx-rs/wgpu/issues/11119) (Testing section only), [#11233](https://github.com/gfx-rs/wgpu/issues/11233) and [#11234](https://github.com/gfx-rs/wgpu/issues/11234) (zsh20070718; the author says that he did not compile them), and the acoliver stack [#10287](https://github.com/gfx-rs/wgpu/issues/10287), [#10288](https://github.com/gfx-rs/wgpu/issues/10288), [#10289](https://github.com/gfx-rs/wgpu/issues/10289), [#10292](https://github.com/gfx-rs/wgpu/issues/10292) (he says he reviewed it).
+- **"Created by an Agent" checked:** [#11131](https://github.com/gfx-rs/wgpu/issues/11131), [#11132](https://github.com/gfx-rs/wgpu/issues/11132), [#11133](https://github.com/gfx-rs/wgpu/issues/11133), [#11135](https://github.com/gfx-rs/wgpu/issues/11135) and [#11134](https://github.com/gfx-rs/wgpu/issues/11134) (matthargett; the description box is unchecked but the "LLM Use?" text says an agent drafted it), [#10979](https://github.com/gfx-rs/wgpu/issues/10979), [#10990](https://github.com/gfx-rs/wgpu/issues/10990), [#10991](https://github.com/gfx-rs/wgpu/issues/10991) (matthargett), [#11063](https://github.com/gfx-rs/wgpu/issues/11063) and [#11064](https://github.com/gfx-rs/wgpu/issues/11064) ("Entirely LLM generated"), [#11077](https://github.com/gfx-rs/wgpu/issues/11077) (the author says he only skimmed the tests).
+- **The text says an agent wrote and opened the PR, but both boxes are unchecked:** [#11217](https://github.com/gfx-rs/wgpu/issues/11217).
+- **Self-review box unchecked:** [#11124](https://github.com/gfx-rs/wgpu/issues/11124), [#11140](https://github.com/gfx-rs/wgpu/issues/11140), [#11128](https://github.com/gfx-rs/wgpu/issues/11128), [#11075](https://github.com/gfx-rs/wgpu/issues/11075), [#11073](https://github.com/gfx-rs/wgpu/issues/11073), [#11129](https://github.com/gfx-rs/wgpu/issues/11129), [#11130](https://github.com/gfx-rs/wgpu/issues/11130), [#11152](https://github.com/gfx-rs/wgpu/issues/11152), [#11153](https://github.com/gfx-rs/wgpu/issues/11153), [#11197](https://github.com/gfx-rs/wgpu/issues/11197), [#11213](https://github.com/gfx-rs/wgpu/issues/11213), [#11054](https://github.com/gfx-rs/wgpu/issues/11054), and your own [#10983](https://github.com/gfx-rs/wgpu/issues/10983).
+- **No disclosure section:** [#11091](https://github.com/gfx-rs/wgpu/issues/11091), [#11117](https://github.com/gfx-rs/wgpu/issues/11117), [#11104](https://github.com/gfx-rs/wgpu/issues/11104), [#11038](https://github.com/gfx-rs/wgpu/issues/11038), [#11122](https://github.com/gfx-rs/wgpu/issues/11122), [#11238](https://github.com/gfx-rs/wgpu/issues/11238), the lint series ([#11076](https://github.com/gfx-rs/wgpu/issues/11076), [#11107](https://github.com/gfx-rs/wgpu/issues/11107), [#11141](https://github.com/gfx-rs/wgpu/issues/11141), [#11166](https://github.com/gfx-rs/wgpu/issues/11166), [#11182](https://github.com/gfx-rs/wgpu/issues/11182)), and the draft [#11173](https://github.com/gfx-rs/wgpu/issues/11173).
 - **Claude Code wrote the description at the author's direction:** [#10985](https://github.com/gfx-rs/wgpu/issues/10985).
 - **Mostly LLM-written with an open policy question:** [#10676](https://github.com/gfx-rs/wgpu/issues/10676), [#10725](https://github.com/gfx-rs/wgpu/issues/10725), [#10880](https://github.com/gfx-rs/wgpu/issues/10880).
-- The body of [#11155](https://github.com/gfx-rs/wgpu/issues/11155) still holds a hidden HTML comment from an agent to the author ("DRAFT for you to rewrite. Not posted anywhere."). A comment on [#11091](https://github.com/gfx-rs/wgpu/issues/11091) ends with a hidden marker, which is a sign of text that a tool posted.
+- The body of [#11155](https://github.com/gfx-rs/wgpu/issues/11155) holds a hidden HTML comment from an agent to the author ("DRAFT for you to rewrite. Not posted anywhere."). A comment on [#11091](https://github.com/gfx-rs/wgpu/issues/11091) ends with a hidden marker, which is a sign of text that a tool posted.
 
 ## Dependencies and landing order
 
 - **naga call order:** [#11081](https://github.com/gfx-rs/wgpu/issues/11081) (validator) and [#11088](https://github.com/gfx-rs/wgpu/issues/11088) (glsl-in) fix one root problem at two layers and can land in any order. [#11081](https://github.com/gfx-rs/wgpu/issues/11081) alone removes the panic.
 - **naga const-eval casts:** [#11047](https://github.com/gfx-rs/wgpu/issues/11047) and [#11124](https://github.com/gfx-rs/wgpu/issues/11124) touch one match and merge cleanly in code.
-- **naga WGSL extensions:** [#11048](https://github.com/gfx-rs/wgpu/issues/11048) before [#11155](https://github.com/gfx-rs/wgpu/issues/11155) (they conflict in five files; after [#11048](https://github.com/gfx-rs/wgpu/issues/11048), [#11155](https://github.com/gfx-rs/wgpu/issues/11155) is small). [#11108](https://github.com/gfx-rs/wgpu/issues/11108) before [#11140](https://github.com/gfx-rs/wgpu/issues/11140): both use `WgslLanguageFeatures` bit `1 << 5`, and git does not show the clash.
+- **naga WGSL extensions:** [#11048](https://github.com/gfx-rs/wgpu/issues/11048) before [#11155](https://github.com/gfx-rs/wgpu/issues/11155) (they conflict in five files; after [#11048](https://github.com/gfx-rs/wgpu/issues/11048), [#11155](https://github.com/gfx-rs/wgpu/issues/11155) is small). [#11140](https://github.com/gfx-rs/wgpu/issues/11140) uses `WgslLanguageFeatures` bit `1 << 5`, which [#11108](https://github.com/gfx-rs/wgpu/issues/11108) (merged) also uses; git does not show the clash.
 - **naga SPIR-V layout decorations:** [#11034](https://github.com/gfx-rs/wgpu/issues/11034), [#11132](https://github.com/gfx-rs/wgpu/issues/11132), [#9295](https://github.com/gfx-rs/wgpu/issues/9295) and the draft [#11173](https://github.com/gfx-rs/wgpu/issues/11173) change the same functions. Land [#11034](https://github.com/gfx-rs/wgpu/issues/11034) (ask it to cover the three payload address spaces), close [#11132](https://github.com/gfx-rs/wgpu/issues/11132), and fix the shared buffer-and-local case later.
 - **naga MSL constants:** [#11042](https://github.com/gfx-rs/wgpu/issues/11042) and [#11043](https://github.com/gfx-rs/wgpu/issues/11043) do not overlap in code; both are part of [#4348](https://github.com/gfx-rs/wgpu/issues/4348).
-- **naga ray query:** [#10694](https://github.com/gfx-rs/wgpu/issues/10694) and [#10600](https://github.com/gfx-rs/wgpu/issues/10600) in any order, then [#10697](https://github.com/gfx-rs/wgpu/issues/10697) (adapt to the [#10600](https://github.com/gfx-rs/wgpu/issues/10600) helper signature). Land [#11171](https://github.com/gfx-rs/wgpu/issues/11171) (the HLSL fix), then [#11170](https://github.com/gfx-rs/wgpu/issues/11170) (its test).
+- **naga ray query:** [#10600](https://github.com/gfx-rs/wgpu/issues/10600), then [#10697](https://github.com/gfx-rs/wgpu/issues/10697) (adapt to the [#10600](https://github.com/gfx-rs/wgpu/issues/10600) helper signature). Land [#11171](https://github.com/gfx-rs/wgpu/issues/11171) (the HLSL fix), then [#11170](https://github.com/gfx-rs/wgpu/issues/11170) (its test).
 - **naga snapshots:** [#10600](https://github.com/gfx-rs/wgpu/issues/10600) and [#10957](https://github.com/gfx-rs/wgpu/issues/10957) conflict in `naga/tests/out/spv/wgsl-operators.spvasm`; the PR that lands second regenerates it.
-- **naga pass stack (drafts):** [#11045](https://github.com/gfx-rs/wgpu/issues/11045) (ready), then [#11079](https://github.com/gfx-rs/wgpu/issues/11079), then [#10409](https://github.com/gfx-rs/wgpu/issues/10409). [#10355](https://github.com/gfx-rs/wgpu/issues/10355), [#11046](https://github.com/gfx-rs/wgpu/issues/11046) and [#11070](https://github.com/gfx-rs/wgpu/issues/11070) are built on [#10409](https://github.com/gfx-rs/wgpu/issues/10409). [#11058](https://github.com/gfx-rs/wgpu/issues/11058) is in [#11046](https://github.com/gfx-rs/wgpu/issues/11046). [#11074](https://github.com/gfx-rs/wgpu/issues/11074) holds all of them. [#11055](https://github.com/gfx-rs/wgpu/issues/11055) is in [#9843](https://github.com/gfx-rs/wgpu/issues/9843).
+- **naga GLSL writer:** [#11211](https://github.com/gfx-rs/wgpu/issues/11211) and [#11045](https://github.com/gfx-rs/wgpu/issues/11045) conflict in `naga/src/back/glsl/writer.rs`. [#11211](https://github.com/gfx-rs/wgpu/issues/11211) is in the queue, so [#11045](https://github.com/gfx-rs/wgpu/issues/11045) rebases after it.
+- **naga pass stack:** [#11045](https://github.com/gfx-rs/wgpu/issues/11045), then the draft [#11079](https://github.com/gfx-rs/wgpu/issues/11079), then [#10409](https://github.com/gfx-rs/wgpu/issues/10409), which holds the commits of both. The drafts [#10355](https://github.com/gfx-rs/wgpu/issues/10355), [#11046](https://github.com/gfx-rs/wgpu/issues/11046) and [#11070](https://github.com/gfx-rs/wgpu/issues/11070) are built on [#10409](https://github.com/gfx-rs/wgpu/issues/10409). [#11058](https://github.com/gfx-rs/wgpu/issues/11058) is in [#11046](https://github.com/gfx-rs/wgpu/issues/11046). [#11074](https://github.com/gfx-rs/wgpu/issues/11074) holds all of them. [#11055](https://github.com/gfx-rs/wgpu/issues/11055) is in [#9843](https://github.com/gfx-rs/wgpu/issues/9843). [#10355](https://github.com/gfx-rs/wgpu/issues/10355) needs [#11044](https://github.com/gfx-rs/wgpu/issues/11044).
+- **naga WGSL error tests:** [#11054](https://github.com/gfx-rs/wgpu/issues/11054) conflicts with trunk in `naga/tests/naga/wgsl_errors.rs`, and with each open PR that adds a test there, for example [#11119](https://github.com/gfx-rs/wgpu/issues/11119).
 - **naga vector flattening:** the draft [#11037](https://github.com/gfx-rs/wgpu/issues/11037) is the alternative to [#9940](https://github.com/gfx-rs/wgpu/issues/9940).
 - **naga cooperative matrix:** [#10901](https://github.com/gfx-rs/wgpu/issues/10901) first. Then [#10596](https://github.com/gfx-rs/wgpu/issues/10596) rebases its capability arm, and [#10414](https://github.com/gfx-rs/wgpu/issues/10414) resolves a conflict in `naga/src/valid/expression.rs`.
 - **Clip distances:** [#11063](https://github.com/gfx-rs/wgpu/issues/11063) (DX12), [#11064](https://github.com/gfx-rs/wgpu/issues/11064) (WebGL2) and [#10811](https://github.com/gfx-rs/wgpu/issues/10811) (MSL mesh shaders) merge with each other. [#10811](https://github.com/gfx-rs/wgpu/issues/10811) and [#11063](https://github.com/gfx-rs/wgpu/issues/11063) add almost the same test input.
@@ -353,20 +422,26 @@ AGENTS.md does not allow fully agentic PRs. Give one answer for all of these:
 - **Device loss:** [#11169](https://github.com/gfx-rs/wgpu/issues/11169) (wgpu-core) first. [#10875](https://github.com/gfx-rs/wgpu/issues/10875) contains it and shrinks to the Metal part. [#11134](https://github.com/gfx-rs/wgpu/issues/11134) (deno) depends on it for the behavior that sagudev asked for; its `destroy()` commit can land alone. [#11135](https://github.com/gfx-rs/wgpu/issues/11135) and [#11134](https://github.com/gfx-rs/wgpu/issues/11134) conflict only in `CHANGELOG.md`.
 - **Vulkan workaround bits:** [#11133](https://github.com/gfx-rs/wgpu/issues/11133) uses `1 << 5`; [#10991](https://github.com/gfx-rs/wgpu/issues/10991) uses `1 << 5` and `1 << 6`. Git does not show the clash; the second to land must use different bits.
 - **Vulkan command encoder:** [#10880](https://github.com/gfx-rs/wgpu/issues/10880) and [#11030](https://github.com/gfx-rs/wgpu/issues/11030) both edit `CommandEncoder::reset_all`; the second needs a small rebase.
+- **Vulkan descriptor pools:** [#11213](https://github.com/gfx-rs/wgpu/issues/11213) changes the same file as [#10985](https://github.com/gfx-rs/wgpu/issues/10985), which is against the v30 branch.
 - **Vulkan DMA-buf:** [#11128](https://github.com/gfx-rs/wgpu/issues/11128) and [#10629](https://github.com/gfx-rs/wgpu/issues/10629) rewrite `texture_from_dmabuf_fd` with different signatures.
-- **DX12 allocation:** [#11069](https://github.com/gfx-rs/wgpu/issues/11069) first (it does not conflict). [#11152](https://github.com/gfx-rs/wgpu/issues/11152) and [#11130](https://github.com/gfx-rs/wgpu/issues/11130) both rewrite `create_placed_*` in `dx12/suballocation.rs`; the second needs a rebase.
-- **EGL:** [#11167](https://github.com/gfx-rs/wgpu/issues/11167) is the second commit of [#11062](https://github.com/gfx-rs/wgpu/issues/11062); close [#11167](https://github.com/gfx-rs/wgpu/issues/11167). NVIDIA on Wayland needs [#11062](https://github.com/gfx-rs/wgpu/issues/11062) and [#11181](https://github.com/gfx-rs/wgpu/issues/11181) together. [#10981](https://github.com/gfx-rs/wgpu/issues/10981) does not conflict with them in code.
+- **DX12 allocation:** [#11152](https://github.com/gfx-rs/wgpu/issues/11152) and [#11130](https://github.com/gfx-rs/wgpu/issues/11130) both rewrite `create_placed_*` in `dx12/suballocation.rs`; the second needs a rebase.
+- **DX12 debug layer:** the draft [#11229](https://github.com/gfx-rs/wgpu/issues/11229) contains [#11225](https://github.com/gfx-rs/wgpu/issues/11225).
+- **External texture:** [#11238](https://github.com/gfx-rs/wgpu/issues/11238) is one line of [#11129](https://github.com/gfx-rs/wgpu/issues/11129).
+- **EGL and GLES:** [#11167](https://github.com/gfx-rs/wgpu/issues/11167) is the second commit of [#11062](https://github.com/gfx-rs/wgpu/issues/11062); close [#11167](https://github.com/gfx-rs/wgpu/issues/11167). NVIDIA on Wayland needs [#11062](https://github.com/gfx-rs/wgpu/issues/11062) and [#11181](https://github.com/gfx-rs/wgpu/issues/11181) together. [#10981](https://github.com/gfx-rs/wgpu/issues/10981) does not conflict with them in code. [#11205](https://github.com/gfx-rs/wgpu/issues/11205), [#11230](https://github.com/gfx-rs/wgpu/issues/11230) and [#11231](https://github.com/gfx-rs/wgpu/issues/11231) add a changelog line at the same place.
 - **Multiview:** your draft [#11051](https://github.com/gfx-rs/wgpu/issues/11051) and the draft [#10804](https://github.com/gfx-rs/wgpu/issues/10804) fix the same per-layer initialization problem.
-- **Ray tracing:** land [#11168](https://github.com/gfx-rs/wgpu/issues/11168), then [#10287](https://github.com/gfx-rs/wgpu/issues/10287) rebases and drops its copy of the duplicate any-hit fix (keep its test). [#10292](https://github.com/gfx-rs/wgpu/issues/10292) carries the [#9645](https://github.com/gfx-rs/wgpu/issues/9645) commit; land [#10292](https://github.com/gfx-rs/wgpu/issues/10292) and close [#9645](https://github.com/gfx-rs/wgpu/issues/9645). [#10289](https://github.com/gfx-rs/wgpu/issues/10289) contains [#10288](https://github.com/gfx-rs/wgpu/issues/10288); land [#10288](https://github.com/gfx-rs/wgpu/issues/10288) first. [#11078](https://github.com/gfx-rs/wgpu/issues/11078) and [#11080](https://github.com/gfx-rs/wgpu/issues/11080) conflict in `wgpu-core/src/ray_tracing.rs`, and the [#11080](https://github.com/gfx-rs/wgpu/issues/11080) test uses the build API that [#11078](https://github.com/gfx-rs/wgpu/issues/11078) changes. [#11120](https://github.com/gfx-rs/wgpu/issues/11120) does not build after [#11078](https://github.com/gfx-rs/wgpu/issues/11078) or [#11080](https://github.com/gfx-rs/wgpu/issues/11080) without changes.
+- **Ray tracing:** [#10287](https://github.com/gfx-rs/wgpu/issues/10287) must rebase on [#11168](https://github.com/gfx-rs/wgpu/issues/11168) (merged) and drop its copy of the duplicate any-hit fix (keep its test). [#10292](https://github.com/gfx-rs/wgpu/issues/10292) carries the [#9645](https://github.com/gfx-rs/wgpu/issues/9645) commit; land [#10292](https://github.com/gfx-rs/wgpu/issues/10292) and close [#9645](https://github.com/gfx-rs/wgpu/issues/9645). [#10289](https://github.com/gfx-rs/wgpu/issues/10289) contains [#10288](https://github.com/gfx-rs/wgpu/issues/10288); land [#10288](https://github.com/gfx-rs/wgpu/issues/10288) first. [#11078](https://github.com/gfx-rs/wgpu/issues/11078) conflicts with [#11080](https://github.com/gfx-rs/wgpu/issues/11080) (merged) in `wgpu-core/src/ray_tracing.rs`. [#11120](https://github.com/gfx-rs/wgpu/issues/11120) does not compile after [#11080](https://github.com/gfx-rs/wgpu/issues/11080), and needs changes after [#11078](https://github.com/gfx-rs/wgpu/issues/11078).
 - **Metal multi-draw:** land [#9679](https://github.com/gfx-rs/wgpu/issues/9679) before [#10890](https://github.com/gfx-rs/wgpu/issues/10890), then drop the duplicate alignment change from [#10890](https://github.com/gfx-rs/wgpu/issues/10890). The [#10506](https://github.com/gfx-rs/wgpu/issues/10506) ordering bug also affects [#9679](https://github.com/gfx-rs/wgpu/issues/9679).
 - **Metal MSL / Intel:** [#10725](https://github.com/gfx-rs/wgpu/issues/10725), then [#10731](https://github.com/gfx-rs/wgpu/issues/10731), then [#10743](https://github.com/gfx-rs/wgpu/issues/10743).
-- **Lint series:** the five PRs do not conflict. After [#11141](https://github.com/gfx-rs/wgpu/issues/11141) and [#11166](https://github.com/gfx-rs/wgpu/issues/11166) both land, one `#[allow]` and one `#![warn]` are redundant.
-- **Changelog:** [#10983](https://github.com/gfx-rs/wgpu/issues/10983), then the v31 release, then [#10984](https://github.com/gfx-rs/wgpu/issues/10984). Many of the ready PRs conflict with trunk in `CHANGELOG.md` only.
+- **Lint series:** [#11076](https://github.com/gfx-rs/wgpu/issues/11076), [#11107](https://github.com/gfx-rs/wgpu/issues/11107), [#11141](https://github.com/gfx-rs/wgpu/issues/11141), [#11166](https://github.com/gfx-rs/wgpu/issues/11166) and [#11182](https://github.com/gfx-rs/wgpu/issues/11182) do not conflict. After [#11141](https://github.com/gfx-rs/wgpu/issues/11141) and [#11166](https://github.com/gfx-rs/wgpu/issues/11166) both land, one `#[allow]` and one `#![warn]` are redundant.
+- **Changelog:** [#10983](https://github.com/gfx-rs/wgpu/issues/10983), then [#10984](https://github.com/gfx-rs/wgpu/issues/10984). Many of the ready PRs conflict with trunk in `CHANGELOG.md` only.
+- **CTS workflow:** your draft [#11214](https://github.com/gfx-rs/wgpu/issues/11214) is a test run that changes the CTS CI workflows and `xtask cts`.
 - **Renovate:** [#11177](https://github.com/gfx-rs/wgpu/issues/11177) and [#11178](https://github.com/gfx-rs/wgpu/issues/11178) must land together with the other `windows` crates.
 
 ## Infrastructure problems seen in CI
 
 - The v30 MSRV Minimal Versions job fails: `cargo` cannot fetch the `libtest-mimic` fork rev `9979b3c`, which no branch holds. It blocks [#10985](https://github.com/gfx-rs/wgpu/issues/10985).
+- `cargo-deny advisories` fails on each PR whose `Cargo.lock` has the yanked `pin-project-lite 0.2.17`: [#11065](https://github.com/gfx-rs/wgpu/issues/11065), [#11081](https://github.com/gfx-rs/wgpu/issues/11081), [#11088](https://github.com/gfx-rs/wgpu/issues/11088), [#11171](https://github.com/gfx-rs/wgpu/issues/11171), [#11217](https://github.com/gfx-rs/wgpu/issues/11217). Trunk has 0.2.19.
+- [#11119](https://github.com/gfx-rs/wgpu/issues/11119): the Test WebAssembly job was cancelled by a timeout of apt downloads; rerun the job.
 - [#11117](https://github.com/gfx-rs/wgpu/issues/11117): Windows attempt 1 was cancelled and the retry was skipped; rerun the job.
 - Cancelled macOS jobs are on the head of [#10506](https://github.com/gfx-rs/wgpu/issues/10506), and on the drafts [#10790](https://github.com/gfx-rs/wgpu/issues/10790), [#9353](https://github.com/gfx-rs/wgpu/issues/9353) and [#9975](https://github.com/gfx-rs/wgpu/issues/9975).
 - Metal `poll::wait_on_submission_with_timeout` times out on the paravirtual Mac runner. PRs whose base is older than [#11015](https://github.com/gfx-rs/wgpu/issues/11015) can fail on it: [#10984](https://github.com/gfx-rs/wgpu/issues/10984), [#10292](https://github.com/gfx-rs/wgpu/issues/10292).
@@ -375,15 +450,15 @@ AGENTS.md does not allow fully agentic PRs. Give one answer for all of these:
 ## Limits of this pass
 
 - No builds or tests were run. High and medium findings that say "from code" were not reproduced.
-- A member comment that reviews nothing and asks nothing is not review contact. One such comment is left out by hand ([#11081](https://github.com/gfx-rs/wgpu/issues/11081), 2026-11-29); others can be in the counts.
-- The entries that were not written again in this update have **Reviewed** dates before 2026-11-30. Their **State** and **Waiting** lines are current; their findings were not checked again.
-- Large diffs had a targeted review; the **Depth** line of the entry says what was skipped ([#11140](https://github.com/gfx-rs/wgpu/issues/11140), [#11078](https://github.com/gfx-rs/wgpu/issues/11078), [#8653](https://github.com/gfx-rs/wgpu/issues/8653) and others).
+- GitHub gives the association `CONTRIBUTOR` for andyleiserson and Vecvec. Their reviews and comments are counted as review contact in the entries with a **Reviewed** date of 2026-12-04. A member comment that reviews nothing and asks nothing is not review contact; some can be in the counts.
+- For an entry with a **Reviewed** date before 2026-12-04, the **State** and **Waiting** lines are current; the findings were not checked again.
+- Large diffs had a targeted review; the **Depth** line of the entry says what was skipped ([#10409](https://github.com/gfx-rs/wgpu/issues/10409), [#11054](https://github.com/gfx-rs/wgpu/issues/11054), [#11140](https://github.com/gfx-rs/wgpu/issues/11140), [#11078](https://github.com/gfx-rs/wgpu/issues/11078), [#8653](https://github.com/gfx-rs/wgpu/issues/8653) and others).
+- For the red Renovate PRs, one failed job log was read for each PR.
 - [#11038](https://github.com/gfx-rs/wgpu/issues/11038): the Vulkan `clipped` behavior was not checked against the specification text.
-- [#11168](https://github.com/gfx-rs/wgpu/issues/11168): the doc sentence about ray queries was not checked against the specifications.
 - [#11048](https://github.com/gfx-rs/wgpu/issues/11048): it removes public naga types that Firefox can use ([#8237](https://github.com/gfx-rs/wgpu/issues/8237)); Firefox was not checked.
 - [#11071](https://github.com/gfx-rs/wgpu/issues/11071): it is not known if D3D12 reads the wrong pointer on 32-bit Windows before it rejects the stream.
 - [#10804](https://github.com/gfx-rs/wgpu/issues/10804): the cause of the red Test Linux job was not traced.
-- The three issue entries were not read again in this update.
+- Of the three issue entries, only [#8354](https://github.com/gfx-rs/wgpu/issues/8354) was read again.
 - [#10875](https://github.com/gfx-rs/wgpu/issues/10875) iOS background behavior and [#10860](https://github.com/gfx-rs/wgpu/issues/10860) watchOS indirect dispatch were not checked on hardware.
 
 ---
@@ -396,10 +471,10 @@ Entries are grouped by area and sorted by number. **Reviewed** is the date of th
 
 #### [#9295](https://github.com/gfx-rs/wgpu/issues/9295): fix(naga/spv): emit layoutless types for Workgroup storage class variables ([@kvark](https://github.com/kvark))
 - **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-13.
-- **Waiting:** 18 days, since 2026-11-12 (no author action after the last review contact). Last review contact: 2026-11-12, inner-daemons, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-13.
+- **Waiting:** 22 days, since 2026-11-12 (no author action after the last review contact). Last review contact: 2026-11-12, inner-daemons, comment.
 - **Verdict:** Needs a lot of work
-- **Release:** effort high; importance normal; Two confirmed bugs and no answer from the author; the validation error it fixes has limited reach.
+- **Effort:** high; Two confirmed bugs and no answer from the author; the validation error it fixes has limited reach.
 - **Waiting on:** kvark and maintainer. kvark must say if he will continue, and if he will adopt [#10928](https://github.com/gfx-rs/wgpu/issues/10928). inner-daemons said that he will look at the PR again.
 - **Last activity:** 2026-11-13, 5andr0, comment. 0 days.
 - **Approvals:** none (cwfitzgerald CHANGES_REQUESTED, asking for regenerated GLSL sidecars)
@@ -409,16 +484,17 @@ Entries are grouped by area and sorted by number. **Reviewed** is the date of th
   1. [high, reasoned from code] Arena `ptr<workgroup, S>` types point to the decorated `S`, because `write_workgroup_types` runs after the arena loop. A call `f(&wg)` with a shared `S` gives an argument/parameter type mismatch.
   2. [medium, reasoned from code] The mesh output wrapper (`mesh_shader.rs:91,114,127,546,686-708`) uses default type IDs for Workgroup pointers. This is wrong when the output array type is shared with a buffer.
   3. [medium] No test covers the copy path: the test toml sets no SPIR-V version, and no type is shared.
-- **To land:** Either rebase and fix bugs 1 and 2 and add the shared-type 1.4 test here, or replace this PR with [#10928](https://github.com/gfx-rs/wgpu/issues/10928)'s commit, which already has kvark as co-author.
-- **Move-along action:** ask kvark to take [#10928](https://github.com/gfx-rs/wgpu/issues/10928)'s commit into [#9295](https://github.com/gfx-rs/wgpu/issues/9295) and then fix the mesh wrapper and add a `ptr<workgroup, S>` test. Close [#10928](https://github.com/gfx-rs/wgpu/issues/10928) after that. If kvark does not answer, inner-daemons can adopt [#10928](https://github.com/gfx-rs/wgpu/issues/10928).
+- **To land:** Either rebase and fix bugs 1 and 2 and add the shared-type 1.4 test here, or replace this PR with the commit of [#10928](https://github.com/gfx-rs/wgpu/issues/10928) (closed), which has kvark as co-author.
+- **Move-along action:** ask kvark to take the commit of the closed [#10928](https://github.com/gfx-rs/wgpu/issues/10928) into [#9295](https://github.com/gfx-rs/wgpu/issues/9295), fix the mesh wrapper and add a `ptr<workgroup, S>` test.
 - **Depth:** status only for [#9295](https://github.com/gfx-rs/wgpu/issues/9295)'s code (unchanged). Full comparison with [#10928](https://github.com/gfx-rs/wgpu/issues/10928).
 
 #### [#9940](https://github.com/gfx-rs/wgpu/issues/9940): fix(naga): Additional cases of vector flattening ([@andyleiserson](https://github.com/andyleiserson))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-10-21.
-- **Waiting:** 40 days, since 2026-10-21 (no author action after the last review contact). Last review contact: 2026-10-21, jimblandy, review commented.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-10-21.
+- **Waiting:** 44 days, since 2026-10-21 (no author action after the last review contact). Last review contact: 2026-10-21, jimblandy, review commented.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance high; It fixes wrong constant results and a const-eval panic on untrusted WGSL, but it adds an exponential SPIR-V constant writer.
+- **Effort:** high
+- **Attention:** It fixes wrong constant results and a const-eval panic on untrusted WGSL, but it adds an exponential SPIR-V constant writer.
 - **Waiting on:** author (andyleiserson). jimblandy requested changes on 2026-10-21.
 - **Last activity:** 2026-10-21, jimblandy, CHANGES_REQUESTED review plus a follow-up comment with a 13 s repro. 16 days ago.
 - **Approvals:** none
@@ -445,10 +521,10 @@ Entries are grouped by area and sorted by number. **Reviewed** is the date of th
 
 #### [#10288](https://github.com/gfx-rs/wgpu/issues/10288): [naga] fix validator panic on non-constant indexing of acceleration structure binding arrays ([@acoliver](https://github.com/acoliver))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-20.
-- **Waiting:** 10 days, since 2026-11-20 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-20.
+- **Waiting:** 14 days, since 2026-11-20 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort low; importance normal; The code fix is 6 lines plus one Vulkan capability line, and it removes a naga validator panic that a shader can cause when the embedder enables `ACCELERATION_STRUCTURE_BINDING_ARRAY`.
+- **Effort:** low; The code fix is 6 lines plus one Vulkan capability line, and it removes a naga validator panic that a shader can cause when the embedder enables `ACCELERATION_STRUCTURE_BINDING_ARRAY`.
 - **Waiting on:** maintainer (first review; no maintainer reply since it opened on 2026-09-08). No reviewer is requested.
 - **Last activity:** 2026-11-22, matthargett, comment on [#10289](https://github.com/gfx-rs/wgpu/issues/10289): the stack, which includes this commit, passes `binding_array` and `naga_capabilities` tests on an A18 Pro and an A14. The last push to this PR was 2026-11-20.
 - **Approvals:** none. reviewDecision: `REVIEW_REQUIRED`.
@@ -461,16 +537,35 @@ Entries are grouped by area and sorted by number. **Reviewed** is the date of th
   4. [low] Design decision: non-uniform indexing of acceleration structure arrays has no separate feature, unlike textures, samplers and buffers. The Vulkan "Descriptor Set Interface" list says acceleration structures are "Always supported" for non-uniform indexing. The HLSL snapshot emits `NonUniformResourceIndex`; the SPIR-V snapshot emits `ShaderNonUniform` and `NonUniform` decorations. I did not check the D3D12 rule. The maintainer should accept this choice explicitly, because it changes the documented meaning of a public feature (`wgpu-types/src/features.rs:1132`).
   5. [low] How small the PR can be. The necessary part is the 6-line arm in `naga/src/valid/analyzer.rs`, the `wgsl_errors` test (35 lines) and the CHANGELOG line. The Vulkan line in `wgpu-hal/src/vulkan/adapter.rs:2813-2823` is also necessary with this design: without `ShaderNonUniform`, the SPIR-V writer returns a `MissingCapabilities` error for `NonUniform` (`naga/src/back/spv/writer.rs:4093`), so a non-uniform index that passes validation fails at pipeline creation. The snapshot test (`ray-query-binding-arrays.wgsl` and `.toml`, 76 lines) and its generated HLSL and SPIR-V output (about 760 lines) are optional; they are the only check that the backends emit the non-uniform markers. The minimal form is about 50 hand-written lines. An even smaller fix that rejects non-uniform indexing with an error would need a new error or capability; it is not simpler.
   6. [low] No GPU test in this PR. The Vulkan GPU test for non-uniform indexing (`binding_array_tlas_non_uniform_index`) is in [#10289](https://github.com/gfx-rs/wgpu/issues/10289).
-- **To land:** maintainer review; a decision on finding 3 and finding 4. Optional: drop the snapshot test to make the diff small. It can land before the release.
+- **To land:** maintainer review; a decision on finding 3 and finding 4. Optional: drop the snapshot test to make the diff small.
 - **Move-along action:** review the 6-line analyzer change and the Vulkan capability line; decide on the agent-disclosure policy for the acoliver PRs.
 - **Depth:** full (snapshot output files read only for the non-uniform markers). No new commits since the review of 2026-11-20; old findings checked against the same head.
 
+#### [#10409](https://github.com/gfx-rs/wgpu/issues/10409): Naga IR transformation pass infrastructure ([@inner-daemons](https://github.com/inner-daemons))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 2 days, since 2026-12-02 (no review contact; marked ready). Last review contact: none.
+- **Verdict:** Needs a bit of work
+- **Effort:** high; the diff is about 2400 added lines with a 1150-line reorder module, it breaks the API of four naga backends, and it holds the commits of two open PRs.
+- **Waiting on:** a maintainer, for a review and a decision on the stack order and the API break. No reviewer is assigned or requested.
+- **Last activity:** 2026-12-02, inner-daemons, force push and marked the PR ready.
+- **Approvals:** none. A member approval is necessary.
+- **CI:** green.
+- **Summary:** The PR adds `naga::back::passes`: the SPIR-V, HLSL, MSL and GLSL backends take the module as `Cow<'_, Module>` and call `passes::run` before they write. If a pass changes the module, or if `PassOptions::compact` is set, the runner compacts the module and validates it again. `compact` accepts forward references in function expression arenas and calls to later functions, and reorders them (`naga/src/compact/reorder.rs`, with 12 unit tests). The first three commits are [#11045](https://github.com/gfx-rs/wgpu/issues/11045) and [#11079](https://github.com/gfx-rs/wgpu/issues/11079) (GLSL `Writer::write` takes the module; GLSL reflection by binding, not by handle). The base for [#10355](https://github.com/gfx-rs/wgpu/issues/10355), [#11046](https://github.com/gfx-rs/wgpu/issues/11046) and [#11070](https://github.com/gfx-rs/wgpu/issues/11070). The LLM Use section says that all code is LLM written and that the author reviewed every line. The template has no agent-disclosure boxes. On 2026-11-30 the author left self-review inline notes (an in-place emitter, Metal module options, `process_overrides` and module info).
+- **Findings:**
+  1. [medium] `naga/src/back/passes/mod.rs:91` No pass uses the infrastructure (from code). `run` sets `changed = false` and an empty `Dropped`, and `Emitting` has `expect(dead_code)`. Every wgpu-hal backend sets `passes: Default::default()`, so wgpu never runs the reorder code. Only `PassOptions::compact` (naga-cli `--compact`) and unit tests reach it. The maintainer must decide if the infrastructure lands before its first pass ([#10355](https://github.com/gfx-rs/wgpu/issues/10355), [#11046](https://github.com/gfx-rs/wgpu/issues/11046), [#11070](https://github.com/gfx-rs/wgpu/issues/11070)) or with it.
+  2. [medium] The PR holds the commits of [#11045](https://github.com/gfx-rs/wgpu/issues/11045) (`29da9d40b`) and [#11079](https://github.com/gfx-rs/wgpu/issues/11079) (`2523a5d97`, `2c7bd8a4f`), which are open. These PRs must land first, or the review must cover them here. [#11045](https://github.com/gfx-rs/wgpu/issues/11045) and this PR both break the naga backend API (`write` takes a `Cow`; `Options` has a `passes` field). The CHANGELOG lists the breaks.
+  3. [low] `naga/src/back/passes/mod.rs:118` The runner validates again with `ValidationFlags::all()` and `Capabilities::all()`, not with the flags of the caller (from code). A module that the caller validated with fewer flags can fail with `PassError::Validation` when `compact` is set.
+- **To land:** land [#11045](https://github.com/gfx-rs/wgpu/issues/11045) and [#11079](https://github.com/gfx-rs/wgpu/issues/11079) first, then rebase; a maintainer decision on finding 1; a member review of `reorder.rs`.
+- **Move-along action:** Decide if the pass infrastructure lands before its first pass, and review [#11045](https://github.com/gfx-rs/wgpu/issues/11045) first.
+- **Depth:** targeted. I read `back/passes`, the backend entry points, the wgpu-hal call sites, the `compact/mod.rs` diff, the GLSL reflection collection and the gles consumer. I read the design and the test list of `compact/reorder.rs`, but not its algorithm line by line. I skipped `compact/expressions.rs`, `compact/functions.rs` and the rest of the GLSL writer diff (those are [#11045](https://github.com/gfx-rs/wgpu/issues/11045) and [#11079](https://github.com/gfx-rs/wgpu/issues/11079)).
+
 #### [#10414](https://github.com/gfx-rs/wgpu/issues/10414): feat(naga): support non-square cooperative matrix tiles ([@kvark](https://github.com/kvark))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-10-28.
-- **Waiting:** 66 days, since 2026-09-25 (author pushed after the last review contact). Last review contact: 2026-09-24, inner-daemons, review changes_requested.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-10-28.
+- **Waiting:** 70 days, since 2026-09-25 (author pushed after the last review contact). Last review contact: 2026-09-24, inner-daemons, review changes_requested.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; It needs a rebase and a validation fix; cooperative matrices have a small audience.
+- **Effort:** medium; It needs a rebase and a validation fix; cooperative matrices have a small audience.
 - **Waiting on:** author (merge conflict). After the rebase, it waits on inner-daemons, whose 3 threads have answers but are not resolved. infosave2007 published a rebased branch and reported that the GPU test passes on an RTX 5090.
 - **CI:** green (from 2026-09-25, before the conflict. The mergeable state is `dirty`.)
 - **Summary:** Adds `coop_mat8x16`/`coop_mat16x8` (columns first, like `matCxR`). `coopMultiplyAdd` now checks the K×M / N×K / N×M shapes and requires that A and B have the same scalar type. wgpu-core gives naga the set of tile shapes that the adapter reports, and naga rejects types with other shapes. The PR also updates the documentation to use the columns-by-rows convention and adds a GPU example test.
@@ -486,10 +581,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10596](https://github.com/gfx-rs/wgpu/issues/10596): Support BF16 type storage and cooperative matrix operations ([@kvark](https://github.com/kvark))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-13.
-- **Waiting:** 17 days, since 2026-11-13 (no author action after the last review contact). Last review contact: 2026-11-13, inner-daemons, review changes_requested.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-13.
+- **Waiting:** 21 days, since 2026-11-13 (no author action after the last review contact). Last review contact: 2026-11-13, inner-daemons, review changes_requested.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance low; A design question from the reviewer has no answer; it has conflicts.
+- **Effort:** high; A design question from the reviewer has no answer; it has conflicts.
 - **Waiting on:** author (kvark). inner-daemons requested changes on 11-13 and asks whether the planned `subgroup_matrix` extension replaces cooperative matrices.
 - **CI:** green on head `ed22a76` (all 66 non-Mergify checks pass). The PR is `dirty` (it has merge conflicts with trunk), so it needs a rebase.
 - **Summary:** Adds `ScalarKind::BFloat` and `Literal::BF16` to naga IR, a `wgpu_bfloat16` WGSL enable extension, and `Capabilities::SHADER_BFLOAT16`. bf16 is allowed only for storage, `f32 <-> bf16` conversions, and cooperative-matrix operands. The SPIR-V (`SPV_KHR_bfloat16`) and MSL 3.1+ (`bfloat`) backends support it. GLSL and HLSL reject it.
@@ -548,10 +643,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10597](https://github.com/gfx-rs/wgpu/issues/10597): naga: make Handle::from_usize public ([@kuntal-devrat](https://github.com/kuntal-devrat))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-10-31.
-- **Waiting:** 30 days, since 2026-10-31 (author pushed after the last review contact). Last review contact: 2026-10-16, inner-daemons, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-10-31.
+- **Waiting:** 34 days, since 2026-10-31 (author pushed after the last review contact). Last review contact: 2026-10-16, inner-daemons, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; The code is small, but a maintainer must decide if naga makes this API public, and the change helps only one out-of-tree user.
+- **Effort:** medium; The code is small, but a maintainer must decide if naga makes this API public, and the change helps only one out-of-tree user.
 - **Waiting on:** maintainers (jimblandy, inner-daemons, cwfitzgerald), for an API decision. The author gave the use case on 2026-10-31. No maintainer replied after that.
 - **Last activity:** 2026-10-31, kuntal-devrat, force-pushed and wrote the use case in a comment. The timeline shows no draft change. The PR was ready and open before the 2026-11-20 cutoff, so the earlier pass missed it.
 - **Approvals:** inner-daemons (COLLABORATOR, 2026-10-14, before the force-push). The review decision is `REVIEW_REQUIRED`, so a member approval is necessary.
@@ -567,10 +662,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10600](https://github.com/gfx-rs/wgpu/issues/10600): refactor(naga spv-out): Add wrapped function preamble helper ([@andyleiserson](https://github.com/andyleiserson))
 - **Reviewed:** 2026-11-18
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-17.
-- **Waiting:** 35 days, since 2026-10-26 (author pushed after the last review contact). Last review contact: 2026-10-13, Vecvec, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-17.
+- **Waiting:** 39 days, since 2026-10-26 (author pushed after the last review contact). Last review contact: 2026-10-13, Vecvec, comment.
 - **Verdict:** Land as is
-- **Release:** effort low; importance low; A refactor with green CI that needs one review.
+- **Effort:** low; A refactor with green CI that needs one review.
 - **Waiting on:** reviewer (jimblandy is assigned and has not reviewed). GitHub `reviewDecision` is `REVIEW_REQUIRED`.
 - **Last activity:** 2026-11-17, andyleiserson, force push that rebases onto trunk and converts the `hit_object.rs` calls. No comment with it.
 - **Approvals:** none
@@ -581,16 +676,16 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   2. [low] `naga/src/back/spv/writer.rs:925`, `:1151` The `format!("{:?}_from_std140", ...)` and `format!("{:?}_get_column", ...)` debug names are built also when `WriterFlags::DEBUG` is off. The cost is small and occurs once for each wrapped type.
   3. [low] The function ID is allocated after the caller's type lookups, and the ray helpers get new `OpName`s. This gives ID-order churn in about 40 SPIR-V snapshots, with no behavior change. A textual conflict with [#10957](https://github.com/gfx-rs/wgpu/issues/10957) in `naga/tests/out/spv/wgsl-operators.spvasm` follows from this; the PR that lands second regenerates the snapshot.
   4. [low] PR template: all checklist boxes are unchecked. The agent-disclosure lines are left in the HTML comment and not filled in. "LLM Use?" says "No".
-- **To land:** a review from jimblandy (or another member). Release (in about one week): can land before it; it is a refactor with no user-visible change and needs no changelog entry.
+- **To land:** a review from jimblandy (or another member).
 - **Move-along action:** ask jimblandy to review; the code compiles on trunk and CI is green.
 - **Depth:** full for `helpers.rs`, `writer.rs` and `spv/ray/*`. I compared the new head with the old head with `git range-diff`: the only source change is the 5 `hit_object.rs` call conversions. I did not read the snapshot files line by line.
 
 #### [#10609](https://github.com/gfx-rs/wgpu/issues/10609): naga: Support GLSL matrix interfaces and column component access ([@rleux](https://github.com/rleux))
 - **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-09.
-- **Waiting:** 21 days, since 2026-11-09 (author pushed after the last review contact). Last review contact: 2026-10-14, inner-daemons, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-09.
+- **Waiting:** 25 days, since 2026-11-09 (author pushed after the last review contact). Last review contact: 2026-10-14, inner-daemons, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; It fixes GLSL matrix interfaces; the diff is about 600 lines in 17 files.
+- **Effort:** medium; It fixes GLSL matrix interfaces; the diff is about 600 lines in 17 files.
 - **Waiting on:** other reviewer (inner-daemons, requested since 10-14)
 - **Last activity:** 2026-11-09, rleux, force push. 4 days.
 - **Approvals:** none
@@ -602,15 +697,16 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   3. [low] `naga/src/front/glsl/parser/declarations.rs:545` In/out blocks now default to `Std430` instead of `Std140`. The description does not explain this. It changes IR struct offsets and spans for interface blocks.
   4. [low] `CHANGELOG.md:246-247` The two new entries have no `By @rleux in #10609` attribution.
 - **To land:** Add the CHANGELOG attribution. Mention the SPIR-V frontend sampling change, or limit it to the GLSL path. Optionally fix the last-location overflow. inner-daemons (or another reviewer) must review.
-- **Move-along action:** ping inner-daemons for review, or reassign. The GLSL frontend has low priority for them.
+- **Move-along action:** ping inner-daemons for review, or reassign. inner-daemons has not reviewed since the request of 2026-10-14.
 - **Depth:** targeted (I read all `naga/src` changes again; I skipped the snapshot outputs and parser test bodies, except the overflow test)
 
 #### [#10661](https://github.com/gfx-rs/wgpu/issues/10661): naga: Fix process_overrides panic on anonymous overrides ([@SAY-5](https://github.com/SAY-5))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-16.
-- **Waiting:** 14 days, since 2026-11-16 (author pushed after the last review contact). Last review contact: 2026-10-23, inner-daemons, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-16.
+- **Waiting:** 18 days, since 2026-11-16 (author pushed after the last review contact). Last review contact: 2026-10-23, inner-daemons, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort low; importance high; About 50 lines that fix a naga panic on untrusted shaders; it needs a snapshot test and a rebase.
+- **Effort:** low
+- **Attention:** About 50 lines that fix a naga panic on untrusted shaders; it needs a snapshot test and a rebase.
 - **Waiting on:** author (SAY-5). The author rebased on 2026-11-16 and asked for review again, but did not add the snapshot test that inner-daemons requested on 2026-10-22.
 - **Last activity:** 2026-11-16, SAY-5, rebase and review request.
 - **Approvals:** none (CHANGES_REQUESTED from inner-daemons)
@@ -636,51 +732,35 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10676](https://github.com/gfx-rs/wgpu/issues/10676): [naga] Check out-of-bounds `let` indices at runtime instead of rejecting them ([@ilyas-mallah](https://github.com/ilyas-mallah))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (author replied after the last review contact). Last review contact: 2026-11-14, inner-daemons, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-30.
+- **Waiting:** 4 days, since 2026-11-30 (the author replied after the last review contact). Last review contact: 2026-11-14, inner-daemons, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance normal; The validator relaxation needs a careful naga back-end audit and an override fix, and it fixes valid WGSL that naga rejects today ([#4390](https://github.com/gfx-rs/wgpu/issues/4390), [#6396](https://github.com/gfx-rs/wgpu/issues/6396)).
-- **Waiting on:** maintainer. The author asked jimblandy (assigned) on 2026-11-30 to review. inner-daemons is the requested reviewer. The author must still fix the `process_overrides` folding (finding 5) and note the API removal in the CHANGELOG.
-- **Last activity:** 2026-11-30, ilyas-mallah (author), comment to jimblandy: the PR fixes [#6396](https://github.com/gfx-rs/wgpu/issues/6396) (filed by jimblandy) together with [#4390](https://github.com/gfx-rs/wgpu/issues/4390); the first commit stops the back ends from trusting a known index, so relaxing the validator does not open [#6396](https://github.com/gfx-rs/wgpu/issues/6396); trunk is merged as of 2026-11-14. The last maintainer activity was 2026-11-14, inner-daemons, who deleted the policy-question comment. The hostile third-party comment of 2026-10-28 is still there.
+- **Effort:** high; the validator relaxation needs a careful audit of the naga back ends, and the author must fix the `process_overrides` folding.
+- **Waiting on:** jimblandy (assigned) for a review. The author asked him on 2026-11-30. inner-daemons is the requested reviewer. The author must also fix finding 5, note the API removal in the CHANGELOG, and rebase.
+- **Last activity:** 2026-11-30, ilyas-mallah (author), comment to jimblandy: the PR fixes [#6396](https://github.com/gfx-rs/wgpu/issues/6396) together with [#4390](https://github.com/gfx-rs/wgpu/issues/4390), and the first commit stops the back ends from trusting a known index. No maintainer activity after 2026-11-14.
 - **Approvals:** none (review decision REVIEW_REQUIRED)
-- **CI:** green (head 02ceb1e, a merge of trunk on 2026-11-14; 66 pass, 2 neutral, 1 skipped)
-- **Summary:** The validator no longer rejects `Access` with a constant out-of-range or negative index, because a WGSL `let` is not a const-expression ([#4390](https://github.com/gfx-rs/wgpu/issues/4390), [#6396](https://github.com/gfx-rs/wgpu/issues/6396)). Back ends (SPIR-V, GLSL, HLSL, MSL, WGSL) now replace a known out-of-range index with a valid one, and the bounds-check policy decides the runtime behavior. Const or override errors move to the WGSL and GLSL front ends and `process_overrides`. CTS access tests move to test.lst.
+- **CI:** green (head 02ceb1e). The conflict with trunk is only in `cts_runner/test.lst` (checked with `git merge-tree`).
+- **Summary:** The validator no longer rejects `Access` with a constant out-of-range or negative index, because a WGSL `let` is not a const-expression ([#4390](https://github.com/gfx-rs/wgpu/issues/4390), [#6396](https://github.com/gfx-rs/wgpu/issues/6396)). The back ends (SPIR-V, GLSL, HLSL, MSL, WGSL) replace a known out-of-range index with a valid one, and the bounds-check policy decides the runtime behavior. Const and override errors move to the WGSL and GLSL front ends and `process_overrides`. CTS access tests move to `test.lst`.
 - **Findings:**
-  1. [high] This is a security-sensitive relaxation of a naga validation check. The audit of 2026-11-06 traced SPIR-V, MSL, HLSL and GLSL for the paths that wgpu uses and found each back end safe (SPIR-V pointer chains, MSL `min`/guard, HLSL `min` or replacement, GLSL replacement; binding arrays are `Unchecked` on trunk already). It still needs a teoxoy or jimblandy-level review, and a check of the paths the diff does not touch, such as input from the SPIR-V and GLSL front ends.
-  2. [medium] Policy question: the description reads as LLM-written. The "LLM Use" section only says that Claude Code "helped". inner-daemons deleted his question on 2026-11-14 and said that the substance stays. The author has not answered.
-  3. [medium] `naga/src/valid/expression.rs`: removing `ExpressionError::NegativeIndex` breaks the public API, and the CHANGELOG does not mention it.
-  4. [low] `naga/src/proc/index.rs` `known_out_of_bounds_replacement` returns `Some(0)` for a negative index into a runtime-sized array. Under `Unchecked` this reads element 0 instead of being UB, which is acceptable, but the doc comment should say so (SPIR-V uses `u32::MAX` for the same case).
-  5. [medium, from code] `naga/src/back/pipeline_constants.rs:476-485` Valid shaders fail at pipeline creation when the module uses an override. `process_function` classifies the `let` initializer as `Const`, and `try_eval_and_append(Access{Compose, Literal 9})` const-evaluates the access. `ConstantEvaluator::access` returns `InvalidAccessIndex` (`naga/src/proc/constant_evaluator.rs:2351`), and the fallback at `:1180-1188` handles only `NotImplemented` and `InvalidBinaryOpArgs`. The PR's `override_index_bounds` test indexes a storage global, so it does not catch this. Fix: append the access as a runtime expression when the evaluator fails on an `Access`, and add a test with an override.
+  1. [high] This is a security-sensitive relaxation of a naga validation check. The audit of 2026-11-06 traced SPIR-V, MSL, HLSL and GLSL for the paths that wgpu uses and found each back end safe (SPIR-V pointer chains, MSL `min` or guard, HLSL `min` or replacement, GLSL replacement; binding arrays are `Unchecked` on trunk already). It needs a review by teoxoy or jimblandy, and a check of the paths that the diff does not touch, such as input from the SPIR-V and GLSL front ends.
+  2. [medium] Policy question: the description reads as LLM-written. The "LLM Use" section only says that Claude Code "helped". The template has no agent-disclosure boxes. inner-daemons deleted his question on 2026-11-14 and said that the substance stays. The author has not answered.
+  3. [medium] `naga/src/valid/expression.rs`: the removal of `ExpressionError::NegativeIndex` breaks the public API, and the CHANGELOG does not mention it.
+  4. [low] `naga/src/proc/index.rs` `known_out_of_bounds_replacement` returns `Some(0)` for a negative index into a runtime-sized array. Under `Unchecked` this reads element 0 instead of being UB, which is acceptable, but the doc comment must say so (SPIR-V uses `u32::MAX` for the same case).
+  5. [medium, from code] `naga/src/back/pipeline_constants.rs:476-485` Valid shaders fail at pipeline creation when the module uses an override. `process_function` classifies the `let` initializer as `Const`, and `try_eval_and_append(Access{Compose, Literal 9})` const-evaluates the access. `ConstantEvaluator::access` returns `InvalidAccessIndex` (`naga/src/proc/constant_evaluator.rs:2351`), and the fallback at `:1180-1188` handles only `NotImplemented` and `InvalidBinaryOpArgs`. The `override_index_bounds` test of the PR indexes a storage global, so it does not catch this. Fix: append the access as a runtime expression when the evaluator fails on an `Access`, and add a test with an override.
   6. [low, pre-existing class] The binding-array size lookup (MSL `put_dynamic_array_max_index`, `naga/src/back/msl/writer.rs:1799`; SPIR-V `OpArrayLength` chain, `naga/src/back/spv/index.rs:143`) uses the index before replacement. This adds no new capability, because a runtime out-of-range binding-array index is already unchecked on trunk. Apply the replacement there, or document it.
   7. [low] Constant 64-bit indices are no longer rejected (`naga/src/valid/expression.rs:425`), and `known_out_of_bounds_replacement` returns `None` for them. Suggest one test with `SHADER_INT64`.
-  8. [info] There are no snapshots for binding arrays, uniform matCx2, workgroup or private memory, or overrides.
-- **To land:** a maintainer audits the index-emission paths for the relaxed validator. The author fixes finding 5 and adds an override test. The author answers the LLM-policy question. Note the API removal in the CHANGELOG.
-- **Move-along action:** review the PR yourself or assign a naga back-end reviewer (teoxoy or jimblandy; jimblandy is assigned and was pinged on 2026-11-30). Tell the author to fix finding 5.
-- **Depth:** targeted (2026-11-06 and 2026-11-13): the validator, `proc/index.rs`, the SPIR-V index/block changes and the HLSL/MSL replacement sites. Skipped: the GLSL/WGSL writers, the front-end error moves and the snapshots. Not re-reviewed on 2026-11-30 (no new code).
-
-#### [#10694](https://github.com/gfx-rs/wgpu/issues/10694): fix(wgsl-in): NotInScope error for `rayQueryGenerateIntersection` argument ([@DouglasDwyer](https://github.com/DouglasDwyer))
-- **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; mergeable; CI red (1 failed); last update 2026-10-21.
-- **Waiting:** 40 days, since 2026-10-21 (ready, no review contact). Last review contact: none.
-- **Verdict:** Land as is
-- **Release:** effort low; importance normal; A small scope fix that needs one review and one CI rerun.
-- **Waiting on:** maintainer (assigned jimblandy; no review yet)
-- **Last activity:** 2026-10-21, DouglasDwyer, opened the PR (the 2026-10-28 update has no comment or review, so it is probably the assignment). 16 days.
-- **Approvals:** none
-- **CI:** red, not related. "Validate: SPIR-V/GLSL/DOT/WGSL" failed after 8 s in step "Install Vulkan SDK" with curl exit 56 (network). All other checks are green.
-- **Summary:** Flushes the emitter before the `GenerateIntersection` `RayQuery` statement, so that a `hit_t` such as `candidate.t` is emitted before it is used. This uses the same pattern as `rayQueryInitialize`. Adds a validation regression test and a CHANGELOG entry.
-- **Findings:**
-  1. [low] `naga/tests/naga/wgsl_errors.rs:5238` The test doc comment says "Previously, ...", which describes history instead of the current behavior. This is a nit and does not block.
-- **To land:** rerun the failed infra job, then approve.
-- **Move-along action:** merge (rerun the SPIR-V validate job, then approve and queue)
-- **Depth:** full
+  8. [info] There are no snapshots for binding arrays, uniform `matCx2`, workgroup or private memory, or overrides.
+  9. [info] [#11197](https://github.com/gfx-rs/wgpu/issues/11197) is by the same author and also changes the SPIR-V back end (`naga/src/back/spv/image.rs`). The two PRs touch different files and merge without conflicts.
+- **To land:** A maintainer audits the index-emission paths for the relaxed validator. The author fixes finding 5, adds an override test, answers the LLM-policy question, notes the API removal in the CHANGELOG, and rebases for `cts_runner/test.lst`.
+- **Move-along action:** Ask jimblandy (assigned) for a date for his review, or give the review to teoxoy. Tell the author to fix finding 5 and rebase.
+- **Depth:** targeted (2026-11-06 and 2026-11-13): the validator, `proc/index.rs`, the SPIR-V index and block changes, and the HLSL and MSL replacement sites. Skipped: the GLSL and WGSL writers, the front-end error moves and the snapshots. Not re-reviewed on 2026-12-04 (no new code).
 
 #### [#10697](https://github.com/gfx-rs/wgpu/issues/10697): feat(naga, wgsl): Add `rayQueryGetCurrentTMax` function for ray queries ([@DouglasDwyer](https://github.com/DouglasDwyer))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-10-28.
-- **Waiting:** 33 days, since 2026-10-28 (no author action after the last review contact). Last review contact: 2026-10-28, Vecvec, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-12-02.
+- **Waiting:** 37 days, since 2026-10-28 (no author action after the last review contact). Last review contact: 2026-10-28, Vecvec, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; It needs a decision on a non-standard builtin.
+- **Effort:** medium; It needs a decision on a non-standard builtin.
 - **Waiting on:** maintainer (jimblandy assigned: design decision and review), then author (rebase)
 - **Last activity:** 2026-10-28, Vecvec, commented that the PR uses the less strict init tracking from [#10735](https://github.com/gfx-rs/wgpu/issues/10735), so it does not match the current tracking. No author reply. 9 days.
 - **Approvals:** none
@@ -693,17 +773,17 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   4. [low] Init-tracking semantics: Vecvec says the PR follows the [#10735](https://github.com/gfx-rs/wgpu/issues/10735) model, not the current one. Someone must confirm that the "returns 0.0 if not initialized" contract in `wgpu/src/documentation/extensions/ray_tracing.rs` and `wgpu-types/src/shader.rs` is the intended one. The author has not replied.
   5. [low] The GPU test `single_hit` generates a second hit after a commit. On Vulkan this needs the fix from [#10698](https://github.com/gfx-rs/wgpu/issues/10698), which is on trunk.
 - **To land:** a maintainer decision on the API; a rebase; adaptation to [#10600](https://github.com/gfx-rs/wgpu/issues/10600) if that lands first; baking of the expression (or a reasoned answer on why it is not needed); an answer to Vecvec's init-tracking note.
-- **Move-along action:** decide whether `rayQueryGetCurrentTMax` is an API we want in the `wgpu_ray_query` extension (and ping jimblandy, who is assigned)
+- **Move-along action:** Decide whether `rayQueryGetCurrentTMax` is an API we want in the `wgpu_ray_query` extension, and ping jimblandy, who is assigned.
 - **Depth:** targeted (I read the IR, wgsl-in, validator, the spv/hlsl/msl lowering, the tests and the docs. I did not read the generated snapshot files line by line.)
 
 **Deeper review:** see the block under [#10600](https://github.com/gfx-rs/wgpu/issues/10600).
 
 #### [#10796](https://github.com/gfx-rs/wgpu/issues/10796): fix(hlsl-out): handle overflowing storage buffer offsets ([@kuntal-devrat](https://github.com/kuntal-devrat))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-09.
-- **Waiting:** 21 days, since 2026-11-09 (no author action after the last review contact). Last review contact: 2026-11-09, inner-daemons, review approved.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-09.
+- **Waiting:** 25 days, since 2026-11-09 (no author action after the last review contact). Last review contact: 2026-11-09, inner-daemons, review approved.
 - **Verdict:** Needs a bit of work
-- **Release:** effort low; importance normal; The diff is small and approved, but the naga panic occurs only with overflow checks on, and in release builds the wrap stays inside the same bound buffer.
+- **Effort:** low; The diff is small and approved, but the naga panic occurs only with overflow checks on, and in release builds the wrap stays inside the same bound buffer.
 - **Waiting on:** author, for a rebase and for the inline request from inner-daemons (2026-11-09). Then a member approval.
 - **Last activity:** 2026-11-09, inner-daemons, approved and assigned self. The timeline shows no draft change. The PR was ready before the 2026-11-20 cutoff, so the earlier pass missed it.
 - **Approvals:** inner-daemons (COLLABORATOR, 2026-11-09). The review decision is `REVIEW_REQUIRED`, so a member approval is necessary.
@@ -720,10 +800,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10800](https://github.com/gfx-rs/wgpu/issues/10800): Fix [#10736](https://github.com/gfx-rs/wgpu/issues/10736) by removing the wg_memory_sizes logic ([@inner-daemons](https://github.com/inner-daemons))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-22.
-- **Waiting:** 10 days, since 2026-11-20 (author replied after the last review contact). Last review contact: 2026-11-20, cwfitzgerald, comment.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-22.
+- **Waiting:** 14 days, since 2026-11-20 (author replied after the last review contact). Last review contact: 2026-11-20, cwfitzgerald, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance normal; It changes the MSL output of every Metal shader that uses workgroup memory, it needs the draft [#11046](https://github.com/gfx-rs/wgpu/issues/11046) to avoid a large slowdown, and only hardware tests can show it is safe, while the bug it fixes (threadgroup sizes from reflection) has a limited audience.
+- **Effort:** high; It changes the MSL output of every Metal shader that uses workgroup memory, it needs the draft [#11046](https://github.com/gfx-rs/wgpu/issues/11046) to avoid a large slowdown, and only hardware tests can show it is safe, while the bug it fixes (threadgroup sizes from reflection) has a limited audience.
 - **Waiting on:** author and [#11046](https://github.com/gfx-rs/wgpu/issues/11046). matthargett (2026-11-21) recommends to merge it together with [#11046](https://github.com/gfx-rs/wgpu/issues/11046) (draft, "Naga zero init pass", by inner-daemons) or after it. inner-daemons agreed on 2026-11-22 ("Lets try to get [#11046](https://github.com/gfx-rs/wgpu/issues/11046) merged first"). The head `44d19fc4a` also has no hardware retest (finding 2). cwfitzgerald is assigned.
 - **Last activity:** 2026-11-22, inner-daemons, pushed `44d19fc4a` and agreed to land [#11046](https://github.com/gfx-rs/wgpu/issues/11046) first. On 2026-11-21, matthargett retested `b6f2bceb2` on A10X and A12.
 - **Approvals:** none
@@ -742,11 +822,11 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10811](https://github.com/gfx-rs/wgpu/issues/10811): [naga msl-out] Fix clip distances in mesh shader vertex outputs ([@inner-daemons](https://github.com/inner-daemons))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-21.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-12-02.
+- **Waiting:** 13 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort low; importance low; The diff is about 25 lines of naga code with a snapshot, and it fixes MSL output only for mesh shaders, which are experimental.
-- **Waiting on:** maintainer, for a review. Nobody is requested or assigned.
+- **Effort:** low; The diff is about 25 lines of naga code with a snapshot, and it fixes MSL output only for mesh shaders, which are experimental.
+- **Waiting on:** cwfitzgerald (assignee), for a review.
 - **Last activity:** 2026-11-21, inner-daemons, pushed `2a9dd90ac` (moves `[[clip_distance]]` before the array size) and marked the PR ready for review.
 - **Approvals:** none.
 - **CI:** green. `Validate: MSL` passes, so the Metal compiler accepts the new snapshot.
@@ -761,10 +841,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10873](https://github.com/gfx-rs/wgpu/issues/10873): Plumbing for external textures in SPIR-V backend ([@andyleiserson](https://github.com/andyleiserson))
 - **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-17.
-- **Waiting:** 24 days, since 2026-11-06 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-18.
+- **Waiting:** 28 days, since 2026-11-06 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; It needs a small rebase and a review of about 1000 changed lines.
+- **Effort:** medium; It needs a small rebase and a review of about 1000 changed lines.
 - **Waiting on:** maintainer (no reviewer assigned or requested), then author (rebase).
 - **Last activity:** 2026-11-07, andyleiserson, force push. 6 days.
 - **Approvals:** none
@@ -776,15 +856,15 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   3. [low] `naga/src/back/spv/mod.rs:408` External image expressions still reach `unreachable!` (before: `unimplemented!`). This is not reachable through wgpu: Vulkan does not advertise `Features::EXTERNAL_TEXTURE` and `spv::supported_capabilities()` does not include `TEXTURE_EXTERNAL`. (Reasoned from code.)
   4. [low] No CHANGELOG entry. This is acceptable, because the feature is not usable yet. The CHANGELOG box is unchecked. The PR template has no agent-disclosure lines. The "LLM Use?" section says an LLM generated some code and did refactoring.
 - **To land:** assign a naga/spv-out reviewer; rebase on trunk (small `writer.rs` conflict); optionally address findings 1 and 2.
-- **Move-along action:** assign a reviewer (for example, inner-daemons or the maintainer).
+- **Move-along action:** Assign a reviewer (for example inner-daemons, or you).
 - **Depth:** full for `naga/src`; I skimmed the new snapshot outputs and relied on CI `spirv-val` for their validity.
 
 #### [#10901](https://github.com/gfx-rs/wgpu/issues/10901): Naga coop store emit ([@Sandvoxel](https://github.com/Sandvoxel))
 - **Reviewed:** 2026-11-18
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-20.
-- **Waiting:** 10 days, since 2026-11-20 (no author action after the last review contact). Last review contact: 2026-11-20, inner-daemons, review approved.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-20.
+- **Waiting:** 14 days, since 2026-11-20 (no author action after the last review contact). Last review contact: 2026-11-20, inner-daemons, review approved.
 - **Verdict:** Needs a bit of work
-- **Release:** effort low; importance normal; One small front-end fix with a test and one member approval are left, and the PR fixes a spv-out panic in an experimental feature (cooperative matrices).
+- **Effort:** low; One small front-end fix with a test and one member approval are left, and the PR fixes a spv-out panic in an experimental feature (cooperative matrices).
 - **Waiting on:** author (stride literal type, finding 1), then a member approval. inner-daemons approved on 2026-11-20 (after the last commit), but GitHub `reviewDecision` is `REVIEW_REQUIRED`. cwfitzgerald and inner-daemons are assigned. There was no activity after 2026-11-20.
 - **Last activity:** 2026-11-20, inner-daemons (COLLABORATOR), approval, and the author's merge of trunk. Last author code activity: 2026-11-17, Sandvoxel, commit that uses `require_all`.
 - **Approvals:** inner-daemons (COLLABORATOR; 2026-11-13, 2026-11-16 and 2026-11-20). GitHub still shows REVIEW_REQUIRED, so a member approval is necessary.
@@ -803,10 +883,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10957](https://github.com/gfx-rs/wgpu/issues/10957): [naga] Implement bitcast in constant evaluator ([@szymros](https://github.com/szymros))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-21.
-- **Waiting:** 9 days, since 2026-11-21 (author replied after the last review contact). Last review contact: 2026-11-20, andyleiserson, review commented.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-30.
+- **Waiting:** 13 days, since 2026-11-21 (author replied after the last review contact). Last review contact: 2026-11-20, andyleiserson, review commented.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; Open review questions and small fixes remain in a 200-line naga change, and it is a WGSL conformance feature (const `bitcast`) with no crash or validation hole behind it.
+- **Effort:** medium; Open review questions and small fixes remain in a 200-line naga change, and it is a WGSL conformance feature (const `bitcast`) with no crash or validation hole behind it.
 - **Waiting on:** maintainer. szymros answered andyleiserson's inline comments on 2026-11-21 and asked two questions (finding 2). szymros asked andyleiserson for a review again on 2026-11-30. cwfitzgerald is assigned. GitHub `reviewDecision` is `REVIEW_REQUIRED`.
 - **Last activity:** 2026-11-30, szymros, requested a review from andyleiserson. The last push was on 2026-11-21.
 - **Approvals:** none
@@ -828,31 +908,12 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Move-along action:** Ask andyleiserson to answer szymros's two questions (restrict to spec overloads? which type in the error?), then review.
 - **Depth:** full for `constant_evaluator.rs` (both new commits and the bitcast functions at the head), the test inputs, and the CTS list change. I did not run the CTS selector. I skimmed the backend snapshots.
 
-#### [#10961](https://github.com/gfx-rs/wgpu/issues/10961): Fix bitcasting packed vec3 struct field for MSL ([@IsseW](https://github.com/IsseW))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-27.
-- **Waiting:** 3 days, since 2026-11-27 (author pushed after the last review contact). Last review contact: 2026-11-24, andyleiserson, review changes_requested.
-- **Verdict:** Needs a bit of work (rebase, then a member approval)
-- **Release:** effort low; importance normal; It is a 5-line MSL fix with a snapshot test that only needs a rebase and a re-review, and it fixes a Metal compile failure for a valid shader, which has a limited audience.
-- **Waiting on:** maintainer (andyleiserson, re-review requested on 2026-11-27). The author addressed both of his comments. Then a rebase by the author.
-- **Last activity:** 2026-11-27, IsseW, pushed the fixes, replied to the inline comment, and requested a review from andyleiserson.
-- **Approvals:** none. andyleiserson requested changes on 2026-11-24 (GitHub `reviewDecision` is `CHANGES_REQUESTED`).
-- **CI:** green. The "Format & Typos" job passes: `typos.toml` now lists `Isse` under "Usernames".
-- **Summary:** In MSL, a `vec3` struct member that is followed by a scalar is emitted as `packed_float3`. `as_type<uint3>(s.v)` then has a 12-byte source and a 16-byte target, and Metal rejects it. The fix wraps the bitcast operand with `put_wrapped_expression_for_packed_vec3_access`, so the output is `as_type<metal::uint3>(metal::float3(s.v))`, as for swizzles and matrix multiplies. The test is one new line in `naga/tests/in/wgsl/globals.wgsl` (`test_msl_packed_vec3`), with updated snapshots for all backends.
-- **Findings:**
-  1. [low] andyleiserson's comments of 2026-11-24 are addressed: the user name is in `typos.toml`, and the test moved into `globals.wgsl` with the other packed vec3 tests. The SPIR-V snapshot diff (463 lines) is id renumbering only.
-  2. [low] The PR description says the test is in `packed-vec3-bitcast.wgsl`. It is in `globals.wgsl`.
-  3. [low] PR template: the agent-disclosure lines are absent. "LLM Use?" says an LLM made the minimal repro from the author's shader.
-- **To land:** a rebase (`CHANGELOG.md` or snapshot conflicts); an approval from andyleiserson.
-- **Move-along action:** Ask andyleiserson to re-review and approve, and ask IsseW to rebase.
-- **Depth:** full
-
 #### [#10990](https://github.com/gfx-rs/wgpu/issues/10990): [naga spv-out] Initialize workgroup arrays with distributed loops ([@matthargett](https://github.com/matthargett))
 - **Reviewed:** 2026-11-20
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-20.
-- **Waiting:** 10 days, since 2026-11-20 (no author action after the last review contact). Last review contact: 2026-11-20, inner-daemons, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-25.
+- **Waiting:** 14 days, since 2026-11-20 (no author action after the last review contact). Last review contact: 2026-11-20, inner-daemons, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance low; A design decision (per-backend polyfill or a shared pass, [#10456](https://github.com/gfx-rs/wgpu/issues/10456)) blocks it and the code needs a CI test, and it helps devices without the zero-init extension (for example Adreno 5xx).
+- **Effort:** high; A design decision (per-backend polyfill or a shared pass, [#10456](https://github.com/gfx-rs/wgpu/issues/10456)) blocks it and the code needs a CI test, and it helps devices without the zero-init extension (for example Adreno 5xx).
 - **Waiting on:** maintainer decision: inner-daemons asks to hold this PR until a shared naga zero-initialization pass ([#10456](https://github.com/gfx-rs/wgpu/issues/10456), on top of [#10409](https://github.com/gfx-rs/wgpu/issues/10409)) is designed, so that each backend does not have its own copy of this logic. Then a member review. Maintainer policy decision on agent authorship. There was no comment after 2026-11-20.
 - **Last activity:** 2026-11-20, inner-daemons (COLLABORATOR), comment: does not want per-backend zero-init logic (also raised on [#10314](https://github.com/gfx-rs/wgpu/issues/10314)); asks to stop work on this PR until the shared pass is decided; plans to work on it "in the next week or so". The last author commit is from 2026-11-19.
 - **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
@@ -867,16 +928,16 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   6. [low] `CHANGELOG.md:418` The entry has a typo ("Xiammi") and claims "Oculus Quest 1, Xiammi, and HTC phones" and a "Qualcomm shader compiler bug". The PR shows measurements only on the Quest 1. The entry should say what was measured. Trunk is moving to changelog fragments, so the changelog entry will need to move.
   7. [low] The "WebGPU implementations may be affected" box is not checked, but Firefox on Vulkan devices without the extension (Android, older drivers) uses this path.
   8. [low] Agent disclosure: "This PR was automatically created by an Agent" is checked. The "description was automatically written by an Agent" line is `- []`, which does not render as a checkbox, but "LLM Use?" says Claude Code (Opus 5.5) found the problem, wrote the code, ran the tests and drafted the description and commit message. "I self-reviewed and fully understand this PR" is checked. Same pattern as [#10979](https://github.com/gfx-rs/wgpu/issues/10979).
-- **To land:** maintainer decides between this PR and the shared pass ([#10456](https://github.com/gfx-rs/wgpu/issues/10456)); if this PR goes ahead: a test that forces the polyfill on CI, fix the changelog entry, a member review. Not likely before the release, because of the open design objection.
+- **To land:** maintainer decides between this PR and the shared pass ([#10456](https://github.com/gfx-rs/wgpu/issues/10456)); if this PR goes ahead: a test that forces the polyfill on CI, fix the changelog entry, a member review.
 - **Move-along action:** decide with inner-daemons if a per-backend SPIR-V polyfill can land as a fix for devices without the extension, or if it waits for [#10456](https://github.com/gfx-rs/wgpu/issues/10456).
 - **Depth:** full (2026-11-20; snapshot outputs checked by sample: `wgsl-workgroup-var-init`; the other snapshot files were not read line by line). Not re-reviewed on 2026-11-30 (no new code).
 
 #### [#11034](https://github.com/gfx-rs/wgpu/issues/11034): [naga spv-out] Emit explicit layout decorations only on buffer types ([@hem4arya](https://github.com/hem4arya))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-20.
-- **Waiting:** 10 days, since 2026-11-20 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-25.
+- **Waiting:** 14 days, since 2026-11-20 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; The diff is small and clean, but the maintainer must first choose it over [#9295](https://github.com/gfx-rs/wgpu/issues/9295), [#11132](https://github.com/gfx-rs/wgpu/issues/11132) and the draft [#11173](https://github.com/gfx-rs/wgpu/issues/11173), and the bug ([#7696](https://github.com/gfx-rs/wgpu/issues/7696)) is old, not a v31 regression, and wgpu-hal hides its validation message.
+- **Effort:** medium; The diff is small and clean, but the maintainer must first choose it over [#9295](https://github.com/gfx-rs/wgpu/issues/9295), [#11132](https://github.com/gfx-rs/wgpu/issues/11132) and the draft [#11173](https://github.com/gfx-rs/wgpu/issues/11173), and the bug ([#7696](https://github.com/gfx-rs/wgpu/issues/7696)) is old, and wgpu-hal hides its validation message.
 - **Waiting on:** maintainer (jimblandy is assigned). No maintainer reply yet.
 - **Last activity:** 2026-11-20, hem4arya, opened the PR (single commit). The PR was updated on 2026-11-25 with no comment (probably the assignment).
 - **Approvals:** none
@@ -897,30 +958,12 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   - [#11173](https://github.com/gfx-rs/wgpu/issues/11173) (a1x-an, draft): about 2,800 lines of production code in spv-out and spv-in (type split, three conversion strategies, `OpCopyLogical` import) and removal of the 10684 suppression in wgpu-hal. It says that it supersedes [#9295](https://github.com/gfx-rs/wgpu/issues/9295), [#10928](https://github.com/gfx-rs/wgpu/issues/10928) and [#11034](https://github.com/gfx-rs/wgpu/issues/11034). It is too large to review as one PR.
   - Recommendation: land [#11034](https://github.com/gfx-rs/wgpu/issues/11034) first. Close [#11132](https://github.com/gfx-rs/wgpu/issues/11132) after [#11034](https://github.com/gfx-rs/wgpu/issues/11034) covers task payloads, or land [#11132](https://github.com/gfx-rs/wgpu/issues/11132) only if [#11034](https://github.com/gfx-rs/wgpu/issues/11034) stalls. The shared-type case (buffer type copied into a local) is the only part left after that. Solve it on top of [#11034](https://github.com/gfx-rs/wgpu/issues/11034), either with [#9295](https://github.com/gfx-rs/wgpu/issues/9295)'s approach (rebased, bugs fixed) or with a small slice of [#11173](https://github.com/gfx-rs/wgpu/issues/11173). Do not remove the wgpu-hal suppression until the shared-type case is fixed.
 
-#### [#11040](https://github.com/gfx-rs/wgpu/issues/11040): fix(naga hlsl-out): Don't generate duplicate image query functions ([@andyleiserson](https://github.com/andyleiserson))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-21.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
-- **Verdict:** Needs a bit of work
-- **Release:** effort low; importance normal; The diff is small and correct for the access-mode case, but a second duplicate case with the same cause stays, and the bug makes DX12 shader compilation fail for valid WGSL.
-- **Waiting on:** a maintainer, for a first review.
-- **Last activity:** 2026-11-21, andyleiserson opened the PR.
-- **Approvals:** none
-- **CI:** green.
-- **Summary:** Fixes [#4486](https://github.com/gfx-rs/wgpu/issues/4486). The HLSL writer keys wrapped image query functions by `ImageClass`, which includes the storage access mode. Two storage textures that differ only in access mode got two functions with the same name and signature, and DXC rejects the redefinition. The PR adds `WrappedImageQuery::new`, which sets the access mode to `LOAD` before the key is made. A snapshot test covers the case from the issue. The author wrote the PR without an LLM.
-- **Findings:**
-  1. [medium] `naga/src/back/hlsl/help.rs:59` (from code) The same bug stays for storage formats. The key keeps `format`, but `write_image_type` writes `format.to_hlsl_str()`, and many formats map to one HLSL type (`naga/src/back/hlsl/conv.rs:131`). For example, `rgba8uint` and `rgba32uint` both give `RWTexture2D<uint4>`, so `textureDimensions` on one texture of each format writes `NagaRWDimensions2D(RWTexture2D<uint4>)` two times. Both formats are core WebGPU storage formats. The new doc comment on `WrappedImageQuery` says that fields that do not change the signature must be normalized, so the format is a direct case for the same fix (for example, key by the HLSL type string, or normalize `format` to one representative format per HLSL type).
-  2. [low] `naga/src/back/hlsl/conv.rs:145` Not in this PR: `Rg32Uint` maps to `int4` and `Rg32Sint` maps to `uint4`. The signs look swapped. This is a separate trunk bug that this review found.
-- **To land:** Normalize the storage format too, or say why not; add a case to the snapshot test; rebase for the CHANGELOG conflict.
-- **Move-along action:** Review, and ask the author to extend the normalization to storage formats that share an HLSL type.
-- **Depth:** full
-
 #### [#11042](https://github.com/gfx-rs/wgpu/issues/11042): Msl const explicit padding ([@inner-daemons](https://github.com/inner-daemons))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-21.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-21.
+- **Waiting:** 13 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; It fixes a Metal compile error for common constant structs (part of [#4348](https://github.com/gfx-rs/wgpu/issues/4348)), but the fix causes an output size problem on untrusted input that needs a design change.
+- **Effort:** medium; It fixes a Metal compile error for common constant structs (part of [#4348](https://github.com/gfx-rs/wgpu/issues/4348)), but the fix causes an output size problem on untrusted input that needs a design change.
 - **Waiting on:** a maintainer, for a first review.
 - **Last activity:** 2026-11-21, inner-daemons took the PR out of draft.
 - **Approvals:** none
@@ -936,10 +979,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11043](https://github.com/gfx-rs/wgpu/issues/11043): Msl inline matrix const refs ([@inner-daemons](https://github.com/inner-daemons))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-21.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-21.
+- **Waiting:** 13 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort medium; importance low; The diff is 10 lines and the bug occurs only for SPIR-V input on Metal.
+- **Effort:** medium; The diff is 10 lines and the bug occurs only for SPIR-V input on Metal.
 - **Waiting on:** a maintainer, for a first review.
 - **Last activity:** 2026-11-21, inner-daemons pushed the last commit and took the PR out of draft.
 - **Approvals:** none
@@ -954,46 +997,48 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11044](https://github.com/gfx-rs/wgpu/issues/11044): fix(naga): limit inlined function size in validator ([@inner-daemons](https://github.com/inner-daemons))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-21.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
-- **Verdict:** Land as is
-- **Release:** effort low; importance high; The diff is small and written by a maintainer, and it stops a short untrusted shader from making an exponentially large program for drivers that inline all calls ([#10900](https://github.com/gfx-rs/wgpu/issues/10900)).
-- **Waiting on:** a maintainer review. No reviewer is assigned or requested.
-- **Last activity:** 2026-11-21, inner-daemons pushed a commit that explains why call statements are counted.
-- **Approvals:** none. A member approval is necessary.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 4 days, since 2026-11-30 (last review contact; the author did nothing after it). Last review contact: 2026-11-30, cwfitzgerald, changes requested.
+- **Verdict:** Needs a bit of work
+- **Effort:** medium; the requested changes move the count to the functions of each entry point and move the error from shader module creation to pipeline creation.
+- **Attention:** It stops a short untrusted shader from making an exponentially large program that can hang drivers that inline all calls ([#10900](https://github.com/gfx-rs/wgpu/issues/10900)).
+- **Waiting on:** the author, for the changes that cwfitzgerald requested: count only the functions that an entry point reaches, and do not fail shader module creation (the WebGPU spec makes the module valid and fails pipeline creation).
+- **Last activity:** 2026-12-02, cwfitzgerald assigned the PR to himself. The last review is from 2026-11-30.
+- **Approvals:** none. cwfitzgerald requested changes.
 - **CI:** green.
-- **Summary:** The analyzer computes `inlined_size` for each function: its expression count, plus one for each statement, plus the `inlined_size` of each callee. The validator rejects a function whose size is more than `MAX_INLINED_FUNCTION_SIZE` (128Mi) with the new `FunctionError::InlinedSizeLimitExceeded`. The count is linear in the module size and uses saturating adds, so a 64-level doubling chain cannot overflow. Closes [#10900](https://github.com/gfx-rs/wgpu/issues/10900); the author says that the naga inline pass ([#10355](https://github.com/gfx-rs/wgpu/issues/10355)) needs it.
+- **Summary:** The analyzer computes `inlined_size` for each function: its expression count, plus one for each statement, plus the `inlined_size` of each callee. The validator rejects a function whose size is more than `MAX_INLINED_FUNCTION_SIZE` (128Mi) with `FunctionError::InlinedSizeLimitExceeded`. The count is linear in the module size and uses saturating adds. Closes [#10900](https://github.com/gfx-rs/wgpu/issues/10900); the author says that the naga inline pass ([#10355](https://github.com/gfx-rs/wgpu/issues/10355)) needs it. The LLM Use section says the author designed the fix and an LLM implemented it; the agent boxes are not checked.
 - **Findings:**
-  1. [medium] `naga/src/valid/mod.rs:49` The limit is high for the stated goal (from code). Each doubling level adds one function, so a shader with 26 levels (about 64Mi statements) passes and can still stall DXC or a driver. The check stops unbounded growth, but not stalls. This is a decision for the maintainer: keep 128Mi, or use a lower value such as 1Mi to 16Mi. The description says the value can change later.
-  2. [low] `naga/src/valid/analyzer.rs:310` `inlined_size` is a new `pub` field on `FunctionInfo`. Most similar data on this struct is public, so this agrees with the existing style, but it adds public API that `wgpu` users can read.
+  1. [medium] `naga/src/valid/mod.rs:49` The limit is high for the stated goal (from code). Each doubling level adds one function, so a shader with 26 levels (about 64Mi statements) passes and can stall DXC or a driver. The check stops unbounded growth, but not stalls. The maintainer must decide: keep 128Mi, or use a lower value such as 1Mi to 16Mi.
+  2. [low] `naga/src/valid/analyzer.rs:310` `inlined_size` is a `pub` field on `FunctionInfo`. This agrees with the style of the struct, but it adds public API.
   3. [low] Loop unrolling is not counted. The description says this.
-- **To land:** a member approval; a decision on the limit value.
-- **Move-along action:** Decide the limit value, then approve.
+- **To land:** the author makes the requested changes; a decision on the limit value; a member approval.
+- **Move-along action:** Wait for the author; give the limit value decision in the same thread.
 - **Depth:** full
 
 #### [#11045](https://github.com/gfx-rs/wgpu/issues/11045): Make GLSL writer API match other backend APIs more closely ([@inner-daemons](https://github.com/inner-daemons))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-21.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 13 days, since 2026-11-21 (no review contact; marked ready). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort medium; importance low; It is a mechanical API refactor with no behavior change, but it breaks the naga GLSL API, so it is better to land it in v31 together with the other breaking changes, or to wait for the next major release.
-- **Waiting on:** a maintainer, for a first review and the API decision.
-- **Last activity:** 2026-11-22, inner-daemons took the PR out of draft (the author's own empty review is from 2026-11-21).
+- **Effort:** low; it is a mechanical refactor of about 150 lines with no behavior change, and it accepts a break of the naga GLSL writer API.
+- **Waiting on:** andyleiserson (assigned by cwfitzgerald on 2026-12-02) for a first review.
+- **Last activity:** 2026-12-02, inner-daemons force-pushed a rebase onto trunk (no content change); cwfitzgerald assigned andyleiserson.
 - **Approvals:** none
 - **CI:** green.
-- **Summary:** The GLSL `Writer` took the module in `new` and could fail there; other backends take the module in `write`. The PR splits the writer: the public `Writer` holds the output, options, pipeline options and policies, and `Writer::write(module, info)` makes a private `ModuleWriter` for one module and entry point. `new` is infallible and `const`; `finish` gives back the output. Callers in wgpu-hal GLES, naga-cli, benches, tests and the crate docs are updated. The PR is needed by the draft [#10409](https://github.com/gfx-rs/wgpu/issues/10409) (IR transformation pass infrastructure). An LLM wrote the code; the author reviewed it.
+- **Summary:** The GLSL `Writer` took the module in `new` and could fail there; the other back ends take the module in `write`. The PR splits the writer: the public `Writer` holds the output, options, pipeline options and policies, and `Writer::write(module, info)` makes a private `ModuleWriter` for one module and entry point. `new` is infallible and `const`; `finish` gives back the output. Callers in wgpu-hal GLES, naga-cli, benches, tests and the crate docs are updated. The draft [#10409](https://github.com/gfx-rs/wgpu/issues/10409) (IR transformation pass infrastructure) needs this PR. The description says that an LLM wrote the code and that the author reviewed each line; the template agent-disclosure boxes are left commented out.
 - **Findings:**
   1. [low] `naga/src/back/glsl/writer.rs:31` The error list in the doc of `write` keeps the old text "If the version specified is invalid or supported" (the word "not" is missing).
-- **To land:** Maintainer decision on the API break for v31.
-- **Move-along action:** Decide if this API break goes into v31; if yes, approve.
-- **Depth:** full
+  2. [info] [#11211](https://github.com/gfx-rs/wgpu/issues/11211) also changes `naga/src/back/glsl/writer.rs`. The two PRs conflict there (checked with `git merge-tree`), so the PR that lands second needs a rebase. [#11211](https://github.com/gfx-rs/wgpu/issues/11211) is in the merge queue.
+- **To land:** Agent fix: correct the doc line in finding 1. A member review and approval. Rebase after [#11211](https://github.com/gfx-rs/wgpu/issues/11211) lands.
+- **Move-along action:** Ask andyleiserson to review it after [#11211](https://github.com/gfx-rs/wgpu/issues/11211) lands, so that the rebase happens once.
+- **Depth:** full (2026-11-30). On 2026-12-04 the push was a rebase only (compared `ff5f234` with `29da9d4`: only hunk offsets differ).
 
 #### [#11047](https://github.com/gfx-rs/wgpu/issues/11047): fix(naga): const-evaluate casts from f64, i64 and u64 ([@inner-daemons](https://github.com/inner-daemons))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-21.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-12-02.
+- **Waiting:** 13 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort low; importance normal; The diff is small and mechanical with good tests, and it fixes valid native shaders (`f64`/`i64`/`u64` const casts) that naga rejects.
+- **Effort:** low; The diff is small and mechanical with good tests, and it fixes valid native shaders (`f64`/`i64`/`u64` const casts) that naga rejects.
 - **Waiting on:** maintainer review; the author must rebase.
 - **Last activity:** 2026-11-21, inner-daemons, opened the PR and pushed the changelog link.
 - **Approvals:** none
@@ -1008,10 +1053,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11048](https://github.com/gfx-rs/wgpu/issues/11048): Clean up naga WGSL enable extensions file ([@inner-daemons](https://github.com/inner-daemons))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-21.
-- **Waiting:** 8 days, since 2026-11-22 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-12-02.
+- **Waiting:** 12 days, since 2026-11-22 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort medium; importance low; A 1100-line refactor needs a real review and a landing-order decision with [#11155](https://github.com/gfx-rs/wgpu/issues/11155), and the only behavior fix is in WGSL backend output for ray queries.
+- **Effort:** medium; A 1100-line refactor needs a real review and a landing-order decision with [#11155](https://github.com/gfx-rs/wgpu/issues/11155), and the only behavior fix is in WGSL backend output for ray queries.
 - **Waiting on:** maintainer review.
 - **Last activity:** 2026-11-22, inner-daemons, last update (no comments or reviews).
 - **Approvals:** none
@@ -1025,12 +1070,31 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Move-along action:** ask ErichDonGubler about [#8237](https://github.com/gfx-rs/wgpu/issues/8237)'s use of `UnimplementedEnableExtension`, then review.
 - **Depth:** full for `naga/src`. I compared each capability in the new table with the old `capability()` match (identical, including `ACCELERATION_STRUCTURE_BINDING_ARRAY`), and the `enable` output order with the old writer (identical apart from the new ray-query lines). The dropped `per_primitive` arm in the writer is covered by `Module::uses_mesh_shaders`.
 
+#### [#11054](https://github.com/gfx-rs/wgpu/issues/11054): test(naga): move WGSL parse error tests to snapshot files ([@inner-daemons](https://github.com/inner-daemons))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-12-02.
+- **Waiting:** 2 days, since 2026-12-02 (no review contact; marked ready). Last review contact: none.
+- **Verdict:** Needs a bit of work
+- **Effort:** medium; the diff is mechanical and checked by script, but the maintainer must choose the test method, and the conflict in `wgsl_errors.rs` needs a rebase.
+- **Waiting on:** a maintainer, for a decision on the test method and a review.
+- **Last activity:** 2026-12-02, inner-daemons replied to stefnotch (contributor), who suggested `expect-test`, and marked the PR ready.
+- **Approvals:** none. A member approval is necessary.
+- **CI:** green (the run is from before the conflict).
+- **Summary:** Moves 102 WGSL parse-error tests from `naga/tests/naga/wgsl_errors.rs` to 160 input files in `naga/tests/in/wgsl-errors/` with outputs in `naga/tests/out/errors/`. A test `convert_snapshots_wgsl_errors` panics if an input parses, and writes the rendered error. Validation tests, generated tests and tests with control characters stay in `wgsl_errors.rs`. `docs/testing.md` explains the split. Closes [#11050](https://github.com/gfx-rs/wgpu/issues/11050). The LLM Use section says the code is LLM written and the idea is the author's.
+- **Findings:**
+  1. [medium] `naga/tests/naga/wgsl_errors.rs` The file conflicts with trunk. Each open PR that adds a `check` test to this file conflicts too, for example [#11119](https://github.com/gfx-rs/wgpu/issues/11119).
+  2. [low] The "I self-reviewed and fully understand this PR" box is not checked. The LLM Use section says the author will review every move before the PR is ready.
+  3. [low] `naga/tests/in/wgsl-errors/bitfield-range-too-large-partially-const-5.wgsl:4` The second line keeps the indentation of the old Rust string.
+- **To land:** a decision between naga snapshots and `expect-test`; rebase; a member review.
+- **Move-along action:** Tell the author which test method you want.
+- **Depth:** targeted. I read the harness, `docs/testing.md` and samples of inputs and outputs. A script compared all 160 inputs with the old tests: each of the 102 removed tests has input files, and 73 outputs are equal to the old `check` text (after line numbers and indentation). The other 87 came from `check_error_matches` (substring checks); I checked samples by hand. I did not read the full 5400-line `wgsl_errors.rs` diff.
+
 #### [#11073](https://github.com/gfx-rs/wgpu/issues/11073): HLSL/MSL: fix some mesh/task shader inputs used incorrectly with nested functions ([@inner-daemons](https://github.com/inner-daemons))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-22.
-- **Waiting:** 8 days, since 2026-11-22 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-12-02.
+- **Waiting:** 12 days, since 2026-11-22 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort medium; importance low; The code fix is small but touches the entry point wrapper logic of two backends, and mesh shaders are an experimental feature.
+- **Effort:** medium; The code fix is small but touches the entry point wrapper logic of two backends, and mesh shaders are an experimental feature.
 - **Waiting on:** a maintainer, for a first review.
 - **Last activity:** 2026-11-22, inner-daemons took the PR out of draft.
 - **Approvals:** none
@@ -1043,124 +1107,89 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Depth:** full (snapshots sampled: the HLSL and MSL outputs of the new test. In the HLSL output, the wrapper passes the input struct to the inner function and has one `SV_GroupIndex`; the MSL output uses `index_1` and `index_2` in the struct rebuild.)
 
 #### [#11081](https://github.com/gfx-rs/wgpu/issues/11081): naga: enforce callee ordering on Statement::Call during handle validation ([@a1x-an](https://github.com/a1x-an))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 8 days, since 2026-11-22 (ready, no review contact). Last review contact: none.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; has conflicts; CI red (1 failed); last update 2026-12-03.
+- **Waiting:** 1 day, since 2026-12-03 (the author pushed after the last review contact). Last review contact: 2026-12-02, inner-daemons, review (changes requested).
 - **Verdict:** Land as is
-- **Release:** effort low; importance high; A three-line validator fix stops a panic in the analyzer that a forward or recursive `void` call causes, and glsl-in on trunk makes such calls from valid and from recursive GLSL.
-- **Waiting on:** inner-daemons (assigned and requested) for a review.
-- **Last activity:** 2026-11-29, inner-daemons commented that the PR can be relevant for [#10409](https://github.com/gfx-rs/wgpu/issues/10409) (draft: naga IR transformation pass infrastructure).
-- **Approvals:** none. A member approval is necessary.
-- **CI:** green.
-- **Summary:** `validate_module_handles` checks `callee < caller` for `Expression::CallResult`, but not for `Statement::Call`. A forward or self call with no result passes handle validation, and `FunctionInfo::process_block` then panics on `other_functions[function.index()]` (`naga/src/valid/analyzer.rs:1112` on trunk), because `other_functions` holds only the functions before the caller. The PR gives the current function handle to `validate_block_handles` and calls `check_dep` on `Statement::Call`. I checked the trunk code: the panic path is real, and each module that the new check rejects panicked before, so no valid module changes behavior.
+- **Effort:** low; the fix is three lines with a test, and the open steps are a rebase for `CHANGELOG.md` and an approval.
+- **Attention:** It fixes a panic in the naga validator on a module that glsl-in makes from GLSL input, and the requested change is done.
+- **Waiting on:** inner-daemons (assigned and requested; the author re-requested his review on 2026-12-03) to re-review. A member approval is necessary, because inner-daemons is a collaborator.
+- **Last activity:** 2026-12-03, a1x-an (author) removed the redundant unit test as inner-daemons asked, and replied to his question about Discord.
+- **Approvals:** none. inner-daemons (COLLABORATOR) requested changes on 2026-12-02 for the redundant test; the author did that on 2026-12-03.
+- **CI:** red. `cargo-deny advisories` fails because the PR base has the yanked `pin-project-lite 0.2.17` in `Cargo.lock`. Trunk has 0.2.19. The PR did not cause this; a rebase fixes it.
+- **Summary:** `validate_module_handles` checks `callee < caller` for `Expression::CallResult`, but not for `Statement::Call`. A forward or self call with no result passes handle validation, and `FunctionInfo::process_block` then panics on `other_functions[function.index()]`, because `other_functions` holds only the functions before the caller. The PR gives the current function handle to `validate_block_handles` and calls `check_dep` on `Statement::Call`. Each module that the new check rejects panicked before, so no valid module changes behavior. The "LLM Use" section says that an LLM helped with the investigation, the first test drafts and the description; the template has no agent-disclosure boxes.
 - **Findings:**
-  1. [low] `naga/src/valid/handles.rs:1268` and `naga/tests/naga/validation.rs:2207` The unit test and the integration test overlap; the integration test alone proves the fix. This is acceptable as is.
-- **To land:** a member approval.
-- **Move-along action:** Approve and queue. It does not depend on [#11088](https://github.com/gfx-rs/wgpu/issues/11088).
+  1. [low] `CHANGELOG.md` The conflict with trunk is only in `CHANGELOG.md` (checked with `git merge-tree`). A rebase is necessary, and it also fixes the red `cargo-deny` job.
+  2. [info] [#11088](https://github.com/gfx-rs/wgpu/issues/11088) (same author) fixes the glsl-in function order. The two PRs touch different code and merge with each other without conflicts; they can land in either order.
+- **To land:** Agent fix: rebase onto trunk for `CHANGELOG.md`. A member approval.
+- **Move-along action:** Ask the author to rebase, then approve and queue.
 - **Depth:** full
 
 #### [#11088](https://github.com/gfx-rs/wgpu/issues/11088): [naga/glsl-in] Topologically sort `Module::functions` and reject static recursion ([@a1x-an](https://github.com/a1x-an))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-23.
-- **Waiting:** 7 days, since 2026-11-23 (ready, no review contact). Last review contact: none.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; has conflicts; CI red (1 failed); last update 2026-12-03.
+- **Waiting:** 11 days, since 2026-11-23 (no review contact; opened). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; About 180 lines of new reorder logic in glsl-in need a real review, and the fix is for GLSL users only ([#11081](https://github.com/gfx-rs/wgpu/issues/11081) already removes the panic).
-- **Waiting on:** inner-daemons (requested) for a review; the author for a rebase.
-- **Last activity:** 2026-11-29, inner-daemons was requested as reviewer. No comments.
+- **Effort:** medium; about 190 lines of new reorder logic in glsl-in need a real review, and the PR needs a rebase.
+- **Waiting on:** inner-daemons (requested on 2026-11-29; assigned by cwfitzgerald on 2026-12-02) for a first review; the author for a rebase.
+- **Last activity:** 2026-12-03, a1x-an (author) force-pushed more tests and a shorter CHANGELOG entry.
 - **Approvals:** none. A member approval is necessary.
-- **CI:** green.
-- **Summary:** In glsl-in, a prototype reserves a handle in `module.functions` in source order, so valid GLSL such as `void caller(); void callee() {} void caller() { callee(); }` makes a caller with a lower handle than its callee. The validator then reports `ForwardDependency`, or panics for a `void` call on trunk. The PR records each call edge before `Block::cull`, and after `add_entry_point` it runs `reorder_functions`: a fast check, then an iterative three-color DFS that rejects static recursion with a GLSL semantic error at the call site, or reorders the arena and remaps `Handle<Function>` in all functions and entry points.
+- **CI:** red. `cargo-deny advisories` fails because the PR base has the yanked `pin-project-lite 0.2.17` in `Cargo.lock`. Trunk has 0.2.19. The PR did not cause this; a rebase fixes it.
+- **Summary:** Fixes [#4477](https://github.com/gfx-rs/wgpu/issues/4477). In glsl-in, a prototype reserves a handle in `module.functions` in source order, so valid GLSL such as `void caller(); void callee() {} void caller() { callee(); }` makes a caller with a lower handle than its callee. The validator then reports `ForwardDependency`, or panics for a `void` call on trunk ([#11081](https://github.com/gfx-rs/wgpu/issues/11081) fixes the panic). The PR records each call edge before `Block::cull`, and after `add_entry_point` it runs `reorder_functions`: a fast check, then an iterative three-color DFS that rejects static recursion with a GLSL semantic error at the call site, or reorders the arena and remaps `Handle<Function>` in all functions and entry points. The "LLM Use" section says that an LLM helped draft `reorder_functions`, the tests and the description; the template has no agent-disclosure boxes.
 - **Findings:**
-  1. [low] `CHANGELOG.md` The conflict with trunk is only in `CHANGELOG.md` (checked with `git merge-tree`). A rebase is necessary.
-  2. [low] `naga/src/front/glsl/functions.rs:1740` `remap_function_calls` matches all `Statement` variants with no wildcard. I compared it with the trunk `Statement` enum and all 26 variants are present. A new variant will cause a compile error here, which is the correct behavior.
+  1. [low] `CHANGELOG.md` The conflict with trunk is only in `CHANGELOG.md` (checked with `git merge-tree`). A rebase is necessary, and it also fixes the red `cargo-deny` job.
+  2. [low] `naga/src/front/glsl/functions.rs:1740` `remap_function_calls` matches all `Statement` variants with no wildcard. All variants of the trunk `Statement` enum are present. A new variant causes a compile error here, which is the correct behavior.
   3. [low] `naga/src/front/glsl/functions.rs:1408` The DFS is iterative and linear in functions plus calls, so a deep call chain in an untrusted shader cannot overflow the stack. Each `module.functions.append` in glsl-in has a matching `function_calls.insert`, so the `HandleVec::insert` order assert holds. spv-in does a similar reorder with `petgraph`; the PR does not add `petgraph` to glsl-in. This is acceptable.
-- **To land:** a rebase for `CHANGELOG.md`; a member review and approval.
-- **Move-along action:** Review after [#11081](https://github.com/gfx-rs/wgpu/issues/11081) or with it; they touch different files and can land in either order.
-- **Depth:** full
-
-#### [#11090](https://github.com/gfx-rs/wgpu/issues/11090): Address the first instance offset being misused ([@MikeGrier](https://github.com/MikeGrier))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-25.
-- **Waiting:** 7 days, since 2026-11-23 (no author action after the last review contact). Last review contact: 2026-11-23, inner-daemons, review approved.
-- **Verdict:** Land as is
-- **Release:** effort low; importance high; The change is about 90 lines in one file with good snapshots, and it fixes wrong rendering that users hit on DX12 (all Bevy 0.20 sprites, on Intel and NVIDIA).
-- **Waiting on:** maintainer, for a member approval.
-- **Last activity:** 2026-11-25, GrayM8 (not a member), commented that the bug breaks every Bevy 0.20 `Sprite` on DX12 with naga 30.0.1, and that at this PR's head the offset is added once.
-- **Approvals:** inner-daemons (COLLABORATOR, 2026-11-23, after the last commit). The review decision is `REVIEW_REQUIRED`, so a member approval is necessary. Copilot also commented.
-- **CI:** green.
-- **Summary:** Fixes [#4564](https://github.com/gfx-rs/wgpu/issues/4564). On DX12, the HLSL back end added `first_vertex` or `first_instance` from the special constants at each use of `vertex_index` or `instance_index`. A copy into a `let` added it twice (once in the named expression, once at each use of the name), and a struct passed to a function never got it. The PR adds the offset once, where the entry point initializes its arguments: a vertex entry point with these built-ins now always uses the flattened input struct (`has_offset_builtin`), and `write_ep_argument_initialization` adds the offset. The per-use code is removed; the `NumWorkGroups` case stays. Adds a snapshot test for the three cases; three other HLSL snapshots change.
-- **Findings:**
-  1. [low] Each vertex entry point that reads `vertex_index` or `instance_index` now takes a single input struct, so its HLSL signature changes (see `wgsl-interface.hlsl`, `wgsl-skybox.hlsl`). Input semantics match by name, so the input layout does not change. The existing `vertex_indices` GPU test passes on the Windows CI jobs, which covers plain parameters with base vertex and base instance.
-  2. [low] No GPU test covers the `let` copy or the struct-to-function case. The snapshot test shows the fix; a GPU case in `vertex_indices` would guard against a regression.
-  3. [low] The checklist uses `[~]` for "I self-reviewed and fully understand this PR" and for the changelog box. The author says that LLMs wrote the code and that he cannot fully explain the problem space. The agent-disclosure boxes are not present. The `CHANGELOG.md` entry is present, under Bug Fixes / naga.
-- **To land:** member approval.
-- **Move-along action:** Approve and queue; it is a high-impact DX12 fix with a collaborator approval and a third-party confirmation.
-- **Depth:** full
+  4. [info] The push of 2026-12-03 changes only `parser_tests.rs` and the CHANGELOG text. The tests add an unused prototype, `if`/`else`, a user override of the built-in `sin` with overloads, mutual recursion across overloads, and a check that function spans and names stay together after the reorder.
+- **To land:** Agent fix: rebase onto trunk for `CHANGELOG.md`. A member review and approval.
+- **Move-along action:** Ask inner-daemons to review it together with [#11081](https://github.com/gfx-rs/wgpu/issues/11081); they can land in either order.
+- **Depth:** full (the reorder logic on 2026-11-30, unchanged since; the test and CHANGELOG changes on 2026-12-04).
 
 #### [#11091](https://github.com/gfx-rs/wgpu/issues/11091): fix: return a SPIR-V writer error for unsupported pointer arguments ([@mvanhorn](https://github.com/mvanhorn))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (no author action after the last review contact). Last review contact: 2026-11-29, inner-daemons, comment.
-- **Verdict:** Needs a lot of work
-- **Release:** effort high; importance high; Untrusted WGSL such as `take(&s.a)` passes validation and panics the SPIR-V writer ([#4540](https://github.com/gfx-rs/wgpu/issues/4540)), but the agreed fix is a rework that moves the rule into the validator ([#6875](https://github.com/gfx-rs/wgpu/issues/6875)).
-- **Waiting on:** the author, for the rework that inner-daemons accepted on 2026-11-29.
-- **Last activity:** 2026-11-29, inner-daemons told the author to move the check into the validator; the author offered to do this.
-- **Approvals:** none.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-04.
+- **Waiting:** 0 days, since 2026-12-04 (the author pushed after the last review contact). Last review contact: 2026-12-04, andyleiserson, review changes requested.
+- **Verdict:** Needs a bit of work
+- **Effort:** medium; the validator rule is small, but the glsl-in regression needs a fix and the maintainers must agree on the effect on wgpu.
+- **Attention:** It fixes a panic in the naga SPIR-V writer on untrusted WGSL (`take(&s.a)`, [#4540](https://github.com/gfx-rs/wgpu/issues/4540)) that wgpu reaches on Vulkan.
+- **Waiting on:** andyleiserson to re-review (his changes-requested review is the review decision), and inner-daemons (assigned and requested).
+- **Last activity:** 2026-12-04, mvanhorn (author) pushed `a234493`: the capability covers only partial memory views, HLSL lists it again, the address-space allowance is removed and the language extension stays unimplemented. This follows the review of andyleiserson of 2026-12-04.
+- **Approvals:** none. Review decision CHANGES_REQUESTED (andyleiserson, 2026-12-04).
 - **CI:** green.
-- **Summary:** The SPIR-V writer reads `self.cached[argument]` for each call argument. A pointer made by `Access` or `AccessIndex` (for example `&s.a` or `&s.b[i]`) is not cached, so the writer panics. The PR returns `Error::FeatureNotImplemented` for such arguments in `naga/src/back/spv/block.rs`. inner-daemons asked for the check in the validator: without the `unrestricted_pointer_parameters` extension ([#5158](https://github.com/gfx-rs/wgpu/issues/5158)), WGSL requires that a pointer argument has the same memory view as its root identifier.
+- **Summary:** Fixes [#6875](https://github.com/gfx-rs/wgpu/issues/6875) and [#4540](https://github.com/gfx-rs/wgpu/issues/4540). Without the `unrestricted_pointer_parameters` language extension, WGSL requires that each pointer argument has the same memory view as its root identifier. Naga did not check this, so `take(&s.a)` reached the SPIR-V writer, which panicked on an uncached `Access` argument. The PR adds the rule to `validate_call` (`CallError::DerivedPointerArgument`) and a new `Capabilities::UNRESTRICTED_POINTER_PARAMETERS` that lifts it. The MSL, HLSL, GLSL and WGSL back ends list the capability as supported; SPIR-V does not, and `wgpu-naga-bridge` does not set it.
 - **Findings:**
-  1. [high] `naga/src/back/spv/block.rs:3979` The current code only hides the problem in one backend (from code). The PR test confirms that the validator accepts `take(&s.a)`, so other backends get IR that WGSL does not allow. The validator rule ([#6875](https://github.com/gfx-rs/wgpu/issues/6875)) is the correct fix, and the author agreed to do it.
-  2. [low] No `CHANGELOG.md` entry. The rework needs one, because it changes which WGSL shaders validate.
-  3. [low] Agent disclosure: the agent boxes of the template are missing; the body says only "AI was used for assistance." The Testing section reads like generated text ("hosted CI not run", "no test runner for it was available"), and the author comment of 2026-11-29 ends with a hidden marker `<!-- r:d9e734ad0d5e.adb67715b332 -->`. This suggests a tool wrote or posted parts of the PR. The maintainer can ask the author to fill in the disclosure boxes.
-- **To land:** a rework that moves the rule into `naga/src/valid/function.rs` with a validation test; a changelog entry; a member review.
-- **Move-along action:** Wait for the rework; ask for the agent-disclosure boxes at the same time.
+  1. [medium, from code] `naga/src/valid/function.rs:411` with `naga/src/front/glsl/functions.rs:1020` glsl-in passes an `out` or `inout` argument that is an array element or struct member of a function-space variable (for example `inc(a[1])`) directly as an `Access` or `AccessIndex` pointer. The new rule rejects this unless the capability is set, and wgpu never sets it. Thus valid GLSL that works on trunk on Metal, DX12 and GLES fails validation in wgpu after this PR. No GLSL snapshot covers this case. Fix: in `process_lhs_argument`, spill such an argument to a local variable and write it back, as glsl-in already does for swizzles and other address spaces; add a glsl-in test.
+  2. [medium] The PR changes wgpu behavior on Metal, DX12 and GLES: WGSL such as `take(&s.a)` worked there on trunk and is a validation error on all back ends at the head, because `wgpu-naga-bridge` does not set the capability. This agrees with the WGSL specification. andyleiserson wrote on 2026-12-04 that he wants to keep the cases that work today with MSL and HLSL. The head keeps them only for naga users that set the capability. A maintainer must confirm that the wgpu change is intended. The CHANGELOG entry (`CHANGELOG.md:352`) says that the MSL, HLSL, GLSL and WGSL back ends "keep accepting" these arguments; it must also say that wgpu rejects them on all back ends.
+  3. [low] Agent disclosure: the body says only "AI was used for assistance", and the template agent boxes are missing. Each author comment ends with a hidden marker such as `<!-- r:38c36dc353bd.3a3e38d891ee -->`. This suggests that a tool wrote or posted the comments. The maintainer can ask the author to fill in the disclosure.
+- **To land:** The author fixes finding 1 with a glsl-in test. A maintainer confirms finding 2, and the author updates the CHANGELOG entry. A member review and approval.
+- **Move-along action:** Post findings 1 and 2 to the PR, so that andyleiserson and the author can settle the wgpu behavior and the glsl-in case in the next round.
 - **Depth:** full
 
 #### [#11104](https://github.com/gfx-rs/wgpu/issues/11104): [naga/spv-out] Emit FPRoundingMode RTE on direct f16 storage stores ([@a1x-an](https://github.com/a1x-an))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (no author action after the last review contact). Last review contact: 2026-11-30, inner-daemons, comment.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-03.
+- **Waiting:** 1 day, since 2026-12-03 (the author force-pushed after the last review contact). Last review contact: 2026-11-30, inner-daemons, comment.
 - **Verdict:** Close
-- **Release:** effort medium; importance low; It needs a design decision on behavior that WGSL does not require, and a collaborator recommends to close it.
-- **Waiting on:** maintainer. inner-daemons said on 2026-11-29 and 2026-11-30 that he would close it. On 2026-11-30 the author asked to choose: keep it as is, put it behind a `WriterFlags` flag, or close it.
-- **Last activity:** 2026-11-30, inner-daemons, comment ("If it were up to me I'd probably close it").
+- **Effort:** medium; it needs a design decision on behavior that WGSL does not require, and a collaborator recommends to close it.
+- **Waiting on:** cwfitzgerald (assigned on 2026-12-02) for the decision: keep it as is, put it behind a `WriterFlags` flag, or close it. inner-daemons is the requested reviewer and would close it.
+- **Last activity:** 2026-12-03, a1x-an (author) force-pushed the cleanup he offered: the atomic check is removed, the doc comment and the rspirv test are shorter, and the separate snapshot is removed.
 - **Approvals:** none (review requested from inner-daemons)
-- **CI:** green
-- **Summary:** For a `Store` into a storage buffer whose value is an `As` to `f16` from `f32` or `f64`, with `ref_count == 1`, the SPIR-V writer adds `FPRoundingMode RTE` to the `OpFConvert`. This makes direct narrowing stores round to nearest even on Vulkan drivers that default to round toward zero (the author measured NVIDIA). It adds a 581-line rspirv test, a snapshot and a Vulkan-only GPU test.
+- **CI:** green.
+- **Summary:** For a `Store` into a storage buffer whose value is an `As` to `f16` from `f32` or `f64`, with `ref_count == 1`, the SPIR-V writer adds `FPRoundingMode RTE` to the `OpFConvert`. This makes direct narrowing stores round to nearest even on Vulkan drivers that default to round toward zero (the author measured NVIDIA). It adds a 452-line rspirv test, a change to the `wgsl-f16` snapshot and a Vulkan-only GPU test. The "LLM Use" section says that an LLM helped with the patch, the tests and the description; the template agent boxes are missing.
 - **Findings:**
-  1. [medium, from code] `naga/src/back/spv/block.rs:320` The decoration applies only when the conversion has one use and goes directly to a storage `Store`. `let h = f16(x); a[0] = h; b[0] = h;`, `vec2<f16>(f16(a), f16(b))`, workgroup stores and stage outputs keep the driver default. Thus one shader can round the same conversion two ways. WGSL lets the implementation choose either neighbor, and the HLSL and MSL rules differ (see the thread). This is the design question to decide.
-  2. [low] `naga/src/back/spv/block.rs:334` The `is_atomic_pointer` check cannot be true, because the validator rejects `atomic<f16>`. The author agrees.
-  3. [low] `naga/tests/naga/f16_store_rounding.rs` (581 lines) repeats much of the snapshot and tests unrelated casts. The 30-line doc comment on `is_f16_narrowing_storage_store` is longer than the repository code style allows. The author offered to trim both.
-  4. [low] Agent disclosure: the PR template agent boxes are missing. The "LLM Use" section says that an LLM helped with the patch, the tests and the description.
-- **To land:** A maintainer decision first. If it stays: put it behind an opt-in option, remove the atomic check, trim the test and the comment.
+  1. [medium, from code] `naga/src/back/spv/block.rs:294` The decoration applies only when the conversion has one use and goes directly to a storage `Store`. `let h = f16(x); a[0] = h; b[0] = h;`, `vec2<f16>(f16(a), f16(b))`, workgroup stores and stage outputs keep the driver default. Thus one shader can round the same conversion in two ways. WGSL lets the implementation choose either neighbor, and HLSL (round toward zero) and MSL (round to nearest even) specify different rules (see the comment of inner-daemons of 2026-11-29). This is the design question to decide.
+  2. [low] `naga/tests/naga/f16_store_rounding.rs` (452 lines) is large for one decoration and repeats the snapshot.
+  3. [low] `tests/tests/wgpu-gpu/shader/f16_store_rounding.rs` The GPU test expects exact RTE results on every Vulkan device. A Vulkan driver that ignores the decoration, or a layered driver, fails it; only non-Vulkan back ends are skipped.
+- **To land:** A maintainer decision first. If it stays: put it behind an opt-in writer flag and trim the rspirv test.
 - **Move-along action:** Reply with the decision. The recommendation is to close, in agreement with inner-daemons.
-- **Depth:** full for `block.rs`, the GPU test and CHANGELOG; the rspirv test skimmed.
-
-#### [#11108](https://github.com/gfx-rs/wgpu/issues/11108): [naga wgsl-in] Report the texture_and_sampler_let language extension ([@apollo-2006](https://github.com/apollo-2006))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-24.
-- **Waiting:** 6 days, since 2026-11-24 (no author action after the last review contact). Last review contact: 2026-11-24, sagudev, review approved.
-- **Verdict:** Land as is
-- **Release:** effort low; importance normal; A 20-line diff that makes wgpu advertise a WGSL language feature it already supports, which fixes WebGPU CTS cases and was requested for Firefox.
-- **Waiting on:** member approval.
-- **Last activity:** 2026-11-24, sagudev, approved with one inline comment.
-- **Approvals:** sagudev (COLLABORATOR). The review decision is `REVIEW_REQUIRED`, so a member approval is necessary.
-- **CI:** green
-- **Summary:** naga already accepts `let` bindings of textures and samplers. The PR adds `texture_and_sampler_let` to `ImplementedLanguageExtension` in `naga-types/src/wgsl.rs` and `WgslLanguageFeatures::TextureAndSamplerLet` (bit `1 << 5`) with both backend mappings, and moves `shader,validation,decl,let:*` and the `requires` case from `fail.lst` to `test.lst`. Fixes [#8872](https://github.com/gfx-rs/wgpu/issues/8872) (flagged by ErichDonGubler for Firefox bug 2009864). The LLM Use section says Claude proofread the code and description.
-- **Findings:**
-  1. [medium] Conflicts with [#11140](https://github.com/gfx-rs/wgpu/issues/11140): both add a `WgslLanguageFeatures` flag at `1 << 5` and edit the same lines in `naga-types/src/wgsl.rs`, `wgpu/src/api/instance.rs`, both backends and the CTS lists. The second to land must use `1 << 6`.
-  2. [low] No naga test for `let` of a texture or sampler in this PR; coverage comes from the CTS lists.
-  3. [low] sagudev's inline comment suggests using `WgslLanguageFeatures::from_name` in `wgpu/src/backend/webgpu.rs`, in a separate PR.
-- **To land:** member approval.
-- **Move-along action:** approve and queue. Land it before [#11140](https://github.com/gfx-rs/wgpu/issues/11140), and tell the [#11140](https://github.com/gfx-rs/wgpu/issues/11140) author to rebase to `1 << 6`.
-- **Depth:** full.
+- **Depth:** full for `block.rs`, the GPU test and the CHANGELOG; the rspirv test skimmed.
 
 #### [#11117](https://github.com/gfx-rs/wgpu/issues/11117): [naga spv-out] Polyfill 16-bit integer shader I/O without `StorageInputOutput16` ([@atorcam102](https://github.com/atorcam102))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI red (1 failed); last update 2026-11-25.
-- **Waiting:** 5 days, since 2026-11-25 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI red (1 failed); last update 2026-12-02.
+- **Waiting:** 9 days, since 2026-11-25 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort low; importance normal; A small mechanical fix for invalid SPIR-V with `SHADER_I16` I/O ([#10078](https://github.com/gfx-rs/wgpu/issues/10078)), a native-only feature with a limited audience.
+- **Effort:** low; A small mechanical fix for invalid SPIR-V with `SHADER_I16` I/O ([#10078](https://github.com/gfx-rs/wgpu/issues/10078)), a native-only feature with a limited audience.
 - **Waiting on:** maintainer. No review and no comment.
 - **Last activity:** 2026-11-25, atorcam102, opened the PR (single commit).
 - **Approvals:** none
@@ -1177,10 +1206,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11118](https://github.com/gfx-rs/wgpu/issues/11118): [msl-out] Fix `modf`/`frexp` using incorrect type names for output ([@ErichDonGubler](https://github.com/ErichDonGubler))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-25.
-- **Waiting:** 4 days, since 2026-11-26 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 8 days, since 2026-11-26 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort low; importance normal; The diff is small, and without it `modf` and `frexp` on `f16` give wrong helper types on Metal and HLSL, which the CTS shows.
+- **Effort:** low; The diff is small, and without it `modf` and `frexp` on `f16` give wrong helper types on Metal and HLSL, which the CTS shows.
 - **Waiting on:** a maintainer, for a first review.
 - **Last activity:** 2026-11-26, ErichDonGubler updated the PR.
 - **Approvals:** none
@@ -1194,29 +1223,30 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Depth:** full (snapshots sampled: the MSL and HLSL outputs of `f16-modf`)
 
 #### [#11119](https://github.com/gfx-rs/wgpu/issues/11119): [naga wgsl-in] Report `@group`/`@binding` on non-`var` declarations ([@engrmnaveed](https://github.com/engrmnaveed))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-25.
-- **Waiting:** 5 days, since 2026-11-25 (ready, no review contact). Last review contact: none.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI 1 cancelled job; last update 2026-12-03.
+- **Waiting:** 1 day, since 2026-12-03 (first author action after the last contact: force push). Last review contact: 2026-12-03, ErichDonGubler, review approved.
 - **Verdict:** Land as is
-- **Release:** effort low; importance low; A small parser change that replaces an `Error::Internal` with a correct diagnostic, and it does not change which shaders are accepted.
-- **Waiting on:** maintainer review; the author must rebase.
-- **Last activity:** 2026-11-25, engrmnaveed, opened the PR.
-- **Approvals:** none
-- **CI:** green. The conflict is only in `CHANGELOG.md`.
-- **Summary:** `@group(0) @binding(0)` on a struct or a function gave "Internal error: we had the attribute but no var?" with no span. The parser now keeps the spans of both attributes and reports the new `Error::ResourceBindingOnNonVariable`, "attributes `@group` and `@binding` are only valid on `var` declarations", with both spans labeled. Fixes [#9488](https://github.com/gfx-rs/wgpu/issues/9488). The agent boxes say an agent created the PR and wrote the Testing section; the author says they wrote the Description and LLM Use sections and reviewed the diff.
+- **Effort:** low; a member approved, the author did the requested change, and only a CI rerun is necessary.
+- **Waiting on:** ErichDonGubler (assigned), to rerun the cancelled job and merge.
+- **Last activity:** 2026-12-03, engrmnaveed asked for a rerun of the cancelled CI job.
+- **Approvals:** ErichDonGubler (MEMBER).
+- **CI:** `Test WebAssembly` was cancelled. The infrastructure caused it: apt downloads from `archive.ubuntu.com` timed out, and the job hit its time limit while it compiled.
+- **Summary:** `@group(0) @binding(0)` on a struct or a function gave "Internal error: we had the attribute but no var?" with no span. The parser keeps the span of each attribute and reports `Error::ResourceBindingOnNonVariable { group_span, binding_span }`, "attributes `@group` and `@binding` are only valid on `var` declarations", with both spans labeled. A test in `wgsl_errors.rs` covers a struct and a function. Has a CHANGELOG entry. Fixes [#9488](https://github.com/gfx-rs/wgpu/issues/9488). The agent boxes say that an agent created the PR and wrote the Testing section; the author says that they wrote the Description and LLM Use sections and reviewed the diff.
 - **Findings:**
-  1. [low] `CHANGELOG.md` conflicts with trunk.
-  2. [low] The agent disclosure says "automatically created by an Agent". The repository does not allow fully agentic PRs; the author states they reviewed it.
-- **To land:** rebase; member review.
-- **Move-along action:** review; ask for a rebase.
-- **Depth:** full.
+  1. [low] The agent disclosure says "automatically created by an Agent". The repository does not allow fully agentic PRs; the author states that they reviewed it.
+  2. [low] `naga/tests/naga/wgsl_errors.rs` [#11054](https://github.com/gfx-rs/wgpu/issues/11054) moves the tests of this file to snapshot files. The PR that lands second must move or rebase this test.
+- **To land:** rerun `Test WebAssembly`; merge.
+- **Move-along action:** Rerun the cancelled job and merge.
+- **Depth:** full
 
 #### [#11124](https://github.com/gfx-rs/wgpu/issues/11124): [naga] Reject out-of-range `f16` conversions in const-expressions ([@atorcam102](https://github.com/atorcam102))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-26.
-- **Waiting:** 4 days, since 2026-11-26 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 8 days, since 2026-11-26 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort low; importance high; It fixes a naga panic on untrusted WGSL (`i32(f16(65520i))` with `enable f16`, reachable from WebGPU), and the remaining fix is a one-line range check.
+- **Effort:** low
+- **Attention:** It fixes a naga panic on untrusted WGSL (`i32(f16(65520i))` with `enable f16`, reachable from WebGPU), and the remaining fix is a one-line range check.
 - **Waiting on:** maintainer review, then the author.
 - **Last activity:** 2026-11-26, atorcam102, opened the PR.
 - **Approvals:** none
@@ -1232,10 +1262,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11131](https://github.com/gfx-rs/wgpu/issues/11131): [naga spv-out] Don't mark multisampled depth images as depth ([@matthargett](https://github.com/matthargett))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-27.
-- **Waiting:** 3 days, since 2026-11-27 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-27.
+- **Waiting:** 7 days, since 2026-11-27 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort low; importance normal; A one-line driver workaround for pipeline creation failure on Arm Mali (r20p0), which has a limited audience.
+- **Effort:** low; A one-line driver workaround for pipeline creation failure on Arm Mali (r20p0), which has a limited audience.
 - **Waiting on:** maintainer. No review and no comment.
 - **Last activity:** 2026-11-27, matthargett, opened the PR (commit of 2026-11-26).
 - **Approvals:** none
@@ -1252,10 +1282,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11132](https://github.com/gfx-rs/wgpu/issues/11132): [naga spv-out] Don't give types that contain a bool a layout ([@matthargett](https://github.com/matthargett))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-27.
-- **Waiting:** 3 days, since 2026-11-27 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-29.
+- **Waiting:** 7 days, since 2026-11-27 (ready, no review contact). Last review contact: none.
 - **Verdict:** Close
-- **Release:** effort low; importance low; [#11034](https://github.com/gfx-rs/wgpu/issues/11034) removes the same decorations, except on task payload types, so this PR adds little if [#11034](https://github.com/gfx-rs/wgpu/issues/11034) lands.
+- **Effort:** low; [#11034](https://github.com/gfx-rs/wgpu/issues/11034) removes the same decorations, except on task payload types, so this PR adds little if [#11034](https://github.com/gfx-rs/wgpu/issues/11034) lands.
 - **Waiting on:** maintainer. Review requested from inner-daemons. No review and no comment.
 - **Last activity:** 2026-11-27, matthargett, merged trunk into the branch. The review request is from 2026-11-29.
 - **Approvals:** none
@@ -1271,10 +1301,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11140](https://github.com/gfx-rs/wgpu/issues/11140): [naga wgsl-in] Implement the `swizzle_assignment` language extension ([@atorcam102](https://github.com/atorcam102))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-27.
-- **Waiting:** 3 days, since 2026-11-27 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-12-02.
+- **Waiting:** 7 days, since 2026-11-27 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance normal; A 1900-line change with about 560 new lines of WGSL lowering needs a careful maintainer review, and it adds a WebGPU language feature with CTS coverage.
+- **Effort:** high; A 1900-line change with about 560 new lines of WGSL lowering needs a careful maintainer review, and it adds a WebGPU language feature with CTS coverage.
 - **Waiting on:** the author (template sections), then a maintainer review.
 - **Last activity:** 2026-11-27, atorcam102, opened the PR.
 - **Approvals:** none
@@ -1282,38 +1312,38 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Summary:** With `swizzle_assignment`, a multi-letter swizzle of a reference or pointer to a vector becomes a swizzle view. The WGSL front end lowers `v.xz = e` to: evaluate the pointer, evaluate `e`, load the vector, `Compose` the new vector, store it. Compound assignments read the selected components before the right-hand side and the vector again after it. A swizzle or a single-letter or constant index of a view composes into an `AccessIndex`; a runtime index maps to the component with a chain of `Select`s. Other uses load the view, so the IR for existing shaders does not change (no existing snapshot changes). It adds `WgslLanguageFeatures::SwizzleAssignment`, snapshot tests, error tests, a GPU test and CTS list entries. Fixes [#9159](https://github.com/gfx-rs/wgpu/issues/9159).
 - **Findings:**
   1. [medium] The PR template is incomplete: "I self-reviewed and fully understand this PR" is not checked, and there is no LLM Use section and no agent-disclosure lines. For a change of this size, ask the author for both before review.
-  2. [medium] Conflicts with [#11108](https://github.com/gfx-rs/wgpu/issues/11108): both use `WgslLanguageFeatures` bit `1 << 5` and edit the same lines in `naga-types/src/wgsl.rs`, `wgpu/src/api/instance.rs`, both backends and the CTS lists.
+  2. [medium] [#11108](https://github.com/gfx-rs/wgpu/issues/11108) (merged) uses the same `WgslLanguageFeatures` bit `1 << 5` and edits the same lines in `naga-types/src/wgsl.rs`, `wgpu/src/api/instance.rs`, both backends and the CTS lists.
   3. [low] The PR states one divergence from the spec: an out-of-range override-expression index into a swizzle view is handled as a runtime index (bounds-check policy), not a pipeline-creation error.
-- **To land:** author fills in the template; rebase after [#11108](https://github.com/gfx-rs/wgpu/issues/11108) and use `1 << 6`; member review of `naga/src/front/wgsl/lower/mod.rs`.
+- **To land:** author fills in the template; rebase on trunk and use `1 << 6`; member review of `naga/src/front/wgsl/lower/mod.rs`.
 - **Move-along action:** ask the author for the LLM Use section and the self-review box; then assign a naga reviewer.
 - **Depth:** targeted. I read all of `naga/src` and the API and CTS list changes. I checked the write of the whole vector, the order of evaluation for simple and compound assignment, and the out-of-range runtime index against the spec (#swizzle-assignment-section, SwizzleViewWrite and the compound-assignment note); they agree. I skipped the snapshot outputs, the error tests and the GPU test body.
 
 #### [#11155](https://github.com/gfx-rs/wgpu/issues/11155): [naga] Implement wgpu_int64 enable extension ([@joe-meyer](https://github.com/joe-meyer))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-28.
-- **Waiting:** 2 days, since 2026-11-28 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-28.
+- **Waiting:** 6 days, since 2026-11-28 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; It needs a decision on a breaking change for native `i64`/`u64` users and conflicts with [#11048](https://github.com/gfx-rs/wgpu/issues/11048), and nothing is broken without it.
+- **Effort:** medium; It needs a decision on a breaking change for native `i64`/`u64` users and conflicts with [#11048](https://github.com/gfx-rs/wgpu/issues/11048), and nothing is broken without it.
 - **Waiting on:** maintainer decision.
 - **Last activity:** 2026-11-28, joe-meyer, opened the PR and pushed a changelog fix.
 - **Approvals:** none
 - **CI:** green
 - **Summary:** Adds a `wgpu_int64` enable extension, mapped to `Capabilities::SHADER_INT64`, that WGSL needs before `i64`, `u64`, or the `li`/`lu` suffixes. The WGSL backend writes `enable wgpu_int64;` for 64-bit integer scalar, vector, matrix and atomic types, and for 64-bit integer literals through a new public `Module::uses_int64_literals()`. Tests, snapshot inputs and 64-bit GPU tests get the directive. The changelog has a breaking-change entry. Follow-up to [#8975](https://github.com/gfx-rs/wgpu/issues/8975) and [#10982](https://github.com/gfx-rs/wgpu/issues/10982) (`wgpu_f64`).
 - **Findings:**
-  1. [medium] Decision: the PR makes the directive required at once, so every native WGSL shader that uses `i64`/`u64` breaks in v31. `wgpu_f64` ([#10982](https://github.com/gfx-rs/wgpu/issues/10982)) did the same. The author offers a phased rollout instead.
+  1. [medium] Decision: the PR makes the directive required at once, so every native WGSL shader that uses `i64`/`u64` breaks. `wgpu_f64` ([#10982](https://github.com/gfx-rs/wgpu/issues/10982)) did the same. The author offers a phased rollout instead.
   2. [medium] Agent-written PR: both agent boxes are checked. The body still starts with a hidden HTML comment addressed to the author: "DRAFT for you to rewrite. Not posted anywhere." It asks the author to "rewrite it in your own words". The author wrote only the LLM Use section. The repository does not allow fully agentic PRs and asks for a hand-written description.
   3. [medium] Conflicts with [#11048](https://github.com/gfx-rs/wgpu/issues/11048) in five files, including a modify/delete conflict on `naga/src/front/wgsl/parse/directive/enable_extension.rs`.
   4. [low] The same literal-only gap exists for `f64` and `f16` on trunk (the author says so and offers a separate fix).
 - **To land:** decide on immediate versus phased; decide the order with [#11048](https://github.com/gfx-rs/wgpu/issues/11048) and rebase; the author rewrites the description; member review.
-- **Move-along action:** decide whether to gate `i64`/`u64` for v31. If yes, land [#11048](https://github.com/gfx-rs/wgpu/issues/11048) first and ask the author to rebase and rewrite the description.
+- **Move-along action:** decide whether to gate `i64`/`u64`. If yes, land [#11048](https://github.com/gfx-rs/wgpu/issues/11048) first and ask the author to rebase and rewrite the description.
 - **Depth:** full for `naga/src`, `wgpu-types` and the test helper; I skipped the snapshot and test-input edits that only add the directive.
 
 #### [#11157](https://github.com/gfx-rs/wgpu/issues/11157): naga: read GLSL.std.450 integer ops with the opcode's signedness in spv-in ([@edenreich](https://github.com/edenreich))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-28.
-- **Waiting:** 2 days, since 2026-11-28 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-28.
+- **Waiting:** 6 days, since 2026-11-28 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; The code is small and correct, but the PR is agent-written and needs a policy decision, and the bug affects spv-in users only.
+- **Effort:** medium; The code is small and correct, but the PR is agent-written and needs a policy decision, and the bug affects spv-in users only.
 - **Waiting on:** a maintainer, for a review and a decision on the agent-written PR policy.
 - **Last activity:** 2026-11-28, the author opened the PR and pushed one commit.
 - **Approvals:** none. A member approval is necessary.
@@ -1328,84 +1358,122 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Depth:** full
 
 #### [#11164](https://github.com/gfx-rs/wgpu/issues/11164): fix(naga): parse `--` in expressions as two minus signs ([@ekarad1um](https://github.com/ekarad1um))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (ready, no review contact). Last review contact: none.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 5 days, since 2026-11-29 (no review contact; opened). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort low; importance low; A 60-line parser fix for a spec corner (`a--b`, `--c`) that no common shader uses.
-- **Waiting on:** maintainer review; the author must rebase.
-- **Last activity:** 2026-11-29, ekarad1um, opened the PR.
-- **Approvals:** none
-- **CI:** green. The conflict is only in `CHANGELOG.md`.
-- **Summary:** WGSL context-aware tokenization makes `--` a token only at the end of a decrement statement; in an expression it is two `-` tokens ([gpuweb/gpuweb#4669](https://github.com/gpuweb/gpuweb/issues/4669)). A new `Lexer::split_decrement` consumes the first `-` and pushes the second back onto the token stack. The unary-expression parser and the additive level of `parse_binary_op` use it. Decrement statements go through `lhs_expression` and do not change. Item 5 of [#10648](https://github.com/gfx-rs/wgpu/issues/10648). The LLM Use section says Claude assisted and the author reviewed.
-- **Findings:**
-  1. [low] `CHANGELOG.md` conflicts with trunk.
-- **To land:** rebase; member review.
-- **Move-along action:** review; ask for a rebase.
-- **Depth:** full. I checked `split_decrement` against the token stack and `last_end_offset` handling in `peek`/`next_impl`; the push-back is the same as `peek`.
+- **Effort:** low; a 60-line parser fix with a test and a changelog entry.
+- **Waiting on:** a maintainer review. No reviewer is assigned or requested.
+- **Last activity:** 2026-12-02, ekarad1um force pushed a rebase.
+- **Approvals:** none. A member approval is necessary.
+- **CI:** green.
+- **Summary:** WGSL context-aware tokenization makes `--` a token only in a decrement statement; in an expression it is two `-` tokens ([gpuweb/gpuweb#4669](https://github.com/gpuweb/gpuweb/issues/4669)). `Lexer::split_decrement` consumes the first `-` and pushes the second back onto the token stack. The unary-expression parser and the additive level of `parse_binary_op` (through `next_binary_operator`) use it. Decrement statements go through `lhs_expression` and do not change. The test covers `a--b`, `a---b`, `--a`, floats, vectors, an array size and `x--;`, and checks that `1u--1u` fails. Item 5 of [#10648](https://github.com/gfx-rs/wgpu/issues/10648). The LLM Use section says Claude assisted and the author reviewed; the agent boxes are not checked.
+- **Findings:** none.
+- **To land:** a member review.
+- **Move-along action:** Review and approve.
+- **Depth:** full. I checked `split_decrement` against the token stack and the `last_end_offset` handling in `peek` and `next_impl`.
 
 #### [#11165](https://github.com/gfx-rs/wgpu/issues/11165): fix(naga): let `const_assert` conditions accepts parenthesized subexpressions ([@ekarad1um](https://github.com/ekarad1um))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (no author action after the last review contact). Last review contact: 2026-11-29, sagudev, review approved.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 2 days, since 2026-12-02 (first author action after the last contact: force push). Last review contact: 2026-11-29, sagudev, review approved.
 - **Verdict:** Land as is
-- **Release:** effort low; importance low; A 15-line removal that fixes a WGSL grammar bug in a rare statement form.
-- **Waiting on:** member approval; the author must rebase.
-- **Last activity:** 2026-11-29, sagudev, approved.
+- **Effort:** low; an 18-line diff that removes a special case, with tests and a changelog entry.
+- **Waiting on:** a member approval.
+- **Last activity:** 2026-12-02, ekarad1um force pushed a rebase.
 - **Approvals:** sagudev (COLLABORATOR). The review decision is `REVIEW_REQUIRED`, so a member approval is necessary.
-- **CI:** green. The conflict is only in `CHANGELOG.md`.
-- **Summary:** naga treated a `(` after `const_assert` as optional parentheses around the whole condition, so `const_assert (x & 1) == 0;` failed. The WGSL grammar is `const_assert expression`. The PR removes the special case at module and function scope and parses an expression; `const_assert(x);` still parses as a parenthesized expression. Adds cases to `const_assert.wgsl`.
-- **Findings:**
-  1. [low] `CHANGELOG.md` conflicts with trunk and with [#11164](https://github.com/gfx-rs/wgpu/issues/11164).
-- **To land:** rebase; member approval.
-- **Move-along action:** approve after the rebase.
-- **Depth:** full.
+- **CI:** green.
+- **Summary:** naga treated a `(` after `const_assert` as optional parentheses around the whole condition, so `const_assert (x & 1) == 0;` failed. The WGSL grammar is `const_assert expression`. The PR removes the special case at module scope and function scope and parses an expression; `const_assert(x);` parses as a parenthesized expression. Adds cases to `const_assert.wgsl`. The LLM Use section says Claude assisted and the author reviewed; the agent boxes are not checked.
+- **Findings:** none.
+- **To land:** a member approval.
+- **Move-along action:** Approve and merge.
+- **Depth:** full
 
 #### [#11171](https://github.com/gfx-rs/wgpu/issues/11171): [hlsl] Just set the tracker to be initialized instead of or-ing it. ([@Vecvec](https://github.com/Vecvec))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 1 day, since 2026-11-29 (ready, no review contact). Last review contact: none.
-- **Verdict:** Needs a bit of work
-- **Release:** effort low; importance normal; It is a one-line fix for wrong ray query results on DX12 when a shader uses one query two times, and ray queries are an experimental feature.
-- **Waiting on:** the author, for a CHANGELOG entry; then a maintainer.
-- **Last activity:** 2026-11-30, Vecvec merged trunk into the branch.
-- **Approvals:** none
-- **CI:** green.
-- **Summary:** Fixes [#11156](https://github.com/gfx-rs/wgpu/issues/11156). With ray query initialization tracking, `rayQueryInitialize` in HLSL ORed the `INITIALIZED` bit into the tracker. The `FINISHED` bit of an earlier traversal stayed set, so a second `rayQueryProceed` on the same query did nothing. The PR stores `INITIALIZED` instead, which is what the SPIR-V and MSL backends do. Three HLSL snapshots change by one line each. The test is in [#11170](https://github.com/gfx-rs/wgpu/issues/11170) (open, same author); the later of the two PRs gets the test. No LLM use.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; has conflicts; CI red (1 failed); last update 2026-12-02.
+- **Waiting:** 5 days, since 2026-11-29 (no review contact; opened). Last review contact: none.
+- **Verdict:** Land as is
+- **Effort:** low; a one-line backend fix, plus a rebase that fixes the conflict and the CI failure.
+- **Waiting on:** a maintainer review; the author must merge trunk.
+- **Last activity:** 2026-12-02, Vecvec added a CHANGELOG entry and merged trunk.
+- **Approvals:** none. A member approval is necessary.
+- **CI:** `cargo-deny advisories` failed on the yanked `pin-project-lite 0.2.17` in `Cargo.lock`. The infrastructure caused it, not the PR: trunk has 0.2.19, so a merge of trunk fixes it. The conflict is only in `CHANGELOG.md`.
+- **Summary:** Fixes [#11156](https://github.com/gfx-rs/wgpu/issues/11156). With ray query initialization tracking, `rayQueryInitialize` in HLSL ORed the `INITIALIZED` bit into the tracker. The `FINISHED_TRAVERSAL` bit of an earlier traversal stayed set, so a second `rayQueryProceed` on the same query did nothing. The PR stores `INITIALIZED`, which is what the SPIR-V and MSL backends do. Three HLSL snapshots change by one line each. The test is in [#11170](https://github.com/gfx-rs/wgpu/issues/11170) (open, same author). No LLM use.
 - **Findings:**
-  1. [low] `CHANGELOG.md` No entry. The fix changes behavior that users see on DX12 (see [#11156](https://github.com/gfx-rs/wgpu/issues/11156)), so it needs one.
-  2. [low] No test in this PR; the description says [#11170](https://github.com/gfx-rs/wgpu/issues/11170) adds the harness.
-- **To land:** Agent fix: add a CHANGELOG entry; land the test with [#11170](https://github.com/gfx-rs/wgpu/issues/11170).
-- **Move-along action:** Ask for a CHANGELOG entry, then approve.
+  1. [low] No test in this PR; [#11170](https://github.com/gfx-rs/wgpu/issues/11170) adds it. Land this PR first.
+  2. [low] `CHANGELOG.md` The entry has no final period and writes "hlsl". "Fix HLSL ray queries on DX12 when a shader calls `rayQueryInitialize` more than once." is clearer.
+- **To land:** Agent fix: merge trunk and fix the `CHANGELOG.md` conflict; a member review.
+- **Move-along action:** Ask for a merge of trunk, then approve.
 - **Depth:** full
 
 #### [#11180](https://github.com/gfx-rs/wgpu/issues/11180): Fix performance decrease with dynamically indexed const arrays on glsl Frontend ([@kunlinglio](https://github.com/kunlinglio))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-04.
+- **Waiting:** 4 days, since 2026-11-30 (no review contact; opened). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort low; importance low; A small glsl-in performance change that needs a test and a changelog entry, for GLSL users with large constant tables only.
-- **Waiting on:** a maintainer, to confirm the approach; the author then adds tests, as the description says.
-- **Last activity:** 2026-11-30, the author opened the PR.
+- **Effort:** medium; the approach needs a maintainer decision because it makes FXC output slower, and the PR needs a test and a changelog entry.
+- **Waiting on:** a maintainer, to decide if this PR can land with a separate HLSL fix. The author asked on 2026-12-03 if the GLSL front end must agree with WGSL or if the behavior must depend on the backend.
+- **Last activity:** 2026-12-04, atorcam102 (contributor) posted measurements and offered a separate HLSL PR.
 - **Approvals:** none. A member approval is necessary.
 - **CI:** green.
-- **Summary:** glsl-in copies a global `const` array into a new local variable each time the array has a dynamic index ([#11125](https://github.com/gfx-rs/wgpu/issues/11125)). For a large table, this copy is slow (36.7 ms to 0.55 ms on Apple M5 Pro, as the author measured). The PR indexes the constant array value directly and keeps the local-variable proxy for other composites, such as matrices. The validator allows dynamic `Access` on array values, and the WGSL front end already makes such IR.
+- **Summary:** glsl-in copies a global `const` array into a local variable each time the array has a dynamic index ([#11125](https://github.com/gfx-rs/wgpu/issues/11125)). For a large table, this copy is slow (36.7 ms to 0.55 ms on Apple M5 Pro, as the author measured). The PR indexes the constant array value directly and keeps the local-variable proxy for other composites, such as matrices. The WGSL front end already makes such IR. atorcam102 measured on DX12: with FXC, random indices into the constant array are 1.2 to 4.0 times slower, because FXC puts the table in an immediate constant buffer. If the HLSL writer writes constant arrays as `static` and not `static const`, FXC speed returns to the trunk value. DXC is faster with this PR on an RTX 4050 and mixed on Iris Xe. Vulkan did not change. The LLM Use section says an agent found the issue and proposed the fix, and the author reviewed it; the template has no agent-disclosure boxes.
 - **Findings:**
-  1. [medium] `naga/tests/out/wgsl/glsl-global-constant-array.frag.wgsl` No test covers the new path (from code). The only changed snapshot uses `array[i];` with an unused result, so its output now has no access at all. A test needs a used result and outputs for SPIR-V, MSL and HLSL. The SPIR-V writer must spill the value array to index it dynamically, so on Vulkan the cost can stay the same as before.
-  2. [low] `naga/src/front/glsl/context.rs:1040` The proxy stays for matrices, but the validator also allows dynamic `Access` on value matrices. The PR does not say why matrices need the proxy. The PR also deletes the old comment that explained the proxy.
-  3. [low] No `CHANGELOG.md` entry.
-- **To land:** a snapshot test with a used dynamic index for all backends; a changelog entry; a member review.
-- **Move-along action:** Tell the author that the approach is acceptable and ask for the test.
+  1. [medium] `naga/tests/out/wgsl/glsl-global-constant-array.frag.wgsl` No test covers the changed path (from code). The only changed snapshot uses `array[i];` with an unused result, so its output has no access at all. A test needs a used result and outputs for SPIR-V, MSL and HLSL.
+  2. [medium] The change makes FXC output slower for GLSL shaders with divergent indices into large constant arrays (measured by atorcam102, not checked here). The proposed fix is a separate HLSL backend PR that is not open yet. WGSL shaders have the same behavior on trunk.
+  3. [low] `naga/src/front/glsl/context.rs:1042` The proxy stays for matrices, but the validator also allows dynamic `Access` on value matrices. The PR does not say why matrices need the proxy. The PR also deletes the old comment that explained the proxy.
+  4. [low] No `CHANGELOG.md` entry.
+- **To land:** a maintainer decision on finding 2; a snapshot test with a used dynamic index for all backends; a changelog entry; a member review.
+- **Move-along action:** Tell the author and atorcam102 if this PR can land with a separate `static` HLSL PR, and ask for the test.
+- **Depth:** full
+
+#### [#11197](https://github.com/gfx-rs/wgpu/issues/11197): [naga spv-out] Use unsigned ones for Restrict image coordinate bounds ([@ilyas-mallah](https://github.com/ilyas-mallah))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-12-01.
+- **Waiting:** 3 days, since 2026-12-01 (no review contact; opened). Last review contact: none.
+- **Verdict:** Land as is
+- **Effort:** low; the fix is about 15 lines with a snapshot, and the only other step is a rebase for `CHANGELOG.md`.
+- **Attention:** wgpu gives invalid SPIR-V to the Vulkan driver for valid WGSL such as `textureLoad(t, id.xy, 0)` with `u32` coordinates on each device that has neither `robustImageAccess` nor `robustImageAccess2`.
+- **Waiting on:** a maintainer, for a first review. Nobody is assigned or requested.
+- **Last activity:** 2026-12-01, ilyas-mallah (author) opened the PR and set the PR number in the CHANGELOG entry.
+- **Approvals:** none
+- **CI:** green.
+- **Summary:** Under the `Restrict` image-load policy, `write_coordinate_one` built the ones that it subtracts from the image size from an `i32` constant. For `u32` coordinates this gives `OpConstantComposite %v2uint %int_1 %int_1`, which spirv-val rejects. wgpu-hal Vulkan selects `Restrict` for `image_load` when the device does not have robust image access (checked in `wgpu-hal/src/vulkan/adapter.rs:3164`). The PR stores the component scalar in `ImageCoordinates` and builds the ones with that scalar. A new SPIR-V snapshot covers 1D, 2D, 2D array (with `u32` and `i32` layer index), 3D, multisampled, depth and depth array loads with `u32` coordinates. Related to [#9978](https://github.com/gfx-rs/wgpu/issues/9978).
+- **Findings:**
+  1. [low] `CHANGELOG.md` The conflict with trunk is only in `CHANGELOG.md` (checked with `git merge-tree`). A rebase is necessary.
+  2. [low] The checkbox "I self-reviewed and fully understand this PR" is not checked. The "LLM Use" section says that Claude Code helped with the code search, the fix, the tests and the validator runs; the template has no agent-disclosure boxes. The maintainer can ask the author to confirm the self-review.
+  3. [info] `naga/src/back/spv/image.rs` `restrict_scalar` subtracts an `i32` one from a `u32` level or sample index. `OpISub` allows operands of different signedness, so this is valid SPIR-V; the new snapshot passes spirv-val in CI.
+  4. [info] [#10676](https://github.com/gfx-rs/wgpu/issues/10676) is by the same author and also changes the SPIR-V back end. The two PRs touch different files and merge without conflicts.
+- **To land:** Agent fix: rebase onto trunk for `CHANGELOG.md`. A member review and approval.
+- **Move-along action:** Review and approve it, and ask the author to rebase and to confirm the self-review box.
+- **Depth:** full
+
+#### [#11211](https://github.com/gfx-rs/wgpu/issues/11211): Lower bloat from glsl::Writer ([@bolshoytoster](https://github.com/bolshoytoster))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green (the Mergify queue check is in progress); last update 2026-12-04.
+- **Waiting:** 1 day, since 2026-12-03 (the author pushed after the last review contact). Last review contact: 2026-12-03, kpreid, review comment.
+- **Verdict:** Land as is
+- **Effort:** low; it is a mechanical refactor of one file with no change to the output, and kpreid already reviewed it.
+- **Waiting on:** kpreid (assigned). He sent the PR to the merge queue on 2026-12-04, but his changes-requested review of 2026-12-02 is the review decision, and there is no approval. The queue takes approvals from branch protection, so it cannot merge until he approves or dismisses that review.
+- **Last activity:** 2026-12-04, kpreid sent `@Mergifyio queue`.
+- **Approvals:** none. Review decision CHANGES_REQUESTED (kpreid, COLLABORATOR, 2026-12-02). The author did all requested changes on 2026-12-02 and 2026-12-03.
+- **CI:** green.
+- **Summary:** Related to [#11184](https://github.com/gfx-rs/wgpu/issues/11184). The PR makes the GLSL writer smaller in the release binary (the author measured about 24 KB in the `naga` binary): it writes `&str` values with `write_str`, merges adjacent `write!` calls, writes function names directly in `match` arms instead of through a `&str` variable, and replaces the `Vec` collections in `write_slice` with an iterator (`write_commas`). There is no behavior change, and the GLSL snapshots do not change. The "LLM Use" section says "None".
+- **Findings:**
+  1. [low, from code] `naga/src/back/glsl/writer.rs:2586` When a texture sample matches more than one of the three error conditions, the head returns the first error message; trunk returns the last one. Only the message text changes.
+  2. [info] [#11045](https://github.com/gfx-rs/wgpu/issues/11045) also changes `naga/src/back/glsl/writer.rs`, and the two PRs conflict there (checked with `git merge-tree`). [#11045](https://github.com/gfx-rs/wgpu/issues/11045) needs a rebase after this PR lands.
+- **To land:** kpreid approves or dismisses his changes-requested review, so that the queue can merge it.
+- **Move-along action:** Ask kpreid to approve; the queue then merges it.
 - **Depth:** full
 
 ## Metal
 
 #### [#9645](https://github.com/gfx-rs/wgpu/issues/9645): [metal] synchronize acceleration structure builds using fences ([@jtbirdsell](https://github.com/jtbirdsell))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-20.
-- **Waiting:** 160 days, since 2026-06-23 (no author action after the last review contact). Last review contact: 2026-06-23, Vecvec, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-20.
+- **Waiting:** 164 days, since 2026-06-23 (no author action after the last review contact). Last review contact: 2026-06-23, Vecvec, comment.
 - **Verdict:** Close
-- **Release:** effort low; importance low; Close this PR and land [#10292](https://github.com/gfx-rs/wgpu/issues/10292), which carries the same fix with tests.
+- **Effort:** low; Close this PR and land [#10292](https://github.com/gfx-rs/wgpu/issues/10292), which carries the same fix with tests.
 - **Waiting on:** jtbirdsell (answer acoliver's offer of 2026-11-20 to close this PR in favour of [#10292](https://github.com/gfx-rs/wgpu/issues/10292)). Then a maintainer, to close this PR or [#10292](https://github.com/gfx-rs/wgpu/issues/10292). No maintainer or author reply after 2026-11-20.
 - **Last activity:** 2026-11-20, acoliver (no association), comment: the fix is the first commit of [#10292](https://github.com/gfx-rs/wgpu/issues/10292) with no change, rebased, with regression tests and CHANGELOG credit. acoliver offers to close [#9645](https://github.com/gfx-rs/wgpu/issues/9645) in favour of [#10292](https://github.com/gfx-rs/wgpu/issues/10292), or the reverse. The last maintainer-side activity was 2026-06-23, Vecvec: the fix works on their phone, but "a race when splitting the encoder" exists.
 - **Approvals:** none. Vecvec (assigned) left a COMMENTED review on 2026-06-17 ("The code looks good"). Review decision: REVIEW_REQUIRED.
@@ -1424,10 +1492,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#9679](https://github.com/gfx-rs/wgpu/issues/9679): Use Metal ICBs for multi-draw indirect count ([@matthargett](https://github.com/matthargett))
 - **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-09.
-- **Waiting:** 24 days, since 2026-11-06 (author replied after the last review contact). Last review contact: 2026-11-05, cwfitzgerald, review changes_requested.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-09.
+- **Waiting:** 28 days, since 2026-11-06 (author replied after the last review contact). Last review contact: 2026-11-05, cwfitzgerald, review changes_requested.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance normal; It needs a rebase, core validation of count-draw arguments and Metal hardware tests.
+- **Effort:** high; It needs a rebase, core validation of count-draw arguments and Metal hardware tests.
 - **Waiting on:** author (rebase onto trunk, open findings), then cwfitzgerald to re-review. The 2026-11-05 "changes requested" review still stands.
 - **Last activity:** 2026-11-09, matthargett, inline reply pointing to [#10890](https://github.com/gfx-rs/wgpu/issues/10890). 4 days.
 - **Approvals:** none (cwfitzgerald: changes requested, 2026-11-05)
@@ -1446,34 +1514,13 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Move-along action:** ask the author to rebase, then re-review the Deno-free diff (cwfitzgerald).
 - **Depth:** targeted. I reviewed the delta (Deno removal and trunk merge) and re-checked each old finding at the current head. I did not re-review `icb.rs` or the test file, which did not change since 11-05.
 
-#### [#9876](https://github.com/gfx-rs/wgpu/issues/9876): Query Subgroup Size on Metal ([@Vollkornaffe](https://github.com/Vollkornaffe))
-- **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (no author action after the last review contact). Last review contact: 2026-11-30, teoxoy, comment.
-- **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; Teoxoy plans to merge after small nits, but the PR needs a rebase and a decision on a feature flag, and it adds a Metal-only query.
-- **Waiting on:** author (Vollkornaffe): the two nits of teoxoy, the rebase, and an answer on a feature for the query. teoxoy (assigned) will merge after the nits. The maintainers also decide if the query needs a feature (teoxoy is unsure).
-- **Last activity:** 2026-11-30, teoxoy (MEMBER), review and comments: "Looks good overall", he will merge when the nits are addressed. Inline: skip the test on the other backends through `TestParameters` (`tests/tests/wgpu-gpu/pipeline.rs`), and remove the comment in `wgpu/src/backend/webgpu.rs` because it will become stale. He first said that no feature is needed (separate entry point, not in the remoting crate, return type is always an `Option`), then said a feature may be useful so that users and tests can query it, because all other functionality that is not always available has a feature. The last author commit is from 2026-10-30.
-- **Approvals:** none (teoxoy left a COMMENTED review; review decision REVIEW_REQUIRED)
-- **CI:** green (65 pass, 2 neutral); the PR has conflicts with trunk.
-- **Summary:** Adds a public `wgpu::ComputePipeline::get_subgroup_size() -> Option<u32>`, a new hal `ComputePipeline` trait with a blanket `DynComputePipeline` impl, and a wgpu-core accessor. Metal returns `threadExecutionWidth`. All other backends return `None`.
-- **Findings:**
-  1. [medium] API shape: a new non-WebGPU public method on a core type, with no feature gate. It returns `None` on all backends except Metal. The related gpuweb issue ([#6278](https://github.com/gfx-rs/wgpu/issues/6278)) is still open. teoxoy accepts the shape and the name on 2026-11-30. The open question is whether to add a feature for it. If yes, the author must add a `wgpu-types` feature and the tests must use it.
-  2. [low] `CHANGELOG.md`: the entry is under the "Metal" section, but it adds cross-backend public API (`wgpu` and the custom-backend `ComputePipelineInterface`, which is breaking for custom backends). It belongs in General/New Features.
-  3. [low] `wgpu-hal/src/vulkan/mod.rs`: always returns `None`. Vulkan could report a value when `min_subgroup_size == max_subgroup_size`, or when a required size was set. This is not required, but without it the API is Metal-only in practice.
-  4. [low] `wgpu-hal/src/lib.rs`: the new `pub trait ComputePipeline` has no trait-level doc. sagudev's last thread is unresolved, although the author addressed it.
-  5. [low] `tests/tests/wgpu-gpu/pipeline.rs` The test must skip the other backends through `TestParameters` (teoxoy, 2026-11-30). `wgpu/src/backend/webgpu.rs` The comment is stale (teoxoy, 2026-11-30).
-- **To land:** the author fixes the two nits, rebases, and adds a feature if the maintainers want one. Move the CHANGELOG entry. Optionally add the Vulkan value.
-- **Move-along action:** decide with teoxoy if the query needs a feature, then tell the author. teoxoy is the reviewer; jimblandy does not need to review.
-- **Depth:** full for non-test code (2026-11-06). Skimmed the test file (146 lines). Not re-reviewed on 2026-11-30 (no new code).
-
 #### [#10287](https://github.com/gfx-rs/wgpu/issues/10287): [metal] fix BLAS transform layout, duplicate-intersection flag and ray query culling flags ([@acoliver](https://github.com/acoliver))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-20.
-- **Waiting:** 10 days, since 2026-11-20 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-20.
+- **Waiting:** 14 days, since 2026-11-20 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; A real review of a naga commit and a hal commit is necessary, and the fixes are for wrong results in experimental Metal ray tracing, which has a limited audience.
-- **Waiting on:** maintainer (review; no reviewer is assigned and no member has commented). Author: rebase for the `CHANGELOG.md` conflict, and for [#11168](https://github.com/gfx-rs/wgpu/issues/11168) if [#11168](https://github.com/gfx-rs/wgpu/issues/11168) lands first.
+- **Effort:** medium; A real review of a naga commit and a hal commit is necessary, and the fixes are for wrong results in experimental Metal ray tracing, which has a limited audience.
+- **Waiting on:** maintainer (review; no reviewer is assigned and no member has commented). Author: rebase on trunk, which has [#11168](https://github.com/gfx-rs/wgpu/issues/11168) and a `CHANGELOG.md` conflict.
 - **Last activity:** 2026-11-22, matthargett, comment on [#10289](https://github.com/gfx-rs/wgpu/issues/10289): he tested the full acoliver stack ([#10287](https://github.com/gfx-rs/wgpu/issues/10287), [#10288](https://github.com/gfx-rs/wgpu/issues/10288), [#10289](https://github.com/gfx-rs/wgpu/issues/10289), [#10292](https://github.com/gfx-rs/wgpu/issues/10292)) on an A18 Pro and an A14; the new transform test runs and passes on both. The last push to this PR was 2026-11-20.
 - **Approvals:** none. reviewDecision: `REVIEW_REQUIRED`.
 - **CI:** green (66 passed). The GPU test `ray_tracing::transform::blas_transform_and_culling` runs on Vulkan llvmpipe. Metal CI (paravirtual device) has no ray tracing, so no Metal ray tracing code runs in CI.
@@ -1487,16 +1534,16 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   6. [low] The GPU test checks culling against the `front_face` value of the hit that is not culled. It proves that the culling and `front_face` agree; it does not prove the winding convention. This is acceptable for this PR.
   7. [low] [#11170](https://github.com/gfx-rs/wgpu/issues/11170) adds `mod ray_query;` and `ray_query::all_tests` in `tests/tests/wgpu-gpu/ray_tracing/mod.rs` on lines next to this PR's `mod transform;` and `transform::all_tests`. The rebase can have a small conflict there.
 - **Agent disclosure:** both boxes are checked ("automatically created by an Agent", "description was automatically written by an Agent"). LLM Use: agents wrote the code and tests under the author's direction; the author reviewed the results and ran an independent agent review; the author edited the description. "I self-reviewed and fully understand this PR" is checked.
-- **To land:** rebase (`CHANGELOG.md`; and the [#11168](https://github.com/gfx-rs/wgpu/issues/11168) hunks if [#11168](https://github.com/gfx-rs/wgpu/issues/11168) lands first, as finding 1 says). Member review of the naga commit and the hal commit. The author asks for a rebase merge; the two commits are separate.
-- **Move-along action:** land [#11168](https://github.com/gfx-rs/wgpu/issues/11168) first, then ask acoliver to rebase and drop the duplicate-flag change; ask Vecvec to review the transform and culling fixes.
+- **To land:** rebase on trunk and drop the two hunks that [#11168](https://github.com/gfx-rs/wgpu/issues/11168) (merged) already made, as finding 1 says. Member review of the naga commit and the hal commit. The author asks for a rebase merge; the two commits are separate.
+- **Move-along action:** ask acoliver to rebase on trunk, which has [#11168](https://github.com/gfx-rs/wgpu/issues/11168), and to drop the duplicate-flag change; ask Vecvec to review the transform and culling fixes.
 - **Depth:** full (460 lines; 5 snapshot files checked by sampling one). No new commits since the review of 2026-11-20; old findings checked against the same head.
 
 #### [#10289](https://github.com/gfx-rs/wgpu/issues/10289): [metal] advertise extended vertex formats and acceleration structure binding arrays ([@acoliver](https://github.com/acoliver))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-25.
-- **Waiting:** 5 days, since 2026-11-25 (no author action after the last review contact). Last review contact: 2026-11-25, Vecvec, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-25.
+- **Waiting:** 9 days, since 2026-11-25 (no author action after the last review contact). Last review contact: 2026-11-25, Vecvec, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance low; It adds two new Metal features that need a split, a maintainer decision and tests on more Apple devices, and no user is blocked without them.
+- **Effort:** high; It adds two new Metal features that need a split, a maintainer decision and tests on more Apple devices, and no user is blocked without them.
 - **Waiting on:** author (split the PR, as Vecvec asked on 2026-11-25). Then Vecvec (assigned) and a maintainer decision on the extended vertex formats.
 - **Last activity:** 2026-11-25, Vecvec (member, assigned the same day by ErichDonGubler): split this PR into one for extended vertex formats and one for acceleration structure binding arrays. Apple does not document the allowed formats, so the earlier decision was to not advertise the feature; to expose it, he wants wide testing of all exposed formats on many devices. On 2026-11-22 matthargett reported that the full stack passes on an A18 Pro and an A14 (ray tracing tests, including the extra-format tests) and on an A12 and an A10X (ray tracing tests skip).
 - **Approvals:** none. reviewDecision: `REVIEW_REQUIRED`.
@@ -1508,16 +1555,16 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   3. [medium] `wgpu-core/src/command/ray_tracing.rs:758` A backend-specific validation rule in wgpu-core (`if state.device.backend() == wgt::Backend::Metal`, minimum stride is `size()`). It is necessary: without it a 6-byte `Snorm16x4`/`Float16x4` stride reaches Metal, which rejects it under API validation. For other formats the rule gives the same value as before. The feature is native-only. The maintainer should approve a backend check in wgpu-core, or ask for the minimum stride to come from the HAL. From code.
   4. [low] `wgpu-hal/src/metal/adapter.rs:1701` The element limit is the general `max_binding_array_elements`. The comment says that the Metal feature set tables give no separate acceleration structure limit. The tests use 8 elements only.
 - Checked and correct: `wgpu-hal/src/metal/conv.rs:381` maps acceleration structures to `Read` for `useResource`, which the bindless path at `wgpu-hal/src/metal/device.rs:1215` calls for every array; that path already writes each `gpuResourceID` (`device.rs:1289-1306`). `naga/src/back/msl/writer.rs:8067` rejects the array below MSL 2.4. The feature needs ray tracing (macOS 15 / iOS 18) and tier 2 argument buffers.
-- **To land:** land [#10288](https://github.com/gfx-rs/wgpu/issues/10288); split into two PRs (extended vertex formats; acceleration structure binding arrays on top of [#10288](https://github.com/gfx-rs/wgpu/issues/10288)); maintainer decision on finding 3 and on whether to advertise undocumented vertex formats; review by Vecvec. Not for this release.
+- **To land:** land [#10288](https://github.com/gfx-rs/wgpu/issues/10288); split into two PRs (extended vertex formats; acceleration structure binding arrays on top of [#10288](https://github.com/gfx-rs/wgpu/issues/10288)); maintainer decision on finding 3 and on whether to advertise undocumented vertex formats; review by Vecvec.
 - **Move-along action:** none for the maintainer until acoliver splits the PR; then Vecvec decides on the vertex formats with matthargett's device results.
 - **Depth:** full (snapshot output read only for the argument buffer types; GPU test bodies read for setup and limits, not line by line). No new commits since the review of 2026-11-20; old findings checked against the same head.
 
 #### [#10292](https://github.com/gfx-rs/wgpu/issues/10292): [metal] synchronize acceleration structure builds with a seeded fence ([@acoliver](https://github.com/acoliver))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI red (1 failed); last update 2026-11-20.
-- **Waiting:** 10 days, since 2026-11-20 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI red (1 failed); last update 2026-11-25.
+- **Waiting:** 14 days, since 2026-11-20 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; The hal change is small but a Metal ray tracing reviewer must confirm the race analysis, and it fixes wrong results in experimental Metal ray tracing.
+- **Effort:** medium; The hal change is small but a Metal ray tracing reviewer must confirm the race analysis, and it fixes wrong results in experimental Metal ray tracing.
 - **Waiting on:** Vecvec (assigned 2026-11-25; review, and decide between [#9645](https://github.com/gfx-rs/wgpu/issues/9645) and this PR). jtbirdsell has not answered acoliver's offer on [#9645](https://github.com/gfx-rs/wgpu/issues/9645) (2026-11-20).
 - **Last activity:** 2026-11-25, ErichDonGubler assigned Vecvec. On 2026-11-22 matthargett reported on [#10289](https://github.com/gfx-rs/wgpu/issues/10289): on an A14, trunk with the tests failed `blas_and_tlas_in_same_command_buffer` in 4 of 24 launches (always iteration 0); the stack failed 0 of 24, and 0 of 21 on an A18 Pro.
 - **Approvals:** none. reviewDecision: `REVIEW_REQUIRED`.
@@ -1535,15 +1582,15 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Overlap with [#9645](https://github.com/gfx-rs/wgpu/issues/9645):** [#9645](https://github.com/gfx-rs/wgpu/issues/9645) (jtbirdsell, has conflicts, CI on a June base) has the same hal change as this PR's first commit. This PR adds the tests and is rebased on trunk. Land one of the two, not both; this PR is the form to land. [#11170](https://github.com/gfx-rs/wgpu/issues/11170) marks its new ray query test as flaky on Metal because of [#9215](https://github.com/gfx-rs/wgpu/issues/9215); that test builds the BLAS and TLAS in one `build_acceleration_structures` call, which is the case this PR fixes.
 - **Agent disclosure:** both boxes are checked ("automatically created by an Agent", "description was automatically written by an Agent"). LLM Use: agents did the rebuild, the tests and the Metal ordering research under the author's direction; the author reviewed the results and ran an independent agent review; the author edited the description. "I self-reviewed and fully understand this PR" is checked.
 - **To land:** rebase onto trunk (picks up [#11015](https://github.com/gfx-rs/wgpu/issues/11015) for the flaky Mac job). Change "Fixes [#9215](https://github.com/gfx-rs/wgpu/issues/9215)" to "Part of [#9215](https://github.com/gfx-rs/wgpu/issues/9215)" or file a follow-up issue. Fix the title. Review by Vecvec. Merge with rebase to keep jtbirdsell's authorship. Close [#9645](https://github.com/gfx-rs/wgpu/issues/9645).
-- **Move-along action:** ask Vecvec to review and to confirm whether his phone race is the separate-command-buffer case; then close [#9645](https://github.com/gfx-rs/wgpu/issues/9645) in favour of this PR.
+- **Move-along action:** ask Vecvec to review and to confirm whether his phone race is the separate-command-buffer case; then close [#9645](https://github.com/gfx-rs/wgpu/issues/9645) in favor of this PR.
 - **Depth:** full (496 lines). No new commits since the review of 2026-11-20; old findings checked against the same head.
 
 #### [#10506](https://github.com/gfx-rs/wgpu/issues/10506): Reduce Metal command-buffer memory for multi-pass encoders ([@matthargett](https://github.com/matthargett))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; has conflicts; CI 7 cancelled jobs; last update 2026-11-21.
-- **Waiting:** 61 days, since 2026-09-30 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI 7 cancelled jobs; last update 2026-11-21.
+- **Waiting:** 65 days, since 2026-09-30 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance normal; The design needs a maintainer decision on a new HAL capability and the UB in finding 1 needs a rework, but the gain is memory use on Metal only.
+- **Effort:** high; The design needs a maintainer decision on a new HAL capability and the UB in finding 1 needs a rework, but the gain is memory use on Metal only.
 - **Waiting on:** maintainer (no maintainer review yet; inner-daemons is requested; cwfitzgerald and inner-daemons are assigned). The maintainer must approve the design first: the PR adds a new `wgpu_hal::Capabilities::pass_barriers_are_noop` and changes the core pass-encoding structure in wgpu-core, which Firefox uses. The author must also rebase.
 - **Last activity:** 2026-11-21, ShaneBreazeale (no association), comment: backport to v30.0.2 on an Apple M4 in a Bevy game; command buffers per frame went from 128 to 29 (with two other experiments), about 24% less CPU per frame. GPU timestamps written at the end of a pass and resolved in the same encoder read back as 0 with coalescing on. The commenter says `resolve_query_set_init::written_timestamp_resolves_to_nonzero` already fails on stock 30.0.x on this M4, and the 4 failing tests of the full suite also fail on stock. Last commit of the author: 2026-11-05.
 - **Approvals:** none (review decision REVIEW_REQUIRED)
@@ -1559,78 +1606,79 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   7. [low, unknown] A BLAS build to ray query now has only an encoder boundary between them, not a command-buffer boundary (BLASes are made resident with a residency set, so Metal does not hazard-track them). Ask the author to run the ray-query tests on Apple silicon, or to split after AS builds.
   8. [low] `tests/tests/wgpu-gpu/pass_coalescing.rs` has 3 tests. None covers multi-draw indirect, indirect validation off, timestamps, queries or AS builds. The description has a truncated sentence ("I have some adjustments in").
 - **To land:** always split for multi-draw indirect and count draws (or query the HAL for pending deferred work) and add a test with indirect validation off. Flush pending encoder timestamps before an appended pass. Replace the asserts with a safe fallback. Get maintainer sign-off on the HAL-capability approach. Rebase. Rerun the cancelled Mac CI. Get author confirmation on the ray-query ordering.
-- **Move-along action:** decide the design question (new HAL capability or Metal-local solution), and tell the author that finding 1 is a blocker. The author has not answered anything since 2026-11-05.
+- **Move-along action:** decide the design question (new HAL capability or Metal-local solution), and tell the author that finding 1 is a blocker.
 - **Depth:** targeted. The wgpu-core preflight, the transit/append logic and the HAL capability were read in full on 2026-11-06. The tests were skimmed. Not every query-resolve or TLAS path was checked for ordering assumptions. Not re-reviewed on 2026-11-30 (no new code).
 
 #### [#10725](https://github.com/gfx-rs/wgpu/issues/10725): fix(metal): Probe MSL support and add version controls ([@ITJamie](https://github.com/ITJamie))
-- **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-27.
-- **Waiting:** 3 days, since 2026-11-27 (author replied after the last review contact). Last review contact: 2026-11-16, andyleiserson, comment.
-- **Verdict:** Needs a lot of work
-- **Release:** effort high; importance low; It needs a design decision on probing and new public API, a rework and a rebase, and it helps unsupported-macOS setups (OCLP) only.
-- **Waiting on:** maintainers. andyleiserson (assigned) has not said what the maintainers meeting of 2026-11-18 decided. The author (ITJamie) asked him on 2026-11-27. Then the author must rework the PR (opt-in probing, fewer knobs, rebase).
-- **Last activity:** 2026-11-27, ITJamie (author), comment: asks andyleiserson how the discussion went in the maintainers meeting. The last maintainer activity was 2026-11-16, andyleiserson, who proposed opt-in probing: probe only if the OCLP plist exists or `WGPU_METAL_PROBE_MSL_VERSION` is set, remove the maximum-version setting, and keep `WGPU_METAL_MSL_VERSION`. No answer to the question of 2026-11-27 yet.
-- **Approvals:** none
-- **CI:** green; has conflicts (confirmed with `git merge-tree` on 2026-11-20: `CHANGELOG.md`, `docs/testing.md`, `wgpu-hal/src/metal/adapter.rs`, `wgpu-hal/src/metal/mod.rs`).
-- **Summary:** At adapter enumeration, compiles a tiny kernel for each MSL version from the OS maximum downward and selects the first that compiles. Adds `wgt::MetalBackendOptions { msl_version, max_msl_version }` and the env vars `WGPU_METAL_MSL_VERSION`/`WGPU_METAL_MAX_MSL`. Gates several features on the selected MSL version. Adapters with no compiling version are excluded.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 2 days, since 2026-12-02 (the author force-pushed and replied after the last review contact). Last review contact: 2026-12-01, andyleiserson, comment.
+- **Verdict:** Needs a bit of work
+- **Effort:** medium; a real review of about 560 changed lines that add public API in wgpu-types, plus small fixes.
+- **Waiting on:** andyleiserson (assigned), to review the rework. On 2026-12-02 the author asked him to look.
+- **Last activity:** 2026-12-02, ITJamie (author): force-pushed the opt-in rework and commented that [#10731](https://github.com/gfx-rs/wgpu/issues/10731) and [#10743](https://github.com/gfx-rs/wgpu/issues/10743) are necessary for a clean test run on the Intel GPU of the test machine. Before that, on 2026-12-01, andyleiserson gave the result of the maintainers meeting: the maintainers do not like probing, but accept it if it is not the default, as in his outline of 2026-11-16.
+- **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
+- **CI:** green
+- **Summary:** Selects the MSL version per adapter. By default, wgpu uses the OS-selected version and does not probe. If the OCLP marker file `/System/Library/CoreServices/OpenCore-Legacy-Patcher.plist` exists or `MetalBackendOptions::probe_msl_version` is set, wgpu compiles an empty kernel for each version from the OS maximum down and uses the first that compiles. `MetalBackendOptions::msl_version` selects an exact version and skips the probe. Adds `BackendOptions::metal`, `MetalShadingLanguageVersion` and the env vars `WGPU_METAL_MSL_VERSION` and `WGPU_METAL_PROBE_MSL_VERSION`. Adapters with no usable version are not exposed. Fixes [#10592](https://github.com/gfx-rs/wgpu/issues/10592).
 - **Findings:**
-  1. [high] `wgpu-hal/src/metal/mod.rs` `expose` probes for every Metal user (opt-out). Andy asked for opt-in. osimon9's 1.6 ms measurement on one OCLP machine suggests that the cost is small. There is no measurement on stock hardware.
-  2. [high] `wgpu-hal/src/metal/adapter.rs` `features()` adds new MSL gates that can remove features on supported macOS versions (`SHADER_PER_VERTEX` at 4.0, `SHADER_BARYCENTRICS` 2.2 to 2.3, and others). No rationale is given.
-  3. [medium] Process: agent-authored. The description says contributor review and an author-written description are pending, but the PR is not a draft.
-  4. [medium] New public API surface (`MetalShadingLanguageVersion`, `MetalBackendOptions`, `BackendOptions::metal`, two env vars). Andy asks whether it is needed.
-  5. [low] `CHANGELOG.md` entries have no "By @..." attribution. Merge conflicts.
-- **To land:** Andy states the decision on opt-in probing and the version knobs. Then the author makes probing opt-in, removes or justifies the knobs, moves the feature-gate changes to a separate PR, writes the description, and rebases.
-- **Move-along action:** tell the author (or ask andyleiserson to tell the author) the result of the maintainers meeting of 2026-11-18. The proposal of 2026-11-16 also answers part of [#10731](https://github.com/gfx-rs/wgpu/issues/10731) and [#10743](https://github.com/gfx-rs/wgpu/issues/10743).
-- **Depth:** status only (conversation changed; code not re-reviewed)
+  1. [medium] Process: "This PR was automatically created by an Agent" and "The description was automatically written by an Agent" are checked. "I self-reviewed and fully understand this PR" is also checked, but the LLM section says "Contributor review of the revised diff is pending". The author must confirm the self-review before a merge.
+  2. [low] `wgpu-hal/src/metal/adapter.rs:1500-1650` `features()` adds MSL-version gates to `INDIRECT_FIRST_INSTANCE`, `PRIMITIVE_INDEX`, `SHADER_PER_VERTEX` (4.0), `SUBGROUP`, `MULTIVIEW`, `EXPERIMENTAL_RAY_QUERY`, and moves `SHADER_BARYCENTRICS` from 2.2 to 2.3. Each gate matches a version check in the naga MSL writer (`naga/src/back/msl/mod.rs:481-527`, `writer.rs:7677`, `ray.rs:202`), so the gates are correct. On stock systems, only `SHADER_BARYCENTRICS` on macOS 10.15 (MSL 2.2) changes, and naga rejects barycentrics there anyway. The description does not mention these gates. (From code.)
+  3. [low] New public API (`MetalBackendOptions`, `MetalShadingLanguageVersion`, `BackendOptions::metal`, two env vars). The maximum-version setting is removed. This is the shape of andyleiserson's outline, but a maintainer must accept the API.
+  4. [low] `CHANGELOG.md:232` has no "By [@ITJamie](https://github.com/ITJamie) in [#10725](https://github.com/gfx-rs/wgpu/issues/10725)". `CHANGELOG.md:423` credits alecanales but not the author or the PR.
+  5. [low] The second commit (`docs/testing.md`, "Running without nextest") is not related to MSL probing. It can be a separate PR.
+- **To land:** andyleiserson reviews the rework and accepts the API. Agent fix: add the PR link and attribution to both CHANGELOG entries. The author confirms the self-review, and drops or splits the docs commit if the reviewer asks.
+- **Move-along action:** ask andyleiserson to review the rework of 2026-12-02 against his outline of 2026-11-16.
+- **Depth:** full for wgpu-hal and wgpu-types. The GPU test and the docs change were skimmed.
 
 #### [#10731](https://github.com/gfx-rs/wgpu/issues/10731): fix(metal): Work around legacy Intel compute compiler failures ([@ITJamie](https://github.com/ITJamie))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-10-27.
-- **Waiting:** 35 days, since 2026-10-26 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 39 days, since 2026-10-26 (opened ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a lot of work
-- **Release:** effort high; importance low; It needs a scope decision; it helps only unsupported OCLP Macs.
-- **Waiting on:** maintainer (andyleiserson is assigned and has not reviewed).
-- **Last activity:** 2026-10-28, ITJamie, merged trunk into the branch. 9 days ago. No human comments.
-- **Approvals:** none
+- **Effort:** high; it needs a scope decision on naga codegen variants for OCLP-only compilers, and its probe runs by default.
+- **Waiting on:** maintainers. andyleiserson is assigned and has not reviewed. A decision is necessary: does wgpu carry these workarounds for OCLP Intel Macs at all?
+- **Last activity:** 2026-12-02, ITJamie (author), force-pushed a rebase onto trunk `34a38f45a`. No human comments on this PR.
+- **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
 - **CI:** green
-- **Summary:** On Intel adapters, probes at adapter creation whether `[[max_total_threads_per_threadgroup]]` breaks pipeline creation. If it does, naga omits the attribute and hal sets `maxTotalThreadsPerThreadgroup` on the descriptor instead. On all Intel adapters, top-level runtime-sized storage arrays are emitted as `T*` instead of `T(&)[]`. Adds two `naga::back::msl::Options` fields.
+- **Summary:** On Intel adapters, probes at adapter creation whether `[[max_total_threads_per_threadgroup]]` breaks pipeline creation. If it does, naga omits the attribute and wgpu-hal sets `maxTotalThreadsPerThreadgroup` on the pipeline descriptor. On all Intel adapters, top-level runtime-sized storage arrays are emitted as `T*` instead of `T(&)[]`. Adds two `naga::back::msl::Options` fields. Related to [#5827](https://github.com/gfx-rs/wgpu/issues/5827).
 - **Findings:**
-  1. [high] `wgpu-hal/src/metal/adapter.rs` `PrivateDisabilities::new`: `use_runtime_array_pointers: is_intel` changes shader codegen for every Intel Mac, including stock macOS. The description says the failure was reproduced only on OCLP. This needs a probe or a much narrower condition, and a naga reviewer must confirm that pointer emission keeps the bounds-check and `arrayLength` semantics in all paths (only top-level arrays are handled; structs with a trailing runtime array are not).
-  2. [high] `broken_workgroup_size_attribute` compiles and creates a pipeline at every adapter enumeration on every Intel Mac. [#10743](https://github.com/gfx-rs/wgpu/issues/10743) measures about 30 s for each rejected probe on OCLP. Without [#10743](https://github.com/gfx-rs/wgpu/issues/10743), this PR makes enumeration on affected machines very slow. A lazy probe on the first compute pipeline creation would avoid the cost for most users.
-  3. [medium] `naga/src/back/msl/mod.rs`: new public `Options` fields (`emit_workgroup_size_attribute`, `use_runtime_array_pointers`). This is a naga API change with no naga CHANGELOG entry and no doc on the hal `PrivateDisabilities` fields.
-  4. [medium] Agent-authored: "Contributor review and a contributor-written final description are pending." The workaround targets unsupported (OCLP/Hackintosh) systems. Decide whether wgpu wants to carry naga codegen variants for these.
-  5. [low] `CHANGELOG.md` has an extra blank line, and the entry text says "related to [#5827](https://github.com/gfx-rs/wgpu/issues/5827)" instead of a PR link.
-- **To land:** scope the pointer codegen to affected systems (probe-gated). Make the probe lazy or cache it (fold [#10743](https://github.com/gfx-rs/wgpu/issues/10743) in). Get a naga owner review. Update the naga changelog. Get a contributor-written description.
-- **Move-along action:** decide whether wgpu supports OCLP-only Intel compiler workarounds in naga/hal at all. If not, close [#10731](https://github.com/gfx-rs/wgpu/issues/10731) and [#10743](https://github.com/gfx-rs/wgpu/issues/10743) with that reason. If yes, ping andyleiserson to review, with the scoping notes above.
-- **Depth:** full for hal and naga writer changes. Skimmed the GPU regression test and the snapshot.
+  1. [high] `wgpu-hal/src/metal/adapter.rs:2048` `use_runtime_array_pointers: is_intel` changes shader codegen for every Intel Mac, also on stock macOS. The description says the failure was not confirmed on a stock installation. This needs a probe or a much narrower condition. A naga reviewer must confirm that pointer emission keeps the bounds-check and `arrayLength` behavior in all paths (only top-level arrays are handled; structs with a trailing runtime array are not). (From code.)
+  2. [high] `wgpu-hal/src/metal/adapter.rs:2005` `broken_workgroup_size_attribute` compiles a kernel and creates a pipeline at every adapter enumeration on every Intel Mac. On 2026-12-01 (on [#10725](https://github.com/gfx-rs/wgpu/issues/10725)) andyleiserson reported the maintainers' position: probing must not be the default. This probe is the default for all Intel Macs. On OCLP, [#10743](https://github.com/gfx-rs/wgpu/issues/10743) measures about 30 s for each rejected probe. Gate the probe like [#10725](https://github.com/gfx-rs/wgpu/issues/10725) (OCLP marker or opt-in), or make it lazy on the first compute pipeline. (From code.)
+  3. [medium] `naga/src/back/msl/mod.rs:311` New public `Options` fields (`emit_workgroup_size_attribute`, `use_runtime_array_pointers`). This is a naga API change with no naga CHANGELOG entry. The new `PrivateDisabilities` fields in `wgpu-hal/src/metal/mod.rs` have no doc comments.
+  4. [medium] Process: "This PR was automatically created by an Agent" and "The description was automatically written by an Agent" are checked, and "I self-reviewed and fully understand this PR" is checked. The LLM section says Codex wrote the changes, tests and description. The workaround targets unsupported (OCLP and Hackintosh) systems.
+  5. [low] `CHANGELOG.md:422` says "related to [#5827](https://github.com/gfx-rs/wgpu/issues/5827)" instead of "in [#10731](https://github.com/gfx-rs/wgpu/issues/10731)".
+- **Relation to other PRs:** [#10725](https://github.com/gfx-rs/wgpu/issues/10725) and this PR both edit `wgpu-hal/src/metal/adapter.rs` (imports, `CapabilitiesQuery`, `PrivateDisabilities::new`) and will conflict. This PR reads `private_caps.msl_version`, which [#10725](https://github.com/gfx-rs/wgpu/issues/10725) sets to the probed version, so on OCLP the two work together. [#10743](https://github.com/gfx-rs/wgpu/issues/10743) contains this PR's commit `45edc4228` and adds a cache for the probe. Order: [#10725](https://github.com/gfx-rs/wgpu/issues/10725), then this PR, then [#10743](https://github.com/gfx-rs/wgpu/issues/10743), or squash [#10743](https://github.com/gfx-rs/wgpu/issues/10743) into this PR.
+- **To land:** decide on the scope. Gate the probe and the pointer codegen to affected systems, in the same way as [#10725](https://github.com/gfx-rs/wgpu/issues/10725). Fold in [#10743](https://github.com/gfx-rs/wgpu/issues/10743) or make the probe lazy. Get a naga owner review. Add a naga CHANGELOG entry.
+- **Move-along action:** decide whether wgpu carries OCLP-only Intel compiler workarounds in naga and wgpu-hal. If no, close this PR and [#10743](https://github.com/gfx-rs/wgpu/issues/10743) with that reason. If yes, tell the author to gate the probe and the codegen change like [#10725](https://github.com/gfx-rs/wgpu/issues/10725), and ask andyleiserson to review.
+- **Depth:** rebase only (and one blank line removed from `CHANGELOG.md`); confirmed with `git range-diff` against the reviewed commit `6cc39f8e`. Each old finding was checked again at the head. The GPU regression test and the snapshot were skimmed on 2026-11-06.
 
 #### [#10743](https://github.com/gfx-rs/wgpu/issues/10743): fix(metal): Cache Intel workgroup-size compiler probes ([@ITJamie](https://github.com/ITJamie))
-- **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-10-27.
-- **Waiting:** 35 days, since 2026-10-26 (ready, no review contact). Last review contact: none.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 39 days, since 2026-10-26 (opened ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a lot of work (blocked on [#10731](https://github.com/gfx-rs/wgpu/issues/10731))
-- **Release:** effort high; importance low; It needs a scope decision; it helps only unsupported OCLP Macs.
-- **Waiting on:** [#10731](https://github.com/gfx-rs/wgpu/issues/10731) (it stacks on it). Then maintainer (andyleiserson is assigned).
-- **Last activity:** 2026-10-28, ITJamie, merged trunk into the branch. 9 days ago. No human comments.
-- **Approvals:** none
+- **Effort:** high; the cache diff is small, but it cannot land before [#10731](https://github.com/gfx-rs/wgpu/issues/10731), which needs a scope decision.
+- **Waiting on:** [#10731](https://github.com/gfx-rs/wgpu/issues/10731) (this PR stacks on it). Then andyleiserson (assigned).
+- **Last activity:** 2026-12-02, ITJamie (author), force-pushed a rebase onto [#10731](https://github.com/gfx-rs/wgpu/issues/10731) at `45edc4228`. No human comments on this PR.
+- **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
 - **CI:** green
-- **Summary:** Adds a process-global cache, keyed by `registryID` and MSL version, for the [#10731](https://github.com/gfx-rs/wgpu/issues/10731) Intel workgroup probe result, so that repeated enumeration skips the 30 s probe. Fixes [#10742](https://github.com/gfx-rs/wgpu/issues/10742).
+- **Summary:** Adds a process-global cache, keyed by `registryID` and MSL version, for the result of the [#10731](https://github.com/gfx-rs/wgpu/issues/10731) Intel workgroup-size probe. Repeated adapter enumeration then skips the probe, which takes about 30 s for each rejection on an OCLP Intel Iris Pro. Concurrent requests for the same key share one probe. Fixes [#10742](https://github.com/gfx-rs/wgpu/issues/10742).
 - **Findings:**
-  1. [medium] It exists only to fix a cost that [#10731](https://github.com/gfx-rs/wgpu/issues/10731) introduces. It should be folded into [#10731](https://github.com/gfx-rs/wgpu/issues/10731), or replaced by a lazy per-device probe. A separate PR for a self-inflicted regression adds review overhead.
-  2. [low] `wgpu-hal/src/metal/adapter.rs`: the first enumeration still pays the full probe cost. The global `static OnceCell` cache never clears. That is acceptable for its size, but it hides driver updates within a process.
-  3. [low] `CHANGELOG.md`: the PR adds a new `#### Metal` heading at line ~317, probably in the wrong release section.
-  4. [low] The branch contains the [#10731](https://github.com/gfx-rs/wgpu/issues/10731) commit `6cc39f8e`. It must be rebased after [#10731](https://github.com/gfx-rs/wgpu/issues/10731) lands.
-- **Overlap and landing order:** [#10725](https://github.com/gfx-rs/wgpu/issues/10725) and [#10731](https://github.com/gfx-rs/wgpu/issues/10731) are independent on trunk, but both edit `wgpu-hal/src/metal/adapter.rs` (the import list, `CapabilitiesQuery`/`PrivateDisabilities::new`) and will have textual conflicts. [#10731](https://github.com/gfx-rs/wgpu/issues/10731) reads `private_caps.msl_version`, which [#10725](https://github.com/gfx-rs/wgpu/issues/10725) changes to the probed version, so on OCLP the two work together. Order: [#10725](https://github.com/gfx-rs/wgpu/issues/10725) (if accepted in an opt-in form) -> [#10731](https://github.com/gfx-rs/wgpu/issues/10731) -> [#10743](https://github.com/gfx-rs/wgpu/issues/10743), or squash [#10743](https://github.com/gfx-rs/wgpu/issues/10743) into [#10731](https://github.com/gfx-rs/wgpu/issues/10731). [#10743](https://github.com/gfx-rs/wgpu/issues/10743) cannot land before [#10731](https://github.com/gfx-rs/wgpu/issues/10731).
-- **To land:** [#10731](https://github.com/gfx-rs/wgpu/issues/10731) lands first. Then squash this PR into it, or rebase it.
-- **Move-along action:** ask the author to fold [#10743](https://github.com/gfx-rs/wgpu/issues/10743) into [#10731](https://github.com/gfx-rs/wgpu/issues/10731) (same decision gate as [#10731](https://github.com/gfx-rs/wgpu/issues/10731)).
-- **Depth:** full for the cache commit.
+  1. [medium] The PR exists only to fix a cost that [#10731](https://github.com/gfx-rs/wgpu/issues/10731) adds. Fold it into [#10731](https://github.com/gfx-rs/wgpu/issues/10731), or replace both with a lazy probe or a probe gated like [#10725](https://github.com/gfx-rs/wgpu/issues/10725). A separate PR for a cost that the stack itself adds is extra review work.
+  2. [low] `wgpu-hal/src/metal/adapter.rs:2061` The first enumeration still pays the full probe cost. The `static OnceCell` cache never clears, so a driver update in a running process is not seen. This is acceptable for its size.
+  3. [low] `wgpu-hal/src/metal/adapter.rs:2086` If the probe library does not compile, the probe returns `None`, the result is not cached and the workaround stays off. Each enumeration then compiles the probe again. The bug in [#5827](https://github.com/gfx-rs/wgpu/issues/5827) is a failure at pipeline creation, which is cached, so this matters only for other compiler failures. (From code.)
+  4. [low] The branch contains the [#10731](https://github.com/gfx-rs/wgpu/issues/10731) commit `45edc4228`. It must be rebased after [#10731](https://github.com/gfx-rs/wgpu/issues/10731) lands.
+  5. [medium] Process: both agent boxes are checked; the LLM section says Codex wrote the changes, tests and description. "I self-reviewed and fully understand this PR" is checked.
+- **To land:** [#10731](https://github.com/gfx-rs/wgpu/issues/10731) lands first. Then squash this PR into it, or rebase.
+- **Move-along action:** with the [#10731](https://github.com/gfx-rs/wgpu/issues/10731) decision, ask the author to fold this PR into [#10731](https://github.com/gfx-rs/wgpu/issues/10731).
+- **Depth:** full for the cache commit `75ab6db0f`. The [#10731](https://github.com/gfx-rs/wgpu/issues/10731) commit is reviewed in that entry.
 
 #### [#10860](https://github.com/gfx-rs/wgpu/issues/10860): fix(metal): select modern shader language profiles on watchOS ([@matthargett](https://github.com/matthargett))
 - **Reviewed:** 2026-11-18
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-16.
-- **Waiting:** 14 days, since 2026-11-16 (author pushed after the last review contact). Last review contact: 2026-11-16, inner-daemons, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-18.
+- **Waiting:** 18 days, since 2026-11-16 (author pushed after the last review contact). Last review contact: 2026-11-16, inner-daemons, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; It needs a rebase onto the merged adapter change; watchOS is a niche platform.
+- **Effort:** medium; It needs a rebase onto the merged adapter change; watchOS is a niche platform.
 - **Waiting on:** author (rebase, and the per-check version comments that inner-daemons asked for and that the author promised on 2026-11-16). Then a member review.
 - **Last activity:** 2026-11-16, matthargett, pushed two commits that raise four watchOS floors to 11.0, after a discussion with inner-daemons about watchOS support.
 - **Approvals:** none. GitHub says `REVIEW_REQUIRED`. inner-daemons left a non-blocking `COMMENTED` review on 2026-11-14.
@@ -1644,16 +1692,16 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   5. [low] No CI builds or runs watchOS. No test.
   6. [low] The description has no "LLM Use?" section and no checklist, so there are no agent-disclosure boxes.
   7. [low, process] inner-daemons asked on 2026-11-16 to move the watchOS support policy (App Store rule 2.5.1, best-effort support, in-repo docs) to an issue. No issue exists yet in the PR thread.
-- **To land:** rebase onto [#10927](https://github.com/gfx-rs/wgpu/issues/10927); add evidence for indirect dispatch and base vertex/first instance on Apple5 watchOS 11, or limit the change to draws; add the version comments; update the description; get CI to run. Not likely before the release unless the author rebases this week.
+- **To land:** rebase onto [#10927](https://github.com/gfx-rs/wgpu/issues/10927); add evidence for indirect dispatch and base vertex/first instance on Apple5 watchOS 11, or limit the change to draws; add the version comments; update the description; get CI to run.
 - **Move-along action:** ask the author to rebase and to answer the indirect-dispatch evidence question. Decide if the watchOS policy issue blocks this PR (inner-daemons said it does not).
 - **Depth:** full (re-review of the full diff and of the two new commits)
 
 #### [#10875](https://github.com/gfx-rs/wgpu/issues/10875): metal: Lose the device when a command buffer fails ([@lexoliu](https://github.com/lexoliu))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (author pushed after the last review contact). Last review contact: 2026-11-13, andyleiserson, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-29.
+- **Waiting:** 5 days, since 2026-11-29 (author pushed after the last review contact). Last review contact: 2026-11-13, andyleiserson, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance normal; It stacks on [#11169](https://github.com/gfx-rs/wgpu/issues/11169), it needs a maintainer decision on the iOS background error, and it changes device-loss behavior in wgpu-core for all backends, while it fixes a Metal-only reporting bug (GPU errors reported as success).
+- **Effort:** high; It stacks on [#11169](https://github.com/gfx-rs/wgpu/issues/11169), it needs a maintainer decision on the iOS background error, and it changes device-loss behavior in wgpu-core for all backends, while it fixes a Metal-only reporting bug (GPU errors reported as success).
 - **Waiting on:** maintainer. andyleiserson (assigned) for a review, and for an answer to lexoliu's reply of 2026-11-29. inner-daemons is a requested reviewer. The iOS decision in finding 1 is open. Then a rebase.
 - **Last activity:** 2026-11-29, lexoliu, moved the wgpu-core change to [#11169](https://github.com/gfx-rs/wgpu/issues/11169), merged it into this branch, and answered andyleiserson's questions of 2026-11-13 about `release_gpu_resources`, [#9579](https://github.com/gfx-rs/wgpu/issues/9579) and [#9278](https://github.com/gfx-rs/wgpu/issues/9278).
 - **Approvals:** none
@@ -1673,10 +1721,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10890](https://github.com/gfx-rs/wgpu/issues/10890): [deno] Expose chromium-experimental-multi-draw-indirect ([@matthargett](https://github.com/matthargett))
 - **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; mergeable; CI red (4 failed); last update 2026-11-18.
-- **Waiting:** 12 days, since 2026-11-18 (no author action after the last review contact). Last review contact: 2026-11-18, inner-daemons, comment.
+- **State (2026-12-04):** ready; mergeable; CI red (4 failed); last update 2026-11-18.
+- **Waiting:** 16 days, since 2026-11-18 (no author action after the last review contact). Last review contact: 2026-11-18, inner-daemons, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance normal; It makes unvalidated count-draw arguments reachable from JS; the validation must land first.
+- **Effort:** high; It makes unvalidated count-draw arguments reachable from JS; the validation must land first.
 - **Waiting on:** maintainer decision. On 2026-11-18 inner-daemons said that the PR uses Chrome's CTS tests for a Chrome API that wgpu's API does not match (wgpu has a separate count-buffer function), and that the new validation is valuable on its own and could be split out. The count-draw validation question (finding 1) is not answered.
 - **Last activity:** 2026-11-18, inner-daemons, comment against using the Chromium experimental feature tests.
 - **Approvals:** none
@@ -1692,33 +1740,34 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Move-along action:** decide: split the encoder validation into its own PR and land it, and hold the Deno feature until wgpu's multi-draw API matches the proposal and core validates count draws.
 - **Depth:** full
 
-#### [#11168](https://github.com/gfx-rs/wgpu/issues/11168): Fix raytracing NO_DUPLICATE_ANY_HIT_INVOCATION on metal ([@JMS55](https://github.com/JMS55))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (no author action after the last review contact). Last review contact: 2026-11-29, Vecvec, review approved.
+#### [#11209](https://github.com/gfx-rs/wgpu/issues/11209): fix(metal): don't create ICBs in Simulator ([@atlv24](https://github.com/atlv24))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 2 days, since 2026-12-02 (opened ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort low; importance normal; It has two approvals and a 20-line diff, and it fixes a flag that experimental Metal ray tracing ignores.
-- **Waiting on:** maintainer (merge; it has a member approval and is not in the merge queue).
-- **Last activity:** 2026-11-29, Vecvec (member), approval ("It's strange that objc2 doesn't generate `#[must_use]`s for these functions"). Same day, inner-daemons (collaborator) approved.
-- **Approvals:** Vecvec (member), inner-daemons (collaborator). reviewDecision: `APPROVED`.
-- **CI:** green (66 success, 2 neutral, 2 skipped).
-- **Summary:** Fixes [#11160](https://github.com/gfx-rs/wgpu/issues/11160). `map_acceleration_structure_descriptor` in `wgpu-hal/src/metal/conv.rs` called the getter `allowDuplicateIntersectionFunctionInvocation()` and discarded the result, so `NO_DUPLICATE_ANY_HIT_INVOCATION` had no effect on Metal. The PR calls `setAllowDuplicateIntersectionFunctionInvocation(!no_duplicate_any_hit)` for triangle and AABB geometry, adds a CHANGELOG line, and adds one sentence to the flag's doc in `wgpu-types/src/ray_tracing.rs`: with ray queries the flag limits each primitive to at most one candidate intersection. Not run on Apple hardware. Agent disclosure: "automatically created by an Agent" is checked; the description is by the author ("Claude Code wrote all code. Reviewed by me.").
+- **Effort:** low; a 1-line condition and a CHANGELOG line, with one link to fix.
+- **Attention:** `Adapter::request_device` aborts the process in every iOS Simulator on trunk, and this PR fixes it.
+- **Waiting on:** cwfitzgerald (assignee), to review and merge.
+- **Last activity:** 2026-12-02, inner-daemons assigned cwfitzgerald. The author opened the PR the same day.
+- **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
+- **CI:** green
+- **Summary:** In the iOS Simulator, `MTLSimDevice` asserts "not supported in the simulator" in `newIndirectCommandBufferWithDescriptor`, so the render ICB probe that `Adapter::open` runs aborts the process. The simulator device is named "Apple iOS simulator GPU", so the `is_virtual` name check does not catch it. The PR adds `!cfg!(target_abi = "sim")` to `indirect_command_buffers_rendering`. The author tested `01_hello_compute` in an iPhone 17 Pro Simulator. The ICB path comes from [#9640](https://github.com/gfx-rs/wgpu/issues/9640).
 - **Findings:**
-  1. [medium] Same fix as [#10287](https://github.com/gfx-rs/wgpu/issues/10287). Both PRs change the same two hunks of `conv.rs` to the same behavior, and both add a Metal CHANGELOG line at the same position. This PR is smaller, approved, and mergeable; land it first. Then [#10287](https://github.com/gfx-rs/wgpu/issues/10287) must rebase, drop its duplicate-flag change and that part of its CHANGELOG entry, and keep its hal unit test, which tests this fix. If [#10287](https://github.com/gfx-rs/wgpu/issues/10287) lands first, this PR shrinks to the doc sentence; close it or keep only that line. From code.
-  2. [low] No test. [#10287](https://github.com/gfx-rs/wgpu/issues/10287) has a hal unit test that asserts `allowDuplicateIntersectionFunctionInvocation()` for both values of the flag; it is a no-op on CI (no ray tracing on the Metal runner).
-  3. [low] `wgpu-types/src/ray_tracing.rs:170` The new doc sentence about ray queries is a claim about all backends. I did not check it against the Vulkan, D3D12 or Metal specifications.
-- **To land:** merge. It can land before the release.
-- **Move-along action:** queue it.
-- **Depth:** full (20 lines).
+  1. [low] `CHANGELOG.md:434` The link is `[#11209](https://github.com/gfx-rs/wgpu/pull/XXXXX)`; the URL must end in `11209`.
+  2. [low] `wgpu-hal/src/metal/adapter.rs:878` The check is correct: every ICB creation in `icb.rs` and `icb_probe.rs` is behind `indirect_command_buffers_rendering` (`icb.rs:414`). The comment above it says that devices that crash on the probe are excluded in `render_icb_probe_allowed`, which has unit tests. The simulator check fits better there. Optional. (From code.)
+  3. [low] No test; the CI does not run the iOS Simulator. Agent disclosure: the author says that they wrote the PR. "I self-reviewed and fully understand this PR" is checked.
+- **To land:** Agent fix: correct the CHANGELOG link. Review and merge.
+- **Move-along action:** fix the CHANGELOG link (or ask the author to) and merge.
+- **Depth:** full
 
 ## Vulkan
 
 #### [#10629](https://github.com/gfx-rs/wgpu/issues/10629): Vulkan multi-planar DMA-buf import support ([@andyleiserson](https://github.com/andyleiserson))
 - **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-15.
-- **Waiting:** 46 days, since 2026-10-15 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-15.
+- **Waiting:** 50 days, since 2026-10-15 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance low; It has no tests and the author did not say that it is ready.
+- **Effort:** high; It has no tests and the author did not say that it is ready.
 - **Waiting on:** author (description still says "Testing TBD"; CHANGELOG has `#TODO`), then reviewer inner-daemons (review requested; jimblandy assigned)
 - **Last activity:** 2026-11-15, jakobkukla, review comment: a `pub` item in `wgpu-hal/src/vulkan/device.rs:20` is not reachable from outside `wgpu-hal`.
 - **Approvals:** none
@@ -1736,10 +1785,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10750](https://github.com/gfx-rs/wgpu/issues/10750): Add opt-in static HDR metadata submission for Vulkan surfaces ([@ecke101](https://github.com/ecke101))
 - **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-09.
-- **Waiting:** 34 days, since 2026-10-27 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-09.
+- **Waiting:** 38 days, since 2026-10-27 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a lot of work
-- **Release:** effort high; importance low; It is fully agent-written and the API shape is not acceptable.
+- **Effort:** high; It is fully agent-written and the API shape is not acceptable.
 - **Waiting on:** maintainer (jimblandy assigned) for the agentic-PR policy and API design decisions; author for the merge conflict.
 - **Last activity:** 2026-11-09, ecke101, pushed 2 commits. 4 days.
 - **Approvals:** none
@@ -1757,34 +1806,33 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10880](https://github.com/gfx-rs/wgpu/issues/10880): [hal vulkan] Trim command pools to what the last submission used ([@purian23](https://github.com/purian23))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 12 days, since 2026-11-18 (author replied after the last review contact). Last review contact: 2026-11-18, inner-daemons, comment.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-30.
+- **Waiting:** 16 days, since 2026-11-18 (the author replied after the last review contact). Last review contact: 2026-11-18, inner-daemons, comment.
 - **Verdict:** Needs a bit of work
-- **Waiting on:** maintainer. inner-daemons (review requested, assignee) or cwfitzgerald (assignee) must accept the new public `VulkanBackendOptions::command_pool_trim_window` and review the code. Then the author fixes the description, the comment and the self-review box.
-- **Last activity:** 2026-11-30, matthargett, comment: retested the rebased head on Adreno 5xx and Mali (both Vulkan 1.1); memory use goes down and the CTS passes. On the same day, purian23 rebased onto trunk and put the field in the `VulkanBackendOptions` from [#8388](https://github.com/gfx-rs/wgpu/issues/8388) (head `720ca2190`).
-- **Approvals:** matthargett (2026-11-21, contributor, no write access; he suggests window 64). GitHub says `REVIEW_REQUIRED`, so a member approval is necessary.
+- **Effort:** medium; the code is small and tested on three drivers, but a maintainer must decide on one new public backend option.
+- **Waiting on:** maintainer. inner-daemons (review requested, assignee) or cwfitzgerald (assignee) must accept the public `VulkanBackendOptions::command_pool_trim_window` and review the code. Then the author fixes the description, the comment and the self-review box.
+- **Last activity:** 2026-11-30, matthargett, comment: he tested head `720ca2190` on Adreno 5xx and Mali (both Vulkan 1.1). Memory use goes down and the CTS passes. On the same day, purian23 rebased onto trunk and moved the field into the `VulkanBackendOptions` from [#8388](https://github.com/gfx-rs/wgpu/issues/8388).
+- **Approvals:** matthargett (2026-11-21, CONTRIBUTOR, no write access). GitHub says `REVIEW_REQUIRED`, so a member approval is necessary.
 - **CI:** green
-- **Summary:** wgpu-core pools hal command encoders for the life of the device, and a Vulkan encoder keeps every command buffer it allocated. Mesa returns that memory only on `vkTrimCommandPool`. In `reset_all`, the encoder records the fewest unused command buffers at any reset over a window of resets. At the end of the window it frees that many and trims the pool (core 1.1, or `VK_KHR_maintenance1` on 1.0). `ALLOCATION_GRANULARITY` goes from 16 to 1. The window is the new public field `VulkanBackendOptions::command_pool_trim_window` (`NonZeroU32`, default 64, environment variable `WGPU_VULKAN_COMMAND_POOL_TRIM_WINDOW`). `wgpu_hal::vulkan::Instance::from_raw` gets one more argument. The default 64 comes from matthargett's Quest 1 measurements: window 16 still churns when a heavy frame comes every 30th frame (p99 about 8 ms); 64 matches trunk CPU time and still frees the memory after a spike.
+- **Summary:** wgpu-core keeps hal command encoders for the life of the device, and a Vulkan encoder keeps every command buffer that it allocated. Mesa returns that memory only on `vkTrimCommandPool`. In `reset_all`, the encoder records the smallest number of unused command buffers at each reset over a window of resets. At the end of the window, it frees that many buffers and trims the pool (core 1.1, or `VK_KHR_maintenance1` on 1.0). The window is the public field `VulkanBackendOptions::command_pool_trim_window` (`NonZeroU32`, default 64, environment variable `WGPU_VULKAN_COMMAND_POOL_TRIM_WINDOW`), and `wgpu_hal::vulkan::Instance::from_raw` gets one more argument.
 - **Findings:**
-  1. [medium, design] `wgpu-types/src/backend.rs:761-783` The PR adds public API: a field, an associated constant `DEFAULT_COMMAND_POOL_TRIM_WINDOW`, an environment variable and a `from_raw` argument. The field has good docs and the changelog entry describes it. A maintainer must decide if a backend option is wanted, or if a fixed window of 64 is enough. The reason for the option: encoders reset only when a submission retires, so an idle app never completes a window and keeps its recent peak; `1` lets such apps trim at every reset.
-  2. [low] `wgpu-types/src/backend.rs:749,786-851` `VulkanBackendOptions` loses `ConstDefault!`, because `NonZeroU32` has no default. The PR writes the `ConstDefaultHelper` impl, the `const fn default` and the `Default` impl by hand. This is correct, from code. The `CHANGELOG.md` example from [#8388](https://github.com/gfx-rs/wgpu/issues/8388) uses `..Default::default()`, so it still compiles. The new public field breaks struct literals without `..`, which is normal for a release.
-  3. [low] `wgpu-hal/src/vulkan/command.rs:242,259-273` The trim logic is correct, from code. `min_unused` is the minimum of `free.len()` at the start of each reset, and `free` only grows during a reset, so `free.len() - unused` does not underflow. All buffers in `free` were just reset by `reset_command_pool`, so it does not matter which ones are freed. The old alternating-size churn problem is fixed: `min_unused` is 0 in a window where any encoding drew a new buffer.
+  1. [medium, design] `wgpu-types/src/backend.rs:761-783` The PR adds public API: a field, the associated constant `DEFAULT_COMMAND_POOL_TRIM_WINDOW`, an environment variable and a `from_raw` argument. The docs and the changelog entry describe it. A maintainer must decide if a backend option is wanted, or if a fixed window of 64 is enough. The reason for the option: encoders reset only when a submission retires, so an idle app never completes a window and keeps its recent peak; `1` trims at every reset.
+  2. [low] `wgpu-types/src/backend.rs:749,786-851` `VulkanBackendOptions` loses `ConstDefault!`, because `NonZeroU32` has no default. The PR writes the `ConstDefaultHelper` impl, the `const fn default` and the `Default` impl by hand. This is correct (from code). The new public field breaks struct literals without `..`.
+  3. [low] `wgpu-hal/src/vulkan/command.rs:242,259-273` The trim logic is correct (from code). `min_unused` is the minimum of `free.len()` at the start of each reset, and `free` only grows during a reset, so `free.len() - unused` does not underflow. All buffers in `free` were just reset, so it does not matter which ones are freed.
   4. [low] `wgpu-hal/src/vulkan/command.rs:255-258` The comment "Keep only what this encoding used" does not match the windowed code. The code keeps what the busiest encoding in the window used.
-  5. [low] `wgpu-hal/src/vulkan/adapter.rs:2898` The `maintenance1` function table loads when `device_api_version < 1.1`. This matches the required-extension condition (`adapter.rs:1365-1368`) and the adapter filter (`adapter.rs:2579-2580`). Correct.
-  6. [low] `CHANGELOG.md:399` The entry is under Bug Fixes > Vulkan. It also announces a new option and a `from_raw` signature change; the maintainer may want part of it under Added/New Features or Changes.
-  7. [low] No test. A test needs a driver allocation counter; matthargett gives measurements on the Quest 1 and an app check on Adreno 5xx and Mali.
-  8. [low] PR template: "I self-reviewed and fully understand this PR" is not checked. "LLM Use?" says Claude helped to find the cause and write the patch, and the author reviewed and tested it. There are no agent-disclosure boxes. The description is stale: it describes a trim after each reset with no window and no option.
+  5. [low] `CHANGELOG.md:399` The entry is under Bug Fixes > Vulkan. It also announces a new option and a `from_raw` signature change; part of it can go under New Features or Changes.
+  6. [low] No test. A test needs a driver allocation counter. matthargett gives measurements on the Quest 1 and app checks on Adreno 5xx and Mali.
+  7. [low] PR template: "I self-reviewed and fully understand this PR" is not checked. "LLM Use?" says that Claude helped to find the cause and write the patch, and that the author reviewed and tested it. The template has no agent-disclosure boxes. The description is stale: it describes a trim after each reset, with no window and no option.
 - **To land:** a maintainer accepts the backend option (or asks for a fixed window); a member approves; the author fixes the comment and the description and checks the self-review box.
-- **Release:** effort medium; importance normal; The code is small and tested on three drivers but needs one API decision, and it fixes memory that stays held on Mesa, not a crash.
 - **Move-along action:** inner-daemons or cwfitzgerald says on the thread if `command_pool_trim_window` is acceptable public API.
-- **Depth:** full
+- **Depth:** targeted (head `720ca2190` is the head that was reviewed on 2026-11-30; no new code. Findings are from that review.)
 
 #### [#10979](https://github.com/gfx-rs/wgpu/issues/10979): Fix running debug builds, GPU tests and the CTS on Oculus Quest 1 (Adreno 540) ([@matthargett](https://github.com/matthargett))
 - **Reviewed:** 2026-11-20
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-21.
-- **Waiting:** 12 days, since 2026-11-18 (author replied after the last review contact). Last review contact: 2026-11-18, inner-daemons, review commented.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-21.
+- **Waiting:** 16 days, since 2026-11-18 (author replied after the last review contact). Last review contact: 2026-11-18, inner-daemons, review commented.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; It needs an answer from a reviewer and an agent-policy decision; Quest 1 is a niche platform.
+- **Effort:** medium; It needs an answer from a reviewer and an agent-policy decision; Quest 1 is a niche platform.
 - **Waiting on:** maintainer. inner-daemons must say if the version gate answers the OOM-test concern (no new review request on GitHub). A member must review the `deno_webgpu` timestamp line. The maintainer must decide on agent authorship. Then the author updates the description.
 - **Last activity:** 2026-11-20 (UTC), matthargett, merged trunk (head `2e74d9c28`). On 2026-11-19 he pushed "Skip OOM tests on Vulkan drivers older than 1.2".
 - **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
@@ -1797,33 +1845,34 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   4. [low] The V8 external-memory commit `0f8de6bb8` is still in the branch history, but the trunk merge replaced it with the merged [#10802](https://github.com/gfx-rs/wgpu/issues/10802) (by Sam), so it is not in the net diff. The description is stale: item 2 describes the removed `VK_EXT_memory_budget` check, and item 4 and the 160 x 16 MB measurement describe code that is not in the PR. "Squash or Rebase?" says rebase, but a rebase would put `0f8de6bb8` and the merge that undoes it on trunk. Squash, or the author removes the commit.
   5. [low] The `deno_webgpu` change is Deno-specific, as the project rules require: it is an embedder choice when `deno_webgpu` creates its own instance (`deno_webgpu/lib.rs:197-199`).
   6. [low] Agent disclosure: "This PR was automatically created by an Agent" is checked. "The description was automatically written by an Agent" is not checked, but "LLM Use?" says Claude Mythos wrote the code, ran the checks and drafted the description and commit messages. The author says they read, edited and verified on the device. "I self-reviewed and fully understand this PR" is checked. A maintainer must decide if this is within the policy on agentic PRs.
-- **To land:** inner-daemons or a member accepts the Vulkan 1.2 gate; a member reviews the `deno_webgpu` line; decide on agent authorship; author updates the description and drops `0f8de6bb8` (or squash at merge). Can land before the release: the remaining diff is small.
+- **To land:** inner-daemons or a member accepts the Vulkan 1.2 gate; a member reviews the `deno_webgpu` line; decide on agent authorship; author updates the description and drops `0f8de6bb8` (or squash at merge).
 - **Move-along action:** ask inner-daemons on the OOM thread if the 1.2 gate is acceptable, and ask the author to fix the description.
 - **Depth:** targeted (reviewed commit `384825697` and the net diff against trunk; the hal retry logic has no new commits and was not reviewed again)
 
 #### [#10985](https://github.com/gfx-rs/wgpu/issues/10985): [v30] Fix crash on older Vulkan drivers when `poolSizeCount == 0` (backport of [#10124](https://github.com/gfx-rs/wgpu/issues/10124)) ([@tomasmach](https://github.com/tomasmach))
 - **Reviewed:** 2026-11-20
-- **State (2026-11-30):** ready; mergeable; CI red (1 failed); last update 2026-11-24.
-- **Waiting:** 12 days, since 2026-11-18 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI red (1 failed); last update 2026-12-04.
+- **Waiting:** 16 days, since 2026-11-18 (opened ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Waiting on:** cwfitzgerald (assignee). He must decide on a v30.0.3, approve, and fix the `libtest-mimic` fork rev that breaks the v30 MSRV job.
-- **Last activity:** 2026-11-24, jjjsood (not a member), comment: the same crash on Intel UHD 620 with wgpu 30.0.2. The driver corrupts the heap in `vkCreateDescriptorPool` with `poolSizeCount 0`, so the crash is sometimes on a different thread. A patched wgpu-hal fixes startup (3 of 3 runs). They ship an app with a patched wgpu-hal and ask if a 30.0.3 is planned. No maintainer reply.
+- **Effort:** low; a one-hunk cherry-pick of a trunk fix, plus a fix of the `libtest-mimic` fork rev for CI.
+- **Attention:** It fixes a crash at device creation on common Intel GPUs on Windows, and three users report it.
+- **Waiting on:** cwfitzgerald (assignee): approve, merge into `v30`, and fix the `libtest-mimic` fork rev that breaks the v30 MSRV job.
+- **Last activity:** 2026-12-04, insanowsky (not a member), comment: the same crash on Intel UHD 620 with wgpu 30.0.2 on Windows 11. The process dies in `vkCreateDescriptorPool` during `request_device`, so a renderer fallback never runs. They use [#10124](https://github.com/gfx-rs/wgpu/issues/10124) on top of 30.0.2 and offer to test a v30 revision. Before that, on 2026-11-24, jjjsood reported the same crash on Intel UHD 620. No maintainer reply.
 - **Approvals:** none. GitHub shows no review decision for this PR (base `v30`).
-- **CI:** red (1 failed): "MSRV Minimal Versions" (run of 2026-11-18). The infrastructure caused it, not the PR. The `v30` `Cargo.toml` (line 335) patches `libtest-mimic` to `cwfitzgerald/libtest-mimic` rev `9979b3c`. The fork has one branch, `master` (`63e4ec13f`), and `9979b3c` is 1 commit ahead of it, so no branch holds it and a git fetch cannot get it. This was checked on 2026-11-30. All v30 PRs and a v30.0.3 release fail this job until cwfitzgerald pushes a branch that holds `9979b3c` to the fork, or `v30` drops the patch.
-- **Summary:** Backport of [#10124](https://github.com/gfx-rs/wgpu/issues/10124) (merged on trunk 2026-09-03 as `49afd3e38`) to `v30`. If a descriptor pool would have no pool sizes, add one `SAMPLER` entry, because `poolSizeCount == 0` is valid only since Vulkan 1.3.215 and older drivers crash. The author found it with nine minidumps from Intel HD 610 machines on Windows that crash at device creation with wgpu 30.0.1. Fixes [#9845](https://github.com/gfx-rs/wgpu/issues/9845) for wgpu 30.
+- **CI:** red (1 failed): "MSRV Minimal Versions" (run of 2026-11-18). The infrastructure caused it, not the PR. The `v30` `Cargo.toml:335` patches `libtest-mimic` to `cwfitzgerald/libtest-mimic` rev `9979b3c`. The fork has one branch, `master`, and `9979b3c` is 1 commit ahead of it, so no branch holds it and a git fetch cannot get it. Checked again on 2026-12-04. All PRs against the v30 branch fail this job until a branch that holds `9979b3c` is pushed to the fork, or `v30` drops the patch.
+- **Summary:** A PR against the v30 branch that backports [#10124](https://github.com/gfx-rs/wgpu/issues/10124) (merged on trunk 2026-09-03 as `49afd3e38`). If a descriptor pool has no pool sizes, it adds one `SAMPLER` entry, because `poolSizeCount == 0` is valid only since Vulkan 1.3.215 and older drivers crash. The author found it with nine minidumps from Intel HD 610 machines on Windows that crash at device creation with wgpu 30.0.1. Fixes [#9845](https://github.com/gfx-rs/wgpu/issues/9845) on the v30 branch.
 - **Findings:**
-  1. [low] `wgpu-hal/src/vulkan/descriptor.rs:321-330` The hal hunk is the same as trunk `49afd3e38`. The commit is a `cherry-pick -x` that keeps lucasmerlin as author. The changelog entry is under `## Unreleased` of the `v30` `CHANGELOG.md`. The fix ships in v31 from trunk. A v30.0.3 helps users who cannot upgrade yet; two users of Intel GPUs on Windows reported the crash.
-  2. [low] Testing: `cargo check` only. The author's affected user has not reported a result. jjjsood's report gives an independent result: not creating the empty pool fixes startup on Intel UHD 620 with 30.0.2.
+  1. [low] `wgpu-hal/src/vulkan/descriptor.rs:321-330` The hal hunk is the same as trunk `49afd3e38`. The commit is a `cherry-pick -x` that keeps lucasmerlin as author. The CHANGELOG entry is under `## Unreleased` of the `v30` `CHANGELOG.md`.
+  2. [low] Testing: `cargo check` only. jjjsood and insanowsky each give an independent result: the same fix on top of 30.0.2 stops the crash on Intel UHD 620.
   3. [low] PR template: "LLM Use?" says Claude Code read the minidumps, found the cause, applied the change to `v30` and wrote the description under the author's direction. "I self-reviewed and fully understand this PR" is not in the checklist. There are no agent-disclosure boxes.
-- **To land:** decide on a v30.0.3; approve; fix the `libtest-mimic` fork rev, or accept the red MSRV job.
-- **Release:** effort low; importance normal; The diff is a one-hunk cherry-pick, and v31 has the fix from trunk, so it matters only for a v30.0.3 for users who crash at device creation on older Intel drivers.
-- **Move-along action:** push a branch that holds `9979b3c` to `cwfitzgerald/libtest-mimic`, rerun the MSRV job, then approve, merge to `v30`, and answer jjjsood about a 30.0.3.
-- **Depth:** full
+- **To land:** fix the `libtest-mimic` fork rev and rerun the MSRV job, or accept the red job; approve; merge into `v30`.
+- **Move-along action:** push a branch that holds `9979b3c` to `cwfitzgerald/libtest-mimic`, rerun the MSRV job, then approve and merge into `v30`, and answer jjjsood and insanowsky.
+- **Depth:** full (on 2026-11-20). Conversation and the fork state checked on 2026-12-04.
 
 #### [#10991](https://github.com/gfx-rs/wgpu/issues/10991): [hal vulkan] Work around Adreno 5xx OpArrayLength and indirect dispatch bugs ([@matthargett](https://github.com/matthargett))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-27.
-- **Waiting:** 11 days, since 2026-11-19 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-28.
+- **Waiting:** 15 days, since 2026-11-19 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
 - **Waiting on:** inner-daemons (review requested, assignee; cwfitzgerald is also an assignee). A naga and hal maintainer must accept the design. The maintainer must decide on agent authorship.
 - **Last activity:** 2026-11-27, matthargett, rebased onto trunk as one commit (head `56ef56b8a`). No maintainer reply in the conversation.
@@ -1839,35 +1888,14 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   6. [low] Tests: the naga tests check codegen, with and without immediates. The two GPU tests run everywhere but use the workaround only on Adreno 5xx, which CI does not have. No GPU test covers a change of pipeline layout or immediates together with sizes.
   7. [low] Agent disclosure: "This PR was automatically created by an Agent" is checked. "The description was automatically written by an Agent" is not checked, but "LLM Use?" says Claude Opus 5.5 found the bugs, wrote the code, ran the tests and drafted the description and commit message. "I self-reviewed and fully understand this PR" is checked. "WebGPU implementations built with wgpu may be affected behaviorally" is not checked, but the workaround changes shader codegen for Firefox on these devices. A maintainer must decide if this is within the policy on agentic PRs.
 - **To land:** a naga and a hal maintainer accept the design; the author mentions the naga API in the changelog and corrects the disclosure boxes; decide on agent authorship; a line-by-line member review.
-- **Release:** effort high; importance low; It needs a design decision and a full review of 773 lines in naga and hal, and it helps only Adreno 5xx devices such as the Quest 1.
+- **Effort:** high; It needs a design decision and a full review of 773 lines in naga and hal, and it helps only Adreno 5xx devices such as the Quest 1.
 - **Move-along action:** ask inner-daemons (requested reviewer) to say if a push-constant path in naga is acceptable before a line-by-line review.
 - **Depth:** full (the earlier head is not on disk, so the full current diff was reviewed again)
 
-#### [#10992](https://github.com/gfx-rs/wgpu/issues/10992): fix(vulkan): don't use timeline semaphores on Imagination's proprietary driver ([@tronical](https://github.com/tronical))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-25.
-- **Waiting:** 5 days, since 2026-11-25 (no author action after the last review contact). Last review contact: 2026-11-25, ErichDonGubler, review approved.
-- **Verdict:** Land as is
-- **Waiting on:** maintainer, to queue it. ErichDonGubler approved; nobody sent it to the merge queue.
-- **Last activity:** 2026-11-25, ErichDonGubler, approved (no comment).
-- **Approvals:** ErichDonGubler (member, 2026-11-25). GitHub says `APPROVED`.
-- **CI:** green
-- **Summary:** On TI's AM62P (PowerVR, DDK 25.3), `vkWaitSemaphores` sometimes returns `VK_SUCCESS` while `vkGetSemaphoreCounterValue` still reports a lower value. wgpu-core then turns `PollType::Wait` with no timeout into `PollError::Timeout`. The PR turns off the `timeline_semaphores` private capability for `DriverId::IMAGINATION_PROPRIETARY`, so wgpu uses the binary `FencePool`. Mesa's PowerVR driver has a different driver ID and keeps timeline semaphores. The author tested on the device, with and without [#10677](https://github.com/gfx-rs/wgpu/issues/10677). One commit (`802b8c7ed`, 2026-11-20), rebased onto trunk `87020ced4`; the patch is the same as the one reviewed before.
-- **Findings:**
-  1. [low] `wgpu-hal/src/vulkan/adapter.rs:2612-2619` The PR adds a driver-ID check to the `timeline_semaphores` expression, next to the VeriSilicon vendor check, and extends the comment for both drivers. It does not use a `Workarounds` bit. Trunk turns off timeline semaphores for Arm Mali with `Workarounds::DISABLE_TIMELINE_SEMAPHORES` (from [#10840](https://github.com/gfx-rs/wgpu/issues/10840)). The two drivers use two patterns for the same result; a maintainer may want one.
-  2. [low] The base includes [#10960](https://github.com/gfx-rs/wgpu/issues/10960) (fence race fix on the `FencePool` path), so this PR selects a fixed path.
-  3. [low] The analysis agrees with the code: after a successful wait, wgpu-core returns `Timeout` if the fence value it reads is below the target. The change applies to every version of the Imagination proprietary driver, and only DDK 25.3 was tested. The cost is one fence for each submission on these devices.
-  4. [low] No test, because the bug needs this driver. The changelog entry is present.
-  5. [low] PR template: "I self-reviewed and fully understand this PR" is checked. "LLM Use?" says Claude Fable 5.2 helped to develop and test the fix. There are no agent-disclosure boxes.
-- **To land:** send it to the merge queue.
-- **Release:** effort low; importance normal; It is approved and 10 lines, and it fixes `Device::poll` failures on Imagination's proprietary driver, a limited but real audience.
-- **Move-along action:** queue it (`@mergifyio queue`).
-- **Depth:** full
-
 #### [#11000](https://github.com/gfx-rs/wgpu/issues/11000): Return a timeout instead of losing the device when the Vulkan acquire fence wait times out ([@mayocream](https://github.com/mayocream))
 - **Reviewed:** 2026-11-20
-- **State (2026-11-30):** ready; mergeable; CI no runs (the workflows wait for approval); last update 2026-11-26.
-- **Waiting:** 11 days, since 2026-11-19 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI no runs (workflow approval required); last update 2026-11-26.
+- **Waiting:** 15 days, since 2026-11-19 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
 - **Waiting on:** cwfitzgerald (assignee). He must approve the CI workflow runs, decide on agent authorship (both agent-disclosure boxes are checked) and review.
 - **Last activity:** 2026-11-26, archsound (not a member), comment: the same device loss on Windows 11 with an NVIDIA RTX 3090 and wgpu-hal 30.0.1 (Bevy). Rendering many frames offscreen with no present queues several seconds of GPU work; the next acquire then waits past 1 s and the device is lost (3 of 3 runs). A local patch that waits again after `VK_TIMEOUT` fixed it. They offer to test this PR on NVIDIA. No maintainer reply.
@@ -1880,14 +1908,15 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   3. [low] No automated test. A test needs more than 1 s of GPU work in one frame, which is not practical in CI. archsound's offscreen case is a deterministic manual repro. The changelog entry is present.
   4. [low] Agent disclosure: "This PR was automatically created by an Agent" and "The description was automatically written by an Agent" are both checked. "LLM Use?" says Claude Code wrote the change, the repro and the description. "I self-reviewed and fully understand this PR" is checked. The project does not allow fully agentic PRs, so a maintainer must decide.
 - **To land:** decide on agent authorship; approve the workflow runs and get green CI; a member approval; optionally a bounded wait in `release_resources`.
-- **Release:** effort medium; importance high; It needs a policy decision, a CI run and a review of the swapchain state, and it fixes device loss that users hit on AMD and NVIDIA GPUs on Windows under heavy GPU load.
+- **Effort:** medium
+- **Attention:** It needs a policy decision, a CI run and a review of the swapchain state, and it fixes device loss that users hit on AMD and NVIDIA GPUs on Windows under heavy GPU load.
 - **Move-along action:** decide on the agent-authorship policy for this PR, and approve the workflow runs.
 - **Depth:** full
 
 #### [#11030](https://github.com/gfx-rs/wgpu/issues/11030): perf(vulkan): keep the framebuffers of render passes that are recorded again ([@tronical](https://github.com/tronical))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-21.
-- **Waiting:** 9 days, since 2026-11-21 (author replied after the last review contact). Last review contact: 2026-11-20, cwfitzgerald, review changes_requested.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-25.
+- **Waiting:** 13 days, since 2026-11-21 (author replied after the last review contact). Last review contact: 2026-11-20, cwfitzgerald, review changes_requested.
 - **Verdict:** Land as is
 - **Waiting on:** cwfitzgerald (review requested, assignee), to review the LRU change he asked for.
 - **Last activity:** 2026-11-21, tronical, pushed `3498543ab` "destroy only the least recently used framebuffers" and offered a larger variant: a per-device cache that drops a framebuffer after 16 unused resets.
@@ -1901,79 +1930,83 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   4. [low] The cap of 16 is from one device. The author did not run the validation layers. The first paragraph of the description is stale: it says the encoder destroys all framebuffers once there are more than 16; the later "Description" section is correct.
   5. [low] PR template: "I self-reviewed and fully understand this PR" is checked. "LLM Use?" says Fable 5.2 helped to measure, develop and test. There are no agent-disclosure boxes.
 - **To land:** cwfitzgerald re-reviews and approves.
-- **Release:** effort low; importance low; It is about 40 lines of hal code that answer the requested change, and it is a CPU-time gain that matters mostly on PowerVR's proprietary driver.
+- **Effort:** low; It is about 40 lines of hal code that answer the requested change, and it is a CPU-time gain that matters mostly on PowerVR's proprietary driver.
 - **Move-along action:** re-review `3498543ab` and answer the author's offer of a per-device cache.
 - **Depth:** full
 
 #### [#11065](https://github.com/gfx-rs/wgpu/issues/11065): vulkan: align VK_EXT_memory_budget checks with gpu-allocator ([@a1x-an](https://github.com/a1x-an))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-21.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI red (1 failed); last update 2026-12-03.
+- **Waiting:** 13 days, since 2026-11-21 (no review contact; opened). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; Deno enables `MemoryBudgetThresholds` (97/99), so on discrete GPUs without ReBAR a full BAR heap gives false `OutOfMemory` and device loss, and the fix is a real review of about 270 lines of non-test hal logic.
-- **Waiting on:** maintainer. No maintainer reply and no reviewer since 2026-11-21.
-- **Last activity:** 2026-11-21, a1x-an, opened the PR.
+- **Effort:** medium; a real review of about 300 lines of hal logic (plus about 640 lines of unit tests), and a maintainer must accept a copy of the gpu-allocator type selection.
+- **Attention:** With `MemoryBudgetThresholds` set (Deno sets 97/99), the Vulkan back end gives false `OutOfMemory` and device loss on discrete GPUs without ReBAR, a common configuration; this is the only open fix for [#9745](https://github.com/gfx-rs/wgpu/issues/9745).
+- **Waiting on:** andyleiserson (assignee since 2026-12-02, assigned by cwfitzgerald), for a first review.
+- **Last activity:** 2026-12-02, a1x-an, force push (head `e045dd97e`: "tighten memory-budget edge cases and hardware snapshot tests") and a reply to shine-on-me. shine-on-me (no association) reported on 2026-12-01 that wgpu 29 refuses a GPU-only buffer on a GTX 1050 without ReBAR. The author answered that [#9643](https://github.com/gfx-rs/wgpu/issues/9643) fixed that case in trunk, and that this PR fixes the two cases that remain (`MAP_WRITE` uploads and the device-loss check).
 - **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
-- **CI:** green
-- **Summary:** With `MemoryBudgetThresholds` set, the Vulkan hal checked only the first matching heap before an allocation, and `check_if_oom` lost the device when any heap passed `for_device_loss`, including the small BAR heap (`DEVICE_LOCAL | HOST_VISIBLE`, about 256 MiB). The new `wgpu-hal/src/vulkan/memory_budget.rs` mirrors the memory-type selection of gpu-allocator 0.28. For `CpuToGpu` it masks out over-budget types in `requirements.memory_type_bits`, so gpu-allocator falls back from BAR to host memory. For other locations it checks the one type that gpu-allocator will pick. `check_if_oom` now checks the three allocation locations, not raw heaps, and skips `LAZILY_ALLOCATED` types. It also falls back to the heap size for `heapBudget == 0`, computes the threshold in `u128`, and replaces an `.unwrap()` in `get_memory_properties` with `?`. Fixes [#9745](https://github.com/gfx-rs/wgpu/issues/9745). Supersedes [#10926](https://github.com/gfx-rs/wgpu/issues/10926) (closed 2026-11-18).
+- **CI:** red: `cargo-deny advisories` fails because `pin-project-lite 0.2.17` in `Cargo.lock` is yanked. The PR does not touch `Cargo.lock`; [#11217](https://github.com/gfx-rs/wgpu/issues/11217) fails the same way. Infrastructure.
+- **Summary:** With `MemoryBudgetThresholds` set, the Vulkan hal checked only the first matching heap before an allocation, and `check_if_oom` lost the device when any heap passed `for_device_loss`, including the small BAR heap (`DEVICE_LOCAL | HOST_VISIBLE`, about 214-256 MiB). The new `wgpu-hal/src/vulkan/memory_budget.rs` copies the memory-type selection of gpu-allocator 0.28. For `CpuToGpu`, `allocation_memory_type_bits` removes over-budget types from `requirements.memory_type_bits`, so gpu-allocator falls back from BAR to host memory. For other locations, it checks only the type that gpu-allocator will select. `check_if_oom` checks the `GpuOnly` and `GpuToCpu` locations, not raw heaps, and skips `LAZILY_ALLOCATED` types. The PR also uses the heap size when `heapBudget` is 0 or larger than the heap, calculates the threshold in `u128`, and replaces an `.unwrap()` in `get_memory_properties` with `?`. Fixes [#9745](https://github.com/gfx-rs/wgpu/issues/9745). Supersedes [#10926](https://github.com/gfx-rs/wgpu/issues/10926) (closed).
 - **Findings:**
-  1. [medium] `wgpu-hal/src/vulkan/memory_budget.rs:1-2` The module copies the selection order of `gpu_allocator::vulkan::Allocator::allocate` in 0.28 (preferred flags, then required flags, then the `CpuToGpu` retry). I compared it with the 0.28.0 source (`src/vulkan/mod.rs:776-880`) and it matches: `GpuOnly` = first `DEVICE_LOCAL` type; `GpuToCpu` = first `HOST_VISIBLE | HOST_COHERENT | HOST_CACHED`, else first `HOST_VISIBLE | HOST_COHERENT`; `CpuToGpu` retry = first `HOST_VISIBLE | HOST_COHERENT` in the masked bits. A gpu-allocator upgrade can break this copy without a compile error. The module comment says "re-verify when upgrading"; nothing enforces it. A maintainer must accept this coupling. (From code.)
-  2. [low] `wgpu-hal/src/vulkan/memory_budget.rs` `heap_is_within_budget` compares `heapUsage + requirements.size` and ignores gpu-allocator block sizes, so a small request that needs a new 64-256 MiB block can pass the check and still exceed the budget. The description explains why (gpu-allocator does not expose block sizes; see [Traverse-Research/gpu-allocator#295](https://github.com/Traverse-Research/gpu-allocator/issues/295)). This is the same as trunk.
-  3. [low] Tests: 11 unit tests in `memory_budget.rs` cover type selection, the arithmetic and `for_device_loss`. No GPU test covers the BAR fallback; CI hardware has no small BAR heap. The author tested on an RTX 2080 Ti (no ReBAR) and an Intel Arc 140V.
-  4. [low] Agent disclosure: no agent box is checked. "LLM Use?" says an LLM helped prototype the `memory_budget` logic and unit tests and co-drafted the description; the author says they reviewed all code and tested it. "I self-reviewed and fully understand this PR" is checked.
-- **To land:** a hal maintainer accepts the gpu-allocator mirroring and reviews `memory_budget.rs` and the `check_if_oom` change.
-- **Move-along action:** assign a Vulkan hal reviewer (inner-daemons or teoxoy); it is the only open fix for [#9745](https://github.com/gfx-rs/wgpu/issues/9745).
+  1. [medium, design] `wgpu-hal/src/vulkan/memory_budget.rs:1-2` The module copies the selection order of `gpu_allocator::vulkan::Allocator::allocate` in 0.28 (preferred flags, then required flags, then the `CpuToGpu` retry). The old review compared it with the 0.28.0 source and it matched; the head code has the same order (from code). A gpu-allocator upgrade can break this copy without a compile error. The module comment says "re-verify when upgrading `gpu-allocator`"; nothing enforces it. A maintainer must accept this coupling.
+  2. [low] `wgpu-hal/src/vulkan/device.rs:961` When the allowed bits have no type that is compatible with the location, the check now passes the mask through and gpu-allocator returns `NoCompatibleMemoryTypeFound`, which wgpu-hal maps to `DeviceError::Lost`. Trunk returned `OutOfMemory` in this case when thresholds are set. This matches the path without thresholds, and the description says it is intended (from code).
+  3. [low] `wgpu-hal/src/vulkan/memory_budget.rs:4-6,63-82` `heap_is_within_budget` compares `heapUsage + requirements.size` and ignores gpu-allocator block sizes, so a small request that needs a new 64-256 MiB block can pass the check and still go over the budget. The module comment and the description explain why (gpu-allocator does not expose block state; see [Traverse-Research/gpu-allocator#295](https://github.com/Traverse-Research/gpu-allocator/issues/295)). Trunk has the same limit.
+  4. [low] `wgpu-hal/src/vulkan/device.rs:1027-1031` The buffer path now runs the budget check after the acceleration-structure scratch alignment change, so it checks the final requirements. The `.inspect_err` closure body has an unusual indent, but the format job passes.
+  5. [low] Tests: 12 unit tests in `memory_budget.rs` cover type selection, the threshold arithmetic, `for_device_loss`, and memory layouts that the author copied from an RTX 2080 Ti, an Intel Arc 140V and an Adreno 630. No GPU test covers the BAR fallback; CI hardware has no small BAR heap. The author tested on an RTX 2080 Ti (no ReBAR) and an Intel Arc 140V.
+  6. [low] Agent disclosure: the template has no agent boxes. "LLM Use?" says that an LLM helped to prototype the `memory_budget` logic and unit tests and to draft the description, and that the author reviewed all code and tested it. "I self-reviewed and fully understand this PR" is checked.
+- **To land:** a hal maintainer accepts the gpu-allocator copy and reviews `memory_budget.rs` and the `check_if_oom` change; the `cargo-deny` failure is fixed on trunk and the PR reruns CI.
+- **Move-along action:** Ask andyleiserson to start the review of `memory_budget.rs`, starting with the decision on finding 1.
 - **Depth:** full (unit-test bodies skimmed)
 
 #### [#11122](https://github.com/gfx-rs/wgpu/issues/11122): vulkan: request VK_KHR_portability_enumeration on all platforms ([@mgbilby](https://github.com/mgbilby))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI red (1 failed); last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (no author action after the last review contact). Last review contact: 2026-11-29, inner-daemons, review approved.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-01.
+- **Waiting:** 3 days, since 2026-12-01 (the author pushed a commit after the last review contact). Last review contact: 2026-11-29, inner-daemons, review approved.
 - **Verdict:** Needs a bit of work
-- **Release:** effort low; importance low; A 7-line change for non-conformant Mesa drivers in bring-up, which needs a fmt fix and one decision about `VK_KHR_portability_subset`.
-- **Waiting on:** author (fix `cargo fmt`); then inner-daemons (assignee, approved) to decide finding 1.
-- **Last activity:** 2026-11-29, inner-daemons, approved ("LGTM").
-- **Approvals:** inner-daemons (collaborator). GitHub still says `REVIEW_REQUIRED` after this approval.
-- **CI:** red: "Format & Typos" fails because the new lines in `wgpu-hal/src/vulkan/instance.rs:355-361` have 4 spaces of indent, not 8. The PR caused it.
+- **Effort:** low; a 7-line change that needs one decision about `VK_KHR_portability_subset` and a CHANGELOG line.
+- **Waiting on:** inner-daemons (assignee, approved), to decide finding 1; then a member approval.
+- **Last activity:** 2026-12-01, mgbilby (author), pushed `5a80c9eed`, which fixes the `cargo fmt` indent.
+- **Approvals:** inner-daemons (collaborator, 2026-11-29, before the fmt commit). GitHub says `REVIEW_REQUIRED`, so a member approval is necessary.
+- **CI:** green
 - **Summary:** Moves `extensions.push(khr::portability_enumeration::NAME)` out of the `cfg!(target_os = "macos")` block, so every platform requests the instance extension when the loader has it, and sets `VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_KHR`. The Vulkan loader then also returns portability drivers on Linux and Windows. The author tested Honeykrisp on an M4 under Linux, with `ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER`. Closes [#11121](https://github.com/gfx-rs/wgpu/issues/11121).
 - **Findings:**
-  1. [medium] `wgpu-hal/src/vulkan/adapter.rs:1599-1601` (trunk) wgpu-hal enables the device extension `VK_KHR_portability_subset` only under `#[cfg(target_vendor = "apple")]`, and records its feature struct only when that extension is enabled (`adapter.rs:713`). A portability driver that the loader now returns on Linux or Windows and that exposes `VK_KHR_portability_subset` gets a device without it. Vulkan requires the application to enable that extension when the device supports it. Also, `TEXTURE_COMPONENT_SWIZZLE` and `MULTISAMPLE_ARRAY` (`adapter.rs:1196-1207`) then fall back to "supported" without the subset's limits, so safe API can use image-view swizzles or multisample arrays that the driver does not support. Fix: enable `VK_KHR_portability_subset` whenever the device supports it, on all platforms. (From code.)
-  2. [low] `wgpu-hal/src/vulkan/instance.rs` The flag is set for every user, not only for users that set `ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER`. The hal filter at `adapter.rs:2552` hides only adapters with `conformance_version.major == 0`, so a portability driver with a non-zero conformance version now appears for all users. Consider requesting the extension off Apple only when that flag is set.
-  3. [low] The comment at `instance.rs:1046-1047` still says the flag is "which we need on Mac".
+  1. [medium] `wgpu-hal/src/vulkan/adapter.rs:1599-1601` wgpu-hal enables the device extension `VK_KHR_portability_subset` only under `#[cfg(target_vendor = "apple")]`, and records its feature struct only when that extension is enabled (`adapter.rs:713`). A portability driver that the loader now returns on Linux or Windows and that exposes `VK_KHR_portability_subset` gets a device without it. Vulkan requires the application to enable that extension when the device supports it. Also, `TEXTURE_COMPONENT_SWIZZLE` and `MULTISAMPLE_ARRAY` (`adapter.rs:1196-1207`) then fall back to "supported" without the subset limits, so safe API can use image-view swizzles or multisample arrays that the driver does not support. Fix: enable `VK_KHR_portability_subset` whenever the device supports it, on all platforms. (From code.)
+  2. [low] `wgpu-hal/src/vulkan/instance.rs:361` The flag is set for every user, not only for users that set `ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER`. The hal filter at `adapter.rs:2552` hides only adapters with `conformance_version.major == 0`, so a portability driver with a non-zero conformance version appears for all users. Consider requesting the extension off Apple only when that flag is set.
+  3. [low] The comment at `instance.rs:1048` says the flag is "which we need on Mac".
   4. [low] No CHANGELOG entry; new adapters can appear on Linux and Windows. The PR does not use the PR template, so it has no agent-disclosure boxes.
-- **To land:** author runs `cargo fmt`; enable `VK_KHR_portability_subset` when supported on all platforms (or gate the instance flag on `ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER`); add a CHANGELOG line.
-- **Move-along action:** ask inner-daemons if finding 1 changes the approval, and ask the author for the fmt fix.
+- **To land:** enable `VK_KHR_portability_subset` when supported on all platforms (or gate the instance flag on `ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER`); add a CHANGELOG line; a member approves.
+- **Move-along action:** ask inner-daemons if finding 1 changes the approval, and ask the author for the `portability_subset` fix and a CHANGELOG line.
 - **Depth:** full
 
 #### [#11128](https://github.com/gfx-rs/wgpu/issues/11128): Add a safe import of a linear DMA-buf plane as a read-only texture ([@i-am-logger](https://github.com/i-am-logger))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (no author action after the last review contact). Last review contact: 2026-11-29, inner-daemons, comment.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-01.
+- **Waiting:** 3 days, since 2026-12-01 (no author action after the last review contact). Last review contact: 2026-12-01, andyleiserson, comment.
 - **Verdict:** Needs a lot of work
-- **Release:** effort high; importance low; A new native-only feature of about 1100 changed lines in wgpu-core, wgpu-hal and wgpu, whose safety claim a maintainer disputes.
-- **Waiting on:** maintainers, to decide if a safe DMA-buf import is wanted at all; then the author. inner-daemons is the requested reviewer.
-- **Last activity:** 2026-11-29, inner-daemons, comment: the import cannot be safe, because wgpu cannot check that the producer released the image to `VK_QUEUE_FAMILY_FOREIGN_EXT` or that nobody writes it while the GPU reads; suggests at most a hook in `create_texture_from_hal` to mark a texture foreign. Not a rejection.
+- **Effort:** high; a new native-only feature of about 1300 changed lines in wgpu-core, wgpu-hal and wgpu, whose safety claim two maintainers reject.
+- **Waiting on:** author. inner-daemons and andyleiserson both say that the import cannot be safe and prefer a hook in `create_texture_from_hal`. The author has not answered.
+- **Last activity:** 2026-12-01, andyleiserson, comment: agrees with inner-daemons on safety, and doubts platform-specific `wgpu` APIs. He points to an API sketch for a simpler `create_texture_from_hal` in commit `41c5217a5` (part of [#10304](https://github.com/gfx-rs/wgpu/issues/10304)), and to the queue-family-transfer discussion in [#10522](https://github.com/gfx-rs/wgpu/issues/10522). He asks for the queue-family transfer as its own PR, which also covers the existing DMA-buf imports, external textures and maybe Firefox swapchain textures.
 - **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
 - **CI:** green
 - **Summary:** Adds `wgpu::Device::import_dmabuf_texture(fd, &DmabufTextureDescriptor)` (Linux, Vulkan, no `unsafe`), which imports one linear DMA-buf plane as a `TEXTURE_BINDING | COPY_SRC` texture in one of six formats. wgpu-core checks the fd through `/proc/self/fd` and `/proc/self/fdinfo`, the format, the size and the plane bounds. wgpu-hal checks the modifier list, `vkGetPhysicalDeviceImageFormatProperties2` and the image size against `lseek(SEEK_END)`. A new `TextureOwnership::Foreign` makes each command buffer acquire the texture from `VK_QUEUE_FAMILY_FOREIGN_EXT` in its Transit pass and release it in an extra command buffer after it. Also enables `VK_EXT_queue_family_foreign` when supported, changes the hal `texture_from_dmabuf_fd` to return `ImportTextureError`, and adds the hal counter `queue_family_transfers`. 9 GPU tests use udmabuf and skip without `/dev/udmabuf`.
 - **Findings:**
-  1. [high, design] `wgpu-core/src/device/dmabuf.rs:131-136` The safe API takes an fd whose memory another process or device can write at any time. The PR says a concurrent write gives a "torn image, never undefined behaviour", because no Rust reference points into the memory. But the foreign acquire is only defined if the producer released the image; wgpu cannot check this, and a concurrent producer write while the GPU reads is a data race on the memory that wgpu cannot prevent. wgpu's mapping API exists to prevent this class of hazard. This agrees with inner-daemons' comment. If a maintainer agrees that this is not safe, the API must become `unsafe` or change to the hook that inner-daemons suggests. (From code.)
-  2. [medium] `wgpu-hal/src/vulkan/device.rs` `texture_from_dmabuf_fd` changes the contract of an existing unsafe hal API. It now fails without `VK_EXT_queue_family_foreign` and with an instance older than Vulkan 1.1, accepts only modifiers with `drm_format_modifier_plane_count == 1`, and its safety section now requires the caller to acquire from `QueueFamily::Foreign` before each use. Existing hal callers get new errors and a new obligation. The CHANGELOG mentions only the new error type. (From code.)
+  1. [high, design] `wgpu-core/src/device/dmabuf.rs:131-136` The safe API takes an fd whose memory another process or device can write at any time. The PR says a concurrent write gives a "torn image, never undefined behaviour", because no Rust reference points into the memory. But the foreign acquire is only defined if the producer released the image; wgpu cannot check this, and a concurrent producer write while the GPU reads is a data race on the memory that wgpu cannot prevent. wgpu's mapping API exists to prevent this class of hazard. inner-daemons and andyleiserson agree. The API must become `unsafe` or change to the hook that they suggest. (From code.)
+  2. [medium] `wgpu-hal/src/vulkan/device.rs` `texture_from_dmabuf_fd` changes the contract of an existing unsafe hal API. It fails without `VK_EXT_queue_family_foreign` and with an instance older than Vulkan 1.1, accepts only modifiers with `drm_format_modifier_plane_count == 1`, and its safety section requires the caller to acquire from `QueueFamily::Foreign` before each use. Existing hal callers get new errors and a new obligation. The CHANGELOG mentions only the new error type. (From code.)
   3. [medium] Conflict with [#10629](https://github.com/gfx-rs/wgpu/issues/10629) (multi-planar DMA-buf import): both rewrite `texture_from_dmabuf_fd` and add a `wgpu_hal::vulkan::ImportTextureError` with different variants and different signatures ([#10629](https://github.com/gfx-rs/wgpu/issues/10629): `plane_layouts: &[DmaBufPlaneLayout], alias: bool`; this PR: `stride, offset`). The `plane_count == 1` check in this PR's `dmabuf_import_extent` would reject [#10629](https://github.com/gfx-rs/wgpu/issues/10629)'s multi-plane modifiers if both land as written. The description says "either can rebase on the other"; that is a real rework, not a text merge. (From code.)
   4. [low] `wgpu-core/src/command/mod.rs:1088` and `wgpu-core/src/device/queue.rs:1823` For every command buffer of every user, `foreign::acquire` and `foreign::used` walk all used textures to look for foreign ones. This is a cost on the hot submit path for a feature that few users use. A device-level "has foreign textures" flag would remove it.
   5. [low] The texture is created in `UNDEFINED` layout, and the tracker starts at `FOREIGN_RESTING` (`GENERAL`), so the first acquire barrier has `oldLayout = GENERAL`. The description cites VUID-VkImageMemoryBarrier-srcQueueFamilyIndex-12332 for this and says the sync validation layer reports nothing. I did not check that VUID.
   6. [low] The description says 10 tests; `dmabuf_import.rs` lists 9. CI has no `/dev/udmabuf`, so CI runs only the refusal paths.
   7. [low] Agent disclosure: "This PR was automatically created by an Agent" and "The description was automatically written by an Agent" are checked. "I self-reviewed and fully understand this PR" is not checked ("[the owner ticks this]"). As submitted, this is a fully agentic PR, which the repository does not allow.
-- **To land:** maintainers decide on safe vs unsafe vs a hook in `create_texture_from_hal`; the author ticks the self-review box; then rework to the decided shape, coordinated with [#10629](https://github.com/gfx-rs/wgpu/issues/10629).
-- **Move-along action:** cwfitzgerald confirms inner-daemons' position on the safety claim, so the author does not rework in the wrong direction.
-- **Depth:** full (GPU test bodies skimmed)
+- **Relation to other PRs:** [#10629](https://github.com/gfx-rs/wgpu/issues/10629) (conflict, finding 3). [#10304](https://github.com/gfx-rs/wgpu/issues/10304) holds the `create_texture_from_hal` sketch that andyleiserson suggests as the base.
+- **To land:** the author accepts the direction of inner-daemons and andyleiserson, or argues against it; the author ticks the self-review box; then a rework to an `unsafe` API or a hook in `create_texture_from_hal`, with the queue-family transfer as its own PR, coordinated with [#10629](https://github.com/gfx-rs/wgpu/issues/10629).
+- **Move-along action:** none for the maintainer now. If the author does not answer, ask whether they will split out the queue-family transfer as andyleiserson suggests.
+- **Depth:** full on 2026-11-30 (GPU test bodies skimmed). Conversation checked on 2026-12-04.
 
 #### [#11133](https://github.com/gfx-rs/wgpu/issues/11133): [hal vulkan] Work around Mali r20 zero-sized dispatch, depth-stencil layout and workgroup limit bugs ([@matthargett](https://github.com/matthargett))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-27.
-- **Waiting:** 3 days, since 2026-11-27 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-28.
+- **Waiting:** 7 days, since 2026-11-27 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; Three small, separate driver workarounds that fix device loss and hangs on Mali-G52 and Adreno 540 phones, with one workaround-bit clash to fix.
+- **Effort:** medium; Three small, separate driver workarounds that fix device loss and hangs on Mali-G52 and Adreno 540 phones, with one workaround-bit clash to fix.
 - **Waiting on:** maintainer. No maintainer reply and no reviewer since 2026-11-27.
 - **Last activity:** 2026-11-28, matthargett, last update of the PR body.
 - **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
@@ -1992,10 +2025,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11135](https://github.com/gfx-rs/wgpu/issues/11135): [hal vulkan] Fail the pipeline, not the device, when the driver rejects it ([@matthargett](https://github.com/matthargett))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI red (2 failed); last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (author pushed after the last review contact). Last review contact: 2026-11-29, inner-daemons, comment.
+- **State (2026-12-04):** ready; mergeable; CI red (2 failed); last update 2026-11-29.
+- **Waiting:** 5 days, since 2026-11-29 (author pushed after the last review contact). Last review contact: 2026-11-29, inner-daemons, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; A driver that rejects a valid pipeline loses the whole device on Vulkan, and the fix changes error behavior in Vulkan, DX12 and deno_webgpu with a CI fix to do.
+- **Effort:** medium; A driver that rejects a valid pipeline loses the whole device on Vulkan, and the fix changes error behavior in Vulkan, DX12 and deno_webgpu with a CI fix to do.
 - **Waiting on:** author (fix Windows clippy); inner-daemons (review requested 2026-11-29).
 - **Last activity:** 2026-11-29, matthargett, replies to bherbruck (logging split out to [#11172](https://github.com/gfx-rs/wgpu/issues/11172)) and to inner-daemons (other backends already fail only the pipeline; a DX12 commit was added).
 - **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
@@ -2013,14 +2046,97 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Move-along action:** ask the author to fix the dead-code error, then ping inner-daemons, who agreed that pipeline rejection should fail only the pipeline.
 - **Depth:** full
 
+#### [#11213](https://github.com/gfx-rs/wgpu/issues/11213): Vulkan: tune bindless descriptor pool sizing and proactive reset ([@dragossusi](https://github.com/dragossusi))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-03.
+- **Waiting:** 1 day, since 2026-12-03 (the author replied after the last review contact). Last review contact: 2026-12-03, JMS55, comment.
+- **Verdict:** Needs a bit of work
+- **Effort:** medium; a real review of about 150 lines of descriptor pool logic, and a maintainer must accept a speed cost for bursts of large bindless bind groups.
+- **Waiting on:** maintainer. JMS55 asked about desktop performance; the author answered with a benchmark. No reviewer is assigned.
+- **Last activity:** 2026-12-03, dragossusi, comment: a benchmark on an RX 6650 XT (RADV). Standard bind groups and single large bindless sets are flat or faster. Bursts of 32 or 64 live 512-descriptor bindless sets are 50-60% slower (about +3.5 µs for each operation). On 2026-12-03 he also merged trunk and added unit tests.
+- **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
+- **CI:** green
+- **Summary:** A follow-up to [#10264](https://github.com/gfx-rs/wgpu/issues/10264) (in trunk) in `wgpu-hal/src/vulkan/descriptor.rs`. For `UPDATE_AFTER_BIND` buckets with more than 256 descriptors per set, pools hold 4 to 32 sets, not 64 to 512. After a fragmented pool is retired, the new fallback pool gets the minimum capacity. Each pool counts its allocations since the last reset, and `free` resets an empty pool after a full capacity of allocations, so drivers such as Mali do not reach the fragmentation failure. The last empty pool is kept as a standby when its capacity is 16 or less and the bucket has 2 pools or fewer. The author says that it fixes his Bevy game on a MediaTek Dimensity 8300; there is no linked issue.
+- **Findings:**
+  1. [medium, design] `wgpu-hal/src/vulkan/descriptor.rs:8-24` The smaller pools trade speed for memory. The author's benchmark shows bursts of 32 to 64 large bindless sets at 50-60% slower on RADV. The PR gives no memory or device-loss numbers for the mobile driver that it fixes, and no issue explains the original failure. A maintainer must decide if the trade is acceptable, and the author should add the failure and the device data to the description.
+  2. [low] `wgpu-hal/src/vulkan/descriptor.rs:360-388` The `will_destroy_this_pool` check is consistent with the destroy check at the end of `free` (from code). For a fragmented last pool, the PR skips the reset and destroys the pool with a contribution of 0. Otherwise it resets the pool, adds its capacity to `available_sets`, and the destroy check sees the same headroom as before. A proactive reset happens only when `available == capacity`, so no live set is freed.
+  3. [low] `wgpu-hal/src/vulkan/descriptor.rs:225-240,309` After a fragmented pool is retired, the fallback pool uses `min_sets` for all buckets, not only bindless ones. A standard bucket that hits fragmentation now gets 64-set pools, where trunk gave a pool sized by `allocated_sets` (up to 512). The description mentions this.
+  4. [low] Tests: two unit tests cover `pool_set_bounds` and `should_destroy_last_pool`. Nothing tests the proactive reset or the fragmented fallback; these need a driver that fragments.
+  5. [low] No CHANGELOG entry. The checklist comment calls the change internal tuning, but it changes memory use and fixes a failure on a mobile driver.
+  6. [low] PR template: "I self-reviewed and fully understand this PR" is not checked. "The description was automatically written by an Agent" is checked; "This PR was automatically created by an Agent" is not. "LLM Use?" mentions only the description. The Testing section is empty (only the template comment). The 2026-12-03 comments paste an "LLM analysis" and a benchmark log that looks like agent output.
+- **To land:** a maintainer accepts the bindless pool sizes; the author checks the self-review box, fills in Testing and the original failure, and adds a CHANGELOG line; a member approves.
+- **Move-along action:** Ask a Vulkan reviewer (inner-daemons or teoxoy) to decide on the burst slowdown and to review, and ask the author to complete the template.
+- **Depth:** full
+
+#### [#11217](https://github.com/gfx-rs/wgpu/issues/11217): Vulkan: leave debug utils off when the driver does not return their device commands ([@Jaltaire](https://github.com/Jaltaire))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI red (1 failed); last update 2026-12-03.
+- **Waiting:** 1 day, since 2026-12-03 (no review contact; opened). Last review contact: none.
+- **Verdict:** Needs a bit of work
+- **Effort:** low; a small, correct diff with unit tests, but a maintainer must decide on the agent disclosure.
+- **Waiting on:** maintainer, for a first review and a decision on the agent policy.
+- **Last activity:** 2026-12-03, Jaltaire, commit that fills in the PR number in the changelog.
+- **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
+- **CI:** red: `cargo-deny advisories` fails because `pin-project-lite 0.2.17` in `Cargo.lock` is yanked. The PR does not touch `Cargo.lock`; [#11065](https://github.com/gfx-rs/wgpu/issues/11065) fails the same way. Infrastructure.
+- **Summary:** With `InstanceFlags::DEBUG`, wgpu-hal loads the `VK_EXT_debug_utils` device commands with `ext::debug_utils::Device::new`. When `vkGetDeviceProcAddr` returns null, ash installs a stand-in that panics in an `extern "system"` function, so the process aborts at the first object name. An Adreno 730 driver (0615.37, Android 13) does this, so every debug build aborts at device creation. The PR asks `vkGetDeviceProcAddr` for the four commands that the back end calls. If one is null, it logs a warning and leaves `debug_utils` off for that device.
+- **Findings:**
+  1. [medium, process] PR template: "LLM Use?" says that an agent (Claude) found the cause, wrote the fix and the tests, ran the checks, wrote the description and opened the PR. Both agent boxes ("automatically created by an Agent" and "description was automatically written by an Agent") are not checked, which contradicts that text. The description ends with the Claude Code footer. "I self-reviewed and fully understand this PR" is checked. The repository does not allow fully agentic PRs, so a maintainer must decide if this PR can continue.
+  2. [low] `wgpu-hal/src/vulkan/adapter.rs:3923-3928` The list holds the four commands that the back end calls: `cmd_insert/begin/end_debug_utils_label` in `command.rs:1074-1089` and `set_debug_utils_object_name` in `device.rs:68`. No other device-level debug utils command is called (from code). The check runs in the shared device-open path, so it also covers devices from `device_from_raw`.
+  3. [low] The fallback turns off labels and object names on the affected driver. The description suggests a later fallback to `vkGetInstanceProcAddr` that keeps labels; it is not tried.
+  4. [low] Tests: three unit tests cover the pure helper. No CI driver has the fault; the author tested on the affected phone with wgpu 30.0.1.
+  5. [low] Related: [#10979](https://github.com/gfx-rs/wgpu/issues/10979) (Adreno 540, instance creation fails with `VK_EXT_debug_utils`) is a different fault on the same driver family. The two PRs do not touch the same code.
+- **To land:** a maintainer decision on the agent disclosure (and the author corrects the boxes); a review; the `cargo-deny` failure is fixed on trunk.
+- **Move-along action:** Decide if the agent-written PR can continue under the policy; if yes, ask the author to check the agent boxes and request a Vulkan review.
+- **Depth:** full
+
+#### [#11226](https://github.com/gfx-rs/wgpu/issues/11226): refactor(vulkan): Use a single relay semaphore ([@andyleiserson](https://github.com/andyleiserson))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-03.
+- **Waiting:** 1 day, since 2026-12-03 (no review contact; opened). Last review contact: none.
+- **Verdict:** Needs a bit of work
+- **Effort:** low; a 110-line mechanical diff that removes a driver workaround, plus a CHANGELOG move.
+- **Waiting on:** maintainer, for a review. The author asks to hold the merge for now.
+- **Last activity:** 2026-12-03, andyleiserson, opened the PR.
+- **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
+- **CI:** green
+- **Summary:** The Vulkan queue used two binary relay semaphores, in turn, to order submissions. This was a workaround for Mesa ANV bug 5508, which Mesa 22.0 fixed. The PR replaces `RelaySemaphores` with `RelaySemaphore`: one binary semaphore that each submission waits on (except the first) and signals. It also updates the `Queue::submit` docs, the DXGI swapchain comment and `known_driver_issues.rs`.
+- **Findings:**
+  1. [low] `wgpu-hal/src/vulkan/mod.rs:1603,1675` The PR sets `active` only after `vkQueueSubmit` succeeds and holds the mutex across the submit (from code). Trunk advanced the semaphore state before the submit, so a failed submit (for example from `signal_fence.maintain`) made the next submit wait on a semaphore that nothing signals. The PR fixes this as a side effect. The description does not mention it.
+  2. [low] `wgpu-hal/src/vulkan/mod.rs:1603-1612` A submission that waits on and signals the same binary semaphore is valid: the wait executes before the signal (from code and the spec order of semaphore operations). The GPU tests run with validation layers on CI and pass. No test covers ANV before Mesa 22.0; that is the intended loss.
+  3. [low] `CHANGELOG.md:45` The entry is under a new heading "For v32 - Changes - Vulkan" at the top of Unreleased, not in the standard sections. The author says that it must move before the merge.
+  4. [low] `wgpu/src/documentation/internals/known_driver_issues.rs:45-47` The text names the `wgpu-hal` versions that had the workaround ("0.11.5 to 0.31.x"). This must match the version that first ships without it.
+  5. [low] PR template: "LLM Use?" says that an LLM drafted the change. "I self-reviewed and fully understand this PR" is checked. The template has no agent boxes.
+- **To land:** a review; the author moves the CHANGELOG entry to the correct section and checks the version text in `known_driver_issues.rs`; a member approval.
+- **Move-along action:** Review it now and tell the author when to move the CHANGELOG entry and merge.
+- **Depth:** full
+
+#### [#11227](https://github.com/gfx-rs/wgpu/issues/11227): vulkan: query descriptor indexing features on Vulkan 1.2 devices without the extension name ([@SmurfCat1234](https://github.com/SmurfCat1234))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-04.
+- **Waiting:** 0 days, since 2026-12-04 (the author did nothing after the last review contact). Last review contact: 2026-12-04, JMS55, review approved.
+- **Verdict:** Land as is
+- **Effort:** low; a 6-line fix that one review can land.
+- **Waiting on:** maintainer, for a member approval. JMS55 (COLLABORATOR) approved, and GitHub still says `REVIEW_REQUIRED`.
+- **Last activity:** 2026-12-04, JMS55, approved with no comment.
+- **Approvals:** JMS55 (COLLABORATOR). GitHub says `REVIEW_REQUIRED`, so a member approval is necessary.
+- **CI:** green
+- **Summary:** wgpu-hal chained `VkPhysicalDeviceDescriptorIndexingFeatures` into the features query only when the device lists `VK_EXT_descriptor_indexing`. A Vulkan 1.2+ driver that has descriptor indexing only as core (the Android emulator's gfxstream) then reports no `TEXTURE_BINDING_ARRAY` or related features. The PR uses the same condition as the properties query: `device_api_version >= 1.2` or the extension is listed.
+- **Findings:**
+  1. [low] `wgpu-hal/src/vulkan/adapter.rs:2259-2263` The new condition matches `supports_descriptor_indexing` for the properties query (`adapter.rs:2071-2073`). On 1.2+ the extension is not enabled, because the extension push is in the `device_api_version < 1.2` block (`adapter.rs:1408-1426`), and the features struct is chained at device creation, which is valid for core 1.2. Correct (from code).
+  2. [low] No test; CI has no driver that omits the extension name. The author tested on the Android emulator with gfxstream.
+  3. [low] PR template: both agent boxes are checked ("automatically created by an Agent" and "description was automatically written by an Agent"). "LLM Use?" says that Claude found the cause and wrote the patch, the CHANGELOG line and the description, and that the author reviewed and tested it. "I self-reviewed and fully understand this PR" is checked. A maintainer must decide if this is acceptable under the agent policy.
+- **To land:** a maintainer accepts the agent disclosure; a member approves.
+- **Move-along action:** Approve and merge it if the agent disclosure is acceptable.
+- **Depth:** full
+
 ## GLES, DX12, present and platform
 
 #### [#10515](https://github.com/gfx-rs/wgpu/issues/10515): Fix support for Emscripten (v6.0.10+) by making it use `web-sys` ([@almarklein](https://github.com/almarklein))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; mergeable; CI red (4 failed); last update 2026-10-27.
-- **Waiting:** 34 days, since 2026-10-27 (no author action after the last review contact). Last review contact: 2026-10-27, ErichDonGubler, review changes_requested.
+- **State (2026-12-04):** ready; mergeable; CI red (4 failed); last update 2026-10-27.
+- **Waiting:** 38 days, since 2026-10-27 (no author action after the last review contact). Last review contact: 2026-10-27, ErichDonGubler, review changes_requested.
 - **Verdict:** Needs a lot of work
-- **Release:** effort high; importance low; CI is red from the PR and the author is inactive.
+- **Effort:** high; CI is red from the PR and the author is inactive.
 - **Waiting on:** author. grovesNL (2026-10-07) proposed option 1: make Emscripten identical to `wasm32-unknown-unknown` for both WebGL and WebGPU, which needs a small glow change. The author agreed on 2026-10-09 to "have a stab" and has not pushed since 2026-10-07.
 - **Last activity:** 2026-10-27, ErichDonGubler, changed their approval to CHANGES_REQUESTED because CI is red. 10 days. (andyleiserson dequeued the PR from Mergify on 2026-10-16.)
 - **Approvals:** ErichDonGubler approved on 2026-10-05 and replaced the approval with CHANGES_REQUESTED on 2026-10-27.
@@ -2032,23 +2148,23 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   3. [low] `wgpu/Cargo.toml` `cfg(all(target_family = "wasm" ))` has a stray `all(` and space. It should be `cfg(target_family = "wasm")`.
   4. [low] There is no CI coverage that builds for Emscripten 6.0.10+ with wasm-bindgen. Only a link to an external PoC repo exists.
 - **To land:** implement option 1 (with any needed glow change), make all CI green, and get a re-review.
-- **Move-along action:** ping author. Ask whether they plan option 1. If not, close it in favour of a maintainer or community PR (DouglasDwyer has a prototype branch; grovesNL prototyped option 1).
+- **Move-along action:** ping author. Ask whether they plan option 1. If not, close it in favor of a maintainer or community PR (DouglasDwyer has a prototype branch; grovesNL prototyped option 1).
 - **Depth:** full
 
 #### [#10775](https://github.com/gfx-rs/wgpu/issues/10775): feat(hal/dx12): Extension to restrict enumeration to a specific adapter LUID ([@andyleiserson](https://github.com/andyleiserson))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (no author action after the last review contact). Last review contact: 2026-11-30, teoxoy, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-30.
+- **Waiting:** 4 days, since 2026-11-30 (the author did nothing after the last review contact). Last review contact: 2026-11-30, teoxoy, comment.
 - **Verdict:** Needs a bit of work (a design decision is open; the code is in good shape)
-- **Release:** effort high; importance normal; It sets the pattern for all future backend extensions and the reviewers do not agree on the safety mechanism yet, and it is a feature for a small audience (DX12 multi-GPU, mainly Firefox).
-- **Waiting on:** andyleiserson and teoxoy, to agree on the safety mechanism (finding 1). teoxoy replied on 2026-11-30 and asked for andyleiserson's view. A maintainer decision can end the discussion. Then a rebase.
-- **Last activity:** 2026-11-30, teoxoy, replied to andyleiserson's comment of 2026-11-25. teoxoy reviewed on 2026-11-23 (COMMENTED). The last push was a rebase on 2026-11-20.
-- **Approvals:** none (review decision `REVIEW_REQUIRED`)
+- **Effort:** high; the PR sets the pattern for all future backend extensions, the reviewers do not agree on the safety mechanism, and the diff is 641 lines in 25 files.
+- **Waiting on:** andyleiserson, to answer the questions of teoxoy from 2026-11-30 about the safety mechanism (finding 1). A maintainer decision can end the discussion. Then a rebase. The PR is assigned to jimblandy and teoxoy.
+- **Last activity:** 2026-11-30, teoxoy, comment: `set` and `remove` are the only methods, `remove` can be safe, and the map is only for hal options, which are unsafe by nature. He does not object to landing as is. No activity after that.
+- **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
 - **CI:** green
 - **Summary:** Lands part of the [#10304](https://github.com/gfx-rs/wgpu/issues/10304) extension API. It adds `wgt::BackendMap`, `BackendAdapterOptionsMap`, an `Extensions<T>` token that is unsafe to construct, `hal::Api::AdapterOptions`, an `options` argument on `hal::Instance::enumerate_adapters`, `dx12::Dx12AdapterOptions { luid }`, and a public `wgpu::Instance::request_adapters(options, extensions)`. A DX12 GPU test covers select-by-LUID and `NotFound` for an unknown LUID. Fixes [#9932](https://github.com/gfx-rs/wgpu/issues/9932).
 - **Findings:**
-  1. [medium] Design decision. teoxoy (2026-11-23) proposes to remove `Extensions<T>` and make `BackendAdapterOptionsMap::set` `unsafe`, or else rename the token to `BackendExtensions`. andyleiserson (2026-11-25) lists risks of an unsafe `set`: a later mutating method that is not marked unsafe; whether `remove` must be unsafe; parameterizations that are fully safe. He accepts either choice. teoxoy (2026-11-30) answers that `set` and `remove` are the only methods, that `remove` is safe, and that the map is only for hal options, which are unsafe by nature. He does not object to landing as is. This sets the pattern for [#10304](https://github.com/gfx-rs/wgpu/issues/10304) and [#4067](https://github.com/gfx-rs/wgpu/issues/4067), so decide it before merge.
-  2. [low-medium] `wgpu/src/backend/wgpu_core.rs:882` `request_adapter` passes `options.apply_limit_buckets`, where trunk passes `false` (trunk `wgpu_core.rs:850`). This fixes a separate bug: trunk ignores the user's `apply_limit_buckets`. It changes the adapter limits for users who set it, has no changelog entry, and is not related to the LUID filter. Make it a separate commit with its own changelog entry.
+  1. [medium] Design decision. teoxoy (2026-11-23) proposes to remove `Extensions<T>` and make `BackendAdapterOptionsMap::set` `unsafe`, or else rename the token to `BackendExtensions`. andyleiserson (2026-11-25) lists risks of an unsafe `set`: a later mutating method that is not marked unsafe; whether `remove` must be unsafe; parameterizations that are fully safe. He accepts either choice. teoxoy (2026-11-30) answers each point and does not object to landing as is. This sets the pattern for [#10304](https://github.com/gfx-rs/wgpu/issues/10304) and [#4067](https://github.com/gfx-rs/wgpu/issues/4067), so decide it before merge.
+  2. [medium] `wgpu/src/backend/wgpu_core.rs:882` `request_adapter` passes `options.apply_limit_buckets`, where trunk passes `false` (trunk `wgpu_core.rs:850`). This fixes a separate bug: trunk ignores the user's `apply_limit_buckets`. It changes the adapter limits for users who set it, has no changelog entry, and is not related to the LUID filter. Make it a separate commit with its own changelog entry. From code.
   3. [low] The changelog entry covers only the LUID filter. It does not mention `wgpu::Instance::request_adapters`, `wgpu::Extensions`, `BackendAdapterOptionsMap`, or the breaking `hal::Instance::enumerate_adapters` signature.
   4. [low] `wgpu-types/src/backend.rs:298, 306` `BackendMap::get` and `remove` call `downcast_ref::<T>().unwrap()` and `downcast::<T>().unwrap()`. `__backend_map_private` is `pub` (`backend.rs:235`), so a downstream crate can implement the sealed traits for its own type with the DX12 key and make `request_adapters` panic. This needs deliberate misuse and `unsafe { Extensions::new(..) }`. It is a panic, not UB.
   5. [low] `wgpu-hal/src/lib.rs:693` The doc on `Api::AdapterOptions` names `request_adapter_ext`, which does not exist.
@@ -2056,14 +2172,14 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   7. [low] `wgpu-types/src/backend.rs:387, 477` `backend_type!` is `#[macro_export]` (public API), but nothing uses it. Its doc example names `wgt::BackendDeviceOptions`, which does not exist. The `BackendMap` doc (`backend.rs:275`) says that `SomeTrait` "is implemented by the value type for each backend", which is not true for `BackendAdapterOptions`.
 - **To land:** a decision on the token or an unsafe `set`; a split of the `apply_limit_buckets` change; changelog entries for the new public API; a fix for the stale doc references; a rebase; a member approval.
 - **Move-along action:** Tell andyleiserson and teoxoy which safety mechanism to use (dedicated token or unsafe `set`), so that the thread can close.
-- **Depth:** targeted (the commits of 2026-11-20 have author dates from September to November 2026, so the push is a rebase. Checked every old finding at the new head. Read the new review thread in full. Did not read the full diff again.)
+- **Depth:** targeted (no new code after the review of 2026-11-30. Read the comments after that date; there are none. Findings and **Reviewed** are from 2026-11-30.)
 
 #### [#10778](https://github.com/gfx-rs/wgpu/issues/10778): Make `wayland-sys`'s `dlopen` feature togglable ([@HigherOrderLogic](https://github.com/HigherOrderLogic))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; mergeable; CI red (15 failed); last update 2026-10-29.
-- **Waiting:** 32 days, since 2026-10-29 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI red (15 failed); last update 2026-11-18.
+- **Waiting:** 36 days, since 2026-10-29 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a lot of work
-- **Release:** effort high; importance low; It breaks the macOS, iOS and Android builds as written.
+- **Effort:** high; It breaks the macOS, iOS and Android builds as written.
 - **Waiting on:** maintainer: decide if the feature is wanted. No maintainer has replied. Then the author fixes CI.
 - **Last activity:** 2026-10-29, HigherOrderLogic, opened the PR. 8 days.
 - **Approvals:** none
@@ -2078,35 +2194,12 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Move-along action:** decide whether wgpu should offer compile-time libwayland linking at all. If yes, ping the author with the "dlopen stays default at the hal level" constraint. If no, close it with that reason.
 - **Depth:** full
 
-#### [#10866](https://github.com/gfx-rs/wgpu/issues/10866): Detach GLES renderbuffers when reusing draw framebuffers ([@shtse8](https://github.com/shtse8))
-- **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (no author action after the last review contact). Last review contact: 2026-11-30, teoxoy, comment.
-- **Verdict:** Needs a bit of work
-- **Release:** effort low; importance low; One small test fix, a changelog entry and a rebase are left, and the fix is an Android Emulator GLES workaround.
-- **Waiting on:** author (shtse8): fix the compile error of the test in the merge queue run (see CI), then a new queue request. teoxoy (assigned) asked on 2026-11-30 "could you address the issue?".
-- **Last activity:** 2026-11-30, teoxoy (MEMBER), comment asking the author to address the issue. 2026-11-23, teoxoy approved and queued the PR (`@Mergifyio queue`); Mergify removed it from the queue with reason `CHECKS_FAILED`.
-- **Approvals:** teoxoy (MEMBER), 2026-11-23. Review decision APPROVED.
-- **CI:** the checks on the PR head are green, because the PR head has not been tested with current trunk. The Mergify queue run (draft PR [#11100](https://github.com/gfx-rs/wgpu/issues/11100), stacked on [#10980](https://github.com/gfx-rs/wgpu/issues/10980)) failed 6 jobs: Clippy Android aarch64, Clippy OpenHarmony aarch64, Clippy WebAssembly, MSRV Minimal Versions, Test Linux x86_64, Test Windows x86_64. I read the log of Clippy Android aarch64: error E0063, missing field `texture_binding_view_dimension` in the `TextureDescriptor` at `tests/tests/wgpu-gpu/framebuffer_reuse.rs:30`. I checked that the test file at the PR head has no such field. The PR caused it (the PR's own test is out of date with trunk). I did not read the logs of the other 5 jobs. They compile the same test crate, so the same error is the likely cause.
-- **Summary:** When the GLES queue reuses its draw framebuffer, it now also calls `glFramebufferRenderbuffer(..., 0)` for the depth-stencil slot and every color slot, not only `glFramebufferTexture2D(..., 0)`. The Android Emulator guest GL client tracks texture and renderbuffer attachments separately, so a stale multisampled renderbuffer gives `GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE`. Adds a GPU regression test that goes from a 4x MSAA pass to single-sampled passes.
-- **Findings:**
-  1. [medium] `tests/tests/wgpu-gpu/framebuffer_reuse.rs:30` The `TextureDescriptor` literal has no `texture_binding_view_dimension` field, so the test crate does not compile against current trunk (merge queue run, see CI). Add `texture_binding_view_dimension: None` and rebase.
-  2. [low] `wgpu-hal/src/gles/queue.rs:1143-1172` The workaround runs on every render pass on every GL driver: one extra call for depth-stencil and one for each of `max_color_attachments` (typically 8). It is spec-legal and cheap, but it is an emulator workaround that is not gated. Consider detaching only the slots that the previous pass attached, or accept the cost knowingly.
-  3. [low] `tests/tests/wgpu-gpu/framebuffer_reuse.rs` The test does not reproduce the bug on CI drivers (Mesa llvmpipe, Metal and others accept texture-only detach), so it passes with and without the fix. It is still a useful smoke test. The author says this in the description.
-  4. [low] No CHANGELOG entry for a user-visible GLES fix (Android Emulator).
-  5. [low] `tests/tests/wgpu-gpu/framebuffer_reuse.rs:16-28` The `ShaderModuleDescriptor` literal is not indented by rustfmt (rustfmt skips it because of the long string literal). Cosmetic.
-  6. [low] The description omits the template's "LLM Use?" section and the checklist, so there is no agent disclosure.
-  7. [info] The Mac job failure of 2026-11-06 (`wait_on_submission_with_timeout`, a timing flake on Metal) does not show on the current head.
-- **To land:** fix the test field and rebase; add a CHANGELOG entry; ask for the "LLM Use?" section; then queue again (teoxoy approved already).
-- **Move-along action:** none for you. teoxoy has the PR. Wait for the author, then re-queue.
-- **Depth:** full (2026-11-13). The test field was checked on 2026-11-30.
-
 #### [#10981](https://github.com/gfx-rs/wgpu/issues/10981): Prefer an 8-bit-per-channel EGL config when choosing the GLES framebuffer configuration ([@Victorbs-01](https://github.com/Victorbs-01))
 - **Reviewed:** 2026-11-18
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-18.
-- **Waiting:** 12 days, since 2026-11-18 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-18.
+- **Waiting:** 16 days, since 2026-11-18 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; It has no review, and it can change the EGL config order on all EGL platforms.
+- **Effort:** medium; It has no review, and it can change the EGL config order on all EGL platforms.
 - **Waiting on:** maintainer (first review; policy decision on an agent-written PR).
 - **Last activity:** 2026-11-18, Victorbs-01, opened the PR.
 - **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
@@ -2117,16 +2210,16 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   2. [low] `wgpu-hal/src/gles/egl.rs:167-170` The `_ =>` arm also catches an `Err` from the 8-bit request and retries without a log. The original request then logs its own error, so the effect is small.
   3. [low] No automated test. The description says "Lavapipe control run on the same emulator image: no behavior change", but Lavapipe is a Vulkan driver and does not use this EGL code.
   4. [low] Agent disclosure: both "automatically created by an Agent" and "description was automatically written by an Agent" are checked. "LLM Use?" says an agent wrote the code and the description, and the human reviewed and approves it. The self-review box is checked. First-time contributor. A maintainer must decide if this is within the policy on agentic PRs.
-- **To land:** a policy decision on agent authorship; an answer on the 10-bit config ordering. Can land before the release only if both are settled this week.
+- **To land:** a policy decision on agent authorship; an answer on the 10-bit config ordering.
 - **Move-along action:** ask the author about configs with more than 8 bits per channel on desktop Mesa.
 - **Depth:** full (two-file diff)
 
 #### [#11038](https://github.com/gfx-rs/wgpu/issues/11038): Keep surface contents between presents and report buffer age (DX12 dirty rects) ([@AhmiDarrow](https://github.com/AhmiDarrow))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-20.
-- **Waiting:** 10 days, since 2026-11-20 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-25.
+- **Waiting:** 14 days, since 2026-11-20 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance low; It adds new public surface API that needs a design decision, a rebase, a Vulkan fix and tests, and it is a new feature with a limited audience.
+- **Effort:** high; It adds new public surface API that needs a design decision, a rebase, a Vulkan fix and tests, and it is a new feature with a limited audience.
 - **Waiting on:** cwfitzgerald (assignee). He must decide on the API. Then the author must rebase and fix the findings.
 - **Last activity:** 2026-11-20, AhmiDarrow, opened the PR with one commit. The PR has no comments and no reviews.
 - **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
@@ -2146,8 +2239,8 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11062](https://github.com/gfx-rs/wgpu/issues/11062): fix(gles): present and use compute shaders with NVIDIA on X11 ([@paulmenzel](https://github.com/paulmenzel))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 13 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
 - **Waiting on:** maintainer (first review, and a choice between this PR and [#11167](https://github.com/gfx-rs/wgpu/issues/11167) for the GL version change). No maintainer has replied.
 - **Last activity:** 2026-11-29, tobdub, comment: on an NVIDIA Jetson with Wayland, the context is 4.6 with this PR, but `eglCreateWindowSurface` fails with `EGL_BAD_ATTRIBUTE` because of `EGL_SINGLE_BUFFER`. [#11181](https://github.com/gfx-rs/wgpu/issues/11181) is the fix for that.
@@ -2162,15 +2255,15 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   5. [low] No automated test; hardware-only reports. The description has no checklist and no agent-disclosure lines. "LLM Use?" says "Assisted by claude-opus-5.5."
 - **To land:** pick this PR or [#11167](https://github.com/gfx-rs/wgpu/issues/11167) for the version change; decide on finding 1; fill in the template checklist with the disclosure; land with [#11181](https://github.com/gfx-rs/wgpu/issues/11181).
 - **Move-along action:** decide to take the version change from this PR and close [#11167](https://github.com/gfx-rs/wgpu/issues/11167), then ask for a PRIME-laptop test or accept the risk.
-- **Release:** effort medium; importance normal; Two hardware-dependent EGL changes that need a maintainer decision, and they fix the GL back end on NVIDIA and Mali Linux, where Vulkan is the usual back end.
+- **Effort:** medium; Two hardware-dependent EGL changes that need a maintainer decision, and they fix the GL back end on NVIDIA and Mali Linux, where Vulkan is the usual back end.
 - **Depth:** full
 
 #### [#11063](https://github.com/gfx-rs/wgpu/issues/11063): feat(dx12, hlsl-out): Support `clip-distances` on DX12 ([@JMS55](https://github.com/JMS55))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-27.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 13 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort medium; importance normal; About 130 lines of new HLSL back-end code and a limit-bucket change need a real review, and the feature has a limited audience.
+- **Effort:** medium; About 130 lines of new HLSL back-end code and a limit-bucket change need a real review, and the feature has a limited audience.
 - **Waiting on:** maintainer. Review requested from ErichDonGubler on 2026-11-21. No review yet.
 - **Last activity:** 2026-11-27, JMS55, merged trunk into the branch.
 - **Approvals:** none.
@@ -2187,10 +2280,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11064](https://github.com/gfx-rs/wgpu/issues/11064): feat(gles, glsl-out): Support `clip-distances` on WebGL2 ([@JMS55](https://github.com/JMS55))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-27.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 13 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort low; importance low; The diff is about 40 lines of code, and WebGL2 with `WEBGL_clip_cull_distance` is a niche target.
+- **Effort:** low; The diff is about 40 lines of code, and WebGL2 with `WEBGL_clip_cull_distance` is a niche target.
 - **Waiting on:** maintainer. Review requested from ErichDonGubler on 2026-11-21. No review yet.
 - **Last activity:** 2026-11-27, JMS55, merged trunk into the branch.
 - **Approvals:** none.
@@ -2205,32 +2298,12 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Move-along action:** Ping ErichDonGubler; ask the author for a manual browser check (Chrome has the extension) if no CI job covers it.
 - **Depth:** full
 
-#### [#11069](https://github.com/gfx-rs/wgpu/issues/11069): [dx12] Free intermediate copy buffers through the allocator ([@fxOne](https://github.com/fxOne))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-25.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
-- **Verdict:** Land as is
-- **Release:** effort low; importance high; The fix is 15 lines with a regression test, and it stops an unbounded GPU memory leak on the default Windows back end for each buffer/texture copy at an unaligned offset.
-- **Waiting on:** a maintainer, since 2026-11-21. No maintainer replied.
-- **Last activity:** 2026-11-25, fxOne, added the regression test that atorcam102 (contributor) suggested.
-- **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
-- **CI:** green.
-- **Summary:** On DX12, a buffer/texture copy at an offset that the device cannot copy from directly goes through an intermediate buffer that the encoder keeps in `intermediate_copy_bufs`. `reset_all` and `Drop` released the `ID3D12Resource` but never returned the gpu-allocator `Allocation`, so the heap space stayed in use until device destruction. The PR frees these buffers through `DeviceAllocationContext::free_resource` in both places. Fixes [#11068](https://github.com/gfx-rs/wgpu/issues/11068).
-- **Findings:**
-  1. [low] `wgpu-hal/src/dx12/command.rs:180` The fix is correct. The resources are freed at the same points as before (`reset_all` and `Drop`), so GPU lifetime does not change; only the allocation is now returned. `free_resource` also corrects the `buffer_memory` counter, which the test checks.
-  2. [low] Without `unrestricted_buffer_texture_copy_pitch_supported`, the alignment is 512 bytes (`wgpu-hal/src/dx12/mod.rs:368`). On such adapters most offsets that are not multiples of 512 leak. With it, only offsets that are not multiples of 4 leak (the test uses offset 2).
-  3. [low] `CHANGELOG.md` The entry links to issue [#11068](https://github.com/gfx-rs/wgpu/issues/11068), not to PR [#11069](https://github.com/gfx-rs/wgpu/issues/11069). Agent fix.
-  4. [low] The PR body has no agent-disclosure section.
-- **To land:** Agent fix: change the CHANGELOG link to the PR. Approve and queue.
-- **Move-along action:** Approve.
-- **Depth:** full
-
 #### [#11071](https://github.com/gfx-rs/wgpu/issues/11071): [hal/dx12] Use native pointer alignment for pipeline stream subobjects ([@Clad3815](https://github.com/Clad3815))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-22.
-- **Waiting:** 8 days, since 2026-11-22 (author pushed after the last review contact). Last review contact: 2026-11-22, sagudev, review commented.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 12 days, since 2026-11-22 (author pushed after the last review contact). Last review contact: 2026-11-22, sagudev, review commented.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; The code change is one line and correct, but it affects only 32-bit Windows, and the PR is fully agentic.
+- **Effort:** medium; The code change is one line and correct, but it affects only 32-bit Windows, and the PR is fully agentic.
 - **Waiting on:** a maintainer, since 2026-11-22 (author reply to sagudev). A maintainer must also decide how to treat a fully agentic PR.
 - **Last activity:** 2026-11-22, Clad3815, restored the synthetic test as sagudev asked and replied to both threads.
 - **Approvals:** none. sagudev (collaborator) commented. A member approval is necessary (`REVIEW_REQUIRED`).
@@ -2251,10 +2324,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11130](https://github.com/gfx-rs/wgpu/issues/11130): hal(dx12): separate transient and general suballocation pools ([@simzy39](https://github.com/simzy39))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-28.
-- **Waiting:** 1 day, since 2026-11-29 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-29.
+- **Waiting:** 5 days, since 2026-11-29 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; It is a memory-use improvement that needs a design decision on two pools for DX12, and no user bug depends on it.
+- **Effort:** medium; It is a memory-use improvement that needs a design decision on two pools for DX12, and no user bug depends on it.
 - **Waiting on:** a maintainer, since 2026-11-26. No maintainer replied.
 - **Last activity:** 2026-11-29, simzy39, edited the description (single commit 219e80584, 2026-11-28).
 - **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
@@ -2272,8 +2345,8 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11137](https://github.com/gfx-rs/wgpu/issues/11137): fix(gles): honor indefinite fence waits ([@woolsen](https://github.com/woolsen))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-27.
-- **Waiting:** 3 days, since 2026-11-27 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-27.
+- **Waiting:** 7 days, since 2026-11-27 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
 - **Waiting on:** maintainer (first review). No maintainer has replied.
 - **Last activity:** 2026-11-27, woolsen, pushed the revised commit eceda7a with unit tests and posted a summary.
@@ -2287,36 +2360,36 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   4. [low] Process: no checklist. "LLM Use?" says an AI assistant drafted it and the author reviewed the diff and reproduced the failure and the fix.
 - **To land:** add a changelog line; one member review.
 - **Move-along action:** review it and ask the author for the changelog line.
-- **Release:** effort low; importance normal; A contained hal change with tests that removes a safe-API panic on the GL back end, which few users run on desktop.
+- **Effort:** low; A contained hal change with tests that removes a safe-API panic on the GL back end, which few users run on desktop.
 - **Depth:** full
 
 #### [#11152](https://github.com/gfx-rs/wgpu/issues/11152): hal(dx12): return allocations when resource creation fails ([@simzy39](https://github.com/simzy39))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI red (2 failed); last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (ready, no review contact). Last review contact: none.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 5 days, since 2026-11-29 (no review contact; marked ready). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; The leak happens only on rare resource-creation failures that wgpu-core validation mostly prevents, and the PR has red CI and a large hand-built test fixture.
-- **Waiting on:** the author, to fix the test that fails in CI.
-- **Last activity:** 2026-11-29, simzy39, force-pushed 6973bf279.
+- **Effort:** medium; a 545-line diff with a 323-line WARP test file, and a maintainer must decide if a hand-built `DeviceShared` fixture is acceptable.
+- **Waiting on:** maintainer, for a first review. No maintainer replied.
+- **Last activity:** 2026-12-02, simzy39, pushed three commits: release the allocation before the error conversion can panic, and harden the tests for CI.
 - **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
-- **CI:** red. "Test Windows x86_64 (attempt 1)" fails, and "Test Windows x86_64" fails because attempt 1 failed. The PR caused it: `dx12::suballocation::warp_resource_tests::placed_native_rejection_releases_the_reservation` panics at `wgpu-hal/src/auxil/dxgi/result.rs:22` ("Placed texture creation failed: The parameter is incorrect"). CI enables `internal_error_panic`, so `into_device_result` panics on `E_INVALIDARG` before the test can check for `DeviceError::Unexpected`.
-- **Summary:** Placed buffer, texture and acceleration-structure creation reserve a gpu-allocator allocation before `CreatePlacedResource`. A failed native call, a success without a resource, or a failed `SetName` returned early and leaked that allocation. The PR returns the allocation on all three paths: `finish_resource_creation` handles the native call, and `release_failed` handles `SetName`. Memory counters change only after full success. It adds three helper unit tests and two WARP tests. Fixes [#11142](https://github.com/gfx-rs/wgpu/issues/11142).
+- **CI:** green
+- **Summary:** Placed buffer, texture and acceleration-structure creation reserve a gpu-allocator allocation before `CreatePlacedResource`. A failed native call, a success without a resource, or a failed `SetName` returned early and leaked that allocation. The PR returns the allocation on all three paths: `finish_resource_creation` handles the native call, and `release_failed` handles `SetName`. Memory counters change only after full success. Fixes [#11142](https://github.com/gfx-rs/wgpu/issues/11142).
 - **Findings:**
-  1. [high] `wgpu-hal/src/dx12/warp_resource_tests.rs` The WARP rejection test fails in CI with `internal_error_panic` (see CI). It must not depend on a native error path that panics under that feature, or it must be gated on the feature. From CI log.
-  2. [medium] `wgpu-hal/src/dx12/warp_resource_tests.rs` The 297-line fixture builds `DeviceShared` and `PrivateCapabilities` by hand. Each new field in those structs breaks it. A maintainer must decide if this cost is acceptable, or if a GPU test through the public API is better. From code.
-  3. [low] `wgpu-hal/src/dx12/suballocation.rs:719` uses `#[path = "warp_resource_tests.rs"]`. The file can go in `dx12/suballocation/` as a plain module.
-  4. [low] The description says all three paths go through one helper, but `SetName` uses a second helper, `release_failed` (`suballocation.rs:185`).
-  5. [low] Policy: "I self-reviewed and fully understand this PR" is not checked. The description was written by an agent; Codex, Claude Code, Muse Wonder and Grok helped.
-- **To land:** Fix the CI failure. Remove `#[path]`. Decide on the test fixture. Rebase against [#11130](https://github.com/gfx-rs/wgpu/issues/11130) if that lands first.
-- **Move-along action:** Ask the author to fix the test under `internal_error_panic` and to make the fixture smaller.
+  1. [medium] `wgpu-hal/src/dx12/warp_resource_tests.rs` The fixture builds `DeviceShared` and `PrivateCapabilities` by hand. Each new field in those structs breaks it. A maintainer must decide if this cost is acceptable, or if a GPU test through the public API is better. From code.
+  2. [low] `wgpu-hal/src/dx12/suballocation.rs:219, 251, 283` The `SetName` failure path is the same 9 lines three times, and `Err::<(), _>(error).into_device_result(..).unwrap_err()` occurs six times in the file. One helper for each would make the diff smaller. From code.
+  3. [low] `wgpu-hal/Cargo.toml:368` adds `wgpu-types` with the `counters` feature as a dev-dependency. Cargo unifies features, so a workspace test build turns on `counters` for every crate in that build, not only for the wgpu-hal tests. The comment says only that dependents do not get it. From code.
+  4. [low] `wgpu-hal/src/dx12/suballocation.rs:791` uses `#[path = "warp_resource_tests.rs"]`. The file can go in `dx12/suballocation/` as a plain module.
+  5. [low] Policy: "I self-reviewed and fully understand this PR" is not checked. The box "The description was automatically written by an Agent" is checked. "LLM Use?" says that Codex, Claude Code, Muse Wonder and Grok helped.
+- **To land:** a decision on the test fixture; remove `#[path]`; optionally merge the duplicated `SetName` paths into one helper; the author checks the self-review box; a member approval. Rebase against [#11130](https://github.com/gfx-rs/wgpu/issues/11130) if that lands first.
+- **Move-along action:** Review the rollback logic and decide on the hand-built WARP fixture.
 - **Depth:** full
 
 #### [#11153](https://github.com/gfx-rs/wgpu/issues/11153): tests: accept usable Suboptimal frames after surface reconfiguration ([@simzy39](https://github.com/simzy39))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-28.
-- **Waiting:** 1 day, since 2026-11-29 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-29.
+- **Waiting:** 5 days, since 2026-11-29 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort low; importance low; It is a four-line test fix for one adapter (Intel Arc on Vulkan) that CI does not hit.
+- **Effort:** low; It is a four-line test fix for one adapter (Intel Arc on Vulkan) that CI does not hit.
 - **Waiting on:** a maintainer, since 2026-11-28. No maintainer replied.
 - **Last activity:** 2026-11-29, simzy39, edited the description.
 - **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
@@ -2330,8 +2403,8 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11167](https://github.com/gfx-rs/wgpu/issues/11167): gles/egl: request the newest desktop GL version ([@tobdub](https://github.com/tobdub))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-29.
+- **Waiting:** 5 days, since 2026-11-29 (ready, no review contact). Last review contact: none.
 - **Verdict:** Close
 - **Waiting on:** maintainer (choose between this PR and [#11062](https://github.com/gfx-rs/wgpu/issues/11062)). The author wrote "Feel free to close this unless you prefer the smaller change."
 - **Last activity:** 2026-11-29, tobdub, edited the description to point at [#11062](https://github.com/gfx-rs/wgpu/issues/11062).
@@ -2344,37 +2417,116 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   3. [low] Process: the checklist has no agent-disclosure lines. "LLM Use?" says Claude Code (Claude Opus 5.5) drafted and tested the change.
 - **To land:** none if [#11062](https://github.com/gfx-rs/wgpu/issues/11062) lands. If the maintainer wants the change split from [#11062](https://github.com/gfx-rs/wgpu/issues/11062), add a changelog line and land this PR instead of [#11062](https://github.com/gfx-rs/wgpu/issues/11062)'s second commit.
 - **Move-along action:** close in favor of [#11062](https://github.com/gfx-rs/wgpu/issues/11062), with thanks; the author offered this.
-- **Release:** effort low; importance low; It duplicates [#11062](https://github.com/gfx-rs/wgpu/issues/11062).
+- **Effort:** low; It duplicates [#11062](https://github.com/gfx-rs/wgpu/issues/11062).
 - **Depth:** full
 
 #### [#11181](https://github.com/gfx-rs/wgpu/issues/11181): gles/egl: request EGL_BACK_BUFFER for Wayland windows ([@tobdub](https://github.com/tobdub))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-30.
+- **Waiting:** 4 days, since 2026-11-30 (no review contact; opened). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Waiting on:** maintainer (first review, and the author asks if the change should apply to all platforms).
+- **Effort:** low; a one-line change that needs a changelog line and one scope decision.
+- **Waiting on:** maintainer, for a first review and an answer to the author's question (Wayland only, or all platforms).
 - **Last activity:** 2026-11-30, tobdub, opened the PR.
-- **Approvals:** none. GitHub says `REVIEW_REQUIRED`.
+- **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
 - **CI:** green
-- **Summary:** wgpu asks for `EGL_RENDER_BUFFER = EGL_SINGLE_BUFFER` for Linux window surfaces. NVIDIA's egl-wayland 1.x accepts only `EGL_BACK_BUFFER`, so `eglCreateWindowSurface` fails with `EGL_BAD_ATTRIBUTE`. The PR asks for `EGL_BACK_BUFFER` for Wayland, as wgpu does on Android, Windows, macOS and ANGLE. Tested with [#11062](https://github.com/gfx-rs/wgpu/issues/11062) on an NVIDIA Jetson with Weston: it presents at 60 Hz.
+- **Summary:** wgpu asks for `EGL_RENDER_BUFFER = EGL_SINGLE_BUFFER` for Linux window surfaces. NVIDIA's egl-wayland 1.x accepts only `EGL_BACK_BUFFER`, so `eglCreateWindowSurface` fails with `EGL_BAD_ATTRIBUTE`. The PR asks for `EGL_BACK_BUFFER` for Wayland, as wgpu does on Android, Windows, macOS and ANGLE. Tested with [#11062](https://github.com/gfx-rs/wgpu/issues/11062) on an NVIDIA Jetson with Weston: it presents at 60 Hz. NVIDIA on Wayland needs both [#11062](https://github.com/gfx-rs/wgpu/issues/11062) and this PR.
 - **Findings:**
-  1. [low] `wgpu-hal/src/gles/egl.rs:1398` from code: the present path draws to `glow::BACK` and calls `eglSwapBuffers` (`egl.rs`, `Surface::present`), which needs a back-buffered surface. So `EGL_BACK_BUFFER` matches what present does, and it is the EGL default for window surfaces. The comment above the attribute ("We don't want any of the buffering done by the driver") does not describe this.
+  1. [low] `wgpu-hal/src/gles/egl.rs:1398` from code: the present path draws to `glow::BACK` and calls `eglSwapBuffers` (`Surface::present`), which needs a back-buffered surface. So `EGL_BACK_BUFFER` matches what present does, and it is the EGL default for window surfaces. The comment above the attribute ("We don't want any of the buffering done by the driver") does not describe this.
   2. [low] No changelog entry for a user-visible fix.
   3. [low] Only NVIDIA on Wayland is tested; Mesa on Wayland is not. The author offers to apply `EGL_BACK_BUFFER` on all platforms. That is a maintainer decision.
   4. [low] Process: the checklist has no agent-disclosure lines. "LLM Use?" says Claude Code (Claude Opus 5.5) drafted and tested it.
-- **To land:** add a changelog line; decide Wayland only or all platforms; land with [#11062](https://github.com/gfx-rs/wgpu/issues/11062).
-- **Move-along action:** answer the author's question (Wayland only is the smaller risk) and ask for a changelog line.
-- **Release:** effort low; importance normal; A one-line change that [#11062](https://github.com/gfx-rs/wgpu/issues/11062) needs to present on NVIDIA with Wayland.
+- **To land:** Agent fix: add a changelog line. Decide Wayland only or all platforms. Land with [#11062](https://github.com/gfx-rs/wgpu/issues/11062).
+- **Move-along action:** Answer the author's question (Wayland only is the smaller risk) and ask for a changelog line.
+- **Depth:** full on 2026-11-30. The head is the same commit (db2c5d3c3) as at that review; each finding was checked again at the head.
+
+#### [#11205](https://github.com/gfx-rs/wgpu/issues/11205): gles: resolve the whole MSAA attachment regardless of the scissor rect ([@Ericky14](https://github.com/Ericky14))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 2 days, since 2026-12-02 (no review contact; opened). Last review contact: none.
+- **Verdict:** Land as is
+- **Effort:** low; a one-line fix with a GPU test and a changelog entry.
+- **Attention:** On GLES, every MSAA render pass that ends with a scissor rect resolves only that rect, which gives wrong output on all GLES drivers.
+- **Waiting on:** maintainer, for a first review.
+- **Last activity:** 2026-12-02, Ericky14, opened the PR with the fix and a changelog commit.
+- **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
+- **CI:** green
+- **Summary:** On GLES, the resolve at the end of a render pass is a `glBlitFramebuffer`, and the scissor test clips it. The last scissor rect of the pass stays enabled until the next `ResetFramebuffer`, so only that rect was resolved and the rest of the resolve target kept old contents. The PR disables the scissor test before the resolve blit. The new GPU test `scissor_test_msaa_resolve` clears a 4x attachment to white, sets a 1x1 scissor rect, and checks the whole resolve target.
+- **Findings:**
+  1. [low] `wgpu-hal/src/gles/queue.rs:1223` from code: disabling the scissor test is safe. `ResetFramebuffer` disables it at the start of the next pass, and `begin_render_pass` pushes a full-size `SetScissor`, which enables it again.
+  2. [low] Process: the description has no "LLM Use?" section and no agent-disclosure lines.
+  3. [low] [#11230](https://github.com/gfx-rs/wgpu/issues/11230) and [#11231](https://github.com/gfx-rs/wgpu/issues/11231) add a changelog line at the same place (end of the GLES bug fixes). The second and third of these PRs to land need a trivial rebase.
+- **To land:** approve and squash.
+- **Move-along action:** Approve and merge.
+- **Depth:** full
+
+#### [#11225](https://github.com/gfx-rs/wgpu/issues/11225): Fix D3D12 debug layer messages being silently dropped ([@beholdnec](https://github.com/beholdnec))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI red (2 failed); last update 2026-12-03.
+- **Waiting:** 1 day, since 2026-12-03 (no review contact; opened). Last review contact: none.
+- **Verdict:** Needs a bit of work
+- **Effort:** medium; the fix is small, but CI is red and a maintainer must decide how to handle 12 tests that fail with D3D12 validation errors.
+- **Waiting on:** maintainer, to decide whether to land with the 12 failures marked as expected failures, or to fix them first. The author asks to merge the PR with the failures.
+- **Last activity:** 2026-12-03, beholdnec, comment: merge even with the failures, because the PR exposes failures that existed before. On 2026-12-04, [#11229](https://github.com/gfx-rs/wgpu/issues/11229) (by the same author) refers to this PR.
+- **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
+- **CI:** red. "Test Windows x86_64 (attempt 1)" has 12 failures on DX12 (WARP), and "Test Windows x86_64" fails because of attempt 1. The PR causes the red CI: the test harness gets the D3D12 validation errors that were dropped before. The failures are the 12 tests in the description: `RENDER_TARGET_OR_DEPTH_STENCIL_RESOUCE_NOT_INITIALIZED` (10 tests, including the `msaa-line` example), `RESOURCE_UNMAP_NOTMAPPED` (`buffer::empty_buffer_read`) and `RESOURCE_BARRIER_BEFORE_AFTER_MISMATCH` (`zero_init::mark_externally_initialized_skips_lazy_clear`).
+- **Summary:** The DX12 vectored exception handler read the debug string from the `ExceptionInformation` array itself (`bytemuck::cast_slice`), not from the pointer in it. So no D3D12 debug-layer message was logged or set the validation canary. The PR reads `ExceptionInformation[1]` as a pointer and `ExceptionInformation[0]` as the length. The bug came in with [#7376](https://github.com/gfx-rs/wgpu/issues/7376) (2025-03-19), which first shipped in v25.
+- **Findings:**
+  1. [medium] CI must be green before merge. Each of the 12 failing tests needs a fix or a DX12 expected failure with a tracking issue. The failures can be real bugs in wgpu (for example the barrier mismatch and the unmap of a buffer that is not mapped). That is a maintainer decision. From CI log.
+  2. [low] `wgpu-hal/src/auxil/dxgi/exception.rs:48` from code: the new reads are correct. The length includes the terminating NUL, and the existing `trim_end_matches("\n\0")` removes it.
+  3. [low] Process: the agent-disclosure lines are not filled in, and there is no "Connections" or "Squash or Rebase?" section. "LLM Use?" says Claude Opus 5.5 helped to find, diagnose and fix the issue.
+- **To land:** a maintainer decision on the 12 failures; then mark them as expected failures (or fix them) so that CI is green; a member approval.
+- **Move-along action:** Decide if the 12 failures become expected failures with issues, and tell the author.
+- **Depth:** full
+
+#### [#11230](https://github.com/gfx-rs/wgpu/issues/11230): fix(gles): refuse a lost WebGL2 context instead of panicking in glow ([@jheising](https://github.com/jheising))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-04.
+- **Waiting:** 0 days, since 2026-12-04 (no review contact; marked ready). Last review contact: none.
+- **Verdict:** Land as is
+- **Effort:** low; a 15-line change with a changelog entry, plus one policy decision on the agent disclosure.
+- **Waiting on:** maintainer, for a first review and a decision on the agent disclosure.
+- **Last activity:** 2026-12-04, jheising, opened the PR and marked it ready.
+- **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
+- **CI:** green
+- **Summary:** glow reads the extensions of a WebGL2 context with `unwrap()`, and panics on a context that is already lost. Safari can give a page a lost context on a quick reload, and the panic leaves an async init unresolved. The PR checks `is_context_lost()` in `create_surface_from_context` (returns an `InstanceError`) and in `enumerate_adapters` (logs a warning and returns no adapters). Related to [#5545](https://github.com/gfx-rs/wgpu/issues/5545).
+- **Findings:**
+  1. [low] Policy: both agent-disclosure boxes are checked ("automatically created by an Agent" and "description automatically written by an Agent"). "LLM Use?" says Claude Code wrote the change and the description, and the author wrote the TL;DR and reviewed the change. The repository does not allow fully agentic PRs; a maintainer must decide if this PR is acceptable.
+  2. [low] No automated test. The check in `enumerate_adapters` was not tested; the author lost the context with `WEBGL_lose_context` before surface creation in Chrome.
+  3. [low] [#11205](https://github.com/gfx-rs/wgpu/issues/11205) and [#11231](https://github.com/gfx-rs/wgpu/issues/11231) add a changelog line at the same place. The second and third of these PRs to land need a trivial rebase.
+- **To land:** a policy decision on the disclosure; approve and squash.
+- **Move-along action:** Decide if the agent-created PR is acceptable; if yes, approve and merge.
+- **Depth:** full
+
+#### [#11231](https://github.com/gfx-rs/wgpu/issues/11231): fix(gles): create depth textures with `NEAREST` filtering ([@jheising](https://github.com/jheising))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-04.
+- **Waiting:** 0 days, since 2026-12-04 (no review contact; marked ready). Last review contact: none.
+- **Verdict:** Needs a bit of work
+- **Effort:** low; a one-line fix that misses two formats, which an agent can add with a test.
+- **Attention:** Under WebGL2, every `textureLoad` from a depth texture returns 0 ([#10878](https://github.com/gfx-rs/wgpu/issues/10878)), which gives wrong output on all hardware.
+- **Waiting on:** maintainer, for a first review and a decision on the agent disclosure.
+- **Last activity:** 2026-12-04, jheising, opened the PR and marked it ready.
+- **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
+- **CI:** green
+- **Summary:** `create_texture` sets `NEAREST` filters for formats that GLES cannot filter, but its match on the sample type missed `TextureSampleType::Depth`. GLES 3.0 treats a depth texture with compare mode `NONE` and `LINEAR` filters as incomplete, so `texelFetch` reads 0. The PR adds `Depth` to the match. Comparison sampling uses the sampler object, so it is not affected. Fixes [#10878](https://github.com/gfx-rs/wgpu/issues/10878).
+- **Findings:**
+  1. [medium] `wgpu-hal/src/gles/device.rs:1294` from code: the match uses `desc.format.sample_type(None, ..)`, which returns `None` for `Depth24PlusStencil8` and `Depth32FloatStencil8` (`wgpu-types/src/texture/format.rs`, the doc says so). So the combined depth-stencil formats keep the `LINEAR` filters and still read 0. Also match `desc.format.is_depth_stencil_format()`.
+  2. [low] No automated test. A GPU test that loads a depth texture with `textureLoad` would cover GLES too; the author offers one.
+  3. [low] Policy: both agent-disclosure boxes are checked. "LLM Use?" says Claude Code wrote the change and the description, and the author wrote the TL;DR and reviewed the change. A maintainer must decide if this PR is acceptable.
+  4. [low] [#11205](https://github.com/gfx-rs/wgpu/issues/11205) and [#11230](https://github.com/gfx-rs/wgpu/issues/11230) add a changelog line at the same place. The second and third of these PRs to land need a trivial rebase.
+- **To land:** Agent fix: also set `NEAREST` for combined depth-stencil formats, and add a GPU test that loads from a `Depth32Float` and a `Depth24PlusStencil8` texture. A policy decision on the disclosure. Approve and squash.
+- **Move-along action:** Ask the author to cover the combined depth-stencil formats and to add the GPU test.
 - **Depth:** full
 
 ## Core and API
 
 #### [#8653](https://github.com/gfx-rs/wgpu/issues/8653): Texture format testing ([@inner-daemons](https://github.com/inner-daemons))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-22.
-- **Waiting:** 9 days, since 2026-11-21 (marked ready after the last review contact). Last review contact: 2026-08-14, cwfitzgerald, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-22.
+- **Waiting:** 13 days, since 2026-11-21 (marked ready after the last review contact). Last review contact: 2026-08-14, cwfitzgerald, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort high; importance normal; It is a 1440-line change across wgpu-types, naga and three HAL backends that needs a careful multi-backend review and a rebase, and it fixes real but niche format-capability bugs.
+- **Effort:** high; It is a 1440-line change across wgpu-types, naga and three HAL backends that needs a careful multi-backend review and a rebase, and it fixes real but niche format-capability bugs.
 - **Waiting on:** maintainer (cwfitzgerald, assigned and requested; ErichDonGubler, requested). The author did the history cleanup that cwfitzgerald asked for on 2026-06-26 and marked the PR ready on 2026-11-21. Then a rebase.
 - **Last activity:** 2026-11-22, inner-daemons, force-pushed the restructured branch. No comments after 2026-08-14.
 - **Approvals:** none. ErichDonGubler requested changes on 2025-12-11 (GitHub `reviewDecision` is `CHANGES_REQUESTED`).
@@ -2392,10 +2544,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10098](https://github.com/gfx-rs/wgpu/issues/10098): Add immediates support to WebGPU and remove `Features::IMMEDIATES` ([@beicause](https://github.com/beicause))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-09-18.
-- **Waiting:** 73 days, since 2026-09-18 (no author action after the last review contact). Last review contact: 2026-09-18, cwfitzgerald, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-09-18.
+- **Waiting:** 77 days, since 2026-09-18 (no author action after the last review contact). Last review contact: 2026-09-18, cwfitzgerald, comment.
 - **Verdict:** Needs a lot of work
-- **Release:** effort high; importance low; It removes a feature that the maintainer asked to keep; the author is inactive.
+- **Effort:** high; It removes a feature that the maintainer asked to keep; the author is inactive.
 - **Waiting on:** author (no activity since [@cwfitzgerald](https://github.com/cwfitzgerald)'s 2026-09-18 comment asking to keep `Features::IMMEDIATES`. [@cwfitzgerald](https://github.com/cwfitzgerald) and [@inner-daemons](https://github.com/inner-daemons) have CHANGES_REQUESTED. The author invited [@czoli1976](https://github.com/czoli1976) to open a follow-up PR, but none exists yet.)
 - **CI:** green, but stale (base from August 2026; probably conflicts with trunk now)
 - **Summary:** Forwards `set_immediates` to the browser on the WebGPU backend. Removes `Features::IMMEDIATES` and `naga::valid::Capabilities::IMMEDIATES` everywhere, and renumbers the WebGPU feature bits.
@@ -2410,10 +2562,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10438](https://github.com/gfx-rs/wgpu/issues/10438): Add `create_render_pipeline_async` and `create_compute_pipeline_async` to `Device` ([@abdymazhit](https://github.com/abdymazhit))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-23.
-- **Waiting:** 57 days, since 2026-10-04 (author pushed after the last review contact). Last review contact: 2026-10-04, sagudev, review approved.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-24.
+- **Waiting:** 61 days, since 2026-10-04 (author pushed after the last review contact). Last review contact: 2026-10-04, sagudev, review approved.
 - **Verdict:** Land as is (after a maintainer sign-off on the API shape)
-- **Release:** effort medium; importance normal; The code is ready and the push of 2026-11-24 is only a rebase, but the PR adds a permanent public API that needs a decision, and it is a feature for web users that does not fix a bug.
+- **Effort:** medium; The code is ready and the push of 2026-11-24 is only a rebase, but the PR adds a permanent public API that needs a decision, and it is a feature for web users that does not fix a bug.
 - **Waiting on:** maintainer (cwfitzgerald, assigned). The author asked cwfitzgerald for a review on 2026-10-24. The design decision in finding 1 is open.
 - **Last activity:** 2026-11-24, abdymazhit, force-pushed a rebase onto trunk. The last comment is from 2026-10-24.
 - **Approvals:** sagudev (collaborator, 2026-10-04). GitHub `reviewDecision` is `REVIEW_REQUIRED`, so a member approval is necessary.
@@ -2431,10 +2583,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10591](https://github.com/gfx-rs/wgpu/issues/10591): [core] avoid allocation for single-region texture copies ([@pbkx](https://github.com/pbkx))
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-20.
-- **Waiting:** 10 days, since 2026-11-20 (no author action after the last review contact). Last review contact: 2026-11-20, cwfitzgerald, comment.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-20.
+- **Waiting:** 14 days, since 2026-11-20 (no author action after the last review contact). Last review contact: 2026-11-20, cwfitzgerald, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; One maintainer decision (is the micro-optimization wanted, with numbers) plus a one-line simplification and a rebase; the gain is a small encoding cost.
+- **Effort:** medium; One maintainer decision (is the micro-optimization wanted, with numbers) plus a one-line simplification and a rebase; the gain is a small encoding cost.
 - **Waiting on:** author (pbkx). cwfitzgerald asked on 2026-11-20 for wall-clock numbers. The author has not answered. The old question, whether the change is wanted, depends on those numbers.
 - **Last activity:** 2026-11-20, cwfitzgerald (assigned), comment: asks for numbers beyond the allocation count, because SmallVec optimizations are hit or miss for wall time. The last author commit is from 2026-10-12.
 - **Approvals:** none (review decision REVIEW_REQUIRED)
@@ -2450,10 +2602,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10812](https://github.com/gfx-rs/wgpu/issues/10812): [core] Add child texture concept that shares underlying data and subsets TextureUsage ([@sagudev](https://github.com/sagudev))
 - **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-02.
-- **Waiting:** 28 days, since 2026-11-02 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-09.
+- **Waiting:** 32 days, since 2026-11-02 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a lot of work
-- **Release:** effort high; importance normal; It has a high finding (shared clear views) and conflicts.
+- **Effort:** high; It has a high finding (shared clear views) and conflicts.
 - **Waiting on:** teoxoy (assigned on 11-09; no review yet). The author must fix the high finding.
 - **Last activity:** 2026-11-09, teoxoy, assigned themself. 4 days. The only commit is `050417d3` from 2026-11-02.
 - **Approvals:** none
@@ -2461,15 +2613,15 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Summary:** Adds `Texture::create_child_texture` (wgpu-core only), which makes a texture handle with `TextureInner::Child { parent }`. The child has a subset of the parent's usage and shares the init tracker, tracking index, clear mode, views and bind groups through five `Arc`s.
 - **Findings:** unchanged. No commit since the old review, so the confirmed high finding is still present.
 - **To land:** fix clear-view ownership (for example one `Arc<TextureShared>` that destroys the HAL objects once), settle the design, add tests with render-attachment, depth and mixed parent/child usage, resolve the conflicts.
-- **Move-along action:** ping teoxoy to post the design feedback, starting with the double-free (old finding 1).
+- **Move-along action:** Ping teoxoy to post the design feedback, starting with the double-free of the shared clear views.
 - **Depth:** status only
 
 #### [#10821](https://github.com/gfx-rs/wgpu/issues/10821): Release the acquired surface texture when the device is lost ([@KanikaBreed](https://github.com/KanikaBreed))
 - **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-09.
-- **Waiting:** 21 days, since 2026-11-09 (no author action after the last review contact). Last review contact: 2026-11-09, inner-daemons, review approved.
-- **Verdict:** Needs a bit of work (leaning to close)
-- **Release:** effort medium; importance low; Trunk already releases the texture; the open question has no answer.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-18.
+- **Waiting:** 25 days, since 2026-11-09 (no author action after the last review contact). Last review contact: 2026-11-09, inner-daemons, review approved.
+- **Verdict:** Needs a bit of work (close if the author does not answer)
+- **Effort:** medium; Trunk already releases the texture; the open question has no answer.
 - **Waiting on:** author (sagudev's [#10296](https://github.com/gfx-rs/wgpu/issues/10296) question from 11-03 is still unanswered).
 - **Last activity:** 2026-11-09, inner-daemons, approved. 4 days. No author activity since 2026-11-03.
 - **Approvals:** inner-daemons
@@ -2479,31 +2631,36 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   1. [medium] The approval does not answer the old concern. inner-daemons checked that the change is correct, and it is. The old concern is that the change is mostly not needed: on trunk, configure with a new device, unconfigure and `Surface` drop already release the texture. The only effect is an earlier release at a failing present or discard. sagudev's question (relation to [#10296](https://github.com/gfx-rs/wgpu/issues/10296)) and sagudev's proposal (unconditionally unconfigure on device loss) have no reply. The approval also does not resolve the third release style next to `destroy()` and `release_inner`.
   2. [low] There is no CHANGELOG entry. inner-daemons asked for one.
 - **To land:** the author answers sagudev, or reworks to the unconditional-unconfigure approach. A CHANGELOG entry. If the author does not reply, close.
-- **Move-along action:** decide with inner-daemons and sagudev whether the earlier release alone is worth a merge. If yes, ask for the CHANGELOG line and merge; if not, close.
+- **Move-along action:** None until the author answers sagudev's question about [#10296](https://github.com/gfx-rs/wgpu/issues/10296). If no answer comes, close it.
 - **Depth:** status only
 
 #### [#10831](https://github.com/gfx-rs/wgpu/issues/10831): Fix truncated trace playback ([#1620](https://github.com/gfx-rs/wgpu/issues/1620)) ([@vatsanbalaji-ossagent](https://github.com/vatsanbalaji-ossagent))
-- **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (no author action after the last review contact). Last review contact: 2026-11-30, teoxoy, review commented.
-- **Verdict:** Needs a bit of work. Policy question first.
-- **Release:** effort medium; importance low; It needs a format change to the record separator, a rebase and a shorter changelog text, and it fixes trace replay after a crash (a debugging tool).
-- **Waiting on:** author (vatsanbalaji-ossagent): switch to the record separator, shorten the changelog text, rebase. Two maintainers now agree on the record separator (andyleiserson proposed it; teoxoy agreed on 2026-11-30). The agent-account policy question has no answer.
-- **Last activity:** 2026-11-30, teoxoy (MEMBER), review comment on `wgpu-core/src/device/trace/record.rs`: pretty printing is useful, he is ok with the record separator. 2026-11-26, the author said he will switch if the other maintainers agree, asked teoxoy and ErichDonGubler, and said he will use andyleiserson's changelog wording and fix the conflict.
-- **Approvals:** none (teoxoy and andyleiserson left COMMENTED reviews; review decision REVIEW_REQUIRED)
-- **CI:** green (66 pass, 1 skipped, 2 neutral); the PR has conflicts with trunk.
-- **Summary:** `DiskTrace` writes one compact RON action per line and ends the file with `// End of trace`. `player::parse_trace` parses each line and skips an unparsable last line. The old list format is no longer readable.
-- **Findings:** none recorded in this file. The format question (one action per line, or a record separator with pretty-printing) is settled in favor of the record separator by two maintainers. The other open items are in andyleiserson's review of 2026-11-19.
-- **To land:** settle the agent-account policy; change the record format to the record separator with pretty-printing; rebase (conflicts); shorten the changelog text to match the final format.
-- **Move-along action:** decide the agent-account question. Then ask the author to make the record-separator change.
-- **Depth:** status only
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-12-02.
+- **Waiting:** 2 days, since 2026-12-02 (no author action after the last review contact). Last review contact: 2026-12-02, andyleiserson, review changes_requested. The data gives andyleiserson the CONTRIBUTOR association, but his review sets the review decision to CHANGES_REQUESTED, so he has write access. I count his review as contact.
+- **Verdict:** Needs a bit of work
+- **Effort:** medium; the open items are small code and test fixes in `player`, but the maintainers must also decide if a PR from an agent account is acceptable.
+- **Waiting on:** author (vatsanbalaji-ossagent): answer andyleiserson's review of 2026-12-02 and fix the CHANGELOG conflict. The agent-account policy question has no answer.
+- **Last activity:** 2026-12-02, andyleiserson, review with changes requested (six items, found with Claude). Before that, 2026-12-01, the author pushed "Separate trace actions with a record separator" and replied to teoxoy.
+- **Approvals:** none. Review decision CHANGES_REQUESTED (andyleiserson).
+- **CI:** green. The conflict is only in `CHANGELOG.md` (checked with `git merge-tree`).
+- **Summary:** `DiskTrace` writes each action pretty-printed, followed by the record separator `U+001E` on its own line, and ends the file with `// End of trace`. `player::parse_trace` splits the file on the separator and skips the last record with a warning if it cannot be parsed, so the player can replay a trace that was cut short by a crash. The old `[ ... ]` format is not readable any more. Two maintainers (andyleiserson, teoxoy) agreed on this format. Disclosure: Claude Code wrote the code and tests; the box "This PR was automatically created by an Agent" is checked; the author says he reviewed the change and wrote the description.
+- **Findings:**
+  1. [medium] `player/src/lib.rs:49` (from code, andyleiserson's item 1) The parser accepts a parse failure for the last non-blank record, also if a separator follows that record. Thus an old-format trace (no separator, one record) gives only a warning and an empty action list, and `play.rs` then replays nothing. A complete last record that fails to parse also gives only a warning. Only the text after the last separator can be cut short.
+  2. [low] `player/src/lib.rs:53` (andyleiserson's item 2) The error text adds the record line to a ron span that is relative to the record, so the position is not correct.
+  3. [low] `player/tests/trace_file.rs` (andyleiserson's items 3 and 4) No test for a label that contains `U+001E`. The test uses `temp_dir()` and the PID, not `tempfile`.
+  4. [low] `docs/testing.md:150` (andyleiserson's item 5) The PR adds a second test binary to `player`. The docs still give `cargo nextest run --test player`.
+  5. [low] Policy: the author account is an agent account, and the "automatically created by an Agent" box is checked. The repository does not allow fully agentic PRs. A maintainer must decide.
+- **To land:** A maintainer decides the agent-account question. The author fixes andyleiserson's items, rebases on trunk (CHANGELOG conflict), and andyleiserson re-reviews.
+- **Move-along action:** Decide the agent-account question and tell the author, so that the author does not do more work for a PR that cannot land.
+- **Depth:** targeted (the `wgpu-core` trace writer, `player/src/lib.rs` and the conflict at the head; the test file was not read line by line; andyleiserson's items 2 to 5 were not checked again in the code)
 
 #### [#10838](https://github.com/gfx-rs/wgpu/issues/10838): Fix sparse tlas instance indices ([@Vecvec](https://github.com/Vecvec))
 - **Reviewed:** 2026-11-13
-- **State (2026-11-30):** ready; has conflicts; CI red (1 failed); last update 2026-11-14.
-- **Waiting:** 26 days, since 2026-11-04 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI red (1 failed); last update 2026-11-23.
+- **Waiting:** 30 days, since 2026-11-04 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; CI is red from a lavapipe crash in the new test, and one medium finding is open.
+- **Effort:** medium; CI is red from a lavapipe crash in the new test, and one medium finding is open.
 - **Waiting on:** author (CI is red from a lavapipe crash that the new test triggers). inner-daemons is a requested reviewer since 11-09.
 - **Last activity:** 2026-11-12, Vecvec, pushed. 1 day.
 - **Approvals:** none
@@ -2520,10 +2677,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10862](https://github.com/gfx-rs/wgpu/issues/10862): Reuse command buffer and pass trackers ([@VitaminCpp](https://github.com/VitaminCpp))
 - **Reviewed:** 2026-11-18
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 15 days, since 2026-11-15 (author pushed after the last review contact). Last review contact: 2026-11-09, inner-daemons, comment.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-29.
+- **Waiting:** 19 days, since 2026-11-15 (author pushed after the last review contact). Last review contact: 2026-11-09, inner-daemons, comment.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; It needs a policy decision on the agent disclosure and a wgpu-core tracker-lifetime review, and the gain is performance only.
+- **Effort:** medium; It needs a policy decision on the agent disclosure and a wgpu-core tracker-lifetime review, and the gain is performance only.
 - **Waiting on:** maintainer decision on the agent disclosure; then inner-daemons (assignee and requested reviewer since 2026-11-09). cwfitzgerald is also an assignee since 2026-11-18.
 - **Last activity:** 2026-11-29, matthargett (CONTRIBUTOR), comment: tested the tracker pool alone (backported to wgpu 30.0.1) on a Quest 1 / Adreno 540 Vulkan app. Stale frames dropped from 38, 38 and 43 (unpatched) to 35 and 31, and FPS was 59.25 and 59.40 against 59.20, 58.90 and 58.95. GPU time was the same. He calls it a small directional improvement and did not count allocations. The last author activity was 2026-11-15, VitaminCpp, rebase.
 - **Approvals:** none (review decision REVIEW_REQUIRED)
@@ -2538,36 +2695,16 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   6. [low] Policy: both agent-disclosure boxes are checked. The LLM section says that Claude Code ported the author's prototype, wrote the tests and drafted the description, and that the author reviewed and edited it. The self-review box is checked. AGENTS.md does not allow fully agentic PRs, so the maintainers must decide if this is acceptable.
   7. [low] The Metal counter fix is a separate commit with its own changelog entry. The tracker change also has a changelog entry.
   8. [info] The benchmark of 2026-11-29 shows a small frame-delivery gain on one Quest 1 workload, with no allocation counts and no large FPS change. It does not settle the value of the change.
-- **To land:** a maintainer decision on the agent disclosure; a review by inner-daemons. It changes tracker lifetimes in wgpu-core, so landing it after the release is safer.
+- **To land:** a maintainer decision on the agent disclosure; a review by inner-daemons.
 - **Move-along action:** decide the agent-disclosure question, then let inner-daemons review. Ask rowanG077 to open his `clear` change as a PR on top of this one.
 - **Depth:** targeted (2026-11-18: `git range-diff` against the 2026-11-13 head, plus `metadata.rs` for the overlap; core, hal and changelog were read in full on 2026-11-13). Not re-reviewed on 2026-11-30 (no new code).
 
-#### [#11049](https://github.com/gfx-rs/wgpu/issues/11049): [core] Apply default feature level on features and limits ([@sagudev](https://github.com/sagudev))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI pending; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (no author action after the last review contact). Last review contact: 2026-11-30, teoxoy, review commented.
-- **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; The fix is small, but teoxoy and sagudev must agree how native-only limits interact with the raised WebGPU limits, and the change affects only spec conformance of `device.limits()`.
-- **Waiting on:** sagudev, to answer teoxoy's 2026-11-30 comment on `max_buffers_and_acceleration_structures_per_shader_stage`.
-- **Last activity:** 2026-11-30, teoxoy, inline review comment after the "fixup ordering" commit.
-- **Approvals:** none (teoxoy assigned; two COMMENTED reviews).
-- **CI:** pending on Mac and Windows CTS and test jobs at the time of the scan. No failures.
-- **Summary:** Fixes [#11035](https://github.com/gfx-rs/wgpu/issues/11035). After `validate_device_descriptor` checks the requested limits against the adapter, the PR adds `CORE_FEATURES_AND_LIMITS` to the features and raises each WebGPU limit to at least the default, as the "a new device" algorithm of the WebGPU spec requires. Native-only limits keep the requested value. A new validation test (noop backend) checks the result for a request with `downlevel_webgl2_defaults()`.
-- **Findings:**
-  1. [medium, from code] `wgpu-core/src/instance.rs:1310` The WebGPU per-stage limits go up to the defaults (8 storage buffers, 12 uniform buffers, 8 vertex buffers), but the native limit `max_buffers_and_acceleration_structures_per_shader_stage` keeps the requested value (19 for `downlevel_webgl2_defaults()`, 24 for `downlevel_defaults()`). Outside strict compliance mode, `binding_model.rs:681` and `device/resource.rs:5276` check the sum against that limit. Thus a layout that obeys every reported WebGPU limit can fail. This is teoxoy's open concern. A fix can raise this limit to at least the sum of the raised limits, or apply the feature level only in strict compliance mode (teoxoy's first suggestion).
-  2. [medium, from code] `wgpu-core/src/instance.rs:1310` `zero_native_only()` does not zero `max_non_sampler_bindings`, so the default 1_000_000 always wins over a lower request. The DX12 backend sizes its descriptor heap from this limit (`wgpu-hal/src/dx12/device.rs:118`). A native user who requests a smaller heap to save memory gets the full size.
-  3. [low] No CHANGELOG entry. `Device::limits()` and `Device::features()` return different values for native users who request less than the defaults. This is user-visible.
-  4. [low] The test covers only the noop adapter and one input. It does not cover an adapter without `CORE_FEATURES_AND_LIMITS` or a native-only limit above zero.
-- **To land:** Settle finding 1 with teoxoy; decide on finding 2; add a CHANGELOG entry.
-- **Move-along action:** ask sagudev to answer teoxoy's comment with a concrete rule for the native-only limits, and to include `max_non_sampler_bindings` in it.
-- **Depth:** full
-
 #### [#11067](https://github.com/gfx-rs/wgpu/issues/11067): tests: set acceleration structure limits in BLAS/TLAS OOM tests ([@a1x-an](https://github.com/a1x-an))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-21.
-- **Waiting:** 9 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 13 days, since 2026-11-21 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort low; importance low; A 6-line test-only change to two tests that CI does not run.
+- **Effort:** low; A 6-line test-only change to two tests that CI does not run.
 - **Waiting on:** maintainer (first review; no maintainer reply since it opened on 2026-11-21).
 - **Last activity:** 2026-11-21, a1x-an, opened.
 - **Approvals:** none. reviewDecision: `REVIEW_REQUIRED`.
@@ -2582,29 +2719,29 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11075](https://github.com/gfx-rs/wgpu/issues/11075): [hal] Don't reprocess overrides that wgpu-core already resolved ([@inner-daemons](https://github.com/inner-daemons))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-22.
-- **Waiting:** 8 days, since 2026-11-22 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 12 days, since 2026-11-22 (no review contact; marked ready). Last review contact: none.
 - **Verdict:** Close
-- **Release:** effort low; importance low; The change removes no work in practice, so the decision is only to close it.
-- **Waiting on:** maintainer (no review yet).
-- **Last activity:** 2026-11-22, inner-daemons, PR taken out of draft.
-- **Approvals:** none
+- **Effort:** low; the change removes no work in practice, so the only step is a decision to close it.
+- **Waiting on:** maintainer (first review). Wumpf is the assignee since 2026-12-02 (cwfitzgerald assigned him).
+- **Last activity:** 2026-12-02, inner-daemons, force push (rebase on trunk). On the same day cwfitzgerald assigned Wumpf.
+- **Approvals:** none. Review decision REVIEW_REQUIRED.
 - **CI:** green
-- **Summary:** Adds a public `overrides_resolved: bool` field to `wgpu_hal::NagaShader` and a `NagaShader::process_overrides` helper. The DX12, GLES, Metal and Vulkan backends skip `process_overrides` when the field is `true`. `StageCompiler::compile` sets it to `true`; all other constructors set it to `false`. The stated goal is to stop a second clone of the naga module. LLM use: "LLM found the issue, wrote the code"; the author says that he reviewed every line, but the "self-reviewed" box is not checked.
+- **Summary:** Adds a public `overrides_resolved: bool` field to `wgpu_hal::NagaShader` and a `NagaShader::process_overrides` helper. The DX12, GLES, Metal and Vulkan backends skip `process_overrides` when the field is `true`. `StageCompiler::compile` sets it to `true`; all other constructors set it to `false`. The stated goal is to stop a second clone of the naga module. Disclosure: "LLM found the issue, wrote the code"; the author says that he reviewed every line, but the "self-reviewed" box is not checked.
 - **Findings:**
-  1. [high, from code] `wgpu-hal/src/lib.rs:2700` The second `process_overrides` call does not clone. `process_overrides` returns `Cow::Borrowed` when the module has at most one entry point and no overrides (`naga/src/back/pipeline_constants.rs:98`). The first call in `stage_compiler.rs` keeps only the selected entry point and takes the overrides arena (`module.overrides.take()`), so the module that hal gets always meets that condition. The PR adds a public hal API field (a breaking change for hal users) for no measured or reasoned gain.
+  1. [high, from code] `wgpu-hal/src/lib.rs:2696` The second `process_overrides` call does not clone. `process_overrides` returns `Cow::Borrowed` when the module has at most one entry point and no overrides (`naga/src/back/pipeline_constants.rs:108`). The first call in `stage_compiler.rs` keeps only the selected entry point and removes the overrides, so the module that hal gets always meets that condition. The PR adds a public hal API field (a breaking change for hal users) for no measured or reasoned gain.
   2. [medium, from code] `tests/tests/wgpu-gpu/shader/shared_module_overrides.rs` The new test also passes on trunk, because hal output does not change. It does not show the skip.
-  3. Override processing: no path skips it. Only `stage_compiler.rs:198` sets `true`, after it processed the overrides with the same entry point and passed empty constants to hal. The indirect-validation, timestamp-normalization, shader-module and example paths set `false`. In release builds, a hal caller who sets `true` with non-empty constants gets the constants ignored silently (only a `debug_assert`), but that is within the hal safety contract.
+  3. [low] Override processing: no path skips it. Only `stage_compiler.rs:198` sets `true`, after it processed the overrides with the same entry point and passed empty constants to hal. In release builds, a hal caller who sets `true` with non-empty constants gets the constants ignored silently (only a `debug_assert`), but that is within the hal safety contract.
 - **To land:** Not recommended. If the author has a profile that shows a clone, ask for it first.
-- **Move-along action:** comment that `process_overrides` already borrows on the second call (pipeline_constants.rs:98) and ask inner-daemons to close the PR or show the clone in a profile.
-- **Depth:** full
+- **Move-along action:** Comment that `process_overrides` already borrows on the second call (`pipeline_constants.rs:108`) and ask inner-daemons to close the PR or show the clone in a profile.
+- **Depth:** rebase only (`git range-diff` against the 2026-11-22 head shows a change in the CHANGELOG context only); the findings are from the full review of 2026-11-30, with line numbers checked at the head.
 
 #### [#11076](https://github.com/gfx-rs/wgpu/issues/11076): [naga-types, wgpu-core-remote] Enable `allow_attributes` and `allow_attributes_without_reason` lints ([@atorcam102](https://github.com/atorcam102))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-22.
-- **Waiting:** 8 days, since 2026-11-22 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 12 days, since 2026-11-22 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort low; importance low; A small lint change that follows the merged [#11066](https://github.com/gfx-rs/wgpu/issues/11066).
+- **Effort:** low; A small lint change that follows the merged [#11066](https://github.com/gfx-rs/wgpu/issues/11066).
 - **Waiting on:** maintainer (review).
 - **Last activity:** 2026-11-25, atorcam102, PR update (no comments).
 - **Approvals:** none
@@ -2618,36 +2755,32 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Depth:** full
 
 #### [#11077](https://github.com/gfx-rs/wgpu/issues/11077): Indirect trace rays ([@JMS55](https://github.com/JMS55))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-27.
-- **Waiting:** 6 days, since 2026-11-24 (author replied after the last review contact). Last review contact: 2026-11-23, Vecvec, review changes_requested.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI pending; last update 2026-12-04.
+- **Waiting:** 10 days, since 2026-11-24 (author replied after the last review contact). Last review contact: 2026-11-23, Vecvec, review changes_requested. The comments of cwfitzgerald on 2026-12-03 ask and review nothing, and his push on 2026-12-04 is not a review, so they are not contact.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance normal; The code is close and the feature is gated, but a member must re-review and decide one design question, and the feature is experimental with a limited audience (the v31 milestone is the only reason it is not low).
-- **Waiting on:** Vecvec (member). His "changes requested" review from 2026-11-23 is not dismissed. The author pushed the fix on 2026-11-24 and Vecvec and cwfitzgerald have open review requests.
-- **Last activity:** 2026-11-30, GitHub update with no new comment or commit. Last commit: 2026-11-27, merge of trunk by JMS55. Last reply: 2026-11-24, JMS55 answered the three inline comments.
-- **Approvals:** none. Review decision: CHANGES_REQUESTED (Vecvec, member). Milestone: v31.
-- **CI:** green.
-- **Summary:** Adds `RayTracingPass::trace_rays_indirect`, Vulkan only (`vkCmdTraceRaysIndirectKHR`), behind the new feature `EXPERIMENTAL_RAY_TRACING_PIPELINES_INDIRECT` (bit 44). With `InstanceFlags::VALIDATION_INDIRECT_CALL`, wgpu-core ends the hal ray tracing pass, runs a compute shader that copies the 3 counts to an internal buffer (or writes zeros if a count is above the per-dimension limits or `max_ray_dispatch_count`), then starts a new hal pass and restores pipeline, bind groups and immediates. The internal `Dispatch` validation object is split into a shared source layout plus one `ValidationPipeline` per call type. Adds 7 GPU tests.
-- **Review request status (Vecvec, 2026-11-23, "changes requested"):**
-  1. Blocking: "confused about the feature support". The first version made `rayTracingPipelineTraceRaysIndirect` a requirement for all of `EXPERIMENTAL_RAY_TRACING_PIPELINES` (Vecvec: this drops about 3.5 % of devices that support ray tracing pipelines on gpuinfo). Addressed in commit "Gate indirect trace rays behind its own feature" (2026-11-24): the new feature is reported only if `rayTracingPipelineTraceRaysIndirect` is set (`wgpu-hal/src/vulkan/adapter.rs:1134`), and the base feature no longer needs it. Checked in code. Vecvec did not re-review.
-  2. Non-blocking: "Is it possible to use ray tracing pipelines for the indirect dispatch validation?" (instead of ending and restarting the pass). The author declined ("kinda messy"). Open: a maintainer must accept or reject this.
-  3. Non-blocking: explain the odd indirect offsets in the test. Addressed: the test has a comment at `tests/tests/wgpu-gpu/ray_tracing/trace_rays_indirect.rs:93`.
-- **Gate:** experimental. The feature is in `Features::all_experimental_mask()`, so a device needs `ExperimentalFeatures::enabled()` (unsafe). wgpu-core checks the feature, `INDIRECT` usage, 4-byte offset alignment, buffer overrun, same device and `DownlevelFlags::INDIRECT_EXECUTION`. Without `VALIDATION_INDIRECT_CALL`, counts above the limits are documented as undefined behavior; this is acceptable under the experimental opt-in.
+- **Effort:** high; a large diff (about 1550 added lines in 28 files) in wgpu-core, wgpu-hal and the API, a design question about the validation pass, and a changes-requested review to clear.
+- **Waiting on:** cwfitzgerald. He is the assignee and a requested reviewer. On 2026-12-03 he said that he broke the branch in a manual rebase and that he will fix it in his review pass; on 2026-12-04 he pushed the rebase and four fixup commits. Vecvec's changes-requested review of 2026-11-23 is not dismissed.
+- **Last activity:** 2026-12-04, cwfitzgerald, force push: rebase on trunk and four fixup commits (feature bit 44 to 45, validation tests moved to `wgpu-validation`, stale SAFETY comments removed, docs for imported buffers).
+- **Approvals:** none. Review decision CHANGES_REQUESTED (Vecvec).
+- **CI:** pending (the jobs for the push of 2026-12-04 were in progress at the scan). No failures.
+- **Summary:** Adds `RayTracingPass::trace_rays_indirect`, Vulkan only (`vkCmdTraceRaysIndirectKHR`), behind the experimental feature `EXPERIMENTAL_RAY_TRACING_PIPELINES_INDIRECT` (bit 45). With `InstanceFlags::VALIDATION_INDIRECT_CALL`, wgpu-core ends the hal ray tracing pass, runs a compute shader that copies the 3 counts to an internal buffer (or writes zeros if a count is above the limits), then starts a new hal pass and restores pipeline, bind groups and immediates. The internal `Dispatch` validation object is split into a shared source layout and one `ValidationPipeline` for each call type. GPU tests and noop validation tests cover the feature. Milestone v31.
 - **Findings:**
-  1. [medium] PR body: the box "This PR was automatically created by an Agent" is checked, and "LLM Use" says the code is AI-generated and the tests were "only skimmed". The box "I self-reviewed and fully understand this PR" is also checked. The repository does not allow fully agentic PRs. A maintainer must confirm that the author vouches for the test code too.
-  2. [low] `wgpu-core/src/command/ray_tracing_pass.rs:1123` The validation path ends and restarts the hal pass inside the user's pass. The pass label moves to a debug marker around the hal passes to keep one label. This is correct (from code) but adds one compute pass per indirect call; it is the cost behind review item 2.
-  3. [low] `wgpu-core/src/command/mod.rs:2098` The error text "In a trace rays command, indirect:true" copies the dispatch wording; it is acceptable but not good text.
-  4. [low] Checked and correct (from code): the validation shader checks the product against `max_ray_dispatch_count` without `u32` overflow; `trace_rays_params(...).expect(...)` cannot fire because the feature is checked before it and `Dispatch::new` gets the device features; the indirect buffer gets `SHADER_DEVICE_ADDRESS` on Vulkan only when the feature is on; the Vulkan feature struct is now queried.
-- **To land:** Vecvec re-reviews and clears the "changes requested" state; a maintainer decides on review item 2; the author confirms the disclosure. Rebase after [#11078](https://github.com/gfx-rs/wgpu/issues/11078) if that lands first (one-line conflict in `wgpu-core/src/command/mod.rs`).
-- **Move-along action:** Ask Vecvec to re-review (the blocking item is fixed) and to say whether the compute-pass validation is acceptable.
-- **Depth:** full (wgpu-core, wgpu-hal, wgpu-types, wgpu; test file read for structure and coverage, not line by line).
+  1. [medium] PR body: the box "This PR was automatically created by an Agent" is checked, and "LLM Use" says that the code is AI-generated and that the author "only skimmed the test code". The "self-reviewed" box is also checked. The repository does not allow fully agentic PRs. cwfitzgerald rewrote part of the tests in the fixups, but a maintainer must still decide on the disclosure.
+  2. [low] Vecvec's review: the blocking item (a separate feature for indirect calls) is fixed in "Gate indirect trace rays behind its own feature". His non-blocking question, if the validation can run in a ray tracing pipeline and not in a compute pass, has no maintainer answer. The author declined it.
+  3. [low] `wgpu-core/src/command/ray_tracing_pass.rs:1119` (from code) The validation path ends and restarts the hal pass inside the user's pass, and restores pipeline, bind groups and immediates after it. This is correct, but costs one compute pass for each indirect call. This is the cost behind item 2.
+  4. [low] `wgpu-core/src/command/mod.rs:2098` The error text "In a trace rays command, indirect:{indirect}" copies the dispatch text. It is acceptable but not good text.
+  5. [low] Checked at the head (from code): `trace_rays_indirect` checks same device, the feature, `INDIRECT_EXECUTION`, `INDIRECT` usage, 4-byte offset alignment, buffer overrun (with `saturating_add`) and a destroyed buffer before it records the command. Bit 45 is free in `wgpu-types/src/features.rs`, and the feature is in the experimental mask, so a device needs the unsafe `ExperimentalFeatures::enabled()`.
+- **To land:** cwfitzgerald finishes his pass and squashes the fixups. A maintainer answers Vecvec's question about the validation pass and decides on the disclosure. Vecvec re-reviews or his review is dismissed. CI is green.
+- **Move-along action:** Finish your review pass, then ask Vecvec to re-review (his blocking item is fixed).
+- **Depth:** targeted (the four fixup commits and the wgpu-core `trace_rays_indirect` path were read at the head; the Vulkan hal code and the GPU test file were not read again after the review of 2026-11-30)
 
 #### [#11078](https://github.com/gfx-rs/wgpu/issues/11078): Raytracing acceleration structure refits ([@JMS55](https://github.com/JMS55))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-04.
+- **Waiting:** 5 days, since 2026-11-29 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort high; importance normal; A large unreviewed diff (about 2100 lines, 1334 of them one test file) with a breaking API design, for an experimental feature that Bevy wants for skinned meshes.
+- **Effort:** high; A large unreviewed diff (about 2100 lines, 1334 of them one test file) with a breaking API design, for an experimental feature that Bevy wants for skinned meshes.
 - **Waiting on:** a maintainer. Vecvec has a review request. No maintainer replied since it opened on 2026-11-22.
 - **Last activity:** 2026-11-29, JMS55 pushed 4 commits ("Address review feedback ...", flag check inline, trunk merge). No review feedback is visible on GitHub.
 - **Approvals:** none. Review decision: REVIEW_REQUIRED.
@@ -2659,37 +2792,14 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   2. [low] `wgpu-core/src/command/ray_tracing.rs` `build_blas` The TLAS update adds `BUILD_OUTPUT -> BUILD_INPUT` to the barrier. BLAS updates depend on the end-of-call barrier of the earlier build call (`BUILD_OUTPUT` in its source). Correct by reading (from code); the author reports clean Vulkan sync validation.
   3. [low] Metal is not tested (no CI hardware). The Metal change is small (`wgpu-hal/src/metal/command.rs`, nil destination when source and destination are equal).
   4. [low] PR body: code, tests and most of the description are AI-generated; the box "description written by an Agent" is checked and "automatically created by an Agent" is not.
-- **To land:** a maintainer review, with a decision on the explicit-mode API that replaces `PreferUpdate`. Rebase against [#11080](https://github.com/gfx-rs/wgpu/issues/11080) and [#11077](https://github.com/gfx-rs/wgpu/issues/11077), whichever lands first.
+- **To land:** a maintainer review, with a decision on the explicit-mode API that replaces `PreferUpdate`. Rebase on trunk ([#11080](https://github.com/gfx-rs/wgpu/issues/11080) is merged), and against [#11077](https://github.com/gfx-rs/wgpu/issues/11077) if it lands first.
 - **Move-along action:** Ask Vecvec (requested reviewer, ray tracing owner) to review the API shape first, before a line review of the 1334-line test.
 - **Depth:** targeted. Full read of wgpu-core, wgpu-hal, wgpu-types and wgpu changes; `tests/tests/wgpu-gpu/ray_tracing/as_update.rs` (1334 lines) and the example updates were skimmed only.
 
-#### [#11080](https://github.com/gfx-rs/wgpu/issues/11080): Add flags for tlas instances ([@Vecvec](https://github.com/Vecvec))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 7 days, since 2026-11-23 (no author action after the last review contact). Last review contact: 2026-11-23, JMS55, comment.
-- **Verdict:** Needs a bit of work
-- **Release:** effort low; importance low; A small, correct diff with only doc and error-text fixes, for an experimental feature.
-- **Waiting on:** a member approval. JMS55 (collaborator) approved, but the review decision is REVIEW_REQUIRED, so a member approval is necessary. No review requests.
-- **Last activity:** 2026-11-29, Vecvec merged trunk. 2026-11-23, JMS55 withdrew his test request ("I misread the test").
-- **Approvals:** JMS55 (collaborator, 2026-11-22; does not satisfy branch protection).
-- **CI:** green.
-- **Summary:** Adds `AccelerationStructureInstanceFlags` (`FRONT_FACE_CCW`, `FORCE_OPAQUE`, `FORCE_NO_OPAQUE`) as a new public field on `TlasInstance` and a new argument of `TlasInstance::new`, and maps them on Vulkan, DX12 and Metal. wgpu-core rejects an instance with both opaque flags. Adds a doc section on winding and one test.
-- **Gate:** experimental. TLAS builds need `EXPERIMENTAL_RAY_QUERY` or `EXPERIMENTAL_RAY_TRACING_PIPELINES` (unsafe opt-in). Unknown flag bits (through `from_bits_retain`) are dropped by the hal `contains` checks, so they do not reach the instance data (from code).
-- **Findings:**
-  1. [low] `wgpu/src/api/blas.rs:122` Adding an argument to `TlasInstance::new` and a public field to `TlasInstance` is a breaking change. The changelog line (`CHANGELOG.md:204`) is under new features and does not say this.
-  2. [low] `wgpu-core/src/command/ray_tracing.rs:267` `TlasInstanceFlagsInvalid` carries only the flags. Other instance errors carry the TLAS ident and the instance index; this one should too.
-  3. [low] The description says these are "the three flags that every backend supports". Disable-triangle-culling is a fourth (Vulkan `TRIANGLE_FACING_CULL_DISABLE`, DX12 `TRIANGLE_CULL_DISABLE`, Metal `DisableTriangleCulling`). Ask if the omission is intended.
-  4. [low] Doc text: `wgpu/src/documentation/extensions/ray_tracing.rs:52` has no final period; `wgpu/src/api/blas.rs:78` says "both ... are both specified".
-  5. [low] Checked and correct (from code): bit values and the `<< 24` position match `VkAccelerationStructureInstanceKHR` flags, `D3D12_RAYTRACING_INSTANCE_FLAGS` and `MTLAccelerationStructureInstanceOptions`. Vulkan `TRIANGLE_FLIP_FACING` is the same bit as `TRIANGLE_FRONT_COUNTERCLOCKWISE`.
-  6. [low] Agent disclosure: "written by hand". The PR uses the older template without the agent boxes.
-- **To land:** Agent fix: breaking-change note in the changelog, error ident and index, doc typos. A member approves. Rebase against [#11078](https://github.com/gfx-rs/wgpu/issues/11078) if that lands first (text conflict in `wgpu-core/src/ray_tracing.rs`, and the new test uses the old `build_acceleration_structures(..., [&tlas])` form).
-- **Move-along action:** Approve after the small fixes, and decide the landing order with [#11078](https://github.com/gfx-rs/wgpu/issues/11078).
-- **Depth:** full.
-
 #### [#11101](https://github.com/gfx-rs/wgpu/issues/11101): fix(core): skip the redundant surface transition at present ([@wick3dr0se](https://github.com/wick3dr0se))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-26.
-- **Waiting:** 7 days, since 2026-11-23 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 11 days, since 2026-11-23 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
 - **Waiting on:** maintainer (first review). atorcam102 (contributor, not a member) reviewed, found a bug, and confirmed the fix on 2026-11-26.
 - **Last activity:** 2026-11-26, atorcam102, confirmed that ca23c2a fixes the `write_texture`-only case on DX12 and Vulkan.
@@ -2703,31 +2813,15 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   4. [low] Process: no checklist. "LLM Use?" says an agent did the profiling and wrote the patch under the author's direction, the author vouches for it, and the description is the author's own.
 - **To land:** add the regression test from finding 3 and a "Performance" changelog line; one member review.
 - **Move-along action:** review the 19-line diff against finding 1 and ask the author for the test.
-- **Release:** effort low; importance normal; A small diff with a correct invariant (checked in code), and it recovers a present-cost regression from v29 that shows only without vsync.
-- **Depth:** full
-
-#### [#11103](https://github.com/gfx-rs/wgpu/issues/11103): fix(core): Fix typo in blend factor error message ([@andyleiserson](https://github.com/andyleiserson))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-23.
-- **Waiting:** 7 days, since 2026-11-23 (ready, no review contact). Last review contact: none.
-- **Verdict:** Land as is
-- **Release:** effort low; importance low; A one-word fix to an error message.
-- **Waiting on:** maintainer (review).
-- **Last activity:** 2026-11-23, andyleiserson, opened.
-- **Approvals:** none
-- **CI:** green
-- **Summary:** `ColorStateError::InvalidAlphaBlend` said "the shader output does have an alpha channel". The check at `wgpu-core/src/validation.rs:1240` fires when the output is not a 4-component vector, so the message now says "does not have". No test matches the old text. The body does not use the PR template and has no LLM-use section.
-- **Findings:** none
-- **To land:** Approve and queue.
-- **Move-along action:** approve.
+- **Effort:** low; A small diff with a correct invariant (checked in code), and it recovers a present-cost regression from v29 that shows only without vsync.
 - **Depth:** full
 
 #### [#11107](https://github.com/gfx-rs/wgpu/issues/11107): [wgpu-core] Enable `allow_attributes` and `allow_attributes_without_reason` lints ([@atorcam102](https://github.com/atorcam102))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-24.
-- **Waiting:** 6 days, since 2026-11-24 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-12-02.
+- **Waiting:** 10 days, since 2026-11-24 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort low; importance low; About 250 changed lines, all lint attributes and reasons.
+- **Effort:** low; About 250 changed lines, all lint attributes and reasons.
 - **Waiting on:** maintainer (review).
 - **Last activity:** 2026-11-25, atorcam102, PR update (no comments).
 - **Approvals:** none
@@ -2743,54 +2837,33 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Depth:** full
 
 #### [#11120](https://github.com/gfx-rs/wgpu/issues/11120): feat(remote): prepare Firefox raytracing enablement by remoting experimental native ray queries and acceleration structures ([@mtavenrath](https://github.com/mtavenrath))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (author pushed after the last review contact). Last review contact: 2026-11-26, Vecvec, comment.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 4 days, since 2026-11-30 (author acted after the last review contact). Last review contact: 2026-11-26, Vecvec, comment (asks to split the PR). The data gives Vecvec the CONTRIBUTOR association, but his review on [#11077](https://github.com/gfx-rs/wgpu/issues/11077) sets that review decision, so he has write access. I count his comment as contact.
 - **Verdict:** Needs a lot of work
-- **Release:** effort high; importance normal; It exposes experimental ray queries to untrusted web content, which needs a security review, a Mozilla decision and a fix to wgpu-core validation first, and it only prepares a Firefox experiment.
-- **Waiting on:** a maintainer. On 2026-11-30 the author answered Vecvec's request to split the PR (he removed the validation changes) and asked an inline question on test guidelines (`wgpu-core-remote/src/global/instance.rs`).
-- **Last activity:** 2026-11-30, mtavenrath force-pushed two commits and replied to Vecvec.
-- **Approvals:** none. Review decision: REVIEW_REQUIRED. No review requests.
-- **CI:** green.
-- **Summary:** Adds BLAS/TLAS creation, `BuildAccelerationStructures` and TLAS bindings to the wgpu-core-remote IPC types (triangles only, `Float32x3`, no transforms, no update, intersection index 0). Moves `EXPERIMENTAL_RAY_QUERY` into `FeaturesWebGPU` (bit 20) and `BLAS_INPUT`/`TLAS_INPUT` into `BufferUsagesWebGPU` (bits 10 and 11), removing `BufferUsagesWGPU`. Adds `InstanceFlags::ALLOW_EXPERIMENTAL_RAY_QUERY`: with it, strict-compliance filtering keeps ray query and the acceleration-structure limits, and the remote device code enables experimental features for a device that requests ray query.
-- **Gate (untrusted content):** Content can request ray query only if the GPU process sets `ALLOW_EXPERIMENTAL_RAY_QUERY`; otherwise `map_device_descriptor` rejects it, and unknown feature bits are rejected (`wgpu-core-remote/src/global/instance.rs:141-146`, from code). Content can always put `BLAS_INPUT`/`TLAS_INPUT` in a buffer descriptor, but wgpu-core `create_buffer` rejects them without the feature (`require_acceleration_structures`). The BGL, BLAS, TLAS and build paths all check the feature in wgpu-core. So no non-standard feature is reachable without the policy flag. But see findings 1 and 2: the gate itself is not sound.
+- **Effort:** high; it exposes experimental ray queries to untrusted web content, so it needs ownership validation in wgpu-core first, an unsafe opt-in, a decision on non-standard bits in the WebGPU masks, and a security review.
+- **Waiting on:** a maintainer. The author removed the validation changes on Vecvec's request, removed the new tests after a talk with teoxoy, and asked how many tests the project wants (inline, `wgpu-core-remote/src/global/instance.rs`). No maintainer answered on GitHub.
+- **Last activity:** 2026-12-02, mtavenrath, force push (tests removed) and inline reply.
+- **Approvals:** none. Review decision REVIEW_REQUIRED. No review requests.
+- **CI:** green. `git merge-tree` shows no text conflict, but the PR does not compile on trunk (finding 5).
+- **Summary:** Adds BLAS and TLAS creation, `BuildAccelerationStructures` and TLAS bindings to the wgpu-core-remote IPC types (triangles only, no transforms, no update, intersection index 0). Moves `EXPERIMENTAL_RAY_QUERY` into `FeaturesWebGPU` and `BLAS_INPUT`/`TLAS_INPUT` into `BufferUsagesWebGPU` (bits 10 and 11), and removes `BufferUsagesWGPU`. Adds `InstanceFlags::ALLOW_EXPERIMENTAL_RAY_QUERY`: with it, strict-compliance filtering keeps ray query and the acceleration structure limits, and the remote device code enables experimental features for a device that requests ray query. Disclosure: Codex helped with code, tests and the description; the "automatically created by an Agent" box is not checked; the author says that he reviewed the changes with Codex.
 - **Findings:**
-  1. [high] `wgpu-core/src/command/ray_tracing.rs:197` (from code) wgpu-core `build_acceleration_structures` and `iter_blas` (`:693`) do no `same_device` check on the BLAS, TLAS, vertex, index, transform or AABB buffers, or on the BLASes in TLAS instances (zero `same_device` calls in the file). Bind groups do check TLAS ownership. On trunk only experimental native code reaches this. This PR makes it reachable from untrusted content (`wgpu-core-remote/src/global/ray_tracing.rs:83` resolves IDs from any device and passes them on). A content process with two devices can make hal use resources of another device. The first version of the PR had "acceleration structure resource ownership" validation; the author removed it on 2026-11-30 when splitting. That validation must land in wgpu-core before this PR.
-  2. [high] `wgpu-core-remote/src/global/instance.rs:170` (from code) `unsafe { ExperimentalFeatures::enabled() }` runs when untrusted content requests ray query. The only guard is `InstanceFlags::ALLOW_EXPERIMENTAL_RAY_QUERY` (`wgpu-types/src/instance.rs:256`), which safe code can set. The `ExperimentalFeatures::enabled` contract says the caller accepts "UB-containing bugs". So the safe wgpu-core-remote API reaches experimental UB risk without an unsafe opt-in, and web content triggers it. The opt-in must be an unsafe API for the embedder (for example an unsafe constructor or setter), and its docs must say that web content can then reach experimental code.
-  3. [medium] `wgpu-types/src/buffer.rs:104` and `wgpu-types/src/features.rs` Non-standard bits move into the WebGPU masks that untrusted content can express. wgpu-core gates them (see Gate), so this is not a hole. But it breaks the design that remote types cannot express non-standard features, and bits 10 and 11 and feature bit 20 may clash with future spec values. Also, `deno_webgpu/device.rs` now accepts these bits through `from_bits_retain`. A maintainer must decide this.
-  4. [medium] PR body: the description still says "Validate acceleration structure resource ownership and reject non-finite TLAS transforms" and lists a `tlas_non_finite_transform` test. The current commits do not contain these. Non-finite instance transforms now reach hal unchecked; the PR does not say if this is safe on all backends.
-  5. [medium] Semantic conflicts (merge-tree is clean, the build would fail): `wgpu-core-remote/src/global/ray_tracing.rs:42,66` set `update_mode`, which [#11078](https://github.com/gfx-rs/wgpu/issues/11078) removes, and the remote code builds `BlasBuildEntry`/`TlasPackage` without the `mode` field that [#11078](https://github.com/gfx-rs/wgpu/issues/11078) adds. `:134` builds `ArcTlasInstance` without the `flags` field that [#11080](https://github.com/gfx-rs/wgpu/issues/11080) adds.
-  6. [low] `CHANGELOG.md` The new entries have no "By @... in [#11120](https://github.com/gfx-rs/wgpu/issues/11120)" attribution. The breaking change to `BufferUsagesBits` (`[u32; 2]` to `[u32; 1]`) and to `from_internal_flags` is in "Major changes", which is correct.
-  7. [low] Agent disclosure: Codex wrote code, tests and the description; the box "automatically created by an Agent" is not checked; the author says he reviewed interactively.
-- **To land:** Land wgpu-core ownership validation for acceleration structure builds first. Make the experimental opt-in unsafe for the embedder. Get a Mozilla security sign-off (Vecvec also suggested this). Decide on the non-standard bits in the WebGPU masks. Update the description. Rebase after [#11078](https://github.com/gfx-rs/wgpu/issues/11078) and [#11080](https://github.com/gfx-rs/wgpu/issues/11080). Answer the author's question on test guidelines.
-- **Move-along action:** Reply that the ownership validation (the part removed on 2026-11-30) is a precondition, not a separate topic, and ask for an unsafe opt-in instead of a safe instance flag; loop in a Firefox WebGPU maintainer.
-- **Depth:** full.
-
-#### [#11123](https://github.com/gfx-rs/wgpu/issues/11123): fix(core): Validate all cmdbufs before deferred query set resolution ([@andyleiserson](https://github.com/andyleiserson))
-- **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-26.
-- **Waiting:** 4 days, since 2026-11-26 (ready, no review contact). Last review contact: none.
-- **Verdict:** Land as is
-- **Release:** effort low; importance high; Untrusted content can make wgpu-core copy never-written query slots, which on Vulkan can hang the GPU or lose the device, and the fix is a small code move.
-- **Waiting on:** maintainer (review).
-- **Last activity:** 2026-11-26, andyleiserson, opened.
-- **Approvals:** none
-- **CI:** green
-- **Summary:** `Queue::submit` validated each command buffer and ran `process_deferred_query_set_resolves` in the same first loop. That function changes global state: it ORs the command buffer's query writes into `QuerySet::initialized_slots`. The PR moves the call to the second loop, which runs only after all command buffers pass validation and loses the device on error. It adds a `QUERY_SET_INITIALIZED_SLOTS` rank under `DEVICE_TRACKERS`, because the call now runs with the trackers locked. Two GPU tests (occlusion, timestamp) submit a valid buffer with an invalid one and check that a later resolve gives zeros. LLM use: tests only.
-- **Findings:**
-  1. What goes wrong without the fix, from code: in `submit([A, B])`, A is valid and B fails validation (for example, B uses a destroyed buffer). A's slots are marked initialized, but A never runs. The submit returns a validation error without device loss. A later `resolve_query_set` treats those slots as written and records `copy_query_results` instead of a clear. On Vulkan the copy uses `QueryResultFlags::WAIT` (`wgpu-hal/src/vulkan/command.rs:623`) on queries that were never reset or written; the Vulkan spec allows device loss in that case. On other backends the resolve returns stale or undefined values. This is not a panic: `try_raw().unwrap()` in the function runs only on validated resources. A web page can reach this through `GPUQueue.submit` with a destroyed buffer, so the impact is a GPU hang or device loss caused by untrusted content, and a hole in the query-initialization guarantee. The bug is in v30 (query set initialization tracking came in ab33a724d), so it is not a regression.
-  2. [low] Order is the same as before: each command buffer's resolves run before its "Transit" pass is pushed to the front, and the slot updates happen in submit order. Later command buffers in the same submit see earlier ones' writes, as before.
-  3. [low] No CHANGELOG entry. Optional under the repository rule (wgpu-core fix), but the behavior is visible to `wgpu` users.
-- **To land:** Approve and queue. Optional: a CHANGELOG line under bug fixes.
-- **Move-along action:** approve.
-- **Depth:** full
+  1. [high, from code] `wgpu-core/src/command/ray_tracing.rs:197` wgpu-core `build_acceleration_structures` and `iter_blas` (`:693`) do no same-device check on the BLAS, the TLAS, the vertex, index, transform or AABB buffers, or the BLASes in TLAS instances. The file has no `same_device` call at the head and on trunk. This PR makes the path reachable from untrusted content: `wgpu-core-remote/src/global/ray_tracing.rs:105` and `:110` resolve IDs from the shared hub for any device and pass them on. A content process with two devices can make hal use resources of another device. The ownership validation that the first version of the PR had must land in wgpu-core before this PR.
+  2. [high, from code] `wgpu-core-remote/src/global/instance.rs:170` `unsafe { ExperimentalFeatures::enabled() }` runs when untrusted content requests ray query. The only guard is `InstanceFlags::ALLOW_EXPERIMENTAL_RAY_QUERY` (`wgpu-types/src/instance.rs:256`), which safe code can set. The contract of `ExperimentalFeatures::enabled` says that the caller accepts bugs that contain UB. So safe wgpu-core-remote API reaches experimental UB risk, and web content triggers it. The opt-in must be an unsafe API for the embedder, and its docs must say that web content can then reach experimental code.
+  3. [medium] `wgpu-types/src/buffer.rs:104` and `wgpu-types/src/features.rs:1595` Non-standard bits move into the WebGPU masks that untrusted content can express. wgpu-core gates them, so this is not a hole. But it breaks the design that remote types cannot express non-standard features, and the bits can clash with future spec values. `deno_webgpu/device.rs` also accepts them through `from_bits_retain`. A maintainer must decide this.
+  4. [medium] PR body: the description says "Validate acceleration structure resource ownership and reject non-finite TLAS transforms" and "Add regression coverage". The commits contain none of these. Non-finite instance transforms reach hal unchecked, and the PR does not say if this is safe on all backends.
+  5. [medium, from code] `wgpu-core-remote/src/global/ray_tracing.rs:129` The code builds `core_rt::ArcTlasInstance` without the `flags` field that [#11080](https://github.com/gfx-rs/wgpu/issues/11080) added to trunk (`wgpu-core/src/ray_tracing.rs:450`), so the PR does not compile on trunk. `:42` and `:66` also set `update_mode`, which the open [#11078](https://github.com/gfx-rs/wgpu/issues/11078) removes.
+  6. [low] `CHANGELOG.md` The new entries have no "By @... in [#11120](https://github.com/gfx-rs/wgpu/issues/11120)" attribution. The breaking change to `BufferUsagesBits` and `from_internal_flags` is in "Major changes", which is correct.
+- **To land:** Land wgpu-core ownership validation for acceleration structure builds first. Make the experimental opt-in unsafe for the embedder. Get a Mozilla security sign-off. Decide on the non-standard bits in the WebGPU masks. Update the description. Rebase on trunk ([#11080](https://github.com/gfx-rs/wgpu/issues/11080)) and after [#11078](https://github.com/gfx-rs/wgpu/issues/11078). Answer the author's question on tests.
+- **Move-along action:** Reply that the ownership validation is a precondition for this PR, ask for an unsafe opt-in in place of the safe instance flag, answer the test question, and ask a Firefox WebGPU maintainer to look at it.
+- **Depth:** full (wgpu-core-remote, wgpu-types and wgpu-core changes at the head; the wgpu-core ray tracing build path was checked again for same-device checks)
 
 #### [#11129](https://github.com/gfx-rs/wgpu/issues/11129): core: lazily initialize default external texture parameters ([@simzy39](https://github.com/simzy39))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-29.
+- **Waiting:** 5 days, since 2026-11-29 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort medium; importance low; It is a memory optimization with new concurrency and lock-order reasoning in device code that needs a careful review, and nothing breaks without it.
+- **Effort:** medium; It is a memory optimization with new concurrency and lock-order reasoning in device code that needs a careful review, and nothing breaks without it.
 - **Waiting on:** maintainer (review).
 - **Last activity:** 2026-11-29, simzy39, force-push (changelog line).
 - **Approvals:** none
@@ -2808,8 +2881,8 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11134](https://github.com/gfx-rs/wgpu/issues/11134): [deno] Don't panic on a lost device, and resolve device.lost after destroy() ([@matthargett](https://github.com/matthargett))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 2 days, since 2026-11-28 (no author action after the last review contact). Last review contact: 2026-11-28, sagudev, review commented.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-29.
+- **Waiting:** 6 days, since 2026-11-28 (no author action after the last review contact). Last review contact: 2026-11-28, sagudev, review commented.
 - **Verdict:** Needs a bit of work
 - **Waiting on:** author. sagudev (collaborator) said on 2026-11-28 that pending callbacks must always be called and that `deno_webgpu` should ignore poll errors. That is possible only after [#11169](https://github.com/gfx-rs/wgpu/issues/11169) lands.
 - **Last activity:** 2026-11-29, matthargett, merged trunk.
@@ -2824,15 +2897,15 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   5. [low] Process: "This PR was automatically created by an Agent" is checked. "The description was automatically written by an Agent" is not checked, but "LLM Use?" says Claude Code "wrote the code, ran the tests and drafted this description". The two disagree. A maintainer must decide if this PR is within the policy on agentic PRs.
 - **To land:** land [#11169](https://github.com/gfx-rs/wgpu/issues/11169) first; then the author changes the poll-error handling to what sagudev asked for, or keeps it as a defensive path with sagudev's agreement; fix the disclosure box. Commit (2) can land on its own.
 - **Move-along action:** tell the author that [#11169](https://github.com/gfx-rs/wgpu/issues/11169) completes the callbacks in wgpu-core, and ask him to rebase on it and follow sagudev's comment.
-- **Release:** effort medium; importance normal; It depends on [#11169](https://github.com/gfx-rs/wgpu/issues/11169) and a reviewer request, and it fixes deno panics plus CTS cases that silently report no result in CI.
+- **Effort:** medium; It depends on [#11169](https://github.com/gfx-rs/wgpu/issues/11169) and a reviewer request, and it fixes deno panics plus CTS cases that silently report no result in CI.
 - **Depth:** full
 
 #### [#11141](https://github.com/gfx-rs/wgpu/issues/11141): [naga] Enable `allow_attributes` and `allow_attributes_without_reason` lints in the backends ([@atorcam102](https://github.com/atorcam102))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-28.
-- **Waiting:** 2 days, since 2026-11-28 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-28.
+- **Waiting:** 6 days, since 2026-11-28 (ready, no review contact). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort low; importance low; A mechanical lint change to `naga/src/back`.
+- **Effort:** low; A mechanical lint change to `naga/src/back`.
 - **Waiting on:** maintainer (review).
 - **Last activity:** 2026-11-28, atorcam102, two follow-up commits that keep three toolchain-dependent allows.
 - **Approvals:** none
@@ -2848,10 +2921,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11166](https://github.com/gfx-rs/wgpu/issues/11166): [naga] Enable `allow_attributes` and `allow_attributes_without_reason` lints outside the backends ([@atorcam102](https://github.com/atorcam102))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-29.
+- **Waiting:** 5 days, since 2026-11-29 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort low; importance low; One cfg needs the `msl_out` alias, which is a one-line agent fix.
+- **Effort:** low; One cfg needs the `msl_out` alias, which is a one-line agent fix.
 - **Waiting on:** maintainer (review).
 - **Last activity:** 2026-11-29, atorcam102, opened.
 - **Approvals:** none
@@ -2868,8 +2941,8 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11169](https://github.com/gfx-rs/wgpu/issues/11169): Complete outstanding work when the hal reports device loss during poll ([@lexoliu](https://github.com/lexoliu))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; has conflicts; CI green; last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; has conflicts; CI green; last update 2026-11-29.
+- **Waiting:** 5 days, since 2026-11-29 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
 - **Waiting on:** maintainer (first review; andyleiserson asked for this split on [#10875](https://github.com/gfx-rs/wgpu/issues/10875)). The author must also rebase.
 - **Last activity:** 2026-11-29, lexoliu, opened the PR as a split of [#10875](https://github.com/gfx-rs/wgpu/issues/10875).
@@ -2885,15 +2958,16 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
   6. [low] Process: no "LLM Use?" section and no agent-disclosure lines. The parent [#10875](https://github.com/gfx-rs/wgpu/issues/10875) says Claude Opus implemented the code under the author's direction.
 - **To land:** rebase on [#11172](https://github.com/gfx-rs/wgpu/issues/11172); add a doc line for finding 2; review by andyleiserson or inner-daemons.
 - **Move-along action:** ask the author to rebase, then ask andyleiserson to review, since he asked for the split.
-- **Release:** effort medium; importance high; A wgpu-core lifecycle change that needs a careful review, and it removes a panic that every device loss seen by `poll` causes on all back ends.
+- **Effort:** medium
+- **Attention:** A wgpu-core lifecycle change that needs a careful review, and it removes a panic that every device loss seen by `poll` causes on all back ends.
 - **Depth:** full (the test harness was read for what it fakes, not line by line)
 
 #### [#11170](https://github.com/gfx-rs/wgpu/issues/11170): Ray query tests ([@Vecvec](https://github.com/Vecvec))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-29.
-- **Waiting:** 1 day, since 2026-11-29 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-04.
+- **Waiting:** 5 days, since 2026-11-29 (ready, no review contact). Last review contact: none.
 - **Verdict:** Needs a bit of work
-- **Release:** effort low; importance low; A 192-line test-only PR with one small limits fix to make.
+- **Effort:** low; A 192-line test-only PR with one small limits fix to make.
 - **Waiting on:** author (finding 1), then a maintainer review. No reviewer is requested.
 - **Last activity:** 2026-11-29, Vecvec, opened with four commits.
 - **Approvals:** none. reviewDecision: `REVIEW_REQUIRED`.
@@ -2910,213 +2984,301 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#11182](https://github.com/gfx-rs/wgpu/issues/11182): [tests, deno_webgpu, benches, naga-test, xtask] Enable `allow_attributes` and `allow_attributes_without_reason` lints ([@atorcam102](https://github.com/atorcam102))
 - **Reviewed:** 2026-11-30
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-11-30.
+- **Waiting:** 4 days, since 2026-11-30 (no review contact; opened). Last review contact: none.
 - **Verdict:** Land as is
-- **Release:** effort low; importance low; Lint attributes in non-published test and tool crates.
-- **Waiting on:** maintainer (review).
+- **Effort:** low; lint attributes in test and tool crates that are not published.
+- **Waiting on:** maintainer (first review).
 - **Last activity:** 2026-11-30, atorcam102, opened.
-- **Approvals:** none
+- **Approvals:** none. Review decision REVIEW_REQUIRED.
 - **CI:** green
-- **Summary:** Part of [#9716](https://github.com/gfx-rs/wgpu/issues/9716). Enables both lints in `tests`, `deno_webgpu`, `benches`, `xtask` and `naga-test`. Turns always-firing allows into expects, puts wasm- or feature-dependent ones under `cfg_attr`, removes allows that never fire, and inlines a constant into three `xtask` format strings instead of expecting `uninlined_format_args`. The body omits the template's LLM-use section and the agent-disclosure lines.
+- **Summary:** Part of [#9716](https://github.com/gfx-rs/wgpu/issues/9716). Enables both lints in `tests`, `deno_webgpu`, `benches`, `xtask` and `naga-test`. Turns allows that always fire into expects, puts wasm- or feature-dependent ones under `cfg_attr`, removes allows that never fire, and inlines a constant into three `xtask` format strings. The body has no LLM-use section and no agent-disclosure lines. It follows [#11076](https://github.com/gfx-rs/wgpu/issues/11076) by the same author.
 - **Findings:**
   1. [low] Not only lint attributes: `xtask/src/changelog.rs` inlines `CHANGELOG_PATH_RELATIVE` into the format strings. The output is the same.
-  2. `#[expect]` coverage, from code: the wasm-only expects in `tests/src/image.rs`, `init.rs`, `report.rs`, `expectations.rs` and `passthrough/mod.rs` match the cfgs of their users, and CI builds `wgpu-test` for native and for wasm32 (WebGPU and WebGL). The Emscripten and Miri branches of these cfgs are not built by the CI clippy jobs, but on those targets the expects are either inactive or match the `cfg(miri)` gates in `image.rs`. `#[expect(clippy::print_stdout)]` in `deno_webgpu/lib.rs` fires although the lint is allow-by-default, because `expect` sets the level. I found no expect that can fail in a configuration that CI does not build.
+  2. [low] `#[expect]` coverage, from code: the wasm-only expects in `tests/src/` match the cfgs of their users, and CI builds `wgpu-test` for native and for wasm32. I found no expect that can fail in a configuration that CI does not build.
 - **To land:** Approve and queue.
-- **Move-along action:** approve.
+- **Move-along action:** Approve.
+- **Depth:** full (2026-11-30). The head is the same commit as on 2026-11-30.
+
+#### [#11202](https://github.com/gfx-rs/wgpu/issues/11202): docs(changelog): Fix placeholder PR links ([@andyleiserson](https://github.com/andyleiserson))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 2 days, since 2026-12-02 (no review contact; opened). Last review contact: none.
+- **Verdict:** Land as is
+- **Effort:** low; a 4-line changelog fix that is easy to check.
+- **Waiting on:** maintainer, for an approval.
+- **Last activity:** 2026-12-02, andyleiserson, opened the PR.
+- **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
+- **CI:** green
+- **Summary:** Replaces four placeholder links (`#TODO` and `#XXXXX`) in `CHANGELOG.md` with the correct PR numbers: [#10910](https://github.com/gfx-rs/wgpu/issues/10910) (two lines), [#11039](https://github.com/gfx-rs/wgpu/issues/11039) and [#10704](https://github.com/gfx-rs/wgpu/issues/10704). These are all the placeholders in the trunk changelog.
+- **Findings:**
+  1. [low] None of substance. Each number matches the trunk commit that landed the change (`127881124` [#10910](https://github.com/gfx-rs/wgpu/issues/10910) by Andy Leiserson, `43c3f5b6b` [#11039](https://github.com/gfx-rs/wgpu/issues/11039) by Christoph Deil, `14231a863` [#10704](https://github.com/gfx-rs/wgpu/issues/10704) by Ilyas Mallah). The description has no checklist; "LLM Use?" says none.
+- **To land:** approve and squash.
+- **Move-along action:** Approve and merge.
+- **Depth:** full
+
+#### [#11232](https://github.com/gfx-rs/wgpu/issues/11232): Report too many bind group layouts or vertex buffers as validation errors ([@Mukunth1004](https://github.com/Mukunth1004))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-04.
+- **Waiting:** 0 days, since 2026-12-04 (no review contact; opened). Last review contact: none.
+- **Verdict:** Land as is
+- **Effort:** low; a small change in the `wgpu` wrapper with two noop tests and a CHANGELOG entry.
+- **Waiting on:** maintainer (first review).
+- **Last activity:** 2026-12-04, Mukunth1004, opened.
+- **Approvals:** none. Review decision REVIEW_REQUIRED.
+- **CI:** green
+- **Summary:** Fixes [#11095](https://github.com/gfx-rs/wgpu/issues/11095). In the `wgpu` core backend, `create_pipeline_layout` asserted that there are at most `MAX_BIND_GROUPS` (8) layouts and collected them into an `ArrayVec`, and `create_render_pipeline` collected vertex buffers into an `ArrayVec` of `MAX_VERTEX_BUFFERS` (16). More entries caused a panic in the wrapper, not a validation error. The PR uses a `SmallVec` with the same inline size, so wgpu-core reports `TooManyGroups` and `TooManyVertexBuffers` against the device limits. Two `wgpu-validation` tests on the noop device check 9 layouts and 17 vertex buffers. Disclosure: Claude Code helped with the investigation, the code and the tests; the author says that he reviewed the code and ran the tests. The agent-disclosure lines are not in the body.
+- **Findings:**
+  1. [low] Checked (from code): wgpu-core checks the counts before it uses them (`wgpu-core/src/device/resource.rs:4369` for bind group layouts, `:4771` for vertex buffers), and the test strings match the wgpu-core error texts. No other `ArrayVec` with these bounds stays in `wgpu/src`.
+  2. [low] `wgpu/Cargo.toml:205` The comment "Needed for both wgpu-core and webgpu" above `arrayvec` is not correct any more: only `backend/webgpu.rs` uses `arrayvec`.
+- **To land:** Approve and queue. Optional: fix the `Cargo.toml` comment.
+- **Move-along action:** Approve.
+- **Depth:** full
+
+#### [#11233](https://github.com/gfx-rs/wgpu/issues/11233): fix(wgpu-core): validate buffer ownership and bounds before mutating tracker in write_staging_buffer_impl ([@zsh20070718](https://github.com/zsh20070718))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-04.
+- **Waiting:** 0 days, since 2026-12-04 (no review contact; opened). Last review contact: none.
+- **Verdict:** Needs a bit of work
+- **Effort:** low; the fix is a correct 5-line reorder, and only a test and a CHANGELOG entry are missing.
+- **Attention:** Safe `wgpu` API can reach an out-of-bounds write in wgpu-core, and an invalid `writeBuffer` from untrusted content can remove a later barrier.
+- **Waiting on:** maintainer (first review, and a decision on the agent disclosure).
+- **Last activity:** 2026-12-04, zsh20070718, opened.
+- **Approvals:** none. Review decision REVIEW_REQUIRED.
+- **CI:** green
+- **Summary:** `Queue::write_staging_buffer_impl` calls `DeviceBufferTracker::set_single(&buffer, COPY_DST)` before `same_device_as`, `try_raw` and `validate_write_buffer_impl`. The PR moves the three checks before the tracker update. Disclosure: the boxes "automatically created by an Agent" and "description was automatically written by an Agent" are checked. The author did not compile the change ("no local Rust toolchain") and has no test.
+- **Findings:**
+  1. [high, from code] `wgpu-core/src/device/queue.rs:1068` (trunk) Both claims are correct. (a) `wgpu::Queue::write_buffer_with` calls `validate_write_buffer`, which does not check the device, and the view's `Drop` then calls `write_staging_buffer`. With a buffer of another device, `set_single` uses that device's tracker index on this device's tracker. `DeviceBufferTracker::set_single` (`wgpu-core/src/track/buffer.rs:630`) does not grow the vectors, and `barrier`/`update` use `get_unchecked`/`get_unchecked_mut`; only a `strict_assert!` checks the bounds. So safe API can write out of bounds when `strict_asserts` is off, or corrupt the state of an unrelated buffer when the index is in bounds. (b) In `write_buffer` (also the path of `wgpu-core-remote`), a write with a bad offset or size fails in `validate_write_buffer_impl` after `set_single`. The tracker then holds `COPY_DST`, but the transition is dropped, so a later use computes its barrier from the wrong state and can omit it. The PR fixes both.
+  2. [medium] No test. A `wgpu-validation` test with two noop devices and `write_buffer_with` on the other device's buffer would show (a). A test for (b) needs a GPU or a check of the tracker state.
+  3. [medium] Policy: the PR is marked as created by an agent, and the author did not build it. The repository does not allow fully agentic PRs. [#11234](https://github.com/gfx-rs/wgpu/issues/11234) and [#11238](https://github.com/gfx-rs/wgpu/issues/11238) are by the same author on the same day, in the same style.
+  4. [low] No CHANGELOG entry. The fix changes behavior that `wgpu` users can see (a panic or memory corruption becomes a validation error).
+- **To land:** A maintainer decides on the disclosure. Agent fix: add a `wgpu-validation` test for a cross-device `write_buffer_with` and a CHANGELOG line under bug fixes. Then approve.
+- **Move-along action:** Decide on the agent disclosure, then ask for a test and a CHANGELOG line, or take the fix into a maintainer PR with a test.
+- **Depth:** full
+
+#### [#11234](https://github.com/gfx-rs/wgpu/issues/11234): fix(wgpu-core): merge ray-tracing stage counters in PerStageBindingTypeCounter::merge ([@zsh20070718](https://github.com/zsh20070718))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-04.
+- **Waiting:** 0 days, since 2026-12-04 (no review contact; opened). Last review contact: none.
+- **Verdict:** Needs a bit of work
+- **Effort:** low; a correct 4-line fix that needs only a noop validation test.
+- **Waiting on:** maintainer (first review, and a decision on the agent disclosure).
+- **Last activity:** 2026-12-04, zsh20070718, opened.
+- **Approvals:** none. Review decision REVIEW_REQUIRED.
+- **CI:** green
+- **Summary:** Follow-up to [#10144](https://github.com/gfx-rs/wgpu/issues/10144). `PerStageBindingTypeCounter::merge` adds only the vertex, fragment and compute counters. The PR also adds the four ray tracing stage counters (ray generation, miss, any hit, closest hit). Disclosure: both agent boxes are checked; the author did not compile the change and has no test.
+- **Findings:**
+  1. [medium, from code] `wgpu-core/src/binding_model.rs:483` The claim is correct. `add` and `max` handle all seven stages, but `merge` drops four. `create_pipeline_layout` merges the validator of each bind group layout into a new one (`wgpu-core/src/device/resource.rs:4413`) and checks the per-stage limits on the result. So the limits for ray tracing stages are checked for each bind group layout, but not for the sum over the pipeline layout. A layout can then exceed a per-stage limit and reach hal. Only a device with `EXPERIMENTAL_RAY_TRACING_PIPELINES` can use these stages (`resource.rs:3288`), and that needs the unsafe experimental opt-in. The PR fixes it.
+  2. [medium] No test. The noop adapter reports all features, so a `wgpu-validation` test with two bind group layouts that each fit a ray generation limit, but together exceed it, can show the fix.
+  3. [medium] Policy: the PR is marked as created by an agent, and the author did not build it. The repository does not allow fully agentic PRs. See [#11233](https://github.com/gfx-rs/wgpu/issues/11233).
+- **To land:** A maintainer decides on the disclosure. Agent fix: add a noop test in `wgpu-validation`. Then approve.
+- **Move-along action:** Decide on the agent disclosure, then ask for the test or take the fix with a test.
+- **Depth:** full
+
+#### [#11238](https://github.com/gfx-rs/wgpu/issues/11238): wgpu-core: transition default_external_texture_params_buffer from empty() instead of MAP_WRITE ([@zsh20070718](https://github.com/zsh20070718))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-04.
+- **Waiting:** 0 days, since 2026-12-04 (no review contact; opened). Last review contact: none.
+- **Verdict:** Land as is
+- **Effort:** low; a one-line change of a barrier source state, with no effect that users can see.
+- **Waiting on:** maintainer (first review, and a decision on the agent disclosure).
+- **Last activity:** 2026-12-04, zsh20070718, opened.
+- **Approvals:** none. Review decision REVIEW_REQUIRED.
+- **CI:** green
+- **Summary:** `Device::init_default_external_texture_params_buffer` records a first barrier on the params buffer from `MAP_WRITE` to `COPY_DST`. The buffer is created with `COPY_DST | UNIFORM` only and was never mapped. The PR changes the source state to `empty()`. The body does not use the PR template: no LLM-use section, no checklist and no disclosure. The author says that he did not run `cargo test`.
+- **Findings:**
+  1. [low] `wgpu-core/src/device/resource.rs:793` (from code) The claim is correct, and `empty()` matches the first barrier of the zero buffer (`wgpu-core/src/device/queue.rs:86`). The effect is small: on DX12 both states map to `COMMON`; on Vulkan the old source was the host stage with `HOST_WRITE` access, which is wider than necessary but not wrong for a new buffer.
+  2. [low] [#11129](https://github.com/gfx-rs/wgpu/issues/11129) makes the same change (`resource.rs:808` at its head), as part of a larger rework of the same function. If one lands, the other needs a rebase.
+  3. [low] Policy: no disclosure. The same author marks [#11233](https://github.com/gfx-rs/wgpu/issues/11233) and [#11234](https://github.com/gfx-rs/wgpu/issues/11234) as created by an agent, and this PR has the same style.
+- **To land:** A maintainer decides on the disclosure; approve and queue.
+- **Move-along action:** Approve, or close it in favor of [#11129](https://github.com/gfx-rs/wgpu/issues/11129) if [#11129](https://github.com/gfx-rs/wgpu/issues/11129) lands first.
 - **Depth:** full
 
 ## CI, dependencies and your own PRs
 
-#### [#10959](https://github.com/gfx-rs/wgpu/issues/10959): Fix indirect draw validation panic on noop ([@cwfitzgerald](https://github.com/cwfitzgerald))
-- **Reviewed:** 2026-11-18
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-16.
-- **Waiting:** 14 days, since 2026-11-16 (no author action after the last review contact). Last review contact: 2026-11-16, andyleiserson, review approved.
+#### [#11085](https://github.com/gfx-rs/wgpu/issues/11085): Update tombi-toml/setup-tombi action to v1.11.4 ([@app](https://github.com/app)/renovate)
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-03.
+- **Waiting:** 11 days, since 2026-11-23 (ready, no review contact). Last review contact: none.
 - **Verdict:** Status note
-- **Release:** effort low; importance normal; An approved fix for a panic in indirect draw validation on adapters with an offset alignment below 4; it needs only the queue command.
-- **Waiting on:** author (queue it). andyleiserson approved on 2026-11-16.
-- **Last activity:** 2026-11-18, cwfitzgerald, assigned andyleiserson. The approval is from 2026-11-16.
-- **Approvals:** andyleiserson (review decision APPROVED)
-- **CI:** green (66 pass, 1 skipped).
-- **Summary:** Indirect draw validation reads the source buffer as `u32`, so it needs a lower bound of 4 on the dynamic offset alignment. Adapters that report a lower alignment (the noop backend reports 1) hit an assert panic. The fix adds the bound, removes the redundant assert, and borrows the limits instead of a clone per draw. Changes `wgpu-core/src/indirect_validation/{draw,mod}.rs`, adds a noop test in `tests/tests/wgpu-validation/noop.rs`, and a changelog entry.
-- **Findings:** none (status only). andyleiserson asked in his approval why the test is in `noop.rs` and not with the other indirect draw tests (the existing ones have an `expect_noop` flag); he says it does not matter much. No reply. Disclosure: both agent boxes are checked; the LLM section says Opus found the bug, wrote the fix and tests, and drafted the description. The self-review box is checked.
-- **To land:** optionally answer the test-location question; send to the merge queue. It can land before the release.
-- **Move-along action:** Answer andyleiserson's question in one line and queue it.
+- **Effort:** low; a patch update of a CI action.
+- **Waiting on:** a maintainer
+- **Last activity:** 2026-12-03, renovate, update to v1.11.4 (1 commit).
+- **Approvals:** none
+- **CI:** green on 65 checks.
+- **Summary:** Patch update of the setup-tombi action to v1.11.4 in `ci.yml`. It is not a major version. No code change is needed.
+- **Findings:**
+  None. This is a status note without a code review.
+- **To land:** merge.
+- **Move-along action:** merge.
 - **Depth:** status only
 
-#### [#11084](https://github.com/gfx-rs/wgpu/issues/11084): Update taiki-e/install-action action to v2.90.11 ([@app](https://github.com/app)/renovate)
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 7 days, since 2026-11-23 (ready, no review contact). Last review contact: none.
-- **Verdict:** Status note
-- **Release:** effort low; importance low; A patch update of a CI action.
-- **Waiting on:** a maintainer, to merge.
-- **Last activity:** 2026-11-30, renovate, rebase (1 commit).
-- **Approvals:** none.
-- **CI:** green on 65 checks.
-- **Summary:** Patch update from v2.90.6 to v2.90.11 in 3 workflow files. It is not a major version. No code change is needed.
-- **To land:** merge.
-- **Move-along action:** merge.
-- **Depth:** status only.
-
-#### [#11085](https://github.com/gfx-rs/wgpu/issues/11085): Update tombi-toml/setup-tombi action to v1.11.3 ([@app](https://github.com/app)/renovate)
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 7 days, since 2026-11-23 (ready, no review contact). Last review contact: none.
-- **Verdict:** Status note
-- **Release:** effort low; importance low; A patch update of a CI action.
-- **Waiting on:** a maintainer, to merge.
-- **Last activity:** 2026-11-30, renovate, rebase.
-- **Approvals:** none.
-- **CI:** green on 65 checks.
-- **Summary:** Patch update from v1.11.2 to v1.11.3 in `ci.yml`. It is not a major version. No code change is needed.
-- **To land:** merge.
-- **Move-along action:** merge.
-- **Depth:** status only.
-
-#### [#11087](https://github.com/gfx-rs/wgpu/issues/11087): Update Cargo.lock ([@app](https://github.com/app)/renovate)
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-23.
-- **Waiting:** 7 days, since 2026-11-23 (ready, no review contact). Last review contact: none.
-- **Verdict:** Status note
-- **Release:** effort low; importance low; A lockfile refresh.
-- **Waiting on:** a maintainer, to merge.
-- **Last activity:** 2026-11-30, renovate, update.
-- **Approvals:** none.
-- **CI:** green on 65 checks.
-- **Summary:** Lock file maintenance. The change is only in `Cargo.lock` (132 lines). Most crates move by a patch or minor version. The transitive crates `jiff`, `jiff-core` and `jiff-static` move to 1.0.x, a major version. They are not direct dependencies, so no code change is needed, and CI passes.
-- **To land:** merge.
-- **Move-along action:** merge.
-- **Depth:** status only.
-
-#### [#11174](https://github.com/gfx-rs/wgpu/issues/11174): Update cts digest to 5264afa ([@app](https://github.com/app)/renovate)
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
-- **Verdict:** Status note
-- **Release:** effort low; importance low; It moves the CTS revision by one digest.
-- **Waiting on:** a maintainer, to merge.
-- **Last activity:** 2026-11-30, renovate, rebase.
-- **Approvals:** none.
-- **CI:** green on 65 checks. CI does not run the full CTS for this change, so new CTS failures can appear in the CTS run.
-- **Summary:** Changes `cts_runner/revision.txt` from da7f102 to 5264afa. It is a digest update and not a major version. No code change is needed, but the CTS expectation lists (`fail.lst`) may need changes after the merge.
-- **To land:** merge, and watch the next CTS run.
-- **Move-along action:** merge.
-- **Depth:** status only.
-
 #### [#11175](https://github.com/gfx-rs/wgpu/issues/11175): Update EmbarkStudios/cargo-deny-action action to v2.1.5 ([@app](https://github.com/app)/renovate)
-- **State (2026-11-30):** ready; mergeable; CI green; last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-02.
+- **Waiting:** 4 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
 - **Verdict:** Status note
-- **Release:** effort low; importance low; A patch update of a CI action.
-- **Waiting on:** a maintainer, to merge.
-- **Last activity:** 2026-11-30, renovate, rebase.
-- **Approvals:** none.
+- **Effort:** low; a patch update of a CI action.
+- **Waiting on:** a maintainer
+- **Last activity:** 2026-12-02, renovate, rebase (1 commit).
+- **Approvals:** none
 - **CI:** green on 65 checks.
-- **Summary:** Patch update from v2.1.4 to v2.1.5 (cargo-deny 0.22.2) in `ci.yml`. It is not a major version. No code change is needed.
+- **Summary:** Patch update of the cargo-deny action to v2.1.5 in `ci.yml`. It is not a major version. No code change is needed.
+- **Findings:**
+  None. This is a status note without a code review.
 - **To land:** merge.
 - **Move-along action:** merge.
-- **Depth:** status only.
+- **Depth:** status only
 
 #### [#11176](https://github.com/gfx-rs/wgpu/issues/11176): Update Rust crate libloading to 0.9 ([@app](https://github.com/app)/renovate)
-- **State (2026-11-30):** ready; mergeable; CI red (18 failed); last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI red (18 failed); last update 2026-11-30.
+- **Waiting:** 4 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
 - **Verdict:** Status note
-- **Release:** effort medium; importance low; A dependency update with breaking API changes, and nothing needs it.
-- **Waiting on:** a person must write the code change, or close the PR.
-- **Last activity:** 2026-11-30, renovate, rebase.
-- **Approvals:** none.
-- **CI:** red. Windows jobs (Clippy, tests, API jobs, MSRV), the MSRV checks on Linux and Mac, cargo-deny and some examples fail. The log of Clippy Windows shows compile errors in wgpu-hal: `P: libloading::AsFilename` is not satisfied, and the variants `libloading::Error::CreateCString` and `CreateCStringWithTrailing` do not exist. The update causes this.
-- **Summary:** Changes `libloading` from 0.8 to 0.9 in the workspace. It is a minor version by the label, but it is a breaking change for a 0.x crate. wgpu-hal needs code changes for the new `AsFilename` bound and the new error variants.
+- **Effort:** medium; a breaking 0.x update that needs code changes in wgpu-hal.
+- **Waiting on:** a maintainer
+- **Last activity:** 2026-11-30, renovate, opened (1 commit).
+- **Approvals:** none
+- **CI:** red. The log of Clippy Windows x86_64 shows compile errors in wgpu-hal: `P: libloading::AsFilename` is not satisfied in `wgpu-hal/src/auxil/dyn_lib.rs`, and the variants `libloading::Error::CreateCString` and `CreateCStringWithTrailing` do not exist. The other failures (MSRV, tests, cargo-deny, examples) are consistent with the same build error; I read only the Clippy log. The dependency update causes this. It is not an infrastructure problem.
+- **Summary:** Changes `libloading` from 0.8 to 0.9 in the workspace. It is a breaking change for a 0.x crate. wgpu-hal needs code changes for the new `AsFilename` bound and the new error variants.
+- **Findings:**
+  None. This is a status note without a code review.
 - **To land:** change the wgpu-hal code, check the MSRV and rebase. Or close the PR and add an ignore rule.
-- **Move-along action:** do not merge. Decide if you want to spend time on this update.
-- **Depth:** status only.
+- **Move-along action:** do not merge. Decide if you want to spend time on this update, or close it.
+- **Depth:** status only
 
-#### [#11177](https://github.com/gfx-rs/wgpu/issues/11177): Update Rust crate windows-core to 0.100 ([@app](https://github.com/app)/renovate)
-- **State (2026-11-30):** ready; mergeable; CI red (10 failed); last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
+#### [#11177](https://github.com/gfx-rs/wgpu/issues/11177): Update Rust crate windows-core to 0.101 ([@app](https://github.com/app)/renovate)
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI red (10 failed); last update 2026-12-03.
+- **Waiting:** 4 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
 - **Verdict:** Status note
-- **Release:** effort high; importance low; The Windows crates must move together, and the code needs changes.
-- **Waiting on:** a person must make a grouped update of all `windows*` crates, or close the PR.
-- **Last activity:** 2026-11-30, renovate, rebase.
-- **Approvals:** none.
-- **CI:** red. Windows jobs, the Windows MSRV checks and cargo-deny fail. The log of Clippy Windows shows that `IDXGISwapChain1` does not implement `windows_core::Interface`, because the `windows` crate stays at 0.62 while `windows-core` moves to 0.100. cargo-deny reports duplicate entries for `windows-link`. The update causes this.
-- **Summary:** Changes `windows-core` from 0.62 to 0.100 in the workspace. It is a breaking change (a minor version with a large jump in 0.x). It needs a matching update of `windows`, `windows-result` and the other `windows-*` crates, and probably code changes in wgpu-hal DX12.
+- **Effort:** high; the Windows crates must move together and the code needs changes.
+- **Waiting on:** a maintainer
+- **Last activity:** 2026-12-03, renovate, update to 0.101 (1 commit).
+- **Approvals:** none
+- **CI:** red. The log of Clippy Windows x86_64 shows 36 errors in wgpu-hal: `IDXGISwapChain1` does not implement `windows_core::Interface`, because the `windows` crate stays on an older version while `windows-core` moves to 0.101. Other jobs fail for the same reason, and cargo-deny reports duplicate entries for `windows-link`. The dependency update causes this. It is not an infrastructure problem.
+- **Summary:** Changes `windows-core` to 0.101 in the workspace. It is a breaking change. It needs a matching update of `windows`, `windows-result` and the other `windows-*` crates, and code changes in wgpu-hal DX12.
+- **Findings:**
+  None. This is a status note without a code review.
 - **To land:** a grouped update of all Windows crates (with [#11178](https://github.com/gfx-rs/wgpu/issues/11178)), with code changes.
 - **Move-along action:** do not merge. Ask for a grouped Renovate rule, or close [#11177](https://github.com/gfx-rs/wgpu/issues/11177) and [#11178](https://github.com/gfx-rs/wgpu/issues/11178) and update the Windows crates by hand.
-- **Depth:** status only.
+- **Depth:** status only
 
-#### [#11178](https://github.com/gfx-rs/wgpu/issues/11178): Update Rust crate windows-result to 0.100 ([@app](https://github.com/app)/renovate)
-- **State (2026-11-30):** ready; mergeable; CI red (5 failed); last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
+#### [#11178](https://github.com/gfx-rs/wgpu/issues/11178): Update Rust crate windows-result to 0.101 ([@app](https://github.com/app)/renovate)
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI red (3 failed); last update 2026-12-03.
+- **Waiting:** 4 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
 - **Verdict:** Status note
-- **Release:** effort high; importance low; It is part of the same Windows crate update as [#11177](https://github.com/gfx-rs/wgpu/issues/11177).
-- **Waiting on:** a person must make a grouped update of all `windows*` crates, or close the PR.
-- **Last activity:** 2026-11-30, renovate, rebase.
-- **Approvals:** none.
-- **CI:** red. Clippy Windows (x86_64 and aarch64), the Windows MSRV checks and cargo-deny fail. The log of Clippy Windows shows `windows_result::error::Error: core::error::Error` is not satisfied in wgpu-hal. cargo-deny reports duplicate entries for `windows-link` (0.2.1 and 0.100.0). The update causes this.
-- **Summary:** Changes `windows-result` from 0.4 to 0.100 in the workspace. It is a breaking change. It needs a matching update of the other `windows-*` crates and code changes where wgpu-hal uses the error type as a `std::error::Error`.
+- **Effort:** high; part of the same Windows crate update as [#11177](https://github.com/gfx-rs/wgpu/issues/11177).
+- **Waiting on:** a maintainer
+- **Last activity:** 2026-12-03, renovate, update to 0.101 (1 commit).
+- **Approvals:** none
+- **CI:** red. The log of Clippy Windows x86_64 shows 15 errors in wgpu-hal: the `windows_result` error type does not satisfy the `Error` bound of `InstanceError::with_source` in `wgpu-hal/src/lib.rs`. The cargo-deny job fails on duplicate entries for `windows-link` and `windows-result`. The dependency update causes this. It is not an infrastructure problem.
+- **Summary:** Changes `windows-result` to 0.101 in the workspace. It is a breaking change. It needs a matching update of the other `windows-*` crates and code changes where wgpu-hal uses the error type as a `std::error::Error`.
+- **Findings:**
+  None. This is a status note without a code review.
 - **To land:** a grouped update with [#11177](https://github.com/gfx-rs/wgpu/issues/11177), with code changes.
 - **Move-along action:** do not merge. Same decision as [#11177](https://github.com/gfx-rs/wgpu/issues/11177).
-- **Depth:** status only.
+- **Depth:** status only
 
 #### [#11179](https://github.com/gfx-rs/wgpu/issues/11179): Update Rust crate bincode to v3 ([@app](https://github.com/app)/renovate)
-- **State (2026-11-30):** ready; mergeable; CI red (56 failed); last update 2026-11-30.
-- **Waiting:** 0 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI red (56 failed); last update 2026-11-30.
+- **Waiting:** 4 days, since 2026-11-30 (ready, no review contact). Last review contact: none.
 - **Verdict:** Status note
-- **Release:** effort medium; importance low; A major update of a benchmark dependency that does not build.
-- **Waiting on:** a person must change the benchmark code, or close the PR. Renovate also posted "Artifact update problem" and says not to merge it as it is.
+- **Effort:** medium; a major update of a benchmark dependency that does not build.
+- **Waiting on:** a maintainer
 - **Last activity:** 2026-11-30, renovate, comment: failed to update an artifact (`Cargo.lock`).
-- **Approvals:** none.
-- **CI:** red. Almost every job fails. The log shows `failed to select a version for bincode`: the package `wgpu-benchmark` uses the feature `serde` of `bincode`, and `bincode` 3.0.0 does not have this feature. The update causes this.
-- **Summary:** Changes `bincode` from 2 to 3 in `Cargo.toml` only. It is a major version. `Cargo.lock` is not updated. The benchmark code needs changes for the new API and feature set.
+- **Approvals:** none
+- **CI:** red. The log of Clippy Linux x86_64 shows `failed to select a version for bincode`: the package `wgpu-benchmark` uses the feature `serde` of `bincode`, and `bincode` 3.0.0 has no such feature. Almost all jobs fail at the dependency resolution step. The dependency update causes this. It is not an infrastructure problem.
+- **Summary:** Changes `bincode` from 2 to 3 in `Cargo.toml` only. It is a major version. `Cargo.lock` is not updated. The benchmark code needs changes for the new API and feature set. Renovate posted an "Artifact update problem" comment and says not to merge it as it is.
+- **Findings:**
+  None. This is a status note without a code review.
 - **To land:** change the benchmark code and lock file, or close the PR and add an ignore rule for bincode 3.
 - **Move-along action:** do not merge. Close it, or ignore the major version in the Renovate config.
-- **Depth:** status only.
+- **Depth:** status only
+
+#### [#11214](https://github.com/gfx-rs/wgpu/issues/11214): [test run] Build cts_runner once and shard the CTS ([@cwfitzgerald](https://github.com/cwfitzgerald))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** draft; mergeable; CI green; last update 2026-12-02.
+- **Verdict:** Status note
+- **Waiting on:** nobody; it is a test run and not for review. It depends on [#11109](https://github.com/gfx-rs/wgpu/issues/11109).
+- **Last activity:** 2026-12-02, cwfitzgerald, force push (6 commits).
+- **Approvals:** none
+- **CI:** green on 78 checks.
+- **Summary:** A test run for CTS latency on Blacksmith runners. It builds `cts_runner` once per platform, uploads it as an artifact, and runs `cts_runner/test.lst` in six shards per platform instead of three suite jobs. `xtask cts` gets `--build-only`, `--bin` and `--shard`. The PR holds the commits of [#11109](https://github.com/gfx-rs/wgpu/issues/11109) and the last two commits are new. It has 19 files, mostly under `.github/workflows`. The description asks three questions that the run must answer (llvm-cov report across jobs, artifact size, shard balance). It says Fable made the changes and drafted the description.
+- **Findings:**
+  None. This is a status note without a code review.
+- **To land:** Not for merge in this form. The run must answer the open questions. Then the changes must move into [#11109](https://github.com/gfx-rs/wgpu/issues/11109) or a new PR.
+- **Move-along action:** read the CI run for the three open questions, then decide whether to keep the sharding.
+- **Depth:** status only
+
+#### [#11215](https://github.com/gfx-rs/wgpu/issues/11215): ci: skip upstream-only workflow runs in forks ([@nazar-pc](https://github.com/nazar-pc))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** ready; mergeable; CI green; last update 2026-12-04.
+- **Waiting:** 2 days, since 2026-12-02 (no review contact; opened). Last review contact: none.
+- **Verdict:** Land as is
+- **Effort:** low; a 34-line workflow change that has no effect on runs in gfx-rs/wgpu.
+- **Waiting on:** maintainer, to decide if the change is wanted and to approve.
+- **Last activity:** 2026-12-04, nazar-pc, force-pushed 86e9a3949.
+- **Approvals:** none. A member approval is necessary (`REVIEW_REQUIRED`).
+- **CI:** green
+- **Summary:** In forks, the PR skips the scheduled runs of the CI, CTS, cargo-generate and Shaders workflows, the Codecov uploads, and the push runs of the Docs and Publish workflows. It uses a job-level `if` on `github.repository_owner == 'gfx-rs'`, with a YAML anchor in `ci.yml` and `shaders.yml`. Runs in gfx-rs/wgpu do not change.
+- **Findings:**
+  1. [low] `.github/workflows/docs.yml:26`, `.github/workflows/publish.yml:23` from code: the job-level `if` skips the whole build on pushes in a fork, not only the deploy step. The deploy steps (`docs.yml:68`, `publish.yml:68`) already run only on `trunk`. A condition on the deploy step would keep the build check on fork pushes. This is a preference.
+  2. [low] `.github/workflows/ci.yml` from code: the jobs that depend on skipped jobs behave correctly. `gpu-test-windows-attempt-2` needs attempt 1 and is skipped with it; `gpu-test-windows` has its own condition. In `cts.yml` the Codecov condition is true for pull requests from forks, because `github.repository_owner` is the base repository there.
+  3. [low] Process: the agent-disclosure lines are not filled in. "LLM Use?" says an LLM made the edits and the author checked each line.
+- **To land:** approve and squash.
+- **Move-along action:** Decide if the fork-only change is wanted; if yes, approve and merge.
+- **Depth:** full
 
 ## Drafts
 
 #### [#8480](https://github.com/gfx-rs/wgpu/issues/8480): Add `set_web_canvas_size` option. ([@kpreid](https://github.com/kpreid)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI no runs; last update 2025-11-05.
+- **State (2026-12-04):** draft; has conflicts; CI no runs; last update 2025-11-05.
 - **State:** stalled
 - **Waiting on:** maintainer (decision: add a `SurfaceConfiguration` field defaulting to not resizing the web canvas, "option 1" of [#7938](https://github.com/gfx-rs/wgpu/issues/7938)?)
 - **Last activity:** 2025-11-05, kpreid, opened. 366 days. No comments or reviews.
 - **CI:** stale
 - **Summary:** Adds `SurfaceConfiguration::set_web_canvas_size` (55/-16 lines, 11 files) to stop the infinite canvas resize on WebGPU/WebGL ([#7938](https://github.com/gfx-rs/wgpu/issues/7938), still open). Author says it is untested on web and "do not merge".
-- **Move-along action:** decide whether option 1 is the accepted API, then ping kpreid (or close if a different fix for [#7938](https://github.com/gfx-rs/wgpu/issues/7938) is chosen)
+- **Move-along action:** Decide whether option 1 is the accepted API, then ping kpreid, or close if a different fix for [#7938](https://github.com/gfx-rs/wgpu/issues/7938) is chosen.
 
 #### [#8849](https://github.com/gfx-rs/wgpu/issues/8849): make some error types constructible ([@jgraef](https://github.com/jgraef)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-01-21.
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-01-21.
 - **State:** stalled
 - **Waiting on:** author
 - **Last activity:** 2026-01-21, sagudev (collaborator) suggested a generic cloneable `AnyError` wrapper. 289 days.
 - **CI:** stale
 - **Summary:** Adds constructors for error types so custom backends can return them (42 lines, 3 files). Boxing the custom error breaks `Clone`/`PartialEq`/`serde` derives on `RequestAdapterError`, `RequestDeviceErrorKind`, `CreateSurfaceErrorKind`. Author says a better design is needed.
-- **Move-along action:** decide whether a custom-backend error wrapper (`AnyError`-style) is wanted; if not, close
+- **Move-along action:** Decide whether a custom-backend error wrapper (`AnyError`-style) is wanted; if not, close.
 
 #### [#8954](https://github.com/gfx-rs/wgpu/issues/8954): fix(naga): Fix builtin metal imports ([@madsmtm](https://github.com/madsmtm)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI red (3 failed); last update 2026-01-28.
+- **State (2026-12-04):** draft; has conflicts; CI no runs; last update 2026-01-28.
 - **State:** stalled
 - **Waiting on:** maintainer (decision: how to fix `using namespace metal;` removal for old macOS: 1) re-add it and reserve its names, 2) prefix all types with `metal::`, 3) import each used type explicitly)
 - **Last activity:** 2026-01-28, madsmtm, asked kvark for input. 282 days. No reply.
 - **CI:** stale
 - **Summary:** Author tried one approach (94 files, mostly snapshot churn); description says "TODO: Solution?". Helps macOS 10.12 (11 failing tests left with [#8953](https://github.com/gfx-rs/wgpu/issues/8953) applied).
-- **Move-along action:** decide which of the three options is acceptable (kvark was asked, no answer); or ping kvark
+- **Move-along action:** Decide which of the three options is acceptable (kvark was asked and did not answer), or ping kvark.
 
 #### [#9023](https://github.com/gfx-rs/wgpu/issues/9023): Remove layer from superlayer in `Drop` if needed ([@madsmtm](https://github.com/madsmtm)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI red (49 failed); last update 2026-02-08.
+- **State (2026-12-04):** draft; has conflicts; CI red (49 failed); last update 2026-02-08.
 - **State:** early / experiment
 - **Waiting on:** author
 - **Last activity:** 2026-02-08, madsmtm, opened. 271 days. No comments.
 - **CI:** stale
 - **Summary:** Fixes the macOS CALayer leak in [#9021](https://github.com/gfx-rs/wgpu/issues/9021) (still open) by removing the layer from its superlayer on `Surface` drop (52/-7 lines, 5 files). Marked "Not yet tested". Clippy and test boxes unchecked.
-- **Move-along action:** ping author (is it tested? rebase, then mark ready)
+- **Move-along action:** Ping the author: is it tested? Then rebase and mark ready.
 
 #### [#9053](https://github.com/gfx-rs/wgpu/issues/9053): Host texture copies ([@inner-daemons](https://github.com/inner-daemons)) [draft]
 - **Reviewed:** 2026-11-06 (the maintainer review of 2026-08-14 and its 12 findings; not checked again against the new commits)
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-11-24.
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-11-24.
 - **Verdict:** Status note
-- **Release:** effort high; importance low; A large new feature (host-side texture copies on Vulkan, Metal and DX12) with 12 open review findings, and trunk does not need it.
+- **Effort:** high; A large new feature (host-side texture copies on Vulkan, Metal and DX12) with 12 open review findings, and trunk does not need it.
 - **Waiting on:** author. The CHANGES_REQUESTED review of 2026-08-14 by cwfitzgerald has no author reply. The PR is still draft and has conflicts.
 - **Last activity:** 2026-11-24, inner-daemons, push. The branch now has 4 commits (earlier it had 63 with trunk merges). The first commit is "Add `mapped_at_creation` to `TextureDescriptor`", as the review asked. The next commits add host texture copies and the Metal and Vulkan `HOST_COPY_OPTIMAL` reports.
 - **Approvals:** none. cwfitzgerald requested changes (2026-08-14).
@@ -3128,17 +3290,17 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#9353](https://github.com/gfx-rs/wgpu/issues/9353): fix(wgpu-hal/vk): don't use sequential bindings if pipeline layout is set explicitly ([@dylanblokhuis](https://github.com/dylanblokhuis)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI 1 cancelled jobs; last update 2026-11-15.
+- **State (2026-12-04):** draft; has conflicts; CI 1 cancelled jobs; last update 2026-11-15.
 - **State:** stalled
 - **Waiting on:** maintainer (decision: how passthrough/SPIR-V shaders get explicit binding indices; `bgl::Origin::Derived` is rejected as the switch)
 - **Last activity:** 2026-11-15, 5andr0, comment: hit [#9326](https://github.com/gfx-rs/wgpu/issues/9326) with passthrough SPIR-V, and offered an agent-written redraft with an opt-in flag and tests.
 - **CI:** unknown (status API empty)
 - **Summary:** In Vulkan, keeps user binding indices for explicitly set layouts instead of sequential ones (34/-16 lines, 3 files; labels vulkan, extensions). andyleiserson says explicit BGLs do not imply passthrough shaders and web content must not control this; a layout can serve both Naga and passthrough shaders. No test added. Inner-daemons links it to a future precompiled-shaders API.
-- **Move-along action:** decide whether to handle this now (an opt-in flag, e.g. `PRESERVE_BINDING_INDICES`) or wait for the precompiled-shaders API; then close or ping author
+- **Move-along action:** Decide: an opt-in flag (for example `PRESERVE_BINDING_INDICES`), or wait for the precompiled-shaders API. Then close the PR or ping the author.
 
 #### [#9380](https://github.com/gfx-rs/wgpu/issues/9380): use threadgroup pointers instead of references in metal ([@39ali](https://github.com/39ali)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-07-15.
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-08-12.
 - **State:** stalled
 - **Waiting on:** author
 - **Last activity:** 2026-08-12, 39ali (author update; PR updated 2026-08-12). Last human comment 2026-07-15 by inner-daemons asking if the author will return. 86 days since update.
@@ -3148,7 +3310,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#9485](https://github.com/gfx-rs/wgpu/issues/9485): GLES external texture implementation ([@cmeissl](https://github.com/cmeissl)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-08-07.
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-08-12.
 - **State:** stalled
 - **Waiting on:** author (teoxoy requested changes on 2026-06-24; inner-daemons confirmed "waiting on author" on 2026-08-07)
 - **Last activity:** 2026-08-07, inner-daemons, pinged author. Author's last comment 2026-06-09. 91 days.
@@ -3158,7 +3320,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#9512](https://github.com/gfx-rs/wgpu/issues/9512): [core] Doc fixes related to mapping callback management ([@jimblandy](https://github.com/jimblandy)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-05-07.
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-07-22.
 - **State:** close to ready
 - **Waiting on:** author (nothing blocks; only the draft flag)
 - **Last activity:** 2026-05-07, andyleiserson, approved. PR updated 2026-07-22 (cause not visible). 183 days since approval.
@@ -3178,7 +3340,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#9794](https://github.com/gfx-rs/wgpu/issues/9794): Experiment: Port VMA/D3D12MA to Rust in place of existing allocator stack ([@cwfitzgerald](https://github.com/cwfitzgerald)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI red (5 failed); last update 2026-08-30.
+- **State (2026-12-04):** draft; has conflicts; CI red (5 failed); last update 2026-08-30.
 - **State:** early / experiment
 - **Waiting on:** author (needs their time to review and iterate; no reviewer assigned)
 - **Last activity:** 2026-08-18, cwfitzgerald, said they still plan to merge it ("I just need to spend time on it"). 80 days. Last update to the PR 2026-08-30 (66 days).
@@ -3187,7 +3349,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#9809](https://github.com/gfx-rs/wgpu/issues/9809): Make `WriteOnly` use only volatile writes ([@kpreid](https://github.com/kpreid)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI red (45 failed); last update 2026-10-09.
+- **State (2026-12-04):** draft; has conflicts; CI red (45 failed); last update 2026-10-09.
 - **State:** early / experiment
 - **Waiting on:** maintainer (decision: do we want volatile writes in `WriteOnly` at all, given the perf cost and that const-ness depends on an unstable Rust feature, [rust-lang/rust#159094](https://github.com/rust-lang/rust/issues/159094)?)
 - **Last activity:** 2026-10-09, kpreid, rebased and restored `const fn`; says "still not sure what we want to do with this PR". 28 days.
@@ -3196,21 +3358,21 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Move-along action:** decide whether to merge without `const fn` (as in the first version) or wait for the Rust feature
 
 #### [#9843](https://github.com/gfx-rs/wgpu/issues/9843): Experimental AI slop naga cli rewrite ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI red (1 failed); last update 2026-11-22.
+- **State (2026-12-04):** draft; mergeable; CI red (1 failed); last update 2026-11-22.
 - **Verdict:** Status note
-- **Release:** effort high; importance low; A rewrite of naga-cli that the author calls an experiment, and the diff is about 16800 changed lines.
+- **Effort:** high; A rewrite of naga-cli that the author calls an experiment, and the diff is about 16800 changed lines.
 - **Waiting on:** author. The author says the PR is only open to show the diff on GitHub while the CLI work is tested on a local machine.
 - **Last activity:** 2026-11-22, inner-daemons, push.
 - **Approvals:** none.
 - **CI:** the Format & Typos job fails. The diff output in the log is about the formatting of the list in `naga-cli/requested-changes.md`. The PR causes this.
 - **Summary:** Rewrites naga-cli with clap, config files and JSON output. Adds serde and schemars derives on naga options, a shared `CommonBackendOptions`, tool hooks for spirv-val, spirv-opt and dxc, and a snapshot test set. The first 4 commits are the commits of [#11055](https://github.com/gfx-rs/wgpu/issues/11055) (naga reflection). It touches `AGENTS.md`, `CLAUDE.md` and `.gitignore`, and it adds design and plan documents. It claims to close [#9065](https://github.com/gfx-rs/wgpu/issues/9065) and [#8867](https://github.com/gfx-rs/wgpu/issues/8867). The description says the code is fully vibe coded. The checklist is empty.
 - **To land:** not meant to land as one PR. [#11055](https://github.com/gfx-rs/wgpu/issues/11055) must land first. The author must split the CLI work into reviewable PRs and remove the plan documents and the notes file.
-- **Move-along action:** nothing now. Ask the author to close it when the local experiment is finished.
+- **Move-along action:** Nothing. Ask the author to close it when the local experiment is finished.
 - **Depth:** status only.
 
 #### [#9853](https://github.com/gfx-rs/wgpu/issues/9853): Upstream Bindless Implementation ([@cwfitzgerald](https://github.com/cwfitzgerald)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI red (8 failed); last update 2026-08-30.
+- **State (2026-12-04):** draft; has conflicts; CI red (8 failed); last update 2026-08-30.
 - **State:** in progress
 - **Waiting on:** author. Open: mutable bindings, WGSL bounds checking, tests ("TODO"), full human audit.
 - **Last activity:** 2026-08-30 (PR updated, actor not checked). 68 days.
@@ -3219,17 +3381,17 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#9863](https://github.com/gfx-rs/wgpu/issues/9863): WIP wgpu-hal: Use `wayland-egl` instead of `wayland-sys` ([@ids1024](https://github.com/ids1024)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI red (5 failed); last update 2026-07-13.
+- **State (2026-12-04):** draft; has conflicts; CI red (5 failed); last update 2026-07-13.
 - **State:** early / experiment
 - **Waiting on:** other (upstream wayland-rs release, [Smithay/wayland-rs#900](https://github.com/Smithay/wayland-rs/issues/900))
 - **Last activity:** 2026-07-13, ids1024, opened. No comments or reviews. 116 days.
 - **CI:** not checked
 - **Summary:** Swaps `wayland-sys` for the `wayland-egl` crate in wgpu-hal (62 additions, 3 files). Depends on the next wayland-rs release. Checklist is empty.
-- **Move-along action:** nothing (blocked upstream; check whether wayland-rs has released and ask the author if still wanted)
+- **Move-along action:** Nothing. It waits on a wayland-rs release. Ask the author if the PR is wanted.
 
 #### [#9888](https://github.com/gfx-rs/wgpu/issues/9888): Add an example that provokes VUID-vkAcquireNextImageKHR-semaphore-01286 ([@jimblandy](https://github.com/jimblandy)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-07-29.
+- **State (2026-12-04):** draft; mergeable; CI green; last update 2026-07-29.
 - **State:** stalled
 - **Waiting on:** maintainer (decision: do we merge bug-repro examples that CI cannot run?)
 - **Last activity:** 2026-07-29, kpreid, review comment. 100 days.
@@ -3239,7 +3401,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#9894](https://github.com/gfx-rs/wgpu/issues/9894): Expect pass: `wgpu_gpu::clear_texture::clear_texture_uncompressed` ([@jimblandy](https://github.com/jimblandy)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; mergeable; CI red (3 failed); last update 2026-07-21.
+- **State (2026-12-04):** draft; mergeable; CI red (3 failed); last update 2026-07-22.
 - **State:** in progress
 - **Waiting on:** other (depends on [#9903](https://github.com/gfx-rs/wgpu/issues/9903), which is merged on 2026-07-20; author must rebase and re-run CI)
 - **Last activity:** 2026-07-18, jimblandy, confirmed the test fails on Mesa 25.2.7 and passes on 26.0.3. 111 days.
@@ -3260,7 +3422,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#9909](https://github.com/gfx-rs/wgpu/issues/9909): [hal vulkan] Clean up Vulkan Validation Layer callback ([@jimblandy](https://github.com/jimblandy)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; mergeable; CI red (34 failed); last update 2026-07-27.
+- **State (2026-12-04):** draft; mergeable; CI red (34 failed); last update 2026-07-29.
 - **State:** close to ready
 - **Waiting on:** author (only the draft flag; CI to re-run)
 - **Last activity:** 2026-07-27, inner-daemons, approved (ErichDonGubler approved 2026-07-20 with "minus CI being aang-y"). 102 days.
@@ -3281,7 +3443,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#9975](https://github.com/gfx-rs/wgpu/issues/9975): Add `textureSampleLevel:sampled_{1,2,3}d` coverage in CTS ([@ErichDonGubler](https://github.com/ErichDonGubler)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; mergeable; CI 1 cancelled jobs; last update 2026-08-05.
+- **State (2026-12-04):** draft; mergeable; CI 1 cancelled jobs; last update 2026-08-05.
 - **State:** stalled
 - **Waiting on:** author
 - **Last activity:** 2026-08-05, ErichDonGubler, push (93 days). No comments or reviews.
@@ -3291,7 +3453,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10008](https://github.com/gfx-rs/wgpu/issues/10008): Add CTS coverage for `maxStorage{Buffer,Texture}sIn{Vertex,Fragment}Stage` limits ([@ErichDonGubler](https://github.com/ErichDonGubler)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-09-07.
+- **State (2026-12-04):** draft; mergeable; CI green; last update 2026-09-07.
 - **State:** in progress
 - **Waiting on:** unclear (coupled to [#10006](https://github.com/gfx-rs/wgpu/issues/10006) and [#9974](https://github.com/gfx-rs/wgpu/issues/9974), both issues; state unknown to me)
 - **Last activity:** 2026-09-07, ErichDonGubler, push (60 days). No comments or reviews.
@@ -3311,7 +3473,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10016](https://github.com/gfx-rs/wgpu/issues/10016): Emit spec-compliant SPIR-V under the Vulkan memory model, volatile support in MSL ([@kvark](https://github.com/kvark)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-09-27.
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-09-27.
 - **Verdict:** Draft: stalled
 - **Waiting on:** maintainer (cwfitzgerald must decide on scope) and then author
 - **CI:** green on head `c0b23d1` (2026-09-27). The PR is `dirty` (merge conflicts with trunk).
@@ -3327,27 +3489,27 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10282](https://github.com/gfx-rs/wgpu/issues/10282): Change WebGPU backend panics to error callback insertion ([@Wumpf](https://github.com/Wumpf)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI red (1 failed); last update 2026-09-08.
+- **State (2026-12-04):** draft; has conflicts; CI red (1 failed); last update 2026-09-08.
 - **State:** early / experiment
 - **Waiting on:** author
 - **Last activity:** 2026-09-08, Wumpf, opened (59 days). No comments or reviews.
 - **CI:** red, probably unrelated to logic: only "Format & Typos" failed; all other jobs green (2026-09-08).
 - **Summary:** Replaces panics in the WebGPU backend with synthetic errors injected through the error scope and uncaptured-error callbacks (+1076/-222, 5 files). Would fix [#8005](https://github.com/gfx-rs/wgpu/issues/8005) and [#9710](https://github.com/gfx-rs/wgpu/issues/9710). The description's TODO list is open: testing ("WIP"), commit splitting, self-review, and whether the poisoning always works.
-- **Move-along action:** ping author (status after 59 days; still wanted?). Maintainer decision later: is synthetic-error injection an accepted design?
+- **Move-along action:** Ask the author if the PR is wanted. A maintainer decides later if synthetic-error injection is an accepted design.
 
 #### [#10304](https://github.com/gfx-rs/wgpu/issues/10304): Extension API proposal ([@andyleiserson](https://github.com/andyleiserson)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI red (50 failed); last update 2026-10-27.
+- **State (2026-12-04):** draft; has conflicts; CI red (50 failed); last update 2026-10-28.
 - **State:** close to ready (as a proposal; the author will split out the actual change)
 - **Waiting on:** author (split the infrastructure into a separate PR, per jimblandy's comment on 2026-10-22)
 - **Last activity:** 2026-10-22, jimblandy, "I think we should go with this" and said andyleiserson will split it out (15 days). Author's last push 2026-10-28 (9 days).
 - **CI:** red (2026-10-28), nearly all jobs failed within 1-3 minutes, which looks like a build/config failure from a rebase; I did not read logs. Format & Typos also failed.
 - **Summary:** Proposes an extension API for passing backend (hal) data through wgpu-core, to be used first for a DX12 adapter LUID filter wanted by Firefox ([#9932](https://github.com/gfx-rs/wgpu/issues/9932), [#10011](https://github.com/gfx-rs/wgpu/issues/10011)). Later commits show other uses (swapchain hooks, present timing, device-creation callbacks, `create_texture_from_raw`). Maintainers agreed on the direction in the maintainers meeting and in comments. Open design questions: `Any` needing `'static`, naming, serde compatibility.
-- **Move-along action:** nothing (author is active and has agreed to split it). Maintainer may state final approval on the direction if not already done.
+- **Move-along action:** Nothing. The author is active and agreed to split it.
 
 #### [#10354](https://github.com/gfx-rs/wgpu/issues/10354): Add fern log capture and test shader debugPrintf output ([@cwfitzgerald](https://github.com/cwfitzgerald)) [draft]
 - **Reviewed:** 2026-11-13
-- **State (2026-11-30):** draft; mergeable; CI red (1 failed); last update 2026-11-13.
+- **State (2026-12-04):** draft; mergeable; CI red (1 failed); last update 2026-11-13.
 - **Verdict:** Status note
 - **Waiting on:** author. The PR still depends on [#9389](https://github.com/gfx-rs/wgpu/issues/9389) (Depends-On). Mergify said the dependency is satisfied on 09-15.
 - **Last activity:** 2026-11-13, cwfitzgerald, push. 0 days.
@@ -3359,22 +3521,24 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Move-along action:** Decide how to handle debugPrintf on Metal CI (expected failure or skip), then undraft.
 - **Depth:** status only
 
-#### [#10355](https://github.com/gfx-rs/wgpu/issues/10355): Naga inline pass ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-11-23.
+#### [#10355](https://github.com/gfx-rs/wgpu/issues/10355): Naga inline pass ([@inner-daemons](https://github.com/inner-daemons))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-12-02.
 - **Verdict:** Status note
-- **Release:** effort high; importance low; The author marks it as experimental, and it needs [#10409](https://github.com/gfx-rs/wgpu/issues/10409) and [#11045](https://github.com/gfx-rs/wgpu/issues/11045) first.
-- **Waiting on:** author. [#10409](https://github.com/gfx-rs/wgpu/issues/10409) must land first. [#10409](https://github.com/gfx-rs/wgpu/issues/10409) itself is draft.
-- **Last activity:** 2026-11-23, inner-daemons, push.
-- **Approvals:** none.
-- **CI:** green on 66 checks.
-- **Summary:** Adds a naga inlining pass with the strategies `Never`, `Always` and a SPIR-V one. The SPIR-V strategy inlines a call only when this makes the unrestricted-pointer-parameters language extension possible. It closes [#5158](https://github.com/gfx-rs/wgpu/issues/5158) and [#8976](https://github.com/gfx-rs/wgpu/issues/8976). The PR holds the 14 commits of [#10409](https://github.com/gfx-rs/wgpu/issues/10409) and 4 own commits (the inline pass, tests for the language extension, CTS tests, a test for a callee after its caller). The description has open design questions (an instance flag, and whether `Always` helps driver compile time) and has no LLM-use section.
-- **To land:** [#11045](https://github.com/gfx-rs/wgpu/issues/11045) and [#10409](https://github.com/gfx-rs/wgpu/issues/10409) must land first. The author must undraft. A maintainer must decide on the strategy option.
+- **Waiting on:** nobody; the PR is draft. [#10409](https://github.com/gfx-rs/wgpu/issues/10409) must land first.
+- **Last activity:** 2026-12-02, inner-daemons, force push.
+- **Approvals:** none
+- **CI:** green on 66 checks (run before the conflicts).
+- **Summary:** Adds a naga inlining pass with the strategies `Never`, `Always` and a SPIR-V one. The SPIR-V strategy inlines a call only when this makes the unrestricted-pointer-parameters language extension possible. It closes [#5158](https://github.com/gfx-rs/wgpu/issues/5158) and [#8976](https://github.com/gfx-rs/wgpu/issues/8976). The PR has 17 commits: the commits of [#10409](https://github.com/gfx-rs/wgpu/issues/10409) and own commits for the pass and its tests. The description says the PR is experimental and has open design questions (an instance flag, and whether `Always` helps driver compile time). The Testing and LLM sections are empty, and the self-review box is not checked.
+- **Findings:**
+  None. This is a status note without a code review.
+- **To land:** [#10409](https://github.com/gfx-rs/wgpu/issues/10409) must land first. The author must rebase and undraft, and fill the Testing and LLM sections. A maintainer must decide on the strategy option.
 - **Move-along action:** decide if an inline pass with a strategy option is a direction you want. Review it after [#10409](https://github.com/gfx-rs/wgpu/issues/10409).
-- **Depth:** status only.
+- **Depth:** status only
 
 #### [#10396](https://github.com/gfx-rs/wgpu/issues/10396): Update repository MSRV values together with Renovate ([@cwfitzgerald](https://github.com/cwfitzgerald)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-09-18.
+- **State (2026-12-04):** draft; mergeable; CI green; last update 2026-09-18.
 - **State:** early / experiment
 - **Waiting on:** author. Open: the description is still the empty template and checklist is unchecked. Merge state is "blocked".
 - **Last activity:** 2026-09-18, opened (3 files, 244 lines). 49 days.
@@ -3383,7 +3547,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10403](https://github.com/gfx-rs/wgpu/issues/10403): gles: Support `DownlevelFlags::DEPTH_BIAS_CLAMP` ([@evilpie](https://github.com/evilpie)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; mergeable; CI red (43 failed); last update 2026-10-24.
+- **State (2026-12-04):** draft; mergeable; CI red (43 failed); last update 2026-10-24.
 - **State:** stalled
 - **Waiting on:** other (upstream: new `glow` release with [grovesNL/glow#371](https://github.com/grovesNL/glow/issues/371), and [wasm-bindgen#5336](https://github.com/wasm-bindgen/wasm-bindgen/issues/5336)). Not a maintainer decision.
 - **Last activity:** 2026-10-24, evilpie: "Just waiting for a new release of `glow` now." 13 days.
@@ -3391,23 +3555,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Summary:** Small change (3 files, +19/-1) that exposes depth bias clamp on GLES. Description is the empty template. No review so far.
 - **Move-along action:** nothing (blocked upstream). Optionally ask whether glow 371 is on a release path.
 
-#### [#10409](https://github.com/gfx-rs/wgpu/issues/10409): Naga IR transformation pass infrastructure ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-11-23.
-- **Verdict:** Status note
-- **Release:** effort high; importance low; It is infrastructure for later passes, with no user-visible fix, and it changes the API of every naga backend.
-- **Waiting on:** author, to undraft. [#11045](https://github.com/gfx-rs/wgpu/issues/11045) must land first (the first commit is the [#11045](https://github.com/gfx-rs/wgpu/issues/11045) change). A maintainer must then review it.
-- **Last activity:** 2026-11-30, inner-daemons, PR updated. The last commit is from 2026-11-23.
-- **Approvals:** none.
-- **CI:** green on 66 checks. The Mac jobs now run and pass.
-- **Summary:** Adds the base for naga IR passes. Backends take an owned module, validate it themselves, and run passes through a shared emitter and a compact option. The compaction pass can reorder expressions, including forward references. The GLSL backend reports reflection by binding and not by handle. It closes [#10130](https://github.com/gfx-rs/wgpu/issues/10130). Description lists it as needed by [#11046](https://github.com/gfx-rs/wgpu/issues/11046), [#10355](https://github.com/gfx-rs/wgpu/issues/10355) and [#11070](https://github.com/gfx-rs/wgpu/issues/11070). The PR holds the 3 commits of [#11079](https://github.com/gfx-rs/wgpu/issues/11079), 6 compact commits and 5 pass-infrastructure commits (14 commits). The description says all code is LLM written and reviewed line by line. The snapshot run time grows because each backend validates again.
-- **To land:** [#11045](https://github.com/gfx-rs/wgpu/issues/11045) must land first. The author must undraft. A maintainer must decide if the extra validation time and the compaction cost are acceptable.
-- **Move-along action:** ask the author to undraft when [#11045](https://github.com/gfx-rs/wgpu/issues/11045) has landed. This is the root of the naga pass stack, so review it before the other stack PRs.
-- **Depth:** status only.
-
 #### [#10673](https://github.com/gfx-rs/wgpu/issues/10673): fix(metal): allocate threadgroup memory for passthrough shaders ([@lexoliu](https://github.com/lexoliu)) [draft]
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-11-29.
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-11-29.
 - **Verdict:** Status note
-- **Release:** effort low; importance low; The author wants it only as a fallback, because [#10800](https://github.com/gfx-rs/wgpu/issues/10800) covers the author's use case and [#10800](https://github.com/gfx-rs/wgpu/issues/10800) is still open.
+- **Effort:** low; The author wants it only as a fallback, because [#10800](https://github.com/gfx-rs/wgpu/issues/10800) covers the author's use case and [#10800](https://github.com/gfx-rs/wgpu/issues/10800) is still open.
 - **Waiting on:** [#10800](https://github.com/gfx-rs/wgpu/issues/10800) (inner-daemons, ready, not merged). The author marked this PR as draft on 2026-11-29 until [#10800](https://github.com/gfx-rs/wgpu/issues/10800) lands.
 - **Last activity:** 2026-11-29, lexoliu, comment: the shaders are compiled offline with Naga, so [#10800](https://github.com/gfx-rs/wgpu/issues/10800) covers their use case; the PR is draft until [#10800](https://github.com/gfx-rs/wgpu/issues/10800) lands.
 - **Approvals:** inner-daemons (2026-10-20, before the alternative [#10800](https://github.com/gfx-rs/wgpu/issues/10800) was proposed).
@@ -3419,7 +3570,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10774](https://github.com/gfx-rs/wgpu/issues/10774): [naga] Implement vec2 <-> u32 bitcasts ([@DouglasDwyer](https://github.com/DouglasDwyer)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-10-28.
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-10-28.
 - **State:** stalled
 - **Waiting on:** author
 - **Last activity:** 2026-10-28, DouglasDwyer, PR created. 9 days.
@@ -3429,7 +3580,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10783](https://github.com/gfx-rs/wgpu/issues/10783): Cover limit checks for workgroup storage size per-variable rounding in CTS ([@ErichDonGubler](https://github.com/ErichDonGubler)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; mergeable; CI red (3 failed); last update 2026-11-18.
+- **State (2026-12-04):** draft; mergeable; CI red (3 failed); last update 2026-11-18.
 - **State:** stalled (blocked on upstream)
 - **Waiting on:** other (gpuweb/cts PR 4723 merge and a CTS revendor), then author
 - **Last activity:** 2026-10-30, ErichDonGubler, comment that CI failures are expected. 7 days. (PR updated 2026-11-05, probably a CI re-run or push.)
@@ -3439,7 +3590,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10790](https://github.com/gfx-rs/wgpu/issues/10790): [d3d12] Use the driver-reported size for committed texture allocations ([@navkagleb](https://github.com/navkagleb)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI 10 cancelled jobs; last update 2026-10-30.
+- **State (2026-12-04):** draft; has conflicts; CI 10 cancelled jobs; last update 2026-10-30.
 - **State:** close to ready
 - **Waiting on:** maintainer (decision: is the breaking change to `dx12::Device::texture_from_raw`, which now takes `&self`, acceptable? The author asks this in the body). The author may also just need to undraft.
 - **Last activity:** 2026-10-30, navkagleb, opened. 7 days. No comments or reviews.
@@ -3458,9 +3609,9 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 > - **Move-along action change:** none (rerun the Mac jobs before landing)
 
 #### [#10803](https://github.com/gfx-rs/wgpu/issues/10803): Document more features with their own documentation modules in wgpu. ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-11-21.
+- **State (2026-12-04):** draft; mergeable; CI green; last update 2026-11-21.
 - **Verdict:** Status note
-- **Release:** effort low; importance low; Documentation only.
+- **Effort:** low; Documentation only.
 - **Waiting on:** author.
 - **Last activity:** 2026-11-21, inner-daemons, push (4 commits; the multiview documentation moved to [#10804](https://github.com/gfx-rs/wgpu/issues/10804)).
 - **Approvals:** none.
@@ -3471,9 +3622,10 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Depth:** status only.
 
 #### [#10804](https://github.com/gfx-rs/wgpu/issues/10804): Multiview fixes ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; has conflicts; CI red (1 failed); last update 2026-11-22.
+- **State (2026-12-04):** draft; has conflicts; CI red (1 failed); last update 2026-11-22.
 - **Verdict:** Status note
-- **Release:** effort high; importance high; It includes the wgpu-core fix for multiview layers that expose uninitialized memory (it overlaps with [#11051](https://github.com/gfx-rs/wgpu/issues/11051)), but it is a 57-file branch with GLES and Metal work and it conflicts with trunk.
+- **Effort:** high
+- **Attention:** It includes the wgpu-core fix for multiview layers that expose uninitialized memory (it overlaps with [#11051](https://github.com/gfx-rs/wgpu/issues/11051)), but it is a 57-file branch with GLES and Metal work and it conflicts with trunk.
 - **Waiting on:** author, to rebase, to fix the failing test and to split the PR.
 - **Last activity:** 2026-11-22, inner-daemons, push (14 commits).
 - **Approvals:** none.
@@ -3484,9 +3636,9 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 - **Depth:** status only.
 
 #### [#10806](https://github.com/gfx-rs/wgpu/issues/10806): Passthrough shaders rework master ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI red (1 failed); last update 2026-11-21.
+- **State (2026-12-04):** draft; mergeable; CI red (1 failed); last update 2026-11-21.
 - **Verdict:** Status note
-- **Release:** effort high; importance low; The author says it is a "don't merge" master PR for an API rework.
+- **Effort:** high; The author says it is a "don't merge" master PR for an API rework.
 - **Waiting on:** author.
 - **Last activity:** 2026-11-21, inner-daemons, push (3 commits).
 - **Approvals:** none.
@@ -3498,7 +3650,7 @@ Targeted pass on: naga validation of untrusted shaders, feature/capability gatin
 
 #### [#10852](https://github.com/gfx-rs/wgpu/issues/10852): ci: tolerate transient download failures in the merge queue ([@matthargett](https://github.com/matthargett)) [draft]
 - **Reviewed:** 2026-11-06
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-11-05.
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-11-05.
 - **State:** in progress
 - **Waiting on:** maintainer (decision: is the scope wanted?). The body is one sentence about retries, but the diff adds a new checksum-pinned `download-release` action with a Python script, a Python test file run in CI, curl timeouts, and `max_checks_retries: 1` in the Mergify queue rules. The author says it may not fix the flakiness.
 - **Last activity:** 2026-11-05, matthargett, pushed (5 commits). 1 day. No comments or reviews.
@@ -3510,36 +3662,37 @@ Problems: no rate-limit errors. I did not fetch CI for [#9794](https://github.co
 
 #### [#10983](https://github.com/gfx-rs/wgpu/issues/10983): Add changelog fragment tooling ([@cwfitzgerald](https://github.com/cwfitzgerald)) [draft]
 - **Reviewed:** 2026-11-18
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-11-18.
+- **State (2026-12-04):** draft; mergeable; CI green; last update 2026-11-25.
 - **Verdict:** Status note
 - **Waiting on:** author (mark ready), then inner-daemons (review requested on 2026-11-18).
 - **Last activity:** 2026-11-18, cwfitzgerald, force-push (one commit, `814696e3e`) and review request to inner-daemons.
 - **Approvals:** none (review decision REVIEW_REQUIRED)
 - **CI:** green (66 pass, 1 skipped).
-- **Summary:** Adds `xtask changelog` tooling to create, preview and assemble changelog fragments (`xtask/src/changelog/fragments.rs`, about 900 lines), and changes `.github/workflows/changelog.yml`. v31.0.0 still uses `CHANGELOG.md`. Connects to [#3683](https://github.com/gfx-rs/wgpu/issues/3683).
+- **Summary:** Adds `xtask changelog` tooling to create, preview and assemble changelog fragments (`xtask/src/changelog/fragments.rs`, about 900 lines), and changes `.github/workflows/changelog.yml`. Connects to [#3683](https://github.com/gfx-rs/wgpu/issues/3683).
 - **Findings:** none (status only). Disclosure: both agent boxes are checked; the LLM section says GPT-6 implemented and tested it and drafted the description, and GPT-6 Astra ran two adversarial review passes. The self-review box is unchecked.
-- **To land:** check the self-review box; mark ready; one approval. It can land before the release, because v31 keeps the current workflow.
+- **To land:** check the self-review box; mark ready; one approval.
 - **Move-along action:** Self-review, check the box, and mark it ready.
 - **Depth:** status only
 
 #### [#10984](https://github.com/gfx-rs/wgpu/issues/10984): Switch to changelog fragments after v31 ([@cwfitzgerald](https://github.com/cwfitzgerald)) [draft]
 - **Reviewed:** 2026-11-18
-- **State (2026-11-30):** draft; mergeable; CI red (1 failed); last update 2026-11-18.
+- **State (2026-12-04):** draft; mergeable; CI red (1 failed); last update 2026-11-18.
 - **Verdict:** Status note
-- **Waiting on:** v31.0.0 release, then the author (rebase and mark ready). Depends on [#10983](https://github.com/gfx-rs/wgpu/issues/10983). inner-daemons has a review request (2026-11-18).
+- **Waiting on:** the author (rebase and mark ready), after [#10983](https://github.com/gfx-rs/wgpu/issues/10983). inner-daemons has a review request (2026-11-18).
 - **Last activity:** 2026-11-18, cwfitzgerald, force-push and review request to inner-daemons.
 - **Approvals:** none (review decision REVIEW_REQUIRED)
 - **CI:** red (1 failed). `Test Mac aarch64` fails in `wgpu_gpu::poll::wait_on_submission_with_timeout` on Metal (Apple Paravirtual device): `PollType::Wait` with a 1 s timeout returned `Timeout` (`tests/tests/wgpu-gpu/poll.rs:273`). The PR changes only changelog tooling and docs, and [#10983](https://github.com/gfx-rs/wgpu/issues/10983) with the same first commit is green. So the failure is from the infrastructure (a slow paravirtual Mac runner), not the PR.
-- **Summary:** Second commit on top of [#10983](https://github.com/gfx-rs/wgpu/issues/10983). Switches CI to fragments, adds `changelog.d/README.md`, updates `docs/release-checklist.md`, and removes the old `CHANGELOG.md` checks from `xtask/src/changelog.rs`. The plan is to rebase after v31.0.0 and cherry-pick the cutover onto the v31 release branch.
+- **Summary:** Second commit on top of [#10983](https://github.com/gfx-rs/wgpu/issues/10983). Switches CI to fragments, adds `changelog.d/README.md`, updates `docs/release-checklist.md`, and removes the old `CHANGELOG.md` checks from `xtask/src/changelog.rs`.
 - **Findings:** none (status only). Disclosure: both agent boxes are checked; GPT-6 and GPT-6 Astra implemented it and GPT-6 drafted the description. The self-review box is checked.
-- **To land:** land [#10983](https://github.com/gfx-rs/wgpu/issues/10983); release v31.0.0; rebase; rerun CI; one approval. By design it lands after the release.
-- **Move-along action:** None until v31.0.0 ships.
+- **To land:** land [#10983](https://github.com/gfx-rs/wgpu/issues/10983); rebase; rerun CI; one approval.
+- **Move-along action:** None. It lands after [#10983](https://github.com/gfx-rs/wgpu/issues/10983).
 - **Depth:** status only
 
 #### [#11037](https://github.com/gfx-rs/wgpu/issues/11037): fix(naga): Move vector flattening from IR to frontends ([@andyleiserson](https://github.com/andyleiserson)) [draft]
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-11-20.
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-11-20.
 - **Verdict:** Status note
-- **Release:** effort high; importance high; It fixes invalid SPIR-V output (a Firefox bug) and wrong constant evaluation in naga, but the diff is large and conflicts with trunk.
+- **Effort:** high
+- **Attention:** It fixes invalid SPIR-V output (a Firefox bug) and wrong constant evaluation in naga, but the diff is large and conflicts with trunk.
 - **Waiting on:** author. The author says the review is not complete and opened it as draft. It has conflicts.
 - **Last activity:** 2026-11-20, andyleiserson, opened.
 - **Approvals:** none.
@@ -3549,23 +3702,26 @@ Problems: no rate-limit errors. I did not fetch CI for [#9794](https://github.co
 - **Move-along action:** ask the author when the PR leaves draft. Decide between this PR and [#9940](https://github.com/gfx-rs/wgpu/issues/9940).
 - **Depth:** status only.
 
-#### [#11046](https://github.com/gfx-rs/wgpu/issues/11046): Naga zero init pass ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-11-23.
+#### [#11046](https://github.com/gfx-rs/wgpu/issues/11046): Naga zero init pass ([@inner-daemons](https://github.com/inner-daemons))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-12-02.
 - **Verdict:** Status note
-- **Release:** effort high; importance low; It is a rework of workgroup zero initialization in all naga backends, and it needs a stack of three open PRs.
-- **Waiting on:** author. [#10409](https://github.com/gfx-rs/wgpu/issues/10409), [#11058](https://github.com/gfx-rs/wgpu/issues/11058) and [#11045](https://github.com/gfx-rs/wgpu/issues/11045) must land first.
-- **Last activity:** 2026-11-23, inner-daemons, push. 2026-11-21, matthargett (contributor), comment: a test report from an Adreno 540 device with 19 stress shaders on the SPIR-V polyfill path, compared with [#10990](https://github.com/gfx-rs/wgpu/issues/10990).
-- **Approvals:** none.
-- **CI:** green on 66 checks.
-- **Summary:** Adds one naga pass for workgroup zero initialization. The SPIR-V, HLSL, MSL and GLSL backends use it. Adds `Statement::NonAtomicStore` for atomics, snapshots and unit tests. It closes [#10456](https://github.com/gfx-rs/wgpu/issues/10456). The PR holds the 14 commits of [#10409](https://github.com/gfx-rs/wgpu/issues/10409), the 1 commit of [#11058](https://github.com/gfx-rs/wgpu/issues/11058) and 9 own commits (25 commits). It changes about 7080 lines and has a CHANGELOG entry. The description says the idea is the author's and the code is LLM code that the author read before undrafting. The self-review box is not checked. [#10990](https://github.com/gfx-rs/wgpu/issues/10990) is another zero-init PR; matthargett tested both.
-- **To land:** the PRs below it must land first. Then the author must undraft, and a naga maintainer must review the new IR statement and all four backends. A decision between this PR and [#10990](https://github.com/gfx-rs/wgpu/issues/10990) is needed.
-- **Move-along action:** wait for [#10409](https://github.com/gfx-rs/wgpu/issues/10409). Tell the author how this PR relates to [#10990](https://github.com/gfx-rs/wgpu/issues/10990).
-- **Depth:** status only.
+- **Waiting on:** nobody; the PR is draft. [#10409](https://github.com/gfx-rs/wgpu/issues/10409), [#11058](https://github.com/gfx-rs/wgpu/issues/11058) and [#11045](https://github.com/gfx-rs/wgpu/issues/11045) must land first.
+- **Last activity:** 2026-12-02, inner-daemons, force push. 2026-11-21, matthargett (contributor), comment: a test report from an Adreno 540 device with 19 stress shaders on the SPIR-V polyfill path, compared with [#10990](https://github.com/gfx-rs/wgpu/issues/10990).
+- **Approvals:** none
+- **CI:** green on 66 checks (run before the conflicts).
+- **Summary:** Adds one naga pass for workgroup zero initialization that the SPIR-V, HLSL, MSL and GLSL backends use. Adds `Statement::NonAtomicStore` for atomics, snapshots and unit tests. It closes [#10456](https://github.com/gfx-rs/wgpu/issues/10456). The PR has 24 commits (the commits of [#10409](https://github.com/gfx-rs/wgpu/issues/10409) and [#11058](https://github.com/gfx-rs/wgpu/issues/11058), and own commits), a large snapshot diff (about 8500 added and 4500 removed lines in 142 files) and a CHANGELOG entry. The description says the idea is the author's, the code is LLM code, and the author read every line before undrafting. The self-review box is not checked. [#10990](https://github.com/gfx-rs/wgpu/issues/10990) is another zero-init PR for SPIR-V; matthargett tested both.
+- **Findings:**
+  None. This is a status note without a code review.
+- **To land:** The PRs below it must land first. The author must rebase and undraft. A naga maintainer must review the new IR statement and all four backends. A decision between this PR and [#10990](https://github.com/gfx-rs/wgpu/issues/10990) is needed.
+- **Move-along action:** Wait for [#10409](https://github.com/gfx-rs/wgpu/issues/10409). Tell the author how this PR relates to [#10990](https://github.com/gfx-rs/wgpu/issues/10990).
+- **Depth:** status only
 
 #### [#11051](https://github.com/gfx-rs/wgpu/issues/11051): Apply multiview load and store operations only to masked layers ([@cwfitzgerald](https://github.com/cwfitzgerald)) [draft]
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-11-21.
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-11-21.
 - **Verdict:** Status note
-- **Release:** effort high; importance high; Wgpu-core marks unmasked layers as initialized, so safe API can read uninitialized memory, and the DX12 part needs hardware tests.
+- **Effort:** high
+- **Attention:** Wgpu-core marks unmasked layers as initialized, so safe API can read uninitialized memory, and the DX12 part needs hardware tests.
 - **Waiting on:** the maintainer. The PR conflicts with trunk. The DX12 change has only been compile-checked.
 - **Last activity:** 2026-11-21, cwfitzgerald, push (2 commits).
 - **Approvals:** none.
@@ -3576,9 +3732,9 @@ Problems: no rate-limit errors. I did not fetch CI for [#9794](https://github.co
 - **Depth:** status only.
 
 #### [#11052](https://github.com/gfx-rs/wgpu/issues/11052): Keep indirect validation flags out of the offset words ([@cwfitzgerald](https://github.com/cwfitzgerald)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-11-21.
+- **State (2026-12-04):** draft; mergeable; CI green; last update 2026-11-21.
 - **Verdict:** Status note
-- **Release:** effort medium; importance normal; It removes 19 expected failures on M5-class Apple GPUs that use KosmicKrisp, a small audience, but it changes the indirect draw validation shader of wgpu-core.
+- **Effort:** medium; It removes 19 expected failures on M5-class Apple GPUs that use KosmicKrisp, a small audience, but it changes the indirect draw validation shader of wgpu-core.
 - **Waiting on:** the maintainer. The final form of the change has not run on an M5 GPU yet.
 - **Last activity:** 2026-11-21, cwfitzgerald, opened.
 - **Approvals:** none.
@@ -3589,9 +3745,9 @@ Problems: no rate-limit errors. I did not fetch CI for [#9794](https://github.co
 - **Depth:** status only.
 
 #### [#11053](https://github.com/gfx-rs/wgpu/issues/11053): Update macOS test expectations for macOS 27 and MoltenVK 1.4.2 ([@cwfitzgerald](https://github.com/cwfitzgerald)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-11-21.
+- **State (2026-12-04):** draft; mergeable; CI green; last update 2026-11-21.
 - **Verdict:** Status note
-- **Release:** effort low; importance low; It only changes test expectations and test harness code.
+- **Effort:** low; It only changes test expectations and test harness code.
 - **Waiting on:** the maintainer, to undraft.
 - **Last activity:** 2026-11-21, cwfitzgerald, push (3 commits).
 - **Approvals:** none.
@@ -3601,23 +3757,10 @@ Problems: no rate-limit errors. I did not fetch CI for [#9794](https://github.co
 - **Move-along action:** undraft and merge after one review.
 - **Depth:** status only.
 
-#### [#11054](https://github.com/gfx-rs/wgpu/issues/11054): test(naga): move WGSL parse error tests to snapshot files ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-11-21.
-- **Verdict:** Status note
-- **Release:** effort medium; importance low; A test-only change that the author marks as a proposal, and it needs a decision on the test method.
-- **Waiting on:** author. The author is not sure the PR should merge.
-- **Last activity:** 2026-11-21, stefnotch (contributor), comment: suggests `expect-test` for inline snapshots.
-- **Approvals:** none.
-- **CI:** green on 65 checks (run before the conflicts).
-- **Summary:** Moves many WGSL error-message tests of naga to snapshot files, with input files in `naga/tests/in/wgsl-errors/`, and updates `docs/testing.md`. It closes [#11050](https://github.com/gfx-rs/wgpu/issues/11050). 100+ files, about 420 changed lines. The description says the code is LLM written, the idea is the author's and the author will review every move before undrafting.
-- **To land:** rebase and decide if snapshots (the naga snapshot tool) or `expect-test` is the method. Then one review.
-- **Move-along action:** tell the author if you want this direction.
-- **Depth:** status only.
-
 #### [#11055](https://github.com/gfx-rs/wgpu/issues/11055): Naga reflection ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-11-21.
+- **State (2026-12-04):** draft; mergeable; CI green; last update 2026-11-21.
 - **Verdict:** Status note
-- **Release:** effort high; importance low; It adds a new public reflection API and moves types between crates, with no fix for users.
+- **Effort:** high; It adds a new public reflection API and moves types between crates, with no fix for users.
 - **Waiting on:** author, to undraft. [#9843](https://github.com/gfx-rs/wgpu/issues/9843) needs this PR.
 - **Last activity:** 2026-11-21, inner-daemons, opened (4 commits).
 - **Approvals:** none.
@@ -3628,9 +3771,9 @@ Problems: no rate-limit errors. I did not fetch CI for [#9794](https://github.co
 - **Depth:** status only.
 
 #### [#11056](https://github.com/gfx-rs/wgpu/issues/11056): Experimental AI slop uniformity analysis ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI red (2 failed); last update 2026-11-21.
+- **State (2026-12-04):** draft; mergeable; CI red (2 failed); last update 2026-11-21.
 - **Verdict:** Status note
-- **Release:** effort high; importance low; The author says it is not meant to be undrafted or merged soon.
+- **Effort:** high; The author says it is not meant to be undrafted or merged soon.
 - **Waiting on:** author. The description says "NOT MEANT TO BE UNDRAFTED OR MERGED ANYTIME SOON".
 - **Last activity:** 2026-11-21, inner-daemons, opened.
 - **Approvals:** none.
@@ -3640,62 +3783,70 @@ Problems: no rate-limit errors. I did not fetch CI for [#9794](https://github.co
 - **Move-along action:** nothing.
 - **Depth:** status only.
 
-#### [#11058](https://github.com/gfx-rs/wgpu/issues/11058): [naga hlsl] Store whole matCx2 struct members in place ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-11-21.
+#### [#11058](https://github.com/gfx-rs/wgpu/issues/11058): [naga hlsl] Store whole matCx2 struct members in place ([@inner-daemons](https://github.com/inner-daemons))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-12-02.
 - **Verdict:** Status note
-- **Release:** effort medium; importance normal; It fixes an HLSL backend miscompile (a store to a `matCx2` struct member has no effect), a real bug with a limited audience.
-- **Waiting on:** author, to undraft. The description says it was reviewed before it left draft, but the PR is still draft.
-- **Last activity:** 2026-11-21, inner-daemons, opened.
-- **Approvals:** none.
-- **CI:** green on 66 checks.
-- **Summary:** The `SetMat` helper took the struct by value, so the store did nothing. The PR assigns the columns directly. This also avoids a copy of the struct that could race in workgroup memory. It closes [#10658](https://github.com/gfx-rs/wgpu/issues/10658), and credits the first fix in [#10678](https://github.com/gfx-rs/wgpu/issues/10678). 17 files (mostly snapshots), about 1300 changed lines, a regression test and a CHANGELOG entry. The description says an LLM found the issue and wrote the patch. [#11046](https://github.com/gfx-rs/wgpu/issues/11046) and [#11074](https://github.com/gfx-rs/wgpu/issues/11074) contain its commit.
-- **To land:** the author undrafts. One review of the HLSL writer change.
-- **Move-along action:** ask the author to undraft. This is the smallest fix of the naga stack that can land alone.
-- **Depth:** status only.
-
-#### [#11070](https://github.com/gfx-rs/wgpu/issues/11070): Naga uniform matrix layout pass ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-11-23.
-- **Verdict:** Status note
-- **Release:** effort high; importance low; It is a new pass on top of [#10409](https://github.com/gfx-rs/wgpu/issues/10409) with a 13000-line diff, and it has no description.
-- **Waiting on:** author. [#10409](https://github.com/gfx-rs/wgpu/issues/10409) must land first. The PR conflicts with trunk.
-- **Last activity:** 2026-11-23, inner-daemons, push.
-- **Approvals:** none.
+- **Waiting on:** nobody; the PR is draft. The description says it was reviewed before it left draft, but the PR is still draft.
+- **Last activity:** 2026-12-02, inner-daemons, force push (1 commit).
+- **Approvals:** none
 - **CI:** green on 66 checks (run before the conflicts).
-- **Summary:** Adds a naga pass that changes the layout of uniform matrices (the `matCx2` problem), regression tests for matCx2 layout, and stores f16 immediates as 32-bit words for SPIR-V. The PR holds the 14 commits of [#10409](https://github.com/gfx-rs/wgpu/issues/10409) and 3 own commits (17 commits). The description is the empty template, except "Depends on [#10409](https://github.com/gfx-rs/wgpu/issues/10409)".
-- **To land:** [#10409](https://github.com/gfx-rs/wgpu/issues/10409) must land first. The author must write the description and undraft, and must rebase.
-- **Move-along action:** nothing now.
-- **Depth:** status only.
+- **Summary:** The HLSL `SetMat` helper took the struct by value, so a store to a `matCx2` struct member had no effect. The PR assigns the columns directly. This also avoids a copy of the struct that could race in workgroup memory. It closes [#10658](https://github.com/gfx-rs/wgpu/issues/10658) and credits the first fix in [#10678](https://github.com/gfx-rs/wgpu/issues/10678). The PR has 17 files (mostly snapshots), a regression test and a CHANGELOG entry. The description says an LLM found the issue and wrote the patch. The self-review box is not checked. [#11046](https://github.com/gfx-rs/wgpu/issues/11046) and [#11074](https://github.com/gfx-rs/wgpu/issues/11074) contain its commit.
+- **Findings:**
+  None. This is a status note without a code review.
+- **To land:** The author rebases and undrafts. One review of the HLSL writer change.
+- **Move-along action:** ask the author to rebase and undraft. This is the smallest fix of the naga stack that can land alone.
+- **Depth:** status only
 
-#### [#11074](https://github.com/gfx-rs/wgpu/issues/11074): Naga passes combined ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-11-24.
+#### [#11070](https://github.com/gfx-rs/wgpu/issues/11070): Naga uniform matrix layout pass ([@inner-daemons](https://github.com/inner-daemons))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-12-02.
 - **Verdict:** Status note
-- **Release:** effort high; importance low; The author says it is not meant to merge, and it is the place where all pass experiments meet.
-- **Waiting on:** nobody. It is an integration branch.
-- **Last activity:** 2026-11-24, inner-daemons, push.
-- **Approvals:** none.
-- **CI:** only 3 checks have a result (1 success, 2 neutral); CI did not run fully. The PR conflicts with trunk.
-- **Summary:** Combines the naga pass PRs: the pass infrastructure, the zero init pass, the inliner, the matrix layout pass and a new loop bounding pass, plus a WGSL backend change and a HAL change for pipeline overrides. About 50 commits and 15000 changed lines. The description says it depends on all other pass PRs and is not meant to ever merge.
+- **Waiting on:** nobody; the PR is draft. [#10409](https://github.com/gfx-rs/wgpu/issues/10409) must land first.
+- **Last activity:** 2026-12-02, inner-daemons, force push.
+- **Approvals:** none
+- **CI:** green on 66 checks (run before the conflicts).
+- **Summary:** Adds a naga pass that changes the layout of uniform matrices (the `matCx2` problem), regression tests for matCx2 layout, and stores f16 immediates as 32-bit words for SPIR-V. The PR has 16 commits (the commits of [#10409](https://github.com/gfx-rs/wgpu/issues/10409) and own commits) and a very large diff (about 15900 added and 7500 removed lines in 137 files). The description is the empty template, except "Depends on [#10409](https://github.com/gfx-rs/wgpu/issues/10409)".
+- **Findings:**
+  None. This is a status note without a code review.
+- **To land:** [#10409](https://github.com/gfx-rs/wgpu/issues/10409) must land first. The author must rebase, write the description and undraft.
+- **Move-along action:** nothing now.
+- **Depth:** status only
+
+#### [#11074](https://github.com/gfx-rs/wgpu/issues/11074): Naga passes combined ([@inner-daemons](https://github.com/inner-daemons))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-12-02.
+- **Verdict:** Status note
+- **Waiting on:** nobody; it is an integration branch.
+- **Last activity:** 2026-12-02, inner-daemons, force push.
+- **Approvals:** none
+- **CI:** green on 66 checks (run before the conflicts).
+- **Summary:** Combines the naga pass PRs: the pass infrastructure, the zero init pass, the inliner, the matrix layout pass and a loop bounding pass, plus a WGSL backend change and a HAL change for pipeline overrides. It has 48 commits and a very large diff (about 38000 added and 20700 removed lines in 382 files). The description says it depends on all other pass PRs and is not meant to ever merge.
+- **Findings:**
+  None. This is a status note without a code review.
 - **To land:** not meant to land.
 - **Move-along action:** nothing. Close it when the separate PRs have landed.
-- **Depth:** status only.
+- **Depth:** status only
 
-#### [#11079](https://github.com/gfx-rs/wgpu/issues/11079): Make GLSL reflection independent of naga module handles ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-11-23.
+#### [#11079](https://github.com/gfx-rs/wgpu/issues/11079): Make GLSL reflection independent of naga module handles ([@inner-daemons](https://github.com/inner-daemons))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** draft; mergeable; CI green; last update 2026-12-02.
 - **Verdict:** Status note
-- **Release:** effort medium; importance low; A prerequisite refactor for [#10409](https://github.com/gfx-rs/wgpu/issues/10409) with no user-visible fix.
-- **Waiting on:** author, to undraft. [#11045](https://github.com/gfx-rs/wgpu/issues/11045) must land first (the first commit is the [#11045](https://github.com/gfx-rs/wgpu/issues/11045) change).
-- **Last activity:** 2026-11-23, inner-daemons, push.
-- **Approvals:** none.
+- **Waiting on:** nobody; the PR is draft. [#11045](https://github.com/gfx-rs/wgpu/issues/11045) must land first (the first commit is the [#11045](https://github.com/gfx-rs/wgpu/issues/11045) change).
+- **Last activity:** 2026-12-02, inner-daemons, force push.
+- **Approvals:** none
 - **CI:** green on 66 checks.
-- **Summary:** The GLSL backend of naga returns reflection that refers to module handles. A pass can change these handles before the backend writes. The PR makes the reflection refer to bindings, and updates wgpu-hal GLES to use it. 12 files, about 460 changed lines, a CHANGELOG entry and a test file. The PR holds 3 commits, and [#10409](https://github.com/gfx-rs/wgpu/issues/10409) contains the same 3. The description says an LLM implemented it and the author reviewed every line.
+- **Summary:** The GLSL backend of naga returns reflection that refers to module handles. A pass can change these handles before the backend writes. The PR makes the reflection refer to bindings, and updates wgpu-hal GLES to use it. It has 3 commits, 12 files (about 320 added and 140 removed lines), a CHANGELOG entry and a test file. The description says an LLM implemented it and the author reviewed every line. The self-review box is not checked.
+- **Findings:**
+  None. This is a status note without a code review.
 - **To land:** [#11045](https://github.com/gfx-rs/wgpu/issues/11045) must land first. The author undrafts. One review of the naga GLSL and wgpu-hal GLES change.
 - **Move-along action:** review [#11045](https://github.com/gfx-rs/wgpu/issues/11045) and this PR together. They unblock the pass stack.
-- **Depth:** status only.
+- **Depth:** status only
 
 #### [#11089](https://github.com/gfx-rs/wgpu/issues/11089): Host copies write texture optimization ([@inner-daemons](https://github.com/inner-daemons)) [draft]
-- **State (2026-11-30):** draft; has conflicts; CI red (2 failed); last update 2026-11-24.
+- **State (2026-12-04):** draft; has conflicts; CI red (2 failed); last update 2026-11-24.
 - **Verdict:** Status note
-- **Release:** effort high; importance low; An optimization on top of [#9053](https://github.com/gfx-rs/wgpu/issues/9053), and the author says it affects Firefox and will not merge soon.
+- **Effort:** high; An optimization on top of [#9053](https://github.com/gfx-rs/wgpu/issues/9053), and the author says it affects Firefox and will not merge soon.
 - **Waiting on:** author. [#9053](https://github.com/gfx-rs/wgpu/issues/9053) must land first. The PR conflicts with trunk and has failing tests.
 - **Last activity:** 2026-11-24, inner-daemons, push (5 commits).
 - **Approvals:** none.
@@ -3705,37 +3856,25 @@ Problems: no rate-limit errors. I did not fetch CI for [#9794](https://github.co
 - **Move-along action:** nothing until [#9053](https://github.com/gfx-rs/wgpu/issues/9053) moves.
 - **Depth:** status only.
 
-#### [#11106](https://github.com/gfx-rs/wgpu/issues/11106): Use drop impl'd hal wrappers to prevent resource leaks. ([@Vecvec](https://github.com/Vecvec)) [draft]
-- **State (2026-11-30):** draft; mergeable; CI green; last update 2026-11-26.
+#### [#11106](https://github.com/gfx-rs/wgpu/issues/11106): Use drop impl'd hal wrappers to prevent resource leaks. ([@Vecvec](https://github.com/Vecvec))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** draft; mergeable; CI green; last update 2026-12-02.
 - **Verdict:** Status note
-- **Release:** effort high; importance low; A proof of concept for a leak fix, and the author asks that nobody merges it yet.
-- **Waiting on:** author. The author wants a decision on whether the idea is worth continuing.
-- **Last activity:** 2026-11-26, Vecvec, push. 2026-11-24, Vecvec (member), comment: a library for part of the work exists but is unused in most places.
-- **Approvals:** none.
+- **Waiting on:** nobody; the PR is draft. The author wants a decision on whether the idea is worth continuing.
+- **Last activity:** 2026-12-02, Vecvec, push. 2026-11-24, Vecvec (contributor), comment: a library for part of the work exists but is unused in most places.
+- **Approvals:** none
 - **CI:** green on 65 checks.
-- **Summary:** Adds raw resource wrappers in wgpu-core that borrow the device and destroy the resource on drop. This should prevent the leaks of [#10159](https://github.com/gfx-rs/wgpu/issues/10159) and later leaks. Buffers, the indirect validation bind groups, the timestamp normalizer and the command buffer of `pre_submit` use it. 8 files, about 300 changed lines. The testing section says "None". The description says "Proof of concept please don't merge yet".
-- **To land:** a maintainer must say if the design is right. Then the author must convert all resource types and add tests.
+- **Summary:** Adds raw resource wrappers in wgpu-core that borrow the device and destroy the resource on drop. This should prevent the leaks of [#10159](https://github.com/gfx-rs/wgpu/issues/10159) and later leaks. The PR has 17 commits and 9 files (about 240 added and 70 removed lines). The testing section says "None". The description says "Proof of concept please don't merge yet" and that only buffers are done.
+- **Findings:**
+  None. This is a status note without a code review.
+- **To land:** A maintainer must say if the design is right. Then the author must convert all resource types and add tests.
 - **Move-along action:** reply on the design (drop-based wrappers in wgpu-core). Do not review code yet.
-- **Depth:** status only.
-
-#### [#11109](https://github.com/gfx-rs/wgpu/issues/11109): Switch CI to Blacksmith runners ([@cwfitzgerald](https://github.com/cwfitzgerald)) [draft]
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-11-25.
-- **Verdict:** Status note
-- **Release:** effort medium; importance low; It changes the CI runner provider, with no change to wgpu itself, and it has open points about forks and the runner size.
-- **Waiting on:** the maintainer. The PR is not ready: it has a commit "DEBUG: cache-hot test (do not merge)", and it must make the runner choice conditional (see the review of nazar-pc).
-- **Last activity:** 2026-11-25, cwfitzgerald, review comment: "Oh yes, good point!" on the suggestion of nazar-pc (contributor) to select the Blacksmith runners only when the repository owner is `gfx-rs`, so that forks can run CI on GitHub runners.
-- **Approvals:** none.
-- **CI:** the head is the DEBUG commit and only a small part of the matrix ran. There are no failures in that part.
-- **Summary:** Moves every CI job from GitHub-hosted runners to Blacksmith runners (2 vCPU Linux, 2 vCPU Windows, 6 vCPU macOS). The aarch64 Linux clippy job builds natively on an ARM runner. It also holds the commit "Read D3D12 Agility SDK options from the environment in deno_webgpu and multi_instance test". 13 files, about 2180 changed lines. The description says nothing ran on Blacksmith before this PR and lists risks (the GitHub App, fork runs, timeouts, the Windows watchdog, ARM64 MSVC tools). Both agent boxes are checked (Fable, Sonnet, Opus).
-- **Check of the merge state:** the PR is open and draft. It is not merged, and trunk does not hold this change. A GitHub API compare shows the PR head is 3 commits ahead of and 14 commits behind trunk, so the PR has conflicts. The newest 5 commits of trunk are naga, core and Renovate changes. The commit "Switch CI to Blacksmith runners" that you see in the local checkout comes from a local branch (`cf/blacksmith-ci-real`) with other hashes (the PR commit is `e13691f0b`). It is not on trunk.
-- **To land:** remove the DEBUG commit, make the runner choice conditional on the owner, rebase, and check the full matrix on Blacksmith (Windows watchdog, ARM64 tools, timeouts). Move the Agility SDK commit into its own PR if it must land separately.
-- **Move-along action:** decide if you want the Blacksmith move. If yes, do the conditional runner change and a full run.
-- **Depth:** status only.
+- **Depth:** status only
 
 #### [#11173](https://github.com/gfx-rs/wgpu/issues/11173): [naga spv, wgpu-hal] Emit implicit-layout types for Workgroup/TaskPayload/Private/Function, support OpCopyLogical in spv-in, and re-enable VUID-StandaloneSpirv-None-10684 ([@a1x-an](https://github.com/a1x-an)) [draft]
-- **State (2026-11-30):** draft; has conflicts; CI green; last update 2026-11-29.
+- **State (2026-12-04):** draft; has conflicts; CI green; last update 2026-11-30.
 - **Verdict:** Status note
-- **Release:** effort high; importance normal; It fixes Vulkan validation and driver bugs on Adreno and Mali for some shaders, but it is a very large change with no design discussion.
+- **Effort:** high; It fixes Vulkan validation and driver bugs on Adreno and Mali for some shaders, but it is a very large change with no design discussion.
 - **Waiting on:** a maintainer decision on the design. The author says a PR of this size normally follows an RFC and offers to split it. The PR conflicts with trunk.
 - **Last activity:** 2026-11-30, a1x-an, push (2 commits).
 - **Approvals:** none.
@@ -3745,15 +3884,43 @@ Problems: no rate-limit errors. I did not fetch CI for [#9794](https://github.co
 - **Move-along action:** reply to the author: ask for a design issue first and for a split. Check the LLM-use policy of the repository, because the template boxes are missing.
 - **Depth:** status only.
 
+#### [#11199](https://github.com/gfx-rs/wgpu/issues/11199): Reset render-pass bindings when executing zero bundles ([@matthargett](https://github.com/matthargett))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** draft; mergeable; CI green; last update 2026-12-01.
+- **Verdict:** Status note
+- **Waiting on:** nobody; the PR is draft. The author did not say what blocks it.
+- **Last activity:** 2026-12-01, matthargett, opened (1 commit).
+- **Approvals:** none
+- **CI:** green on 65 checks.
+- **Summary:** WebGPU clears pipeline and resource bindings after `executeBundles`, also for an empty list. In wgpu-core the playback reset the validation state only when it met a bundle, so a draw without a new pipeline bind was accepted after an empty list. The PR adds a `ResetBundleState` render command that `execute_bundles` enqueues for an empty list. It calls the existing `state.reset_bundle()` in `render.rs`, and updates the trace recorder, the player and the bundle command matches. 6 files, about 80 added lines, a regression test in the validation tests. The description says the author reproduced it on a Quest 1 and with the noop backend. The description does not use the template sections (LLM use and checklist are missing).
+- **Findings:**
+  None. This is a status note without a code review.
+- **To land:** The author undrafts and fills the template, including the LLM disclosure. One review of the wgpu-core change. The change is small and is a validation fix.
+- **Move-along action:** ask the author to undraft and fill in the template. Then review the small wgpu-core change.
+- **Depth:** status only
+
+#### [#11229](https://github.com/gfx-rs/wgpu/issues/11229): Dx12: Implement MULTISAMPLE_ARRAY support ([@beholdnec](https://github.com/beholdnec))
+- **Reviewed:** 2026-12-04
+- **State (2026-12-04):** draft; has conflicts; CI pending (only 3 checks have a result: 1 success, 2 neutral); last update 2026-12-04.
+- **Verdict:** Status note
+- **Waiting on:** nobody; the PR is draft. The author asks for feedback. The PR is on top of v30.0.2 and a rebase on trunk comes later.
+- **Last activity:** 2026-12-04, beholdnec, opened (20 commits).
+- **Approvals:** none
+- **CI:** CI did not run fully. The PR has conflicts with trunk.
+- **Summary:** Implements the `MULTISAMPLE_ARRAY` feature for the DX12 backend, for anti-aliased VR rendering. It adds a feature test for all backends, a new multiview example for VR, and an `msaa` option in that example. It also contains [#11225](https://github.com/gfx-rs/wgpu/issues/11225) (a fix for debug logging that makes some tests fail that passed by mistake). The PR is based on v30.0.2, so the diff against trunk has 169 files, many of them unrelated (generated webgpu_sys bindings, CHANGELOG, Cargo.lock). The description says Claude Opus 5.5 helped write the code and fix bugs.
+- **Findings:**
+  None. This is a status note without a code review.
+- **To land:** The author rebases on trunk so that the diff holds only the three own commits, and undrafts. Then a review of the DX12 change and the test.
+- **Move-along action:** wait for the rebase. Answer the squash question of the author when the PR is ready.
+- **Depth:** status only
+
 ## Issues
 
 #### [#8354](https://github.com/gfx-rs/wgpu/issues/8354): Implement DXGI swapchain for Vulkan ([@cwfitzgerald](https://github.com/cwfitzgerald)) [issue]
-- **Status:** Tracking issue. Plan: land the swapchain interface refactor ([#8356](https://github.com/gfx-rs/wgpu/issues/8356)) and the DXGI backend ([#8388](https://github.com/gfx-rs/wgpu/issues/8388)), get testers, make it default early in a release cycle. [#8356](https://github.com/gfx-rs/wgpu/issues/8356) is closed (2025-10-27; merge status unverified). [#8388](https://github.com/gfx-rs/wgpu/issues/8388) is still open, last updated 2026-10-07, assigned to inner-daemons and andyleiserson. The later checklist items are not started. Comments: your maintainer-meeting summary (2025-10-22), a question about the "shader story" (answered by a non-maintainer, linking [#7443](https://github.com/gfx-rs/wgpu/issues/7443) and [#4155](https://github.com/gfx-rs/wgpu/issues/4155)), no activity from the team since.
-- **Waiting on:** other reviewers (inner-daemons, andyleiserson on [#8388](https://github.com/gfx-rs/wgpu/issues/8388))
-- **Recommended action:** Act: keep open. Tick the [#8356](https://github.com/gfx-rs/wgpu/issues/8356) checkbox, since that PR is closed. Then push [#8388](https://github.com/gfx-rs/wgpu/issues/8388) through review; the issue is the tracker for the rollout plan. Do not close.
+- **Status:** Tracking issue. Plan: land the swapchain interface refactor ([#8356](https://github.com/gfx-rs/wgpu/issues/8356)) and the DXGI backend ([#8388](https://github.com/gfx-rs/wgpu/issues/8388)), get testers, then make it the default. [#8356](https://github.com/gfx-rs/wgpu/issues/8356) merged on 2025-10-27 and [#8388](https://github.com/gfx-rs/wgpu/issues/8388) merged on 2026-11-25. The later checklist items are not started.
+- **Waiting on:** maintainer (you): tick the boxes and state the rollout plan
+- **Recommended action:** Keep open. Tick the [#8356](https://github.com/gfx-rs/wgpu/issues/8356) and [#8388](https://github.com/gfx-rs/wgpu/issues/8388) boxes and state the rollout plan. Do not close.
 - **Notes:**
-  - The checklist boxes are still empty even though [#8356](https://github.com/gfx-rs/wgpu/issues/8356) is closed. Confirm it was merged and not just closed (the closing data does not show a merging PR, `closed_by_pull_requests` is empty).
-  - The issue is 13 months old. If the "turn on by default early in the cycle" plan still holds, [#8388](https://github.com/gfx-rs/wgpu/issues/8388) must land soon to fit the next release.
   - The explanation of the "shader story" asked by Imberflur is still answered only by a community member; consider confirming it or editing the body.
 
 #### [#9125](https://github.com/gfx-rs/wgpu/issues/9125): Increase GitHub Actions concurrent job limits 20->60 ([@inner-daemons](https://github.com/inner-daemons)) [issue]
