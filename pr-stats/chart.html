@@ -48,7 +48,9 @@ svg text.head { font-size: 14px; }
 .grid { stroke: var(--grid); }
 .ref { stroke: var(--text-2); stroke-width: 1.5; }
 #tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--text-1); border: 1px solid var(--grid);
-  padding: 6px 9px; font: 12px/1.4 system-ui, sans-serif; box-shadow: 0 2px 8px #0003; display: none; white-space: pre; z-index: 1; }
+  padding: 6px 9px; font: 12px/1.4 system-ui, sans-serif; box-shadow: 0 2px 8px #0003; display: none; align-items: center; gap: 8px; white-space: pre; z-index: 1; }
+#tip img { width: 32px; height: 32px; border-radius: 50%; }
+[data-tip] { cursor: default; -webkit-tap-highlight-color: transparent; }
 .authors { border-collapse: collapse; width: 100%; font-size: 13px; }
 .authors td, .authors th { padding: 2px 0; color: var(--text-2); font-weight: normal; text-align: left; }
 .authors .n { text-align: right; font-variant-numeric: tabular-nums; width: 44px; }
@@ -155,7 +157,7 @@ function rowChart(id, o) {
       const a = w(l.from ? l.from(r) : 0), b = w(l.to(r)), gap = l.from ? 2 : 0;
       if (b - a - gap <= 0) continue;
       el(svg, "rect", {x: left + a, y: y + l.y, width: b - a - gap, height: l.h, rx: Math.min(3, l.h / 2),
-        fill: l.color, "data-tip": `${r.label}\n${l.tip(r)}`});
+        fill: l.color, "data-tip": `${r.label}\n${l.tip(r)}`, ...(l.img && {"data-tip-img": l.img})});
     }
     if (o.marker) el(svg, "rect", {x: left + w(o.marker.at(r)) - 2, y: y - 1, width: 4, height: 28, fill: "var(--text-1)",
       "data-tip": `${r.label}\n${o.marker.tip(r)}`});
@@ -290,8 +292,8 @@ function drawReviewers(share) {
   rowChart("reviewers", {
     max: share ? 1 : Math.max(...P.map(writerTotal)), rightHead: "Reviews", right: writerTotal,
     layers: R.map((q, j) => ({
-      from: r => upTo(r, j), to: r => upTo(r, j + 1), y: 0, h: 26, color: q.color,
-      tip: r => `${q.login}: ${r.byWriter[q.login] || 0} reviews (${Math.round(100 * (r.byWriter[q.login] || 0) / writerTotal(r))}%)`,
+      from: r => upTo(r, j), to: r => upTo(r, j + 1), y: 0, h: 26, color: q.color, img: q.avatar,
+      tip: r => `${q.login}\n${r.byWriter[q.login] || 0} of ${writerTotal(r)} reviews (${Math.round(100 * (r.byWriter[q.login] || 0) / writerTotal(r))}%)`,
     })),
   });
 }
@@ -324,23 +326,31 @@ list("notes", [
 const OA = DATA.openByAuthor, peakAuthor = OA[0].n;
 const groupColor = {team: "var(--muted)", community: "var(--accent)", bot: "var(--text-2)"};
 const authorHead = `<tr><th>Author</th><th></th><th class="n">Open</th><th class="n">No review</th></tr>`;
-const authorRow = a => `<tr><td>${a.login}</td><td class="bar"><i style="width:${100 * a.n / peakAuthor}%;background:${groupColor[a.group]}"></i></td><td class="n">${a.n}</td><td class="n">${a.noReview}</td></tr>`;
+const authorRow = a => `<tr data-tip="${a.login} (${a.group})\n${a.n} open, ${a.noReview} with no review"><td>${a.login}</td><td class="bar"><i style="width:${100 * a.n / peakAuthor}%;background:${groupColor[a.group]}"></i></td><td class="n">${a.n}</td><td class="n">${a.noReview}</td></tr>`;
 const single = OA.filter(a => a.n === 1);
 $("authors-sub").textContent = `${sum(OA, a => a.n)} open PRs from ${OA.length} authors. ${sum(OA.filter(a => a.group === "community"), a => a.n)} are from community authors.`;
 $("authors-many").innerHTML = authorHead + OA.filter(a => a.n > 1).map(authorRow).join("");
 $("authors-single-sum").textContent = `${single.length} authors with 1 open PR`;
 $("authors-single").innerHTML = authorHead + single.map(authorRow).join("");
 
-// Tooltip for each element with a data-tip attribute.
+// Tooltip for each element with a data-tip attribute. A pointer shows it on hover and a touch shows it on tap.
 const tip = $("tip");
-document.addEventListener("pointermove", e => {
-  const t = e.target.closest("[data-tip]");
+function showTip(e) {
+  const t = e.target.closest && e.target.closest("[data-tip]");
   if (!t) { tip.style.display = "none"; return; }
-  tip.textContent = t.dataset.tip;
-  tip.style.display = "block";
-  tip.style.left = Math.max(4, Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8)) + "px";
-  tip.style.top = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8) + "px";
-});
+  tip.replaceChildren();
+  if (t.dataset.tipImg) tip.appendChild(Object.assign(document.createElement("img"), {src: t.dataset.tipImg, alt: ""}));
+  tip.appendChild(Object.assign(document.createElement("div"), {textContent: t.dataset.tip}));
+  tip.style.display = "flex";
+  const touch = e.pointerType === "touch";
+  const x = touch ? e.clientX - tip.offsetWidth / 2 : e.clientX + 14;
+  const y = touch ? e.clientY - tip.offsetHeight - 16 : e.clientY + 14;
+  tip.style.left = Math.max(4, Math.min(x, innerWidth - tip.offsetWidth - 4)) + "px";
+  tip.style.top = Math.max(4, Math.min(y, innerHeight - tip.offsetHeight - 4)) + "px";
+}
+document.addEventListener("pointermove", e => { if (e.pointerType !== "touch") showTip(e); });
+document.addEventListener("pointerdown", showTip);
+document.addEventListener("scroll", () => tip.style.display = "none", {passive: true});
 </script>
 </body>
 </html>
