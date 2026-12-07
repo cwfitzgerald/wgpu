@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wgpu PRs: created and closed</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface: #fcfcfb; --text-1: #0b0b0b; --text-2: #52514e; --grid: #e4e3df; --muted: #c3c2b7;
+  --accent: #2a78d6;
+}
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    color-scheme: dark;
+    --surface: #1a1a19; --text-1: #f0efec; --text-2: #c3c2b7; --grid: #383835; --muted: #6b6a64;
+    --accent: #3987e5;
+  }
+}
+html { background: #fcfcfb; }
+@media (prefers-color-scheme: dark) { html { background: #1a1a19; } }
+body { margin: 0; }
+.viz-root { background: var(--surface); color: var(--text-1); font: 15px/1.5 system-ui, sans-serif;
+  display: grid; grid-template-columns: minmax(0, 800px); gap: 0 48px; justify-content: center; padding: 24px 16px; }
+@media (min-width: 1150px) {
+  .viz-root { grid-template-columns: minmax(0, 800px) 320px; }
+  aside { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow-y: auto; }
+  aside h2 { margin-top: 0; }
+}
+h1 { font-size: 24px; margin: 0 0 4px; }
+h2 { font-size: 19px; margin: 40px 0 8px; }
+p, li { color: var(--text-2); }
+p { margin: 6px 0; }
+ul { margin: 8px 0; padding-left: 20px; }
+b { color: var(--text-1); }
+figure { margin: 24px 0; }
+figcaption { font-size: 17px; font-weight: 600; margin-bottom: 2px; }
+.sub { font-size: 13px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--text-2); margin: 6px 0; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 2px; flex: none; }
+.legend i.tick { width: 4px; height: 16px; border-radius: 0; background: var(--text-1); }
+.legend i.line { height: 3px; width: 18px; }
+.legend img { width: 20px; height: 20px; border-radius: 50%; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--text-2); font-size: 17px; }
+svg text.val { fill: var(--text-1); font-weight: 600; text-anchor: end; }
+svg text.head { font-size: 14px; }
+.grid { stroke: var(--grid); }
+.ref { stroke: var(--text-2); stroke-width: 1.5; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--text-1); border: 1px solid var(--grid);
+  padding: 6px 9px; font: 12px/1.4 system-ui, sans-serif; box-shadow: 0 2px 8px #0003; display: none; white-space: pre; z-index: 1; }
+.authors { border-collapse: collapse; width: 100%; font-size: 13px; }
+.authors td, .authors th { padding: 2px 0; color: var(--text-2); font-weight: normal; text-align: left; }
+.authors .n { text-align: right; font-variant-numeric: tabular-nums; width: 44px; }
+.authors td.n:nth-child(3) { color: var(--text-1); font-weight: 600; }
+.authors td.bar { width: 34%; padding: 2px 8px; }
+.authors td.bar i { display: block; height: 10px; border-radius: 2px; min-width: 2px; }
+.toggle { margin: 8px 0; }
+.toggle button { font: inherit; font-size: 13px; padding: 2px 10px; border: 1px solid var(--grid); background: none; color: var(--text-2); cursor: pointer; }
+.toggle button[aria-pressed=true] { background: var(--text-1); color: var(--surface); border-color: var(--text-1); }
+details summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin-top: 8px; }
+</style>
+<body>
+<div class="viz-root">
+<main>
+  <h1>gfx-rs/wgpu: PRs created and closed</h1>
+  <p id="range"></p>
+  <ul id="summary"></ul>
+
+  <h2>Are we keeping up?</h2>
+  <figure><figcaption id="open-title"></figcaption>
+    <p class="sub">PRs that are open at the end of each week</p>
+    <svg id="open"></svg></figure>
+
+  <figure><figcaption id="flow-title"></figcaption>
+    <p class="sub">PRs in each 12-week period. A closed PR is merged or closed without a merge. Net is the change in open PRs.</p>
+    <div class="legend"><span><i style="background:var(--muted)"></i>Created</span><span><i style="background:var(--accent)"></i>Closed</span></div>
+    <svg id="flow"></svg></figure>
+
+  <figure><figcaption id="trend-title"></figcaption>
+    <p class="sub">PRs closed as a share of PRs created. Below 100%, the number of open PRs grows.</p>
+    <div class="legend"><span><i class="line" style="background:var(--accent)"></i>Fitted trend with 95% band</span><span><i class="line" style="background:var(--muted)"></i>Trailing 8 weeks</span></div>
+    <svg id="trend"></svg></figure>
+  <p id="trend-note"></p>
+
+  <h2>Why the number of open PRs grows</h2>
+  <figure><figcaption id="groups-title"></figcaption>
+    <p class="sub">PRs created in each 12-week period, without bots</p>
+    <div class="legend"><span><i style="background:var(--muted)"></i>Team authors</span><span><i style="background:var(--accent)"></i>Community authors</span></div>
+    <svg id="groups"></svg></figure>
+  <ul id="groups-notes"></ul>
+
+  <figure><figcaption id="reviewed-title"></figcaption>
+    <p class="sub">PRs that got one or more reviews in each 12-week period</p>
+    <svg id="reviewed"></svg></figure>
+
+  <figure><figcaption id="wait-title"></figcaption>
+    <p class="sub">Share of PRs that got a first review from a person with write permission in 7 days or less, by the period of creation</p>
+    <div class="legend"><span><i style="background:var(--accent)"></i>Community PRs</span><span><i class="tick"></i>Team PRs</span></div>
+    <svg id="wait"></svg></figure>
+
+  <h2>Reviews by reviewer</h2>
+  <figure><figcaption id="reviewers-title"></figcaption>
+    <p class="sub">Reviews in each 12-week period by people with write permission. Each color comes from the profile picture of the reviewer.</p>
+    <div class="toggle" id="reviewers-mode"><button data-mode="count" aria-pressed="true">Count</button><button data-mode="share" aria-pressed="false">Share</button></div>
+    <div class="legend" id="reviewers-legend"></div>
+    <svg id="reviewers"></svg></figure>
+  <ul id="reviewers-notes"></ul>
+
+  <h2>Data notes</h2>
+  <ul id="notes"></ul>
+</main>
+<aside>
+  <h2>Open PRs by author</h2>
+  <p class="sub" id="authors-sub"></p>
+  <div class="legend"><span><i style="background:var(--muted)"></i>Team</span><span><i style="background:var(--accent)"></i>Community</span><span><i style="background:var(--text-2)"></i>Bot</span></div>
+  <table class="authors" id="authors-many"></table>
+  <details><summary id="authors-single-sum"></summary><table class="authors" id="authors-single"></table></details>
+</aside>
+</div>
+<div id="tip"></div>
+<script>
+const DATA = /*DATA*/;
+const NS = "http://www.w3.org/2000/svg";
+const W = 760;
+const $ = id => document.getElementById(id);
+const P = DATA.periods, last = P[P.length - 1], prev = P[P.length - 2], earlier = P.slice(0, -1);
+const sign = v => (v > 0 ? "+" : "") + v;
+const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
+const high = f => Math.max(...earlier.map(f));
+const list = (id, items) => $(id).innerHTML = items.map(s => `<li>${s}</li>`).join("");
+const month = s => new Date(s + "T00:00:00Z").toLocaleDateString("en", {month: "long", year: "numeric", timeZone: "UTC"});
+
+function el(parent, name, attrs, text) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+
+// One row for each period. Each layer draws a bar from `from(r)` to `to(r)`.
+function rowChart(id, o) {
+  const svg = $(id), left = 116, right = W - (o.rightWidth || 80), rowH = 40, y0 = 26;
+  const w = v => v / o.max * (right - left);
+  svg.replaceChildren();
+  svg.setAttribute("viewBox", `0 0 ${W} ${y0 + P.length * rowH}`);
+  el(svg, "text", {class: "head", x: 0, y: 14}, "Starts");
+  el(svg, "text", {class: "head", x: W, y: 14, "text-anchor": "end"}, o.rightHead);
+  P.forEach((r, i) => {
+    const y = y0 + i * rowH;
+    el(svg, "text", {x: 0, y: y + 19}, r.label);
+    if (o.track) el(svg, "rect", {x: left, y: y + 4, width: right - left, height: 18, rx: 3, fill: "var(--grid)"});
+    for (const l of o.layers) {
+      const a = w(l.from ? l.from(r) : 0), b = w(l.to(r)), gap = l.from ? 2 : 0;
+      if (b - a - gap <= 0) continue;
+      el(svg, "rect", {x: left + a, y: y + l.y, width: b - a - gap, height: l.h, rx: Math.min(3, l.h / 2),
+        fill: l.color, "data-tip": `${r.label}\n${l.tip(r)}`});
+    }
+    if (o.marker) el(svg, "rect", {x: left + w(o.marker.at(r)) - 2, y: y - 1, width: 4, height: 28, fill: "var(--text-1)",
+      "data-tip": `${r.label}\n${o.marker.tip(r)}`});
+    el(svg, "text", {class: "val", x: W, y: y + 19}, o.right(r));
+  });
+}
+
+// Weekly series against time. `draw` gets the scale functions.
+function timeChart(id, lo, hi, ticks, unit, draw) {
+  const svg = $(id), rows = DATA.weekly, left = 56, right = 700, y0 = 10, tall = 260, base = y0 + tall;
+  const x = i => left + (i + 0.5) * (right - left) / rows.length;
+  const y = v => base - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * tall;
+  svg.setAttribute("viewBox", `0 0 ${W} ${base + 30}`);
+  for (const t of ticks) {
+    el(svg, "line", {class: t.ref ? "ref" : "grid", x1: left, x2: W, y1: y(t.v), y2: y(t.v)});
+    el(svg, "text", {x: left - 8, y: y(t.v) + 6, "text-anchor": "end"}, t.v + unit);
+  }
+  let before = -1;
+  rows.forEach((r, i) => {
+    const d = new Date(r.week + "T00:00:00Z"), m = d.getUTCMonth();
+    if (i > 0 && m !== before && m % 6 === 0) {
+      el(svg, "text", {x: x(i), y: base + 24},
+        d.toLocaleDateString("en", {month: "short", timeZone: "UTC"}) + " " + d.getUTCFullYear());
+    }
+    before = m;
+  });
+  const path = (f, from = 0) => rows.map((r, i) => i < from ? "" : `${x(i)},${y(f(r, i))}`).join(" ");
+  draw(svg, x, y, path);
+  const bw = (right - left) / rows.length;
+  return {svg, x, y, hover: tip => rows.forEach((r, i) =>
+    el(svg, "rect", {x: x(i) - bw / 2, y: y0, width: bw, height: tall, fill: "transparent", "data-tip": `Week of ${r.week}\n${tip(r, i)}`}))};
+}
+
+function endDot(c, i, v, label) {
+  el(c.svg, "circle", {cx: c.x(i), cy: c.y(v), r: 5, fill: "var(--accent)"});
+  el(c.svg, "text", {x: c.x(i) + 10, y: c.y(v) + 6, style: "fill:var(--text-1)"}, label);
+}
+
+// Header and summary.
+const wk = DATA.weekly, lastWk = wk[wk.length - 1];
+const R = DATA.reviewers;
+const writerTotal = r => sum(R, q => r.byWriter[q.login] || 0);
+const net = r => r.created - r.closed;
+$("range").textContent = `${DATA.weeks} weeks from ${DATA.start} to ${DATA.end} (UTC). PRs that are drafts today are not counted.`;
+list("summary", [
+  `<b>${sum(wk, r => r.created).toLocaleString("en")}</b> PRs were created and <b>${sum(wk, r => r.closed).toLocaleString("en")}</b> were closed. Open PRs went from ${DATA.openStart} to <b>${lastWk.open}</b>.`,
+  `The last 12 weeks added <b>${net(last)}</b> open PRs, and ${last.commOpenGain} of them are community PRs. The largest earlier 12-week gain was ${high(net)}.`,
+  `More PRs are created: <b>${last.created}</b> in the last 12 weeks (the earlier high is ${high(r => r.created)}). Community authors created ${last.community} of them (the earlier high is ${high(r => r.community)}).`,
+  `The number of PRs closed did not fall: ${last.closed} in the last 12 weeks (the earlier high is ${high(r => r.closed)}). The number of PRs reviewed did not fall: ${last.reviewed} (the earlier high is ${high(r => r.reviewed)}).`,
+  `Reviews by people with write permission fell from ${writerTotal(prev)} to ${writerTotal(last)}.`,
+]);
+
+// Open PRs.
+$("open-title").textContent = `Open PRs went from ${DATA.openStart} to ${lastWk.open}`;
+const oc = timeChart("open", 0, Math.max(...wk.map(r => r.open)) * 1.05, [{v: 0, ref: true}, {v: 50}, {v: 100}], "", (svg, x, y, path) => {
+  el(svg, "polyline", {fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-linejoin": "round", points: path(r => r.open)});
+});
+endDot(oc, wk.length - 1, lastWk.open, lastWk.open);
+oc.hover(r => `${r.open} open`);
+
+// Created against closed.
+$("flow-title").textContent = `In the last 12 weeks, ${last.created} PRs were created and ${last.closed} were closed`;
+const flowTip = r => `${r.created} created\n${r.closed} closed`;
+rowChart("flow", {
+  max: Math.max(...P.map(r => Math.max(r.created, r.closed))), rightHead: "Net", right: r => sign(net(r)),
+  layers: [
+    {to: r => r.created, y: 0, h: 26, color: "var(--muted)", tip: flowTip},
+    {to: r => r.closed, y: 7, h: 12, color: "var(--accent)", tip: flowTip},
+  ],
+});
+
+// Trend.
+const SPAN = 8, B = DATA.below;
+const roll = wk.map((r, i) => { const win = wk.slice(Math.max(0, i - SPAN + 1), i + 1); return 100 * sum(win, q => q.closed) / sum(win, q => q.created); });
+$("trend-title").textContent = `The trend of closed against created is now ${Math.round(lastWk.trend)}%`;
+$("trend-note").textContent = (B.first
+  ? `The 95% band stays below 100% from ${month(B.first)}. That date depends on the smoothness of the fit: fits of almost equal quality give dates from ${month(B.earliest)} to ${month(B.latest)}. `
+  : `The 95% band includes 100%. `)
+  + `The unsmoothed share for the last 12 weeks is ${Math.round(100 * last.closed / last.created)}%.`;
+const tc = timeChart("trend", 70, 130, [{v: 80}, {v: 100, ref: true}, {v: 120}], "%", (svg, x, y, path) => {
+  el(svg, "polyline", {fill: "none", stroke: "var(--muted)", "stroke-width": 1.5, "stroke-linejoin": "round", points: path((r, i) => roll[i], SPAN - 1)});
+  el(svg, "polygon", {fill: "var(--accent)", "fill-opacity": 0.18,
+    points: path(r => r.hi) + " " + wk.map((r, i) => `${x(i)},${y(r.lo)}`).reverse().join(" ")});
+  el(svg, "polyline", {fill: "none", stroke: "var(--accent)", "stroke-width": 2.5, "stroke-linejoin": "round", points: path(r => r.trend)});
+});
+endDot(tc, wk.length - 1, lastWk.trend, Math.round(lastWk.trend) + "%");
+tc.hover((r, i) => `Trend ${Math.round(r.trend)}% (${Math.round(r.lo)}% to ${Math.round(r.hi)}%)\nTrailing ${SPAN} weeks ${Math.round(roll[i])}%\n${r.created} created, ${r.closed} closed`);
+
+// Created by author group.
+const authorCounts = earlier.map(r => r.commAuthors).sort((a, b) => a - b), half = authorCounts.length / 2;
+const medianAuthors = Math.round((authorCounts[Math.ceil(half) - 1] + authorCounts[Math.floor(half)]) / 2);
+$("groups-title").textContent = `Community authors created ${last.community} PRs in the last 12 weeks; the earlier high is ${high(r => r.community)}`;
+rowChart("groups", {
+  max: Math.max(...P.map(r => Math.max(r.team, r.community))), rightHead: "Community", right: r => r.community,
+  layers: [
+    {to: r => r.team, y: 1, h: 11, color: "var(--muted)", tip: r => `${r.team} PRs by team authors`},
+    {to: r => r.community, y: 14, h: 11, color: "var(--accent)", tip: r => `${r.community} PRs by ${r.commAuthors} community authors`},
+  ],
+});
+const mergedOk = earlier.filter(r => r.commMerged != null);
+list("groups-notes", [
+  `${last.commAuthors} community authors opened PRs in the last 12 weeks. The median of the earlier periods is ${medianAuthors}.`,
+  `${last.newAuthors} of those authors have no earlier PR in this data. They opened ${last.prsByNew} of the ${last.community} community PRs.`,
+  `More community PRs are closed without a merge. Of the ${last.commMergedOf} community PRs from the last 12 weeks that closed in 28 days or less, ${last.commMerged}% were merged. The earlier periods had ${Math.min(...mergedOk.map(r => r.commMerged))}% to ${Math.max(...mergedOk.map(r => r.commMerged))}%.`,
+]);
+
+// PRs reviewed.
+$("reviewed-title").textContent = `${last.reviewed} PRs were reviewed in the last 12 weeks; the earlier high is ${high(r => r.reviewed)}`;
+rowChart("reviewed", {
+  max: Math.max(...P.map(r => r.reviewed)), rightHead: "PRs", right: r => r.reviewed,
+  layers: [{to: r => r.reviewed, y: 0, h: 26, color: "var(--muted)", tip: r => `${r.reviewed} PRs reviewed\n${r.reviews} reviews by ${r.reviewers} people`}],
+});
+
+// Wait for a first review.
+const waitTip = r => `Community PRs: ${r.comm7}%\nTeam PRs: ${r.team7}%`;
+$("wait-title").textContent = `${last.comm7}% of community PRs created in the last 12 weeks got a first review in 7 days; team PRs: ${last.team7}%`;
+rowChart("wait", {
+  max: 100, track: true, rightWidth: 130, rightHead: "Community / Team", right: r => `${r.comm7}% / ${r.team7}%`,
+  layers: [{to: r => r.comm7, y: 4, h: 18, color: "var(--accent)", tip: waitTip}],
+  marker: {at: r => r.team7, tip: waitTip},
+});
+
+// Reviews by reviewer. The stack order is the same in each row: most reviews in total first.
+const topLast = R.map(q => ({login: q.login, n: last.byWriter[q.login] || 0})).sort((a, b) => b.n - a.n).slice(0, 3);
+$("reviewers-title").textContent = `${topLast[0].login}, ${topLast[1].login} and ${topLast[2].login} did ${Math.round(100 * sum(topLast, q => q.n) / writerTotal(last))}% of these reviews in the last 12 weeks`;
+$("reviewers-legend").innerHTML = R.map(q => `<span><img src="${q.avatar}" alt=""><i style="background:${q.color}"></i>${q.login} ${q.total.toLocaleString("en")}</span>`).join("");
+
+// Draws counts, or the share of each reviewer in the period when `share` is true.
+function drawReviewers(share) {
+  const scale = r => share ? writerTotal(r) : 1;
+  const upTo = (r, n) => sum(R.slice(0, n), p => r.byWriter[p.login] || 0) / scale(r);
+  rowChart("reviewers", {
+    max: share ? 1 : Math.max(...P.map(writerTotal)), rightHead: "Reviews", right: writerTotal,
+    layers: R.map((q, j) => ({
+      from: r => upTo(r, j), to: r => upTo(r, j + 1), y: 0, h: 26, color: q.color,
+      tip: r => `${q.login}: ${r.byWriter[q.login] || 0} reviews (${Math.round(100 * (r.byWriter[q.login] || 0) / writerTotal(r))}%)`,
+    })),
+  });
+}
+drawReviewers(false);
+$("reviewers-mode").addEventListener("click", e => {
+  if (!e.target.dataset.mode) return;
+  for (const b of $("reviewers-mode").children) b.setAttribute("aria-pressed", b === e.target);
+  drawReviewers(e.target.dataset.mode === "share");
+});
+list("reviewers-notes", [
+  `These reviews fell from ${writerTotal(prev)} to ${writerTotal(last)} in the last 12 weeks. The number of PRs reviewed did not fall, so each PR got fewer reviews.`,
+  `Reviews by people without write permission are not in this chart: ${last.otherReviews} in the last 12 weeks (${Math.round(100 * last.otherReviews / last.reviews)}% of all reviews) and ${P[0].otherReviews} in the first 12 weeks.`
+    + (last.otherTop ? ` ${last.otherTop[0]} did ${last.otherTop[1]} of the ${last.otherReviews}.` : ""),
+]);
+
+list("notes", [
+  `Source: the GitHub GraphQL API, fetched on ${DATA.fetched}.`,
+  `A PR that is a draft today is not counted. A PR that was a draft in the past counts from its creation date.`,
+  `Weeks start on Monday.`,
+  `Team authors have the member, owner or collaborator association today. Some of them do not have write permission. Community authors are all other people.`,
+  `Bots are renovate, dependabot, mergify and copilot-swe-agent. The open, created, closed and trend numbers include bot PRs. The author and review numbers do not.`,
+  `A review is a review submission by a person other than the PR author. A reply in a review thread is also a review submission. Reviews are counted for PRs created in the ${DATA.weeks} weeks, and only the first 40 reviews of each PR.`,
+  `Write permission is the permission today.`,
+  `The wait for a first review starts at creation, or at the last ready-for-review event if there is one. PRs less than 7 days old are left out. PRs that closed in 7 days with no review are also left out.`,
+  `Trend model: for each week, the closed count out of closed plus created is binomial. A cubic B-spline of time with a second-difference penalty gives the curve, and generalized cross-validation selects the penalty.`,
+  `"Open PRs by author" shows the state at fetch time and includes PRs created after ${DATA.end}.`,
+]);
+
+// Open PRs by author.
+const OA = DATA.openByAuthor, peakAuthor = OA[0].n;
+const groupColor = {team: "var(--muted)", community: "var(--accent)", bot: "var(--text-2)"};
+const authorHead = `<tr><th>Author</th><th></th><th class="n">Open</th><th class="n">No review</th></tr>`;
+const authorRow = a => `<tr><td>${a.login}</td><td class="bar"><i style="width:${100 * a.n / peakAuthor}%;background:${groupColor[a.group]}"></i></td><td class="n">${a.n}</td><td class="n">${a.noReview}</td></tr>`;
+const single = OA.filter(a => a.n === 1);
+$("authors-sub").textContent = `${sum(OA, a => a.n)} open PRs from ${OA.length} authors. ${sum(OA.filter(a => a.group === "community"), a => a.n)} are from community authors.`;
+$("authors-many").innerHTML = authorHead + OA.filter(a => a.n > 1).map(authorRow).join("");
+$("authors-single-sum").textContent = `${single.length} authors with 1 open PR`;
+$("authors-single").innerHTML = authorHead + single.map(authorRow).join("");
+
+// Tooltip for each element with a data-tip attribute.
+const tip = $("tip");
+document.addEventListener("pointermove", e => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tip.style.display = "none"; return; }
+  tip.textContent = t.dataset.tip;
+  tip.style.display = "block";
+  tip.style.left = Math.max(4, Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8)) + "px";
+  tip.style.top = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8) + "px";
+});
+</script>
+</body>
+</html>

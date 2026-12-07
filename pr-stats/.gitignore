@@ -1,0 +1,4 @@
+# Fetched data.
+*.jsonl
+avatars/
+reviewers.json
