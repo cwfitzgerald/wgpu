@@ -241,17 +241,10 @@ for q in periods:
 colors = reviewer_colors(totals)
 reviewers = [dict(login=w, total=c, color=colors[w], avatar=writers[w]["avatar"]) for w, c in totals.most_common()]
 
-open_now = [p for p in detail if not p["closed"]]
-open_by = Counter(p["login"] for p in open_now)
-group_of = {p["login"]: p["group"] for p in open_now}
-no_review = Counter(p["login"] for p in open_now if not p["first_review"])
-open_by_author = [dict(login=a, n=c, group=group_of[a], noReview=no_review[a])
-                  for a, c in sorted(open_by.items(), key=lambda kv: (-kv[1], kv[0].lower()))]
-
 data = dict(start=str(START.date()), end=str((END - timedelta(days=1)).date()), weeks=WEEKS, periodWeeks=PERIOD_WEEKS,
             fetched=datetime.fromtimestamp((HERE / "detail.jsonl").stat().st_mtime, timezone.utc).strftime("%Y-%m-%d"),
             openStart=open_start, below=below,
-            weekly=weekly, periods=periods, reviewers=reviewers, openByAuthor=open_by_author)
+            weekly=weekly, periods=periods, reviewers=reviewers)
 html = (HERE / "template.html").read_text().replace("/*DATA*/", json.dumps(data, separators=(",", ":")))
 (HERE / "chart.html").write_text(html)
 
@@ -260,7 +253,6 @@ print("last period:", {k: v for k, v in last.items() if k != "byWriter"})
 print("reviewers:", [(r["login"], r["total"], r["color"], round(360 * writers[r["login"]]["hue"])) for r in reviewers])
 print("other reviews by period:", [q["otherReviews"] for q in periods])
 print("commMerged:", [q["commMerged"] for q in periods])
-print("open now:", len(open_now), "authors:", len(open_by), open_by_author[:6])
 print("below:", below, "open at start:", open_start)
 print("comm7:", [q["comm7"] for q in periods], "team7:", [q["team7"] for q in periods])
 print("commOpenGain:", [q["commOpenGain"] for q in periods], "merged of:", [q["commMergedOf"] for q in periods])

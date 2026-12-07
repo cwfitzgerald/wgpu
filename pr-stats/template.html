@@ -20,12 +20,7 @@ html { background: #fcfcfb; }
 @media (prefers-color-scheme: dark) { html { background: #1a1a19; } }
 body { margin: 0; }
 .viz-root { background: var(--surface); color: var(--text-1); font: 15px/1.5 system-ui, sans-serif;
-  display: grid; grid-template-columns: minmax(0, 800px); gap: 0 48px; justify-content: center; padding: 24px 16px; }
-@media (min-width: 1150px) {
-  .viz-root { grid-template-columns: minmax(0, 800px) 320px; }
-  aside { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow-y: auto; }
-  aside h2 { margin-top: 0; }
-}
+  max-width: 800px; margin: 0 auto; padding: 24px 16px; }
 h1 { font-size: 24px; margin: 0 0 4px; }
 h2 { font-size: 19px; margin: 40px 0 8px; }
 p, li { color: var(--text-2); }
@@ -51,12 +46,6 @@ svg text.head { font-size: 14px; }
   padding: 6px 9px; font: 12px/1.4 system-ui, sans-serif; box-shadow: 0 2px 8px #0003; display: none; align-items: center; gap: 8px; white-space: pre; z-index: 1; }
 #tip img { width: 32px; height: 32px; border-radius: 50%; }
 [data-tip] { cursor: default; -webkit-tap-highlight-color: transparent; }
-.authors { border-collapse: collapse; width: 100%; font-size: 13px; }
-.authors td, .authors th { padding: 2px 0; color: var(--text-2); font-weight: normal; text-align: left; }
-.authors .n { text-align: right; font-variant-numeric: tabular-nums; width: 44px; }
-.authors td.n:nth-child(3) { color: var(--text-1); font-weight: 600; }
-.authors td.bar { width: 34%; padding: 2px 8px; }
-.authors td.bar i { display: block; height: 10px; border-radius: 2px; min-width: 2px; }
 .toggle { margin: 8px 0; }
 .toggle button { font: inherit; font-size: 13px; padding: 2px 10px; border: 1px solid var(--grid); background: none; color: var(--text-2); cursor: pointer; }
 .toggle button[aria-pressed=true] { background: var(--text-1); color: var(--surface); border-color: var(--text-1); }
@@ -112,15 +101,8 @@ details summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin
   <h2>Data notes</h2>
   <ul id="notes"></ul>
 </main>
-<aside>
-  <h2>Open PRs by author</h2>
-  <p class="sub" id="authors-sub"></p>
-  <div class="legend"><span><i style="background:var(--muted)"></i>Team</span><span><i style="background:var(--accent)"></i>Community</span><span><i style="background:var(--text-2)"></i>Bot</span></div>
-  <table class="authors" id="authors-many"></table>
-  <details><summary id="authors-single-sum"></summary><table class="authors" id="authors-single"></table></details>
-</aside>
-</div>
 <div id="tip"></div>
+</div>
 <script>
 const DATA = /*DATA*/;
 const NS = "http://www.w3.org/2000/svg";
@@ -319,19 +301,7 @@ list("notes", [
   `Write permission is the permission today.`,
   `The wait for a first review starts at creation, or at the last ready-for-review event if there is one. PRs less than 7 days old are left out. PRs that closed in 7 days with no review are also left out.`,
   `Trend model: for each week, the closed count out of closed plus created is binomial. A cubic B-spline of time with a second-difference penalty gives the curve, and generalized cross-validation selects the penalty.`,
-  `"Open PRs by author" shows the state at fetch time and includes PRs created after ${DATA.end}.`,
 ]);
-
-// Open PRs by author.
-const OA = DATA.openByAuthor, peakAuthor = OA[0].n;
-const groupColor = {team: "var(--muted)", community: "var(--accent)", bot: "var(--text-2)"};
-const authorHead = `<tr><th>Author</th><th></th><th class="n">Open</th><th class="n">No review</th></tr>`;
-const authorRow = a => `<tr data-tip="${a.login} (${a.group})\n${a.n} open, ${a.noReview} with no review"><td>${a.login}</td><td class="bar"><i style="width:${100 * a.n / peakAuthor}%;background:${groupColor[a.group]}"></i></td><td class="n">${a.n}</td><td class="n">${a.noReview}</td></tr>`;
-const single = OA.filter(a => a.n === 1);
-$("authors-sub").textContent = `${sum(OA, a => a.n)} open PRs from ${OA.length} authors. ${sum(OA.filter(a => a.group === "community"), a => a.n)} are from community authors.`;
-$("authors-many").innerHTML = authorHead + OA.filter(a => a.n > 1).map(authorRow).join("");
-$("authors-single-sum").textContent = `${single.length} authors with 1 open PR`;
-$("authors-single").innerHTML = authorHead + single.map(authorRow).join("");
 
 // Tooltip for each element with a data-tip attribute. A pointer shows it on hover and a touch shows it on tap.
 const tip = $("tip");
