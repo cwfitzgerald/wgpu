@@ -35,6 +35,9 @@ figcaption { font-size: 17px; font-weight: 600; margin-bottom: 2px; }
 .legend i { width: 12px; height: 12px; border-radius: 2px; flex: none; }
 .legend i.tick { width: 4px; height: 16px; border-radius: 0; background: var(--text-1); }
 .legend i.line { height: 3px; width: 18px; }
+.legend button { all: unset; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.legend button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.legend button[aria-pressed=false] { opacity: 0.4; text-decoration: line-through; }
 .legend img { width: 20px; height: 20px; border-radius: 50%; }
 svg { display: block; width: 100%; height: auto; overflow: visible; }
 svg text { fill: var(--text-2); font-size: 17px; }
@@ -96,7 +99,7 @@ details summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin
 
   <h2>Reviews by reviewer</h2>
   <figure><figcaption id="reviewers-title"></figcaption>
-    <p class="sub">Reviews in each <span class="pw">12</span>-week period by people with write permission. Each color comes from the profile picture of the reviewer.</p>
+    <p class="sub">Reviews in each <span class="pw">12</span>-week period by people with write permission. Each color comes from the profile picture of the reviewer. Select a reviewer in the key to remove or restore that reviewer.</p>
     <div class="toggle" id="reviewers-mode"><button data-mode="count" aria-pressed="true">Count</button><button data-mode="share" aria-pressed="false">Share</button></div>
     <div class="toggle period"></div>
     <div class="legend" id="reviewers-legend"></div>
@@ -274,22 +277,37 @@ draw(() => rowChart("wait", {
 // Reviews by reviewer. The stack order is the same in each row: most reviews in total first.
 const topLast = R.map(q => ({login: q.login, n: last.byWriter[q.login] || 0})).sort((a, b) => b.n - a.n).slice(0, 3);
 $("reviewers-title").textContent = `${topLast[0].login}, ${topLast[1].login} and ${topLast[2].login} did ${Math.round(100 * sum(topLast, q => q.n) / writerTotal(last))}% of these reviews in the last 12 weeks`;
-$("reviewers-legend").innerHTML = R.map(q => `<span><img src="${q.avatar}" alt=""><i style="background:${q.color}"></i>${q.login} ${q.total.toLocaleString("en")}</span>`).join("");
+$("reviewers-legend").innerHTML = R.map(q => `<button data-login="${q.login}" aria-pressed="true"><img src="${q.avatar}" alt=""><i style="background:${q.color}"></i>${q.login} ${q.total.toLocaleString("en")}</button>`).join("");
 
-// Draws counts, or the share of each reviewer in the period when `share` is true.
+// Draws the reviewers that are not in `hidden`: counts, or the share of each reviewer in the period when `share` is true.
 let share = false;
+const hidden = new Set();
 function drawReviewers() {
-  const scale = r => share ? writerTotal(r) : 1;
-  const upTo = (r, n) => sum(R.slice(0, n), p => r.byWriter[p.login] || 0) / scale(r);
+  const shown = R.filter(q => !hidden.has(q.login));
+  const shownTotal = r => sum(shown, q => r.byWriter[q.login] || 0);
+  const scale = r => share ? shownTotal(r) || 1 : 1;
+  const upTo = (r, n) => sum(shown.slice(0, n), p => r.byWriter[p.login] || 0) / scale(r);
   rowChart("reviewers", {
-    max: share ? 1 : Math.max(...rows.map(writerTotal)), rightHead: "Reviews", right: writerTotal,
-    layers: R.map((q, j) => ({
+    max: share ? 1 : Math.max(1, ...rows.map(shownTotal)), rightHead: "Reviews", right: shownTotal,
+    layers: shown.map((q, j) => ({
       from: r => upTo(r, j), to: r => upTo(r, j + 1), y: 0, h: 26, color: q.color, img: q.avatar,
-      tip: r => `${q.login}\n${r.byWriter[q.login] || 0} of ${writerTotal(r)} reviews (${Math.round(100 * (r.byWriter[q.login] || 0) / writerTotal(r))}%)`,
+      tip: r => {
+        const n = r.byWriter[q.login] || 0, of = total => `${Math.round(100 * n / total)}% of`;
+        return `${q.login}\n${n} reviews\n${of(writerTotal(r))} all ${writerTotal(r)} reviews`
+          + (hidden.size ? `\n${of(shownTotal(r))} the ${shownTotal(r)} by the selected reviewers` : "");
+      },
     })),
   });
 }
 draw(drawReviewers);
+$("reviewers-legend").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const off = hidden.delete(b.dataset.login);
+  if (!off) hidden.add(b.dataset.login);
+  b.setAttribute("aria-pressed", off);
+  drawReviewers();
+});
 $("reviewers-mode").addEventListener("click", e => {
   if (!e.target.dataset.mode) return;
   for (const b of $("reviewers-mode").children) b.setAttribute("aria-pressed", b === e.target);
