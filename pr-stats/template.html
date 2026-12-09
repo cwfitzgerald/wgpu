@@ -46,7 +46,7 @@ svg text.head { font-size: 14px; }
   padding: 6px 9px; font: 12px/1.4 system-ui, sans-serif; box-shadow: 0 2px 8px #0003; display: none; align-items: center; gap: 8px; white-space: pre; z-index: 1; }
 #tip img { width: 32px; height: 32px; border-radius: 50%; }
 [data-tip] { cursor: default; -webkit-tap-highlight-color: transparent; }
-.toggle { margin: 8px 0; }
+.toggle { display: inline-block; margin: 8px 12px 8px 0; }
 .toggle button { font: inherit; font-size: 13px; padding: 2px 10px; border: 1px solid var(--grid); background: none; color: var(--text-2); cursor: pointer; }
 .toggle button[aria-pressed=true] { background: var(--text-1); color: var(--surface); border-color: var(--text-1); }
 details summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin-top: 8px; }
@@ -64,8 +64,9 @@ details summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin
     <svg id="open"></svg></figure>
 
   <figure><figcaption id="flow-title"></figcaption>
-    <p class="sub">PRs in each 12-week period. A closed PR is merged or closed without a merge. Net is the change in open PRs.</p>
+    <p class="sub">PRs in each <span class="pw">12</span>-week period. A closed PR is merged or closed without a merge. Net is the change in open PRs.</p>
     <div class="legend"><span><i style="background:var(--muted)"></i>Created</span><span><i style="background:var(--accent)"></i>Closed</span></div>
+    <div class="toggle period"></div>
     <svg id="flow"></svg></figure>
 
   <figure><figcaption id="trend-title"></figcaption>
@@ -76,24 +77,28 @@ details summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin
 
   <h2>Why the number of open PRs grows</h2>
   <figure><figcaption id="groups-title"></figcaption>
-    <p class="sub">PRs created in each 12-week period, without bots</p>
+    <p class="sub">PRs created in each <span class="pw">12</span>-week period, without bots</p>
     <div class="legend"><span><i style="background:var(--muted)"></i>Team authors</span><span><i style="background:var(--accent)"></i>Community authors</span></div>
+    <div class="toggle period"></div>
     <svg id="groups"></svg></figure>
   <ul id="groups-notes"></ul>
 
   <figure><figcaption id="reviewed-title"></figcaption>
-    <p class="sub">PRs that got one or more reviews in each 12-week period</p>
+    <p class="sub">PRs that got one or more reviews in each <span class="pw">12</span>-week period</p>
+    <div class="toggle period"></div>
     <svg id="reviewed"></svg></figure>
 
   <figure><figcaption id="wait-title"></figcaption>
     <p class="sub">Share of PRs that got a first review from a person with write permission in 7 days or less, by the period of creation</p>
     <div class="legend"><span><i style="background:var(--accent)"></i>Community PRs</span><span><i class="tick"></i>Team PRs</span></div>
+    <div class="toggle period"></div>
     <svg id="wait"></svg></figure>
 
   <h2>Reviews by reviewer</h2>
   <figure><figcaption id="reviewers-title"></figcaption>
-    <p class="sub">Reviews in each 12-week period by people with write permission. Each color comes from the profile picture of the reviewer.</p>
+    <p class="sub">Reviews in each <span class="pw">12</span>-week period by people with write permission. Each color comes from the profile picture of the reviewer.</p>
     <div class="toggle" id="reviewers-mode"><button data-mode="count" aria-pressed="true">Count</button><button data-mode="share" aria-pressed="false">Share</button></div>
+    <div class="toggle period"></div>
     <div class="legend" id="reviewers-legend"></div>
     <svg id="reviewers"></svg></figure>
   <ul id="reviewers-notes"></ul>
@@ -109,6 +114,10 @@ const NS = "http://www.w3.org/2000/svg";
 const W = 760;
 const $ = id => document.getElementById(id);
 const P = DATA.periods, last = P[P.length - 1], prev = P[P.length - 2], earlier = P.slice(0, -1);
+// The periods that the row charts show, and the functions that draw those charts.
+let rows = P;
+const redraw = [];
+const draw = f => { redraw.push(f); f(); };
 const sign = v => (v > 0 ? "+" : "") + v;
 const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
 const high = f => Math.max(...earlier.map(f));
@@ -125,13 +134,13 @@ function el(parent, name, attrs, text) {
 
 // One row for each period. Each layer draws a bar from `from(r)` to `to(r)`.
 function rowChart(id, o) {
-  const svg = $(id), left = 116, right = W - (o.rightWidth || 80), rowH = 40, y0 = 26;
+  const svg = $(id), left = 116, right = W - (o.rightWidth || 80), rowH = rows === P ? 40 : 32, y0 = 26;
   const w = v => v / o.max * (right - left);
   svg.replaceChildren();
-  svg.setAttribute("viewBox", `0 0 ${W} ${y0 + P.length * rowH}`);
+  svg.setAttribute("viewBox", `0 0 ${W} ${y0 + rows.length * rowH}`);
   el(svg, "text", {class: "head", x: 0, y: 14}, "Starts");
   el(svg, "text", {class: "head", x: W, y: 14, "text-anchor": "end"}, o.rightHead);
-  P.forEach((r, i) => {
+  rows.forEach((r, i) => {
     const y = y0 + i * rowH;
     el(svg, "text", {x: 0, y: y + 19}, r.label);
     if (o.track) el(svg, "rect", {x: left, y: y + 4, width: right - left, height: 18, rx: 3, fill: "var(--grid)"});
@@ -203,13 +212,13 @@ oc.hover(r => `${r.open} open`);
 // Created against closed.
 $("flow-title").textContent = `In the last 12 weeks, ${last.created} PRs were created and ${last.closed} were closed`;
 const flowTip = r => `${r.created} created\n${r.closed} closed`;
-rowChart("flow", {
-  max: Math.max(...P.map(r => Math.max(r.created, r.closed))), rightHead: "Net", right: r => sign(net(r)),
+draw(() => rowChart("flow", {
+  max: Math.max(...rows.map(r => Math.max(r.created, r.closed))), rightHead: "Net", right: r => sign(net(r)),
   layers: [
     {to: r => r.created, y: 0, h: 26, color: "var(--muted)", tip: flowTip},
     {to: r => r.closed, y: 7, h: 12, color: "var(--accent)", tip: flowTip},
   ],
-});
+}));
 
 // Trend.
 const SPAN = 8, B = DATA.below;
@@ -232,13 +241,13 @@ tc.hover((r, i) => `Trend ${Math.round(r.trend)}% (${Math.round(r.lo)}% to ${Mat
 const authorCounts = earlier.map(r => r.commAuthors).sort((a, b) => a - b), half = authorCounts.length / 2;
 const medianAuthors = Math.round((authorCounts[Math.ceil(half) - 1] + authorCounts[Math.floor(half)]) / 2);
 $("groups-title").textContent = `Community authors created ${last.community} PRs in the last 12 weeks; the earlier high is ${high(r => r.community)}`;
-rowChart("groups", {
-  max: Math.max(...P.map(r => Math.max(r.team, r.community))), rightHead: "Community", right: r => r.community,
+draw(() => rowChart("groups", {
+  max: Math.max(...rows.map(r => Math.max(r.team, r.community))), rightHead: "Community", right: r => r.community,
   layers: [
     {to: r => r.team, y: 1, h: 11, color: "var(--muted)", tip: r => `${r.team} PRs by team authors`},
     {to: r => r.community, y: 14, h: 11, color: "var(--accent)", tip: r => `${r.community} PRs by ${r.commAuthors} community authors`},
   ],
-});
+}));
 const mergedOk = earlier.filter(r => r.commMerged != null);
 list("groups-notes", [
   `${last.commAuthors} community authors opened PRs in the last 12 weeks. The median of the earlier periods is ${medianAuthors}.`,
@@ -248,19 +257,19 @@ list("groups-notes", [
 
 // PRs reviewed.
 $("reviewed-title").textContent = `${last.reviewed} PRs were reviewed in the last 12 weeks; the earlier high is ${high(r => r.reviewed)}`;
-rowChart("reviewed", {
-  max: Math.max(...P.map(r => r.reviewed)), rightHead: "PRs", right: r => r.reviewed,
+draw(() => rowChart("reviewed", {
+  max: Math.max(...rows.map(r => r.reviewed)), rightHead: "PRs", right: r => r.reviewed,
   layers: [{to: r => r.reviewed, y: 0, h: 26, color: "var(--muted)", tip: r => `${r.reviewed} PRs reviewed\n${r.reviews} reviews by ${r.reviewers} people`}],
-});
+}));
 
 // Wait for a first review.
 const waitTip = r => `Community PRs: ${r.comm7}%\nTeam PRs: ${r.team7}%`;
 $("wait-title").textContent = `${last.comm7}% of community PRs created in the last 12 weeks got a first review in 7 days; team PRs: ${last.team7}%`;
-rowChart("wait", {
+draw(() => rowChart("wait", {
   max: 100, track: true, rightWidth: 130, rightHead: "Community / Team", right: r => `${r.comm7}% / ${r.team7}%`,
   layers: [{to: r => r.comm7, y: 4, h: 18, color: "var(--accent)", tip: waitTip}],
   marker: {at: r => r.team7, tip: waitTip},
-});
+}));
 
 // Reviews by reviewer. The stack order is the same in each row: most reviews in total first.
 const topLast = R.map(q => ({login: q.login, n: last.byWriter[q.login] || 0})).sort((a, b) => b.n - a.n).slice(0, 3);
@@ -268,23 +277,41 @@ $("reviewers-title").textContent = `${topLast[0].login}, ${topLast[1].login} and
 $("reviewers-legend").innerHTML = R.map(q => `<span><img src="${q.avatar}" alt=""><i style="background:${q.color}"></i>${q.login} ${q.total.toLocaleString("en")}</span>`).join("");
 
 // Draws counts, or the share of each reviewer in the period when `share` is true.
-function drawReviewers(share) {
+let share = false;
+function drawReviewers() {
   const scale = r => share ? writerTotal(r) : 1;
   const upTo = (r, n) => sum(R.slice(0, n), p => r.byWriter[p.login] || 0) / scale(r);
   rowChart("reviewers", {
-    max: share ? 1 : Math.max(...P.map(writerTotal)), rightHead: "Reviews", right: writerTotal,
+    max: share ? 1 : Math.max(...rows.map(writerTotal)), rightHead: "Reviews", right: writerTotal,
     layers: R.map((q, j) => ({
       from: r => upTo(r, j), to: r => upTo(r, j + 1), y: 0, h: 26, color: q.color, img: q.avatar,
       tip: r => `${q.login}\n${r.byWriter[q.login] || 0} of ${writerTotal(r)} reviews (${Math.round(100 * (r.byWriter[q.login] || 0) / writerTotal(r))}%)`,
     })),
   });
 }
-drawReviewers(false);
+draw(drawReviewers);
 $("reviewers-mode").addEventListener("click", e => {
   if (!e.target.dataset.mode) return;
   for (const b of $("reviewers-mode").children) b.setAttribute("aria-pressed", b === e.target);
-  drawReviewers(e.target.dataset.mode === "share");
+  share = e.target.dataset.mode === "share";
+  drawReviewers();
 });
+
+// Period length for the row charts. Each row chart has a copy of this control.
+for (const t of document.querySelectorAll(".period")) {
+  t.innerHTML = `<button data-weeks="12" aria-pressed="true">12 weeks</button><button data-weeks="4" aria-pressed="false">4 weeks</button>`;
+  t.addEventListener("click", e => {
+    const weeks = e.target.dataset.weeks;
+    if (!weeks) return;
+    const top = e.target.getBoundingClientRect().top;
+    rows = weeks === "4" ? DATA.periods4 : P;
+    for (const b of document.querySelectorAll(".period button")) b.setAttribute("aria-pressed", b.dataset.weeks === weeks);
+    for (const n of document.querySelectorAll(".pw")) n.textContent = weeks;
+    redraw.forEach(f => f());
+    // The charts above change height. Keep the control at the same place on the screen.
+    scrollBy(0, e.target.getBoundingClientRect().top - top);
+  });
+}
 list("reviewers-notes", [
   `These reviews fell from ${writerTotal(prev)} to ${writerTotal(last)} in the last 12 weeks. The number of PRs reviewed did not fall, so each PR got fewer reviews.`,
   `Reviews by people without write permission are not in this chart: ${last.otherReviews} in the last 12 weeks (${Math.round(100 * last.otherReviews / last.reviews)}% of all reviews) and ${P[0].otherReviews} in the first 12 weeks.`

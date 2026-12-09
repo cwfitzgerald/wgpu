@@ -20,8 +20,6 @@ HERE = Path(__file__).parent
 START = datetime(2023, 12, 11, tzinfo=timezone.utc)  # Monday
 WEEKS = 156
 END = START + timedelta(weeks=WEEKS)
-PERIOD_WEEKS = 12
-PERIODS = WEEKS // PERIOD_WEEKS
 BOTS = {"renovate", "dependabot", "mergify", "copilot-swe-agent"}
 REVIEW_BOTS = BOTS | {"copilot-pull-request-reviewer", "github-advanced-security"}
 TEAM = {"MEMBER", "OWNER", "COLLABORATOR"}
@@ -46,10 +44,6 @@ def load(*names):
 
 def week(t):
     return (t - START).days // 7
-
-
-def period(t):
-    return week(t) // PERIOD_WEEKS
 
 
 def fit_trend(resolved, created):
@@ -148,19 +142,6 @@ for p in detail:
     if START <= p["created"] < END:
         prs.append(p)
 
-by = defaultdict(list)
-for p in prs:
-    by[period(p["created"])].append(p)
-first_seen = {}
-for p in sorted(prs, key=lambda p: p["created"]):
-    first_seen.setdefault(p["login"], period(p["created"]))
-reviews = defaultdict(list)
-for p in prs:
-    for t, who in p["revs"]:
-        if t < END:
-            reviews[period(t)].append((who, p["number"]))
-
-
 def review_share(items):
     """Percent of PRs with a first review by a writer in 7 days or less.
 
@@ -185,29 +166,46 @@ def open_at(t, group):
     return sum(1 for p in detail if p["group"] == group and p["created"] < t and (p["closed"] is None or p["closed"] >= t))
 
 
-periods = []
-for k in range(PERIODS):
-    begin = START + timedelta(weeks=PERIOD_WEEKS * k)
-    comm = [p for p in by[k] if p["group"] == "community"]
-    team = [p for p in by[k] if p["group"] == "team"]
-    new = {p["login"] for p in comm if first_seen[p["login"]] == k}
-    sl = slice(PERIOD_WEEKS * k, PERIOD_WEEKS * (k + 1))
-    who = Counter(w for w, _ in reviews[k])
-    others = Counter({w: c for w, c in who.items() if w not in writers})
-    after = begin + timedelta(weeks=PERIOD_WEEKS)
-    periods.append(dict(
-        start=str(begin.date()), label=begin.strftime("%b %Y"),
-        created=int(created[sl].sum()), closed=int(closed[sl].sum()),
-        team=len(team), community=len(comm), bot=len(by[k]) - len(team) - len(comm),
-        commAuthors=len({p["login"] for p in comm}), newAuthors=len(new),
-        prsByNew=sum(1 for p in comm if p["login"] in new),
-        reviewed=len({n for _, n in reviews[k]}), reviews=len(reviews[k]), reviewers=len(who),
-        comm7=review_share(comm), team7=review_share(team),
-        commMerged=merged_share(comm)[0], commMergedOf=merged_share(comm)[1],
-        commOpenGain=open_at(after, "community") - open_at(begin, "community"),
-        byWriter={w: c for w, c in who.items() if w in writers},
-        otherReviews=sum(others.values()), otherTop=others.most_common(1)[0] if others else None,
-    ))
+def period_rows(n):
+    """One row of numbers for each period of `n` weeks."""
+    by = defaultdict(list)
+    for p in prs:
+        by[week(p["created"]) // n].append(p)
+    first_seen = {}
+    for p in sorted(prs, key=lambda p: p["created"]):
+        first_seen.setdefault(p["login"], week(p["created"]) // n)
+    reviews = defaultdict(list)
+    for p in prs:
+        for t, who in p["revs"]:
+            if t < END:
+                reviews[week(t) // n].append((who, p["number"]))
+    periods = []
+    for k in range(WEEKS // n):
+        begin = START + timedelta(weeks=n * k)
+        comm = [p for p in by[k] if p["group"] == "community"]
+        team = [p for p in by[k] if p["group"] == "team"]
+        new = {p["login"] for p in comm if first_seen[p["login"]] == k}
+        sl = slice(n * k, n * (k + 1))
+        who = Counter(w for w, _ in reviews[k])
+        others = Counter({w: c for w, c in who.items() if w not in writers})
+        after = begin + timedelta(weeks=n)
+        periods.append(dict(
+            start=str(begin.date()), label=f"{begin:%b %Y}" if n == 12 else f"{begin.day} {begin:%b %Y}",
+            created=int(created[sl].sum()), closed=int(closed[sl].sum()),
+            team=len(team), community=len(comm), bot=len(by[k]) - len(team) - len(comm),
+            commAuthors=len({p["login"] for p in comm}), newAuthors=len(new),
+            prsByNew=sum(1 for p in comm if p["login"] in new),
+            reviewed=len({num for _, num in reviews[k]}), reviews=len(reviews[k]), reviewers=len(who),
+            comm7=review_share(comm), team7=review_share(team),
+            commMerged=merged_share(comm)[0], commMergedOf=merged_share(comm)[1],
+            commOpenGain=open_at(after, "community") - open_at(begin, "community"),
+            byWriter={w: c for w, c in who.items() if w in writers},
+            otherReviews=sum(others.values()), otherTop=others.most_common(1)[0] if others else None,
+        ))
+    return periods
+
+
+periods = period_rows(12)
 
 
 
@@ -241,10 +239,10 @@ for q in periods:
 colors = reviewer_colors(totals)
 reviewers = [dict(login=w, total=c, color=colors[w], avatar=writers[w]["avatar"]) for w, c in totals.most_common()]
 
-data = dict(start=str(START.date()), end=str((END - timedelta(days=1)).date()), weeks=WEEKS, periodWeeks=PERIOD_WEEKS,
+data = dict(start=str(START.date()), end=str((END - timedelta(days=1)).date()), weeks=WEEKS,
             fetched=datetime.fromtimestamp((HERE / "detail.jsonl").stat().st_mtime, timezone.utc).strftime("%Y-%m-%d"),
             openStart=open_start, below=below,
-            weekly=weekly, periods=periods, reviewers=reviewers)
+            weekly=weekly, periods=periods, periods4=period_rows(4), reviewers=reviewers)
 html = (HERE / "template.html").read_text().replace("/*DATA*/", json.dumps(data, separators=(",", ":")))
 (HERE / "chart.html").write_text(html)
 
