@@ -206,7 +206,9 @@ list("summary", [
 
 // Open PRs.
 $("open-title").textContent = `Open PRs went from ${DATA.openStart} to ${lastWk.open}`;
-const oc = timeChart("open", 0, Math.max(...wk.map(r => r.open)) * 1.05, [{v: 0, ref: true}, {v: 50}, {v: 100}], "", (svg, x, y, path) => {
+const openTop = Math.max(...wk.map(r => r.open)) * 1.05;
+const openTicks = Array.from({length: Math.floor(openTop / 50) + 1}, (_, i) => ({v: 50 * i, ref: i === 0}));
+const oc = timeChart("open", 0, openTop, openTicks, "", (svg, x, y, path) => {
   el(svg, "polyline", {fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-linejoin": "round", points: path(r => r.open)});
 });
 endDot(oc, wk.length - 1, lastWk.open, lastWk.open);

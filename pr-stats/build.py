@@ -17,7 +17,7 @@ import numpy as np
 from scipy.interpolate import BSpline
 
 HERE = Path(__file__).parent
-START = datetime(2023, 12, 11, tzinfo=timezone.utc)  # Monday
+START = datetime(2023, 12, 18, tzinfo=timezone.utc)  # Monday
 WEEKS = 156
 END = START + timedelta(weeks=WEEKS)
 BOTS = {"renovate", "dependabot", "mergify", "copilot-swe-agent"}
