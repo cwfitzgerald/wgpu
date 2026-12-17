@@ -7,8 +7,10 @@ import json
 import re
 from pathlib import Path, PurePosixPath
 
-from triage_mcp import git, github
+from triage_mcp import git
+from triage_mcp import github as mcp_github
 
+from . import github
 from .config import Repo
 
 # Limits, in characters.
@@ -65,7 +67,7 @@ def file_class(repo: Repo, path: str) -> str:
 
 def who(repo: Repo, actor: dict | None, association: str | None) -> dict:
     """Return `{author, role}`. `role` is `bot`, `maintainer`, `reviewer` or `other`."""
-    login = github.login(actor)
+    login = mcp_github.login(actor)
     if actor and (
         actor.get("__typename") == "Bot" or login in repo.bots or login.endswith("[bot]")
     ):
@@ -116,7 +118,7 @@ def conversation(repo: Repo, pr: dict) -> dict:
                     "resolved": t["isResolved"],
                     "outdated": t["isOutdated"],
                     "comment_count": t["comments"]["totalCount"],
-                    "last_author": github.login(last["author"]) if last else None,
+                    "last_author": mcp_github.login(last["author"]) if last else None,
                 }
             )
             continue

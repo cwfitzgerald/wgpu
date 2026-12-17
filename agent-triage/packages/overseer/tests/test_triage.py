@@ -7,9 +7,9 @@ import httpx
 import pytest
 
 from conftest import SLUG, commit, make_repo, output_value, pr_node
-from triage_mcp import docs, git, github
+from triage_mcp.github import URL, RateLimited
 from triage_mcp.server import Context, Tree
-from triage_overseer import claude, triage
+from triage_overseer import claude, docs, git, github, triage
 from triage_overseer.config import Doc, Pin
 
 TOKEN = "gh-secret"
@@ -210,12 +210,12 @@ def test_failures(cfg, setup, monkeypatch):
 
 
 def http_error(status: int) -> httpx.HTTPStatusError:
-    request = httpx.Request("POST", github.URL)
+    request = httpx.Request("POST", URL)
     return httpx.HTTPStatusError("x", request=request, response=httpx.Response(status))
 
 
 @pytest.mark.parametrize(
-    "error", [http_error(401), http_error(403), http_error(429), github.RateLimited("x")]
+    "error", [http_error(401), http_error(403), http_error(429), RateLimited("x")]
 )
 def test_errors_not_of_the_pr_write_nothing(cfg, setup, error):
     setup[0].append(([], error))

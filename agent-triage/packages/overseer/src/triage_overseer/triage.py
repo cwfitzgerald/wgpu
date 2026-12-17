@@ -14,10 +14,12 @@ from pathlib import Path
 
 import httpx
 
-from triage_mcp import docs, git, github
+from triage_mcp import docs as mcp_docs
+from triage_mcp import git as mcp_git
+from triage_mcp import github as mcp_github
 from triage_mcp.server import Context, Tree
 
-from . import claude, document, output
+from . import claude, docs, document, git, github, output
 from .config import Config, Repo
 
 # The tool calls of one process. `triage_mcp.server` refuses more.
@@ -100,7 +102,7 @@ def triage(
     """
     try:
         return _triage(cfg, client, read_token, slug, number, apply, open_prs)
-    except (httpx.TransportError, github.RateLimited, FileNotFoundError):
+    except (httpx.TransportError, mcp_github.RateLimited, FileNotFoundError):
         raise
     except httpx.HTTPStatusError as e:
         # A 5xx can be of this PR: GitHub can time out on a PR with a very long conversation.
@@ -125,7 +127,7 @@ def pins(cfg: Config, repo: Repo, git_dir: Path, base: str) -> dict[str, tuple[T
     `Cargo.lock` is used. A pin that is not from crates.io or from the git repository of the pin,
     or that git cannot fetch, has no tree.
     """
-    lock = git.show(git_dir, base, "Cargo.lock")
+    lock = mcp_git.show(git_dir, base, "Cargo.lock")
     try:
         packages = tomllib.loads(lock.decode(errors="replace")).get("package", []) if lock else []
     except tomllib.TOMLDecodeError:
@@ -174,7 +176,7 @@ def trees(cfg: Config, repo: Repo, pr: dict, git_dir: Path) -> dict[str, tuple[T
 
 def stored_docs(cfg: Config) -> dict[str, str]:
     """Return the version of each doc of the config that the store has, by name."""
-    db = docs.connect(docs.store_path(cfg.var))
+    db = mcp_docs.connect(docs.store_path(cfg.var))
     try:
         stored = docs.versions(db)
     finally:

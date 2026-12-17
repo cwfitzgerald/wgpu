@@ -8,9 +8,7 @@ import json
 import os
 import sys
 
-from triage_mcp import docs, github
-
-from . import config, triage
+from . import config, docs, github, triage
 
 
 def _lock(cfg):
