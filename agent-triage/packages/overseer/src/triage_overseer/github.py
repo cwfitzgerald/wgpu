@@ -1,9 +1,11 @@
-"""The GitHub client of the harness, and the GitHub reads and the one write of the harness.
+"""The GitHub client of the overseer, and the GitHub reads and the one write of the overseer.
 
-The one write is `add_labels`. The tools do not get this module.
+The one write is `add_labels`. The tools do not get this module. Each query is fixed: GitHub
+data goes only into its variables.
 """
 
 import os
+import re
 import subprocess
 
 from triage_mcp.github import URL, GraphQLError, ReadClient, data, login
@@ -11,15 +13,15 @@ from triage_mcp.github import URL, GraphQLError, ReadClient, data, login
 # The conversation of a PR, as `document.conversation` reads it.
 CONVERSATION = """
 reviews(last: 100) { totalCount nodes {
-  author { login __typename } authorAssociation state body submittedAt
+  author { login __typename } state body submittedAt
 } }
 comments(last: 100) { totalCount nodes {
-  author { login __typename } authorAssociation body createdAt isMinimized
+  author { login __typename } body createdAt isMinimized
 } }
 reviewThreads(last: 100) { totalCount nodes {
   isResolved isOutdated path line originalLine
   comments(first: 30) { totalCount nodes {
-    author { login __typename } authorAssociation body createdAt
+    author { login __typename } body createdAt
   } }
 } }
 """
@@ -39,13 +41,10 @@ PR = (
 query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     id number title url state isDraft createdAt
-    author { login __typename } authorAssociation
+    author { login __typename }
     baseRefName baseRefOid headRefOid body
     labels(first: 100) { nodes { name } }
     closingIssuesReferences(first: 10) { nodes { number repository { nameWithOwner } } }
-    timelineItems(itemTypes: [READY_FOR_REVIEW_EVENT], last: 1) {
-      nodes { ... on ReadyForReviewEvent { createdAt } }
-    }
     commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) {
 """
     + CHECK_PAGE
@@ -66,23 +65,74 @@ query($owner: String!, $name: String!, $number: Int!, $after: String!) {
     + "} } } } } } } }"
 )
 
-# Open PRs, the most recently updated first.
+# The open PRs of a repository.
 OPEN_PRS = """
 query($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, first: 50, after: $after,
-                 orderBy: { field: UPDATED_AT, direction: DESC }) {
+    pullRequests(states: OPEN, first: 100, after: $after) {
       pageInfo { hasNextPage endCursor }
-      nodes {
-        number isDraft createdAt updatedAt
-        timelineItems(itemTypes: [READY_FOR_REVIEW_EVENT], last: 1) {
-          nodes { ... on ReadyForReviewEvent { createdAt } }
-        }
-      }
+      nodes { number isDraft updatedAt }
     }
   }
 }
 """
+
+# One page of the changed files of a PR, in `files`.
+FILE_PAGE = "pageInfo { hasNextPage endCursor } nodes { path additions deletions }"
+
+# The facts of one PR. See DESIGN.md, "PR facts".
+FACTS = (
+    """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    id number title url state isDraft createdAt updatedAt
+    author { login __typename }
+    headRefOid baseRefName mergeable
+    commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } }
+    labels(first: 100) { nodes { name } }
+    assignees(first: 100) { nodes { login } }
+    reviews(last: 100) { nodes { author { login } state submittedAt } }
+    labeled: timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes {
+      ... on LabeledEvent { createdAt actor { login __typename } label { name } }
+    } }
+    assigned: timelineItems(itemTypes: [ASSIGNED_EVENT], last: 100) { nodes {
+      ... on AssignedEvent {
+        createdAt actor { login __typename } assignee { ... on User { login } }
+      }
+    } }
+    requested: timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 100) { nodes {
+      ... on ReviewRequestedEvent {
+        createdAt actor { login __typename }
+        requestedReviewer { __typename ... on User { login } }
+      }
+    } }
+    ready: timelineItems(itemTypes: [READY_FOR_REVIEW_EVENT], last: 1) { nodes {
+      ... on ReadyForReviewEvent { createdAt }
+    } }
+    files(first: 100) { """
+    + FILE_PAGE
+    + "} } } }"
+)
+
+# The next page of the changed files of a PR, after the first page of `FACTS`.
+FILES = (
+    """
+query($owner: String!, $name: String!, $number: Int!, $after: String!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    files(first: 100, after: $after) { """
+    + FILE_PAGE
+    + "} } } }"
+)
+
+STATE = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { state } }
+}
+"""
+
+COUNT = "query($q: String!) { search(query: $q, type: ISSUE, first: 1) { issueCount } }"
+
+VIEWER = "query { viewer { login } }"
 
 # The changed files of each open PR.
 OPEN_PR_FILES = """
@@ -149,27 +199,51 @@ def rollup(pr: dict) -> dict | None:
     return commit["statusCheckRollup"] if commit and commit["oid"] == pr["headRefOid"] else None
 
 
-def ready_at(pr: dict) -> str:
-    """The time of the last change to ready for review, or the creation time if there is none."""
-    events = pr["timelineItems"]["nodes"]
-    return events[-1]["createdAt"] if events else pr["createdAt"]
-
-
-def ready_prs(client: Client, slug: str, since: str) -> list[int]:
-    """Return the open PRs that are not drafts and became ready at or after `since`."""
+def open_prs(client: Client, slug: str) -> list[dict]:
+    """Return `{number, isDraft, updatedAt}` of each open PR."""
     owner, name = slug.split("/")
     out, after = [], None
     while True:
         page = client.run(OPEN_PRS, owner=owner, name=name, after=after)
         page = page["repository"]["pullRequests"]
-        for pr in page["nodes"]:
-            if not pr["isDraft"] and ready_at(pr) >= since:
-                out.append(pr["number"])
-        # A PR that became ready after `since` was updated after `since`.
-        nodes = page["nodes"]
-        if not page["pageInfo"]["hasNextPage"] or not nodes or nodes[-1]["updatedAt"] < since:
-            return sorted(out)
+        out += page["nodes"]
+        if not page["pageInfo"]["hasNextPage"]:
+            return out
         after = page["pageInfo"]["endCursor"]
+
+
+def pr_facts(client: Client, slug: str, number: int) -> dict | None:
+    """Return the `FACTS` node of a PR with each page of its files, or None if it does not exist."""
+    owner, name = slug.split("/")
+    pr = client.run(FACTS, owner=owner, name=name, number=number)["repository"]["pullRequest"]
+    files = pr and pr["files"]
+    while files and files["pageInfo"]["hasNextPage"]:
+        after = files["pageInfo"]["endCursor"]
+        data = client.run(FILES, owner=owner, name=name, number=number, after=after)
+        page = data["repository"]["pullRequest"]["files"]
+        files = page | {"nodes": files["nodes"] + page["nodes"]}
+        pr["files"] = files
+    return pr
+
+
+def pr_state(client: Client, slug: str, number: int) -> str:
+    """Return `open`, `closed` or `merged`. A PR that does not exist is `closed`."""
+    owner, name = slug.split("/")
+    pr = client.run(STATE, owner=owner, name=name, number=number)["repository"]["pullRequest"]
+    return pr["state"].lower() if pr else "closed"
+
+
+def merged_count(client: Client, slug: str, author: str) -> int:
+    """Return the count of merged PRs of `author` in `slug`."""
+    if not re.fullmatch(r"[A-Za-z0-9-]+", author):
+        raise ValueError(f"not a GitHub login: {author!r}")
+    query = f"repo:{slug} is:pr is:merged author:{author}"
+    return client.run(COUNT, q=query)["search"]["issueCount"]
+
+
+def viewer(client: Client) -> str:
+    """Return the login of the token."""
+    return client.run(VIEWER)["viewer"]["login"]
 
 
 def add_labels(client: Client, slug: str, pr_id: str, labels: list[str]) -> list[str]:

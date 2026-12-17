@@ -1,11 +1,87 @@
-# PRs that became ready for review before this time are not triaged by `poll`.
+# PRs that became ready for review before this time get no run.
 since = "2026-12-16T00:00:00Z"
 model = "claude-sonnet-5-5"
 effort = "medium"
 # The repositories that the GitHub tools of the model can read.
 readable = ["gfx-rs/wgpu", "gfx-rs/wgpu-native"]
+poll_minutes = 10
+# A PR with a new head gets a new run at most once in this time.
+retriage_hours = 24
+max_runs_per_hour = 10
+max_runs_per_day = 60
+# After this count of failed runs on one head, no run is due.
+max_failures = 3
+# Pretend that no PR has a GitHub assignee.
+simulate_no_assignments = true
 
-# Docs and specs. `triage-harness docs` fetches them into `var/docs.sqlite`; the model reads them
+# The start values of the runtime settings. Maintainers change them in the web UI.
+[defaults]
+draw_hour = 3
+expire_days = 0 # 0: off
+tier_maintainer_bug = 6
+tier_maintainer_enhancement = 5
+tier_webgpu_bug = 4
+tier_webgpu_enhancement = 3
+tier_native_bug = 2
+tier_native_enhancement = 1
+size_half = 400
+author_floor = 0.5
+author_half = 3
+concurrency_half = 2
+wait_days = 14
+wait_cap = 3
+
+[web]
+base_url = "https://triage.example.org"
+github_client_id = "..."
+session_hours = 12
+draws_per_login_per_hour = 10
+login_per_ip_per_minute = 10
+public_per_ip_per_minute = 60
+
+# The maintainers. The owner must confirm this list.
+# Start values: `write = true`, `limit = 3`, `timezone = "America/New_York"`.
+[[reviewer]]
+login = "cwfitzgerald"
+
+[[reviewer]]
+login = "jimblandy"
+
+[[reviewer]]
+login = "nical"
+
+[[reviewer]]
+login = "ErichDonGubler"
+
+[[reviewer]]
+login = "kpreid"
+
+[[reviewer]]
+login = "Wumpf"
+
+[[reviewer]]
+login = "jamienicol"
+
+[[reviewer]]
+login = "bradwerth"
+
+[[reviewer]]
+login = "teoxoy"
+
+[[reviewer]]
+login = "andyleiserson"
+
+[[reviewer]]
+login = "Vecvec"
+
+[[reviewer]]
+login = "crowlKats"
+
+[[reviewer]]
+login = "inner-daemons"
+write = false # each pick needs a write co-reviewer
+
+# Docs and specs. `triage-overseer docs` fetches them into `var/docs.sqlite`; the model reads them
 # with the doc tools.
 [[doc]]
 name = "vulkan-docs"
@@ -58,20 +134,34 @@ A line [page N] starts each page. Each table row is one line, with | between cel
 [[repo]]
 slug = "gfx-rs/wgpu"
 guidance = "gfx-rs-wgpu.md"
-extra_maintainers = ["andyleiserson", "Vecvec"]
 bots = ["renovate", "mergify", "dependabot"]
 test_paths = ["tests/**", "**/tests/**", "cts_runner/**"]
 generated_paths = ["naga/tests/out/**", "**/Cargo.lock", "**/*.snap"]
 
-# Labels that the model can choose.
+# Field tags: the `type` and `webgpu` output fields select them. The model does not choose them.
 [[repo.tag]]
 label = "type: bug"
+field = "type.bug"
 description = "The PR fixes behavior that is wrong."
 
 [[repo.tag]]
 label = "type: enhancement"
-description = "The PR adds a feature or an API."
+field = "type.enhancement"
+description = "The PR is not a bug fix: a feature, an API, a refactor, docs or a dependency bump."
 
+[[repo.tag]]
+label = "impact: webgpu impls"
+field = "webgpu.true"
+virtual = true
+description = "The PR affects WebGPU implementations built on wgpu: Firefox, Deno, Servo."
+
+[[repo.tag]]
+label = "impact: native"
+field = "webgpu.false"
+virtual = true
+description = "The PR affects only native users of wgpu, not WebGPU implementations."
+
+# Free tags: labels that the model can choose.
 [[repo.tag]]
 label = "kind: refactor"
 description = "The PR changes the structure of code and not its behavior."
@@ -164,28 +254,3 @@ paths = ["examples/**"]
 [[repo.path_label]]
 label = "area: infrastructure"
 paths = [".github/**", "xtask/**"]
-
-[[repo]]
-slug = "gfx-rs/wgpu-native"
-guidance = "gfx-rs-wgpu-native.md"
-bots = ["dependabot"]
-generated_paths = ["**/Cargo.lock"]
-
-# The tree `wgpu`: the wgpu release that the base branch uses.
-[[repo.pin]]
-name = "wgpu"
-slug = "gfx-rs/wgpu"
-package = "wgpu-core"
-tag = "wgpu-core-v{version}"
-
-[[repo.tag]]
-label = "bug"
-description = "The PR fixes behavior that is wrong."
-
-[[repo.tag]]
-label = "enhancement"
-description = "The PR adds a feature or an API."
-
-[[repo.tag]]
-label = "documentation"
-description = "The PR changes only docs or doc comments."

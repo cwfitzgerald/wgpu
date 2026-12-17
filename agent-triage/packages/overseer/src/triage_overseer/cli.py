@@ -1,72 +1,57 @@
-"""`triage-harness`: triage one PR, poll the repositories for PRs that became ready, or fetch
-the docs.
-"""
+"""`triage-overseer`: the daemon, one poll, one run on one PR, or the doc store."""
 
 import argparse
+import contextlib
 import fcntl
 import json
+import logging
 import os
 import sys
 
-from . import config, docs, github, triage
+from . import config, daemon, docs, facts, github, store, triage
 
 
 def _lock(cfg):
-    """Lock `var/`, so only one triage or poll runs. The lock holds until the file closes."""
+    """Lock `var/` so that only one daemon, poll or triage runs. The lock holds until it closes."""
     cfg.var.mkdir(parents=True, exist_ok=True)
     lock = (cfg.var / "lock").open("w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        raise SystemExit("another triage or poll runs") from None
+        raise SystemExit("another daemon, poll or triage runs") from None
     return lock
 
 
-def _done(cfg, slug: str, number: int, apply: bool) -> bool:
-    """True if `poll` skips the PR: it has a log, or `MAX_FAILURES` failures.
-
-    With `apply`, a log of a run without `--apply` does not count.
-    """
-    log = triage.log_path(cfg, slug, number)
-    if log.exists() and (not apply or json.loads(log.read_text()).get("labels", {}).get("applied")):
-        return True
-    return len(triage.failures(cfg, slug, number)) >= triage.MAX_FAILURES
-
-
-def _one(cfg, client, read_token, args) -> None:
-    if args.dry_run:
-        p = triage.prepare(cfg, client, args.repo, args.number, None)
-        system = triage.system_prompt(cfg, cfg.repo(args.repo))
-        json.dump({"system": system, "document": p["doc"]}, sys.stdout, indent=2)
-        print()
-        return
-    record = triage.triage(cfg, client, read_token, args.repo, args.number, args.apply)
-    json.dump({"output": record["output"], "labels": record["labels"]}, sys.stdout, indent=2)
+def _triage(db, cfg, client, read_token, args) -> None:
+    if not facts.refresh_pr(db, cfg, client, args.repo, args.number):
+        raise SystemExit(f"{args.repo}#{args.number} does not exist")
+    try:
+        run_id = triage.run(
+            db, cfg, client, read_token, args.repo, args.number, "manual", args.apply
+        )
+    except triage.Failed as e:
+        raise SystemExit(str(e)) from None
+    run = db.execute("SELECT output, labels FROM run WHERE id = ?", (run_id,)).fetchone()
+    out = {"run": run_id, "output": json.loads(run["output"]), "labels": json.loads(run["labels"])}
+    json.dump(out, sys.stdout, indent=2)
     print()
 
 
-def _poll(cfg, client, read_token, args) -> None:
-    for repo in cfg.repos:
-        open_prs = None
-        for number in github.ready_prs(client, repo.slug, cfg.since):
-            if _done(cfg, repo.slug, number, args.apply):
-                continue
-            if open_prs is None:
-                open_prs = github.open_pr_files(client, repo.slug)
-            try:
-                record = triage.triage(
-                    cfg, client, read_token, repo.slug, number, args.apply, open_prs
-                )
-            except triage.Failed as e:
-                print(f"failed: {e}", file=sys.stderr)
-                continue
-            print(f"{repo.slug}#{number}: {record['labels']['new']}")
+def _dry_run(cfg, client, args) -> None:
+    p = triage.prepare(cfg, client, args.repo, args.number, None)
+    system = triage.system_prompt(cfg, cfg.repo(args.repo))
+    json.dump({"system": system, "input": p["doc"]}, sys.stdout, indent=2, ensure_ascii=False)
+    print()
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(prog="triage-harness")
+    p = argparse.ArgumentParser(prog="triage-overseer")
     sub = p.add_subparsers(dest="command", required=True)
-    one = sub.add_parser("triage", help="triage one PR and write its log")
+    loop = sub.add_parser("daemon", help="poll, run the assigner steps, sleep; repeat")
+    loop.add_argument("--apply", action="store_true", help="add the labels to the PRs")
+    poll = sub.add_parser("poll", help="refresh the PR facts and make the due runs, once")
+    poll.add_argument("--apply", action="store_true", help="add the labels to the PRs")
+    one = sub.add_parser("triage", help="make one run on one PR, with no budget check")
     one.add_argument("repo")
     one.add_argument("number", type=int)
     mode = one.add_mutually_exclusive_group()
@@ -74,22 +59,25 @@ def main() -> None:
     mode.add_argument(
         "--dry-run", action="store_true", help="print the prompt and the input; run no model"
     )
-    poll = sub.add_parser("poll", help="triage each PR that became ready and has no log")
-    poll.add_argument("--apply", action="store_true", help="add the labels to the PRs")
     sub.add_parser("docs", help="fetch each doc of config/triage.toml and write the doc store")
     args = p.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = config.load(config.find())
     if args.command == "docs":
         return docs.build(cfg)
     client = github.Client(github.token())
+    if args.command == "triage" and args.dry_run:
+        return _dry_run(cfg, client, args)
     # The tools of the model need only read access. A token with less access is safer.
     read_token = os.environ.get("GH_READ_TOKEN")
     if not read_token:
-        print(
-            "warning: GH_READ_TOKEN is not set, so the tools of the model get the write token",
-            file=sys.stderr,
-        )
+        logging.warning("GH_READ_TOKEN is not set, so the tools of the model get the write token")
         read_token = github.token()
-    commands = {"triage": _one, "poll": _poll}
-    with _lock(cfg):
-        commands[args.command](cfg, client, read_token, args)
+    with _lock(cfg), contextlib.closing(store.connect(store.path(cfg))) as db:
+        store.init(db)
+        if args.command == "triage":
+            _triage(db, cfg, client, read_token, args)
+        elif args.command == "poll":
+            daemon.poll(db, cfg, client, read_token, args.apply)
+        else:
+            daemon.daemon(db, cfg, client, read_token, args.apply)

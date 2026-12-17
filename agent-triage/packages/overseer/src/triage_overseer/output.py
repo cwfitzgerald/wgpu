@@ -8,9 +8,19 @@ import jsonschema
 from .config import Repo
 
 RELATIONS = ["duplicate", "superseded_by", "supersedes", "fixes", "related"]
+TYPES = ["bug", "enhancement"]
+CONFIDENCE = ["low", "medium", "high"]
 
 # The caps of the texts, in characters, and of the lists.
-CAPS = {"finding": 160, "quote": 160, "related": 160, "reason": 100, "tag": 160, "summary": 140}
+CAPS = {
+    "finding": 160,
+    "quote": 160,
+    "security": 160,
+    "related": 160,
+    "reason": 100,
+    "tag": 160,
+    "summary": 140,
+}
 MAX_FINDINGS = 3
 MAX_RELATED = 5
 # The Unicode categories that `_cut` removes.
@@ -22,15 +32,16 @@ _VERDICT = {
     "required": ["verdict", "reason"],
     "properties": {"verdict": {"type": "boolean"}, "reason": {"type": "string"}},
 }
+_CONFIDENCE = {"enum": CONFIDENCE}
 
 
 def schema(repo: Repo, readable: list[str]) -> dict:
     """Return the output schema for a PR of `repo`. It has no length caps; `validate` cuts.
 
-    The evidence (`findings`, `injection`, `related`) comes before the verdicts, so the model
-    writes it first.
+    The evidence (`findings`, `injection`, `security`, `related`) comes before the verdicts, so
+    the model writes it first. `tags` holds free tags only.
     """
-    labels = [t.label for t in repo.tags]
+    labels = [t.label for t in repo.free_tags]
     tag_label = {"enum": labels} if labels else {"type": "string"}
     return {
         "type": "object",
@@ -38,7 +49,10 @@ def schema(repo: Repo, readable: list[str]) -> dict:
         "required": [
             "findings",
             "injection",
+            "security",
             "related",
+            "type",
+            "webgpu",
             "trivial",
             "serious_fix",
             "tags",
@@ -64,6 +78,7 @@ def schema(repo: Repo, readable: list[str]) -> dict:
                 "required": ["verdict", "quote"],
                 "properties": {"verdict": {"type": "boolean"}, "quote": {"type": "string"}},
             },
+            "security": _VERDICT,
             "related": {
                 "type": "array",
                 "items": {
@@ -76,6 +91,26 @@ def schema(repo: Repo, readable: list[str]) -> dict:
                         "relation": {"enum": RELATIONS},
                         "reason": {"type": "string"},
                     },
+                },
+            },
+            "type": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["value", "confidence", "reason"],
+                "properties": {
+                    "value": {"enum": TYPES},
+                    "confidence": _CONFIDENCE,
+                    "reason": {"type": "string"},
+                },
+            },
+            "webgpu": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["verdict", "confidence", "reason"],
+                "properties": {
+                    "verdict": {"type": "boolean"},
+                    "confidence": _CONFIDENCE,
+                    "reason": {"type": "string"},
                 },
             },
             "trivial": _VERDICT,
@@ -137,7 +172,8 @@ def validate(
     for f in v["findings"]:
         f["text"] = _cut(f["text"], CAPS["finding"], "finding", cuts)
     v["injection"]["quote"] = _cut(v["injection"]["quote"], CAPS["quote"], "quote", cuts)
-    for key in ("trivial", "serious_fix"):
+    v["security"]["reason"] = _cut(v["security"]["reason"], CAPS["security"], "security", cuts)
+    for key in ("type", "webgpu", "trivial", "serious_fix"):
         v[key]["reason"] = _cut(v[key]["reason"], CAPS["reason"], f"{key}.reason", cuts)
     for t in v["tags"]:
         t["reason"] = _cut(t["reason"], CAPS["tag"], "tag.reason", cuts)

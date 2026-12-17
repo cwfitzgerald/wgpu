@@ -94,7 +94,7 @@ def printer(*events, before="") -> str:
 def run(**over):
     args = {
         "system": "rules",
-        "document": {"pr": {"number": 1}},
+        "message": json.dumps({"pr": {"number": 1}}),
         "schema": SCHEMA,
         "model": "claude-sonnet-5-5",
         "effort": "medium",

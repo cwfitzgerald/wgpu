@@ -1,0 +1,163 @@
+import json
+import logging
+import sys
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from conftest import NOW, SLUG, add_pr, add_run
+from triage_overseer import claude, daemon, facts, github, store, triage
+
+
+@pytest.fixture
+def fakes(cfg, db, monkeypatch):
+    """Fake the facts refresh, the open PR read and the run. Return the runs that `poll` made.
+
+    A run of a number in `fail` raises `Failed`, and of a number in `stop` a `ClaudeError`.
+    """
+    made = SimpleNamespace(runs=[], reads=[], fail=set(), stop=set())
+    monkeypatch.setattr(facts, "refresh", lambda db, cfg, client, now: None)
+    monkeypatch.setattr(store, "now", lambda: NOW)
+
+    def open_pr_files(client, slug):
+        made.reads.append(slug)
+        return []
+
+    def run(db, cfg, client, token, slug, number, trigger, apply, open_prs):
+        made.runs.append((number, trigger, apply))
+        add_run(db, number, status="failed", trigger=trigger, started=NOW)
+        if number in made.fail:
+            raise triage.Failed(f"{slug}#{number}: boom")
+        if number in made.stop:
+            raise claude.ClaudeError("Not logged in")
+        return 0
+
+    monkeypatch.setattr(github, "open_pr_files", open_pr_files)
+    monkeypatch.setattr(triage, "run", run)
+    return made
+
+
+def test_due_order(cfg, db):
+    add_pr(db, 1, ready_at="2026-12-16T05:00:00Z")
+    add_pr(db, 2, ready_at="2026-12-16T03:00:00Z")
+    add_pr(db, 3, ready_at="2026-12-16T01:00:00Z")
+    add_pr(db, 4, ready_at="2026-12-16T04:00:00Z")
+    add_pr(db, 5, draft=1)
+    add_pr(db, 6, repo="o/other")
+    add_run(db, 3, head="o" * 40, started=NOW - timedelta(days=2))
+    add_run(db, 4, status="failed")
+    # PRs with no ok run first, then by ready time. A repository that is not in the config
+    # gets no run.
+    due = [(pr["number"], trigger) for pr, trigger in daemon.due(db, cfg, NOW)]
+    assert due == [(2, "first"), (4, "retry"), (1, "first"), (3, "head")]
+
+
+def test_poll_runs_each_due_pr(cfg, db, fakes, caplog):
+    for n in (1, 2, 3):
+        add_pr(db, n)
+    fakes.fail = {1}
+    daemon.poll(db, cfg, None, "t", apply=True)
+    assert fakes.runs == [(1, "first", True), (2, "first", True), (3, "first", True)]
+    assert fakes.reads == [SLUG]
+    assert "run failed: o/r#1: boom" in caplog.text
+
+
+def test_poll_stops_at_a_cli_error(cfg, db, fakes):
+    for n in (1, 2):
+        add_pr(db, n)
+    fakes.stop = {1}
+    with pytest.raises(claude.ClaudeError):
+        daemon.poll(db, cfg, None, "t", apply=False)
+    assert [r[0] for r in fakes.runs] == [1]
+
+
+def test_budget_stops_runs(cfg, db, fakes, caplog):
+    caplog.set_level(logging.INFO)
+    for n in range(1, 6):
+        add_pr(db, n)
+    cfg.max_runs_per_hour, cfg.max_runs_per_day = 2, 3
+    # A run 2 hours ago counts for the day only; a run 2 days ago counts for neither.
+    add_run(db, 5, started=NOW - timedelta(hours=2))
+    add_run(db, 5, started=NOW - timedelta(days=2))
+    daemon.poll(db, cfg, None, "t", apply=False)
+    assert [r[0] for r in fakes.runs] == [1, 2]
+    assert "2 runs in the last hour (limit 2), 3 in the last 24 hours (limit 3)" in caplog.text
+    fakes.runs.clear()
+    cfg.max_runs_per_hour = 10
+    daemon.poll(db, cfg, None, "t", apply=False)
+    assert fakes.runs == []
+    assert daemon.budget(db, cfg, NOW + timedelta(days=1, hours=2)) is None
+
+
+def test_apply_stored(cfg, db, fakes, monkeypatch):
+    added = []
+
+    def add_labels(client, slug, node_id, labels):
+        added.append((node_id, labels))
+        return ["b"]
+
+    monkeypatch.setattr(github, "add_labels", add_labels)
+    labels = json.dumps([{"name": "a", "by": None, "human": True}])
+    add_pr(db, 1, labels=labels)
+    add_pr(db, 2)
+    add_pr(db, 3)
+    new = {"new": ["a", "b", "impact: native"], "applied": False, "missing": []}
+    one = add_run(db, 1, labels=json.dumps(new))
+    add_run(db, 2, labels=json.dumps(new | {"applied": True}))
+    # A run of another head is not applied.
+    add_run(db, 3, head="o" * 40, labels=json.dumps(new))
+    daemon.poll(db, cfg, None, "t", apply=False)
+    assert added == []
+    daemon.poll(db, cfg, None, "t", apply=True)
+    assert added == [("PR_1", ["b"])]
+    found = json.loads(db.execute("SELECT labels FROM run WHERE id = ?", (one,)).fetchone()[0])
+    assert found == new | {"applied": True, "missing": ["b"]}
+    daemon.poll(db, cfg, None, "t", apply=True)
+    assert len(added) == 1
+
+
+def test_interrupt(db):
+    add_pr(db)
+    running, ok = add_run(db, status="running"), add_run(db)
+    daemon.interrupt(db)
+    rows = {r["id"]: r for r in store.runs(db, SLUG, 1)}
+    assert (rows[running]["status"], rows[running]["error"]) == ("failed", "interrupted")
+    assert rows[running]["finished_at"] and rows[ok]["status"] == "ok"
+
+
+class Stop(Exception):
+    pass
+
+
+def test_daemon_runs_the_assigner_after_a_complete_poll(cfg, db, monkeypatch):
+    calls = []
+    assigner = SimpleNamespace(
+        init=lambda db, cfg: calls.append("init"),
+        sync=lambda db, cfg, now: calls.append("sync"),
+        scheduled_draws=lambda db, cfg, now: calls.append("draws"),
+    )
+    monkeypatch.setitem(sys.modules, "triage_assigner", assigner)
+    polls = iter([None, RuntimeError("GitHub is down"), None])
+
+    def poll(db, cfg, client, token, apply):
+        calls.append("poll")
+        if error := next(polls):
+            raise error
+
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 3:
+            raise Stop
+
+    monkeypatch.setattr(daemon, "poll", poll)
+    add_pr(db)
+    running = add_run(db, status="running")
+    with pytest.raises(Stop):
+        daemon.daemon(db, cfg, None, "t", False, sleep=sleep)
+    assert calls == ["init", "poll", "sync", "draws", "poll", "poll", "sync", "draws"]
+    assert sleeps == [600] * 3
+    assert store.runs(db, SLUG, 1)[0]["id"] == running
+    assert store.runs(db, SLUG, 1)[0]["error"] == "interrupted"

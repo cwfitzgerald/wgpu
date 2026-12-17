@@ -1,11 +1,14 @@
-"""Shared helpers: a temporary git repository, a test config, and GitHub and model fakes."""
+"""Shared helpers: a git repository, a config, a database, and GitHub and model fakes."""
 
+import json
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
-from triage_overseer.config import Config, PathLabel, Repo, Tag
+from triage_overseer import store
+from triage_overseer.config import SETTINGS, Config, PathLabel, Repo, Reviewer, Tag, Web
 
 SLUG = "o/r"
 
@@ -42,10 +45,16 @@ def make_repo(**over) -> Repo:
     fields = {
         "slug": SLUG,
         "bots": ["renovate"],
-        "extra_maintainers": ["eve"],
         "test_paths": ["tests/**"],
         "generated_paths": ["**/Cargo.lock"],
-        "tags": [Tag("bug", "Fixes a bug."), Tag("docs", "Docs only.")],
+        "tags": [
+            Tag("bug", "Fixes a bug."),
+            Tag("docs", "Docs only."),
+            Tag("type: bug", "A fix.", field="type.bug"),
+            Tag("type: enhancement", "Not a fix.", field="type.enhancement"),
+            Tag("impact: webgpu", "WebGPU.", field="webgpu.true", virtual=True),
+            Tag("impact: native", "Native.", field="webgpu.false", virtual=True),
+        ],
         "path_labels": [
             PathLabel("area: core", ["core/**"]),
             PathLabel("area: ci", [".github/**"]),
@@ -60,7 +69,105 @@ def cfg(tmp_path) -> Config:
     (tmp_path / "config" / "prompt.md").write_text("Triage the PR.\n")
     (tmp_path / "config" / "guidance" / "o-r.md").write_text("Look for unsafe code.\n")
     repo = make_repo(guidance="o-r.md")
-    return Config(root=tmp_path, since="2026-12-16T00:00:00Z", repos=[repo], readable=[SLUG, "o/s"])
+    return Config(
+        root=tmp_path,
+        since="2026-12-16T00:00:00Z",
+        repos=[repo],
+        readable=[SLUG, "o/s"],
+        defaults=dict.fromkeys(SETTINGS, 1.0),
+        web=Web("https://triage.test", "client"),
+        reviewers=[Reviewer("eve"), Reviewer("Dan", write=False)],
+    )
+
+
+@pytest.fixture
+def db(cfg):
+    """The database of `cfg` with the overseer tables."""
+    db = store.connect(store.path(cfg))
+    store.init(db)
+    yield db
+    db.close()
+
+
+NOW = datetime(2026, 12, 17, 12, tzinfo=UTC)
+HEAD = "h" * 40
+
+
+def add_pr(db, number=1, **over) -> None:
+    """Insert a `pr` row: open, ready after `since`, at `HEAD`."""
+    row = {
+        "repo": SLUG,
+        "number": number,
+        "node_id": f"PR_{number}",
+        "title": "t",
+        "url": "u",
+        "author": "alice",
+        "author_class": "contributor",
+        "author_merged": 0,
+        "size": 10,
+        "state": "open",
+        "draft": 0,
+        "ready_at": "2026-12-16T02:00:00Z",
+        "head_sha": HEAD,
+        "base_ref": "trunk",
+        "labels": "[]",
+        "assignees": "[]",
+        "reviews": "[]",
+        "requests": "[]",
+        "updated_at": "u",
+        "seen_at": "s",
+    } | over
+    with store.write(db):
+        db.execute(
+            f"INSERT INTO pr ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+            list(row.values()),
+        )
+
+
+def add_run(db, number=1, status="ok", head=HEAD, started=NOW, **over) -> int:
+    """Insert a `run` row and return its id."""
+    row = {
+        "repo": SLUG,
+        "number": number,
+        "head_sha": head,
+        "trigger": "first",
+        "status": status,
+        "started_at": store.ts(started),
+        "model": "m",
+        "effort": "e",
+        "labels": json.dumps({"new": [], "applied": False}),
+    } | over
+    with store.write(db):
+        cursor = db.execute(
+            f"INSERT INTO run ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+            list(row.values()),
+        )
+    return cursor.lastrowid
+
+
+SINCE = 'since = "2026-12-16T00:00:00Z"\n'
+# The tables that `config/triage.toml` needs.
+TABLES = """
+[web]
+base_url = "https://triage.test"
+github_client_id = "client"
+
+[defaults]
+""" + "".join(f"{k} = 1\n" for k in SETTINGS)
+
+# The field tags of a repository.
+FIELD_TAGS = "".join(
+    f'[[repo.tag]]\nlabel = "{f}"\nfield = "{f}"\ndescription = "D"\n'
+    for f in ("type.bug", "type.enhancement", "webgpu.true", "webgpu.false")
+)
+
+
+def write_config(tmp_path: Path, text: str) -> Path:
+    """Write `text` and then `TABLES` as `config/triage.toml`. Return its path."""
+    path = tmp_path / "config" / "triage.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text + TABLES)
+    return path
 
 
 def connection(nodes=()) -> dict:
@@ -78,7 +185,6 @@ def pr_node(**over) -> dict:
         "isDraft": False,
         "createdAt": "2026-12-16T01:00:00Z",
         "author": {"login": "alice", "__typename": "User"},
-        "authorAssociation": "CONTRIBUTOR",
         "baseRefName": "trunk",
         "baseRefOid": "b" * 40,
         "headRefOid": "h" * 40,
@@ -100,7 +206,10 @@ def output_value(**over) -> dict:
     return {
         "findings": [],
         "injection": {"verdict": False, "quote": ""},
+        "security": {"verdict": False, "reason": "No unsafe code."},
         "related": [],
+        "type": {"value": "bug", "confidence": "high", "reason": "Fixes a typo in an error."},
+        "webgpu": {"verdict": False, "confidence": "medium", "reason": "Native only."},
         "trivial": {"verdict": True, "reason": "One line."},
         "serious_fix": {"verdict": False, "reason": "No listed problem."},
         "tags": [{"label": "bug", "reason": "Fixes a typo in an error."}],

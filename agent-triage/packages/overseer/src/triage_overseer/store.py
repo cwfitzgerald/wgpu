@@ -1,0 +1,179 @@
+"""The shared database `var/triage.sqlite`: the overseer tables, times, and the reads of runs.
+
+See DESIGN.md, "Storage". Each package creates its own tables. A JSON column holds JSON text.
+"""
+
+import contextlib
+import os
+import sqlite3
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from .config import Config
+
+TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS pr (
+  repo TEXT NOT NULL,              -- owner/name
+  number INTEGER NOT NULL,
+  node_id TEXT NOT NULL,           -- GraphQL id, for add_labels
+  title TEXT NOT NULL,
+  url TEXT NOT NULL,
+  author TEXT NOT NULL,
+  author_class TEXT NOT NULL CHECK (author_class IN ('maintainer', 'contributor', 'bot')),
+  author_merged INTEGER,           -- merged PRs of the author in repo; NULL for a bot
+  size INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('open', 'closed', 'merged')),
+  draft INTEGER NOT NULL,          -- 0 or 1
+  ready_at TEXT NOT NULL,
+  head_sha TEXT NOT NULL,
+  base_ref TEXT NOT NULL,
+  ci TEXT,                         -- check rollup state of the head, or NULL
+  mergeable TEXT,                  -- MERGEABLE, CONFLICTING or UNKNOWN
+  labels TEXT NOT NULL,            -- [{"name", "by", "human"}]
+  assignees TEXT NOT NULL,         -- [{"login", "by", "at", "human"}]
+  reviews TEXT NOT NULL,           -- [{"by", "at", "state"}], oldest first, no PENDING
+  requests TEXT NOT NULL,          -- [{"by", "reviewer", "at"}], user reviewers only, oldest first
+  updated_at TEXT NOT NULL,        -- updatedAt of GitHub
+  seen_at TEXT NOT NULL,           -- the poll that last read the facts
+  PRIMARY KEY (repo, number)
+);
+
+CREATE TABLE IF NOT EXISTS run (
+  id INTEGER PRIMARY KEY,
+  repo TEXT NOT NULL,
+  number INTEGER NOT NULL,
+  head_sha TEXT NOT NULL,
+  base_sha TEXT,
+  trigger TEXT NOT NULL CHECK (trigger IN ('first', 'retry', 'head', 'manual')),
+  status TEXT NOT NULL CHECK (status IN ('running', 'ok', 'failed')),
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  model TEXT NOT NULL,             -- the model that the CLI reports, else the config value
+  effort TEXT NOT NULL,
+  prompt_sha TEXT,                 -- first 12 hex digits of the SHA-256 of system_prompt
+  system_prompt TEXT,              -- exact text; NULL if the run failed before step 4
+  input TEXT,                      -- exact user message (JSON text)
+  schema TEXT,                     -- exact --json-schema value
+  trees TEXT,                      -- {"name": "commit"}
+  docs TEXT,                       -- {"doc": "version"}
+  output TEXT,                     -- validated output; NULL unless ok
+  cuts TEXT,                       -- ["name", ...]
+  labels TEXT,                     -- see "Labels"
+  cost_usd REAL,                   -- sum of the attempts
+  error TEXT,                      -- at most 1,000 characters
+  FOREIGN KEY (repo, number) REFERENCES pr (repo, number)
+);
+CREATE INDEX IF NOT EXISTS run_pr ON run (repo, number, id);
+CREATE INDEX IF NOT EXISTS run_started ON run (started_at);
+
+CREATE TABLE IF NOT EXISTS attempt (
+  run_id INTEGER NOT NULL REFERENCES run (id),
+  n INTEGER NOT NULL,              -- 1 or 2
+  raw_output TEXT,                 -- structured_output as the CLI gave it
+  errors TEXT NOT NULL,            -- ["schema error", ...]
+  notes TEXT NOT NULL,             -- ["text of the model between tool calls", ...]
+  tool_calls TEXT NOT NULL,        -- [{"tool", "args", "chars", "items", "error"}]
+  usage TEXT,                      -- {"token kind": count}
+  cost_usd REAL,
+  duration_ms INTEGER,
+  PRIMARY KEY (run_id, n)
+);
+"""
+
+
+def path(cfg: Config) -> Path:
+    return cfg.var / "triage.sqlite"
+
+
+def connect(path: Path) -> sqlite3.Connection:
+    """Open the database, and make the file with mode 0600 if it does not exist.
+
+    The connection is in autocommit mode: a caller starts each transaction with `write`.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
+    db = sqlite3.connect(path, isolation_level=None)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA journal_mode = WAL")
+    db.execute("PRAGMA busy_timeout = 5000")
+    db.execute("PRAGMA foreign_keys = ON")
+    return db
+
+
+def init(db: sqlite3.Connection) -> None:
+    """Create the overseer tables that do not exist."""
+    db.executescript(SCHEMA)
+
+
+@contextlib.contextmanager
+def write(db: sqlite3.Connection):
+    """Run the block in one `BEGIN IMMEDIATE` transaction. An exception rolls it back."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        yield db
+    except BaseException:
+        db.execute("ROLLBACK")
+        raise
+    db.execute("COMMIT")
+
+
+def ts(dt: datetime) -> str:
+    """Return `dt` as UTC text, `YYYY-MM-DDTHH:MM:SSZ`."""
+    return dt.astimezone(UTC).strftime(TIME_FORMAT)
+
+
+def parse(text: str) -> datetime:
+    """Return the UTC time of a text of the form of `ts`."""
+    return datetime.strptime(text, TIME_FORMAT).replace(tzinfo=UTC)
+
+
+def now() -> datetime:
+    """Return the current time in UTC, to the second."""
+    return datetime.now(UTC).replace(microsecond=0)
+
+
+def runs(db: sqlite3.Connection, repo: str, number: int) -> list[sqlite3.Row]:
+    """Return the runs of a PR, oldest first."""
+    query = "SELECT * FROM run WHERE repo = ? AND number = ? ORDER BY id"
+    return db.execute(query, (repo, number)).fetchall()
+
+
+def classification(db: sqlite3.Connection, repo: str, number: int) -> sqlite3.Row | None:
+    """Return the classification of a PR: its newest `ok` run, on any head."""
+    query = "SELECT * FROM run WHERE repo = ? AND number = ? AND status = 'ok' ORDER BY id DESC"
+    return db.execute(query, (repo, number)).fetchone()
+
+
+def run_state(
+    pr: sqlite3.Row, runs: list[sqlite3.Row], cfg: Config, now: datetime
+) -> tuple[str | None, str]:
+    """Return `(trigger, reason)` for the due rule of DESIGN.md, "Runs".
+
+    `pr` is a `pr` row and `runs` are its runs. `trigger` is the trigger of the due run, or None
+    if no run is due. `reason` tells why.
+    """
+    if pr["state"] != "open":
+        return None, f"the PR is {pr['state']}"
+    if pr["draft"]:
+        return None, "the PR is a draft"
+    if pr["ready_at"] < cfg.since:
+        return None, f"the PR became ready at {pr['ready_at']}, before {cfg.since}"
+    on_head = [r for r in runs if r["head_sha"] == pr["head_sha"]]
+    if running := [r for r in on_head if r["status"] == "running"]:
+        return None, f"run {running[-1]['id']} is running"
+    if done := [r for r in on_head if r["status"] == "ok"]:
+        return None, f"run {done[-1]['id']} classified the current head"
+    failed = sum(r["status"] == "failed" for r in on_head)
+    if failed >= cfg.max_failures:
+        return None, f"{failed} runs failed on the current head"
+    ok = [r for r in runs if r["status"] == "ok"]
+    if not ok:
+        if any(r["status"] == "failed" for r in runs):
+            return "retry", f"the PR has no ok run, and {failed} failed runs on the current head"
+        return "first", "the PR has no run"
+    due = parse(ok[-1]["started_at"]) + timedelta(hours=cfg.retriage_hours)
+    if now >= due:
+        return "head", f"run {ok[-1]['id']} classified another head"
+    return None, f"run {ok[-1]['id']} classified another head; a run is due at {ts(due)}"
