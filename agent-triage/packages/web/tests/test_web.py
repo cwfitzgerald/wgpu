@@ -3,6 +3,7 @@
 import base64
 import json
 import re
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -36,6 +37,14 @@ DEFAULTS = {
     "wait_days": 14,
     "wait_cap": 3,
 }
+
+
+@pytest.fixture(autouse=True)
+def now(monkeypatch) -> datetime:
+    """Fix the time that the app and the assigner read through `store.now`."""
+    fixed = datetime(2026, 12, 17, 12, tzinfo=UTC)
+    monkeypatch.setattr(store, "now", lambda: fixed)
+    return fixed
 
 
 class FakeGitHub:

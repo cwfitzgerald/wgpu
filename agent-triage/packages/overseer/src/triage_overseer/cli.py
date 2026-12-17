@@ -78,13 +78,14 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "docs":
         return docs.build(cfg)
     client = github.Client(github.token())
+    if args.command == "triage" and args.dry_run:
+        # No lock and no database, so that it can run beside the daemon.
+        return _dry_run(cfg, client, args)
     if args.apply:
         _check_apply(cfg, client)
     with _lock(cfg), contextlib.closing(store.connect(store.path(cfg))) as db:
         store.init(db)
         daemon.interrupt(db)
-        if args.command == "triage" and args.dry_run:
-            return _dry_run(cfg, client, args)
         # The tools of the model need only read access. A token with less access is safer.
         read_token = os.environ.get("GH_READ_TOKEN")
         if not read_token:

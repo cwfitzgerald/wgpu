@@ -108,12 +108,12 @@ def pool_reason(db: sqlite3.Connection, cfg, repo: str, number: int, now: dateti
     return check(db, cfg, pr, settings(db), now)[0]
 
 
-def needs_look(db: sqlite3.Connection, cfg) -> list[dict]:
+def needs_look(db: sqlite3.Connection, cfg, now: datetime) -> list[dict]:
     """Open PRs whose classification has an injection verdict, or that failed too often.
 
     Each item has `repo`, `number`, `title`, `url`, `kind` (`injection` or `failures`), `run_id`
     and `text`: the quote, or the error of the last failed run. A failed run counts if
-    `triage_overseer.store.is_failure` counts it.
+    `triage_overseer.store.is_failure` counts it at `now`.
     """
     out = []
     for pr in db.execute("SELECT * FROM pr WHERE state = 'open' ORDER BY repo, number"):
@@ -127,7 +127,7 @@ def needs_look(db: sqlite3.Connection, cfg) -> list[dict]:
                 continue
         runs = store.runs(db, pr["repo"], pr["number"])
         on_head = [r for r in runs if r["head_sha"] == pr["head_sha"]]
-        failed = [r for r in on_head if store.is_failure(r)]
+        failed = [r for r in on_head if store.is_failure(r, cfg, now)]
         if len(failed) >= cfg.max_failures and not any(r["status"] == "ok" for r in on_head):
             last = failed[-1]
             out.append(item | {"kind": "failures", "run_id": last["id"], "text": last["error"]})

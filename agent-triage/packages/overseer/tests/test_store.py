@@ -61,10 +61,21 @@ def test_classification_is_the_newest_ok_run_on_any_head(db):
         ({}, [{"status": "failed", "head": "o" * 40}], ("retry", "the PR has no ok run")),
         ({}, [{"status": "failed"}] * 2, ("retry", "the PR has no ok run, and 2 failed")),
         ({}, [{"status": "failed"}] * 3, (None, "3 runs failed on the current head")),
-        # Interrupted runs and failures of the CLI do not count.
+        # Interrupted runs and failures of the CLI count for `retriage_hours` after their start.
         (
             {},
-            [{"status": "failed", "error": e} for e in ["interrupted", "cli: x", "cli: y", "z"]],
+            [{"status": "failed", "error": e} for e in ["interrupted", "cli: x", "cli: y"]],
+            (None, "3 runs failed on the current head"),
+        ),
+        (
+            {},
+            [
+                *[
+                    {"status": "failed", "error": e, "started": NOW - timedelta(hours=24)}
+                    for e in ["interrupted", "cli: x", "cli: y"]
+                ],
+                {"status": "failed", "error": "z", "started": NOW - timedelta(days=30)},
+            ],
             ("retry", "the PR has no ok run, and 1 failed"),
         ),
         ({}, [{"status": "running"}], (None, "run 1 is running")),
@@ -92,10 +103,14 @@ def test_run_state(cfg, db, pr, runs, state):
     assert trigger == state[0] and reason.startswith(state[1]), reason
 
 
-def test_failures(db):
+def test_is_failure(cfg, db):
     add_pr(db)
+    hours = timedelta(hours=cfg.retriage_hours)
     for error in ["interrupted", "cli: ClaudeError: Not logged in", "invalid output", None]:
         add_run(db, status="failed", error=error)
-    add_run(db, status="failed", head="o" * 40, error="invalid output")
     add_run(db)
-    assert store.failures(db, SLUG, 1, "h" * 40) == 2
+    runs = store.runs(db, SLUG, 1)
+    assert [store.is_failure(r, cfg, NOW) for r in runs] == [True, True, True, True, False]
+    # After `retriage_hours`, only the ordinary failures count.
+    later = NOW + hours
+    assert [store.is_failure(r, cfg, later) for r in runs] == [False, False, True, True, False]

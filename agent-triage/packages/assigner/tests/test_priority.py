@@ -69,8 +69,9 @@ def test_author_concurrency_and_wait(db, cfg, add_pr, add_run, now):
 
 
 def test_human_label_wins_and_disagrees(db, cfg, add_pr, add_run, now):
+    # Labels compare by `label_key`.
     labels = [
-        {"name": "type: enhancement", "by": "alice", "human": True},
+        {"name": "Type:  Enhancement", "by": "alice", "human": True},
         {"name": "impact: webgpu impls", "by": "bot", "human": False},
     ]
     pr = add_pr(1, labels=labels)

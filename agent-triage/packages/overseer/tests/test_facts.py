@@ -229,3 +229,21 @@ def test_an_error_that_stops_the_poll_raises(cfg, db):
     client = Failing([listed(1, "u")], {}, {}, {}, errors={1: RateLimited("x")})
     with pytest.raises(RateLimited):
         facts.refresh(db, cfg, client, NOW)
+
+
+@pytest.mark.parametrize("reads,failed,stops", [(2, 2, False), (6, 3, False), (5, 3, True)])
+def test_most_reads_failed_stops_the_poll(cfg, db, reads, failed, stops):
+    numbers = range(1, reads + 1)
+    errors = {n: GraphQLError("x") for n in numbers[:failed]}
+    client = Failing(
+        [listed(n, "u") for n in numbers],
+        {n: facts_node(n) for n in numbers},
+        {},
+        {"alice": 1},
+        errors=errors,
+    )
+    if stops:
+        with pytest.raises(facts.Outage, match=f"{failed} of {reads} PR reads failed"):
+            facts.refresh(db, cfg, client, NOW)
+    else:
+        facts.refresh(db, cfg, client, NOW)

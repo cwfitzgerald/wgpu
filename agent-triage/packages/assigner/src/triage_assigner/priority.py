@@ -4,6 +4,7 @@ import json
 from datetime import datetime
 
 from triage_overseer import store
+from triage_overseer.config import label_key
 
 # The field of each field tag value, and the value that it selects.
 FIELD_VALUES = {
@@ -17,12 +18,12 @@ FIELD_VALUES = {
 def human_values(pr, cfg) -> dict[str, str]:
     """The `type` and `impact` that the human field tag labels of the PR set.
 
-    With both labels of one field, `bug` and `webgpu` win.
+    With both labels of one field, `bug` and `webgpu` win. Labels compare by `label_key`.
     """
     repo = next((r for r in cfg.repos if r.slug == pr["repo"]), None)
-    fields = {t.label: t.field for t in (repo.tags if repo else []) if t.field}
-    labels = json.loads(pr["labels"])
-    found = {fields[x["name"]] for x in labels if x["human"] and x["name"] in fields}
+    fields = {label_key(t.label): t.field for t in (repo.tags if repo else []) if t.field}
+    keys = [label_key(x["name"]) for x in json.loads(pr["labels"]) if x["human"]]
+    found = {fields[k] for k in keys if k in fields}
     out = {}
     for field in ("type.enhancement", "type.bug", "webgpu.false", "webgpu.true"):
         if field in found:

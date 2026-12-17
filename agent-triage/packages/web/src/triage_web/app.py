@@ -330,7 +330,7 @@ def security(page: Page) -> Response:
 
 
 def needs_look(page: Page) -> Response:
-    items = assigner.needs_look(page.db, page.cfg)
+    items = assigner.needs_look(page.db, page.cfg, store.now())
     return page.render("needs_look.html.jinja", items=items)
 
 

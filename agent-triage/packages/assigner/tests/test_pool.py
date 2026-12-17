@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import triage_assigner as assigner
 
 
@@ -69,7 +71,7 @@ def test_github_assignees(db, cfg, add_pr, add_run, now):
     assert reason(db, cfg, 1, now) == "GitHub assignee zed"
 
 
-def test_needs_look(db, cfg, add_pr, add_run):
+def test_needs_look(db, cfg, add_pr, add_run, now):
     add_pr(1, title="Injected")
     add_run(1, injection=True)
     add_pr(2, head_sha="new")
@@ -87,7 +89,8 @@ def test_needs_look(db, cfg, add_pr, add_run):
     for error in ("interrupted", "cli: exit 1", "cli: timeout"):
         run = add_run(6, status="failed")
         db.execute("UPDATE run SET error = ? WHERE id = ?", (error, run["id"]))
-    assert assigner.needs_look(db, cfg) == [
+    # The runs started 36 hours before `now`: the CLI errors of PR 6 no longer count.
+    assert assigner.needs_look(db, cfg, now) == [
         {
             "repo": "o/r",
             "number": 1,
@@ -107,3 +110,6 @@ def test_needs_look(db, cfg, add_pr, add_run):
             "text": "boom",
         },
     ]
+    # Within `retriage_hours` of their start, the CLI errors of PR 6 count.
+    within = datetime(2026, 12, 16, 23, tzinfo=UTC)
+    assert [i["number"] for i in assigner.needs_look(db, cfg, within)] == [1, 2, 6]

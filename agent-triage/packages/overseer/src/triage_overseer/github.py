@@ -182,13 +182,18 @@ def stops(error: Exception) -> bool:
 
 @contextlib.contextmanager
 def of_one_pr(slug: str, number: int, what: str):
-    """Log an error of the block that `stops` does not match as a failed `what` of one PR."""
+    """Log an error of the block that `stops` does not match as a failed `what` of one PR.
+
+    Yield a list. After a logged error, the list holds the error.
+    """
+    errors = []
     try:
-        yield
+        yield errors
     except Exception as e:
         if stops(e):
             raise
         log.warning("%s#%d: %s failed: %r", slug, number, what, e)
+        errors.append(e)
 
 
 class Client(ReadClient):

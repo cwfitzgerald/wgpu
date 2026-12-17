@@ -26,10 +26,15 @@ def interrupt(db: sqlite3.Connection) -> None:
 
 
 def budget(db: sqlite3.Connection, cfg: Config, now: datetime) -> str | None:
-    """Return the run counts if a count is at its limit, else None."""
-    query = "SELECT count(*) FROM run WHERE started_at >= ?"
-    hour = db.execute(query, (store.ts(now - timedelta(hours=1)),)).fetchone()[0]
-    day = db.execute(query, (store.ts(now - timedelta(days=1)),)).fetchone()[0]
+    """Return the run counts if a count is at its limit, else None.
+
+    A run that `store.is_outage` matches does not count.
+    """
+    query = "SELECT status, error, started_at FROM run WHERE started_at >= ?"
+    rows = db.execute(query, (store.ts(now - timedelta(days=1)),)).fetchall()
+    started = [r["started_at"] for r in rows if not store.is_outage(r)]
+    hour = sum(t >= store.ts(now - timedelta(hours=1)) for t in started)
+    day = len(started)
     if hour < cfg.max_runs_per_hour and day < cfg.max_runs_per_day:
         return None
     return (

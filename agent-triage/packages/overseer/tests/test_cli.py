@@ -58,7 +58,6 @@ def test_commands_wait_for_the_lock(cfg, calls):
             ["poll"],
             ["daemon"],
             ["triage", SLUG, "1"],
-            ["triage", SLUG, "1", "--dry-run"],
         ):
             with pytest.raises(SystemExit, match="another"):
                 cli.main(argv)
@@ -95,11 +94,16 @@ def test_triage(db, calls, monkeypatch, capsys):
         cli.main(["triage", SLUG, "2"])
 
 
-def test_dry_run_prints_the_exact_prompt_and_message(cfg, calls, monkeypatch, capsys):
+def test_dry_run_prints_the_exact_prompt_and_message(cfg, db, calls, monkeypatch, capsys):
     doc = {"pr": {"title": "a\ud800 é"}}
     monkeypatch.setattr(triage, "prepare", lambda cfg, client, slug, n, open_prs: {"doc": doc})
     monkeypatch.setattr(github, "viewer", lambda client: "eve")
-    cli.main(["triage", SLUG, "1", "--dry-run"])
+    add_pr(db)
+    add_run(db, status="running")
+    # It takes no lock and does not touch the database, so it runs beside the daemon.
+    with cli._lock(cfg):
+        cli.main(["triage", SLUG, "1", "--dry-run"])
+    assert [r["status"] for r in store.runs(db, SLUG, 1)] == ["running"]
     system = triage.system_prompt(cfg, cfg.repo(SLUG))
     expected = f"# System prompt\n\n{system}\n\n# User message\n\n{triage.message(doc)}\n"
     assert capsys.readouterr().out == expected
