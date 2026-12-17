@@ -26,7 +26,7 @@ def test_init_inserts_missing_values_and_never_overwrites(db, cfg):
     assert assigner.settings(db)["size_half"] == 100
     assert assigner.settings(db)["new_knob"] == 2
     logins = [r["login"] for r in db.execute("SELECT login FROM reviewer ORDER BY login")]
-    assert logins == ["Bob", "alice", "dan", "erin"]
+    assert logins == ["alice", "Bob", "dan", "erin"]
     assert len(audits(db, "setting")) == len(cfg.defaults) + 1
     assert audits(db, "reviewer")[-1]["subject"] == "erin"
 
@@ -60,11 +60,31 @@ def test_set_setting(db):
         ("expire_days", -1),
         ("wait_days", "nan"),
         ("wait_days", "x"),
+        ("wait_days", True),
+        ("author_floor", 1.5),
     ]
     for key, value in bad:
         with pytest.raises(ValueError):
             assigner.set_setting(db, key, value, "alice")
     assert assigner.settings(db) == s
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [("size_half", 0), ("author_floor", 1.5), ("draw_hour", 24), ("wait_cap", True)],
+)
+def test_init_refuses_bad_defaults(cfg, db, key, value):
+    cfg.defaults[key] = value
+    with pytest.raises(ValueError, match=f"\\[defaults\\] in the config: {key} must"):
+        assigner.init(db, cfg)
+    assert not db.in_transaction
+
+
+def test_init_refuses_a_bad_limit(cfg, db):
+    cfg.reviewers.append(Reviewer("erin", limit=51))
+    with pytest.raises(ValueError, match="erin"):
+        assigner.init(db, cfg)
+    assert db.execute("SELECT count(*) FROM reviewer").fetchone()[0] == 3
 
 
 def test_reviewers_and_set_reviewer(db, cfg):

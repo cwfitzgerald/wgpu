@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from triage_overseer import store
 
-from .pool import pool
+from .pool import scan
 from .tables import assignment, audit, reviewers, settings
 
 KINDS = ("scheduled", "one_more", "fill")
@@ -79,7 +79,7 @@ def draw(
         if me is None:
             raise ValueError(f"{reviewer} is not a reviewer of the config")
         wanted = 1 if kind == "one_more" else max(0, me["free"])
-        entries = [e for e in pool(db, cfg, now) if e["author"].lower() != me["login"].lower()]
+        entries, excluded = scan(db, cfg, now, me["login"])
         if seed is None:
             seed = secrets.randbits(63)
         # The reviewer itself is in `write_free` if it is a write reviewer, so `replay` knows it.
@@ -97,7 +97,8 @@ def draw(
         at = store.ts(now)
         draw_id = db.execute(
             "INSERT INTO draw (reviewer, actor, at, kind, local_date, seed, wanted, settings,"
-            " write_free, pool, picks, skips) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " write_free, pool, excluded, picks, skips)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 me["login"],
                 actor,
@@ -109,6 +110,7 @@ def draw(
                 json.dumps(settings(db)),
                 json.dumps(write_free),
                 json.dumps(entries),
+                json.dumps(excluded),
                 json.dumps(picks),
                 json.dumps(skips),
             ),
@@ -158,8 +160,7 @@ def scheduled_draws(db: sqlite3.Connection, cfg, now: datetime) -> list[int]:
         if local.hour < hour:
             continue
         done = db.execute(
-            "SELECT 1 FROM draw WHERE kind = 'scheduled' AND lower(reviewer) = lower(?)"
-            " AND local_date = ?",
+            "SELECT 1 FROM draw WHERE kind = 'scheduled' AND reviewer = ? AND local_date = ?",
             (r["login"], local.date().isoformat()),
         ).fetchone()
         if not done:

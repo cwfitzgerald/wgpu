@@ -13,18 +13,18 @@ from .tables import assignment, audit, config_reviewer, find_reviewer_row, setti
 ACTOR = "daemon"
 
 # End reasons that also end the partner of the assignment.
-PARTNER_ENDS = ("expired", "returned", "unassigned")
+PARTNER_ENDS = ("expired", "returned", "unassigned", "removed")
 
 
 def sync(db: sqlite3.Connection, cfg, now: datetime) -> None:
-    """Apply the sync rules 1 to 7 to the assignments, in one transaction."""
+    """Apply the `removed` rule and the sync rules 1 to 7 to the assignments, in one transaction."""
     at = store.ts(now)
     with store.write(db):
         s = settings(db)
         query = "SELECT id FROM assignment WHERE state != 'ended' ORDER BY id"
         ids = [r[0] for r in db.execute(query)]
         for assignment_id in ids:
-            _rules(db, assignment_id, s, now, at)
+            _rules(db, cfg, assignment_id, s, now, at)
         if not cfg.simulate_no_assignments:
             _human_assignees(db, cfg, s, now, at)
             _unassigned(db, at)
@@ -34,11 +34,19 @@ def _pr(db, repo: str, number: int) -> sqlite3.Row | None:
     return db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (repo, number)).fetchone()
 
 
-def _rules(db, assignment_id: int, s: dict, now: datetime, at: str) -> None:
-    """Rules 1 to 5 for one assignment. Each rule sees the changes of the rules before it."""
+def _rules(db, cfg, assignment_id: int, s: dict, now: datetime, at: str) -> None:
+    """The `removed` rule and rules 1 to 5 for one assignment.
+
+    Each rule sees the changes of the rules before it.
+    """
     a = assignment(db, assignment_id)
+    if a["state"] == "ended":
+        return
+    if config_reviewer(cfg, a["reviewer"]) is None:
+        _end(db, a, "removed", f"removed: {a['reviewer']} is not in [[reviewer]]", at)
+        return
     pr = _pr(db, a["repo"], a["number"])
-    if a["state"] == "ended" or pr is None:
+    if pr is None:
         return
     if pr["state"] in ("closed", "merged"):
         _end(db, a, pr["state"], f"rule 1: PR is {pr['state']}", at)
@@ -61,7 +69,8 @@ def _rules(db, assignment_id: int, s: dict, now: datetime, at: str) -> None:
             reason = f"rule 4: review request at {since} after review at {after}"
             _change(db, a, {"state": state, "active_since": since}, reason, at)
     days = s["expire_days"]
-    if state == "active" and days > 0 and now - store.parse(since) > timedelta(days=days):
+    expired = days > 0 and now - store.parse(since) > timedelta(days=days)
+    if state == "active" and a["source"] != "human" and expired:
         _end(db, a, "expired", f"rule 5: active since {since}, over {days} days", at)
 
 
@@ -85,18 +94,21 @@ def _end(db, a: dict, end_reason: str, reason: str, at: str) -> None:
 
 
 def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
-    """Rule 6: a `human` assignment for each human assignee that is a reviewer of the config."""
+    """Rule 6: a `human` assignment for each human assignee that is a reviewer of the config.
+
+    The author of the PR gets none. Rules 3 and 4 apply to the assignment before the slot count.
+    """
     rows = db.execute(
         "SELECT * FROM pr WHERE state = 'open' AND draft = 0 ORDER BY repo, number"
     ).fetchall()
     for pr in rows:
         for x in json.loads(pr["assignees"]):
             r = config_reviewer(cfg, x["login"])
-            if not x["human"] or r is None:
+            if not x["human"] or r is None or r.login.lower() == pr["author"].lower():
                 continue
             held = db.execute(
-                "SELECT 1 FROM assignment WHERE repo = ? AND number = ? AND lower(reviewer) ="
-                " lower(?) AND state != 'ended'",
+                "SELECT 1 FROM assignment WHERE repo = ? AND number = ? AND reviewer = ?"
+                " AND state != 'ended'",
                 (pr["repo"], pr["number"], r.login),
             ).fetchone()
             if held:
@@ -104,33 +116,40 @@ def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
             new_id = db.execute(
                 "INSERT INTO assignment (repo, number, reviewer, source, state, created_at,"
                 " active_since) VALUES (?, ?, ?, 'human', 'active', ?, ?)",
-                (pr["repo"], pr["number"], r.login, at, at),
+                (pr["repo"], pr["number"], r.login, at, x["at"] or at),
             ).lastrowid
-            reason = f"rule 6: GitHub assignee, set by {x['by']} at {x['at']}"
+            if x["at"]:
+                reason = f"rule 6: GitHub assignee, set by {x['by']} at {x['at']}"
+            else:
+                reason = "rule 6: GitHub assignee, the assign event is unknown"
             audit(db, at, ACTOR, "assignment", new_id, None, assignment(db, new_id), reason)
-            _return_over_limit(db, cfg, r.login, new_id, s, now, at)
+            _rules(db, cfg, new_id, s, now, at)
+            if assignment(db, new_id)["state"] == "active":
+                _return_over_limit(db, cfg, r.login, new_id, s, now, at)
 
 
 def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str) -> None:
     """Rule 6: end active `draw` and `co` assignments of an over-limit reviewer as `returned`.
 
-    The lowest current weight goes first; ties by the newest assignment.
+    `draw` assignments go first, then `co`. In each, the lowest current weight goes first; ties by
+    the newest assignment.
     """
     limit = find_reviewer_row(db, login)["queue_limit"]
     active = db.execute(
-        "SELECT * FROM assignment WHERE lower(reviewer) = lower(?) AND state = 'active'", (login,)
+        "SELECT * FROM assignment WHERE reviewer = ? AND state = 'active'", (login,)
     ).fetchall()
     over = len(active) - limit
     if over <= 0:
         return
     bot = [a for a in active if a["source"] != "human"]
-    weighed = [(_weight(db, cfg, a, s, now), -a["id"], a["id"]) for a in bot]
-    for weight, _, assignment_id in sorted(weighed)[:over]:
+    weighed = [(a["source"] == "co", _weight(db, cfg, a, s, now), -a["id"]) for a in bot]
+    for _, weight, minus_id in sorted(weighed)[:over]:
+        a = assignment(db, -minus_id)
         reason = (
             f"rule 6: {login} is over the limit {limit} after human assignment {human_id};"
-            f" lowest current weight {weight:.4g}"
+            f" draw before co, lowest current weight first; {a['source']}, weight {weight:.4g}"
         )
-        _end(db, assignment(db, assignment_id), "returned", reason, at)
+        _end(db, a, "returned", reason, at)
 
 
 def _weight(db, cfg, a, s: dict, now: datetime) -> float:

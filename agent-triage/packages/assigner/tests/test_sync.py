@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 import pytest
 
@@ -100,6 +101,43 @@ def test_rule_5_expiry_ends_the_partner(db, cfg, add_pr, now):
     assert reason(db, co) == [f"partner of assignment {main}, which ended as expired"]
 
 
+def test_rules_3_then_4_in_one_sync(db, cfg, add_pr, now):
+    review = {"by": "alice", "at": "2026-12-13T00:00:00Z", "state": "COMMENTED"}
+    ask = {"by": "carol", "reviewer": "alice", "at": "2026-12-14T00:00:00Z"}
+    add_pr(1, reviews=[review], requests=[ask])
+    a = assign(db, 1)
+    assigner.sync(db, cfg, now)
+    assert (get(db, a)["state"], get(db, a)["active_since"]) == ("active", ask["at"])
+    assert reason(db, a) == [
+        "rule 3: review at 2026-12-13T00:00:00Z",
+        "rule 4: review request at 2026-12-14T00:00:00Z after review at 2026-12-13T00:00:00Z",
+    ]
+
+
+def test_rule_5_keeps_human_assignments(db, cfg, add_pr, now):
+    cfg.simulate_no_assignments = False
+    add_pr(1, assignees=[human("alice")])
+    a = assign(db, 1, source="human")
+    assigner.set_setting(db, "expire_days", 1, "alice")
+    assigner.sync(db, cfg, now)
+    assert get(db, a)["state"] == "active"
+    assert reason(db, a) == []
+    assert db.execute("SELECT count(*) FROM assignment").fetchone()[0] == 1
+
+
+def test_removed_reviewer_ends_and_returns_the_pr(db, cfg, add_pr, add_run, now):
+    add_pr(1)
+    add_run(1)
+    main = assign(db, 1, "dan")
+    co = assign(db, 1, "alice", source="co", partner=main)
+    db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (co, main))
+    cfg.reviewers = [r for r in cfg.reviewers if r.login != "dan"]
+    assigner.sync(db, cfg, now)
+    assert [get(db, i)["end_reason"] for i in (main, co)] == ["removed", "partner"]
+    assert reason(db, main) == ["removed: dan is not in [[reviewer]]"]
+    assert assigner.pool_reason(db, cfg, "o/r", 1, now) is None
+
+
 def test_simulate_no_assignments_ignores_assignees(db, cfg, add_pr, now):
     add_pr(1, assignees=[human("alice")])
     gone = assign(db, 2, source="human")
@@ -128,38 +166,64 @@ def test_rule_6_human_assignee(db, cfg, add_pr, now):
     assert db.execute("SELECT count(*) FROM assignment").fetchone()[0] == 1
 
 
-def test_rule_6_returns_the_lowest_weight_over_the_limit(db, cfg, add_pr, add_run, now):
+def test_rule_6_skips_the_author_and_a_held_pr(db, cfg, add_pr, now):
     cfg.simulate_no_assignments = False
-    assigner.set_reviewer(db, cfg, "alice", queue_limit=2, timezone="UTC", paused=False, actor="a")
+    add_pr(1, author="Alice", author_class="maintainer", assignees=[human("alice")])
+    add_pr(2, assignees=[human("ALICE")])
+    held = assign(db, 2)
+    assigner.sync(db, cfg, now)
+    assert [tuple(r) for r in db.execute("SELECT id, source FROM assignment")] == [(held, "draw")]
+
+
+def test_rule_6_unknown_assign_event(db, cfg, add_pr, now):
+    cfg.simulate_no_assignments = False
+    add_pr(1, assignees=[human("alice") | {"by": None, "at": None}])
+    assigner.sync(db, cfg, now)
+    (a,) = db.execute("SELECT * FROM assignment").fetchall()
+    assert a["active_since"] == "2026-12-17T12:00:00Z"
+    assert reason(db, a["id"]) == ["rule 6: GitHub assignee, the assign event is unknown"]
+
+
+def test_rule_6_returns_draw_then_co_lowest_weight_first(db, cfg, add_pr, add_run, now):
+    cfg.simulate_no_assignments = False
+    assigner.set_reviewer(db, cfg, "alice", queue_limit=3, timezone="UTC", paused=False, actor="a")
     add_pr(1, assignees=[human("alice")])
-    for n in (2, 3, 4):
+    for n in (2, 3, 4, 5):
         add_pr(n, author=f"c{n}")
         add_run(n, type="bug" if n == 3 else "enhancement", webgpu=n == 3)
     low_old = assign(db, 2)
     high = assign(db, 3)
     dans = assign(db, 4, "dan")
-    low_new = assign(db, 4, source="co", partner=dans)
-    db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (low_new, dans))
+    co = assign(db, 4, source="co", partner=dans)
+    db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (co, dans))
+    low_new = assign(db, 5)
     assigner.sync(db, cfg, now)
-    states = {
-        i: (get(db, i)["state"], get(db, i)["end_reason"]) for i in (low_old, high, dans, low_new)
-    }
-    assert states == {
-        low_old: ("ended", "returned"),
-        high: ("active", None),
-        dans: ("ended", "partner"),
-        low_new: ("ended", "returned"),
-    }
+    states = {i: (get(db, i)["state"], get(db, i)["end_reason"]) for i in (high, dans, co)}
+    assert states == {high: ("active", None), dans: ("active", None), co: ("active", None)}
     human_id = db.execute("SELECT id FROM assignment WHERE source = 'human'").fetchone()[0]
     assert reason(db, low_new) == [
-        f"rule 6: alice is over the limit 2 after human assignment {human_id};"
-        " lowest current weight 0.5625"
+        f"rule 6: alice is over the limit 3 after human assignment {human_id};"
+        " draw before co, lowest current weight first; draw, weight 0.5625"
     ]
     returned = db.execute(
         "SELECT subject FROM audit WHERE reason LIKE 'rule 6: alice is over%' ORDER BY id"
     ).fetchall()
     assert [int(r[0]) for r in returned] == [low_new, low_old]
     assert assigner.reviewers(db, cfg)[0]["free"] == 0
+
+
+def test_rule_6_returns_nothing_for_a_reviewed_human_assignment(db, cfg, add_pr, add_run, now):
+    cfg.simulate_no_assignments = False
+    assigner.set_reviewer(db, cfg, "alice", queue_limit=0, timezone="UTC", paused=False, actor="a")
+    review = {"by": "alice", "at": "2026-12-15T06:00:00Z", "state": "APPROVED"}
+    add_pr(1, assignees=[human("alice")], reviews=[review])
+    add_pr(2)
+    kept = assign(db, 2)
+    assigner.sync(db, cfg, now)
+    (h,) = db.execute("SELECT * FROM assignment WHERE source = 'human'").fetchall()
+    assert (h["state"], h["active_since"]) == ("reviewed", "2026-12-15T00:00:00Z")
+    assert reason(db, h["id"])[1] == "rule 3: review at 2026-12-15T06:00:00Z"
+    assert get(db, kept)["state"] == "active"
 
 
 def test_rule_7_unassigned(db, cfg, add_pr, now):
@@ -170,6 +234,16 @@ def test_rule_7_unassigned(db, cfg, add_pr, now):
     assigner.sync(db, cfg, now)
     assert (get(db, gone)["end_reason"], get(db, kept)["state"]) == ("unassigned", "active")
     assert reason(db, gone) == ["rule 7: alice is not an assignee of the PR"]
+    # A bot assignee entry keeps the human assignment.
+    add_pr(1, assignees=[human("bob") | {"by": "triage-bot", "human": False}])
+    assigner.sync(db, cfg, now)
+    assert get(db, kept)["state"] == "active"
+
+
+def test_one_open_assignment_per_reviewer_case_ignored(db):
+    assign(db, 1, "alice")
+    with pytest.raises(sqlite3.IntegrityError):
+        assign(db, 1, "ALICE")
 
 
 def test_sync_rolls_back_on_error(db, cfg, add_pr, now):

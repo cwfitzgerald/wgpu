@@ -147,6 +147,32 @@ def test_replay_gives_the_same_picks(db, cfg, add_pr, add_run, now):
             }
 
 
+def test_replay_uses_the_seed(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, range(1, 9))
+    d = dict(row(db, assigner.draw(db, cfg, "alice", "fill", "alice", now, seed=1)))
+    stored = json.loads(d["picks"])
+    assert assigner.replay(d)[0] == stored
+    assert assigner.replay(d | {"seed": 2})[0] != stored
+
+
+def test_draw_stores_the_excluded_prs(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, [1])
+    prs(add_pr, add_run, [2], author="Alice", author_class="maintainer")
+    add_pr(3)
+    add_pr(4, draft=1)
+    d = row(db, assigner.draw(db, cfg, "alice", "one_more", "alice", now, seed=1))
+    assert [e["number"] for e in json.loads(d["pool"])] == [1]
+    assert json.loads(d["excluded"]) == [
+        {"repo": "o/r", "number": 2, "reason": "own PR"},
+        {"repo": "o/r", "number": 3, "reason": "no ok run"},
+    ]
+    other = row(db, assigner.draw(db, cfg, "Bob", "one_more", "Bob", now, seed=1))
+    assert json.loads(other["excluded"]) == [
+        {"repo": "o/r", "number": 1, "reason": "active assignment of alice"},
+        {"repo": "o/r", "number": 3, "reason": "no ok run"},
+    ]
+
+
 def test_draw_refuses_and_rolls_back(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1])
     with pytest.raises(ValueError):
@@ -176,4 +202,18 @@ def test_scheduled_draws_once_per_local_date(db, cfg):
     assigner.set_reviewer(
         db, cfg, "dan", queue_limit=3, timezone="America/New_York", paused=True, actor="a"
     )
-    assert assigner.scheduled_draws(db, cfg, datetime(2026, 12, 18, 12, tzinfo=UTC)) == [4, 5]
+    ids = assigner.scheduled_draws(db, cfg, datetime(2026, 12, 18, 12, tzinfo=UTC))
+    assert [row(db, i)["reviewer"] for i in ids] == ["alice", "Bob"]
+
+
+def test_scheduled_draws_on_a_dst_day(db, cfg):
+    # On 2026-03-08 New York skips 02:00 to 03:00 local time, at 07:00 UTC.
+    assigner.set_setting(db, "draw_hour", 2, "alice")
+
+    def dans(at):
+        ids = assigner.scheduled_draws(db, cfg, at)
+        return [row(db, i)["local_date"] for i in ids if row(db, i)["reviewer"] == "dan"]
+
+    assert dans(datetime(2026, 3, 8, 6, 59, tzinfo=UTC)) == []
+    assert dans(datetime(2026, 3, 8, 7, tzinfo=UTC)) == ["2026-03-08"]
+    assert dans(datetime(2026, 3, 8, 23, tzinfo=UTC)) == []

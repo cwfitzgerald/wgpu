@@ -90,8 +90,6 @@ def add_pr(db):
             "ready_at": "2026-12-10T12:00:00Z",
             "head_sha": "h",
             "base_ref": "trunk",
-            "ci": None,
-            "mergeable": None,
             "labels": [],
             "assignees": [],
             "reviews": [],
