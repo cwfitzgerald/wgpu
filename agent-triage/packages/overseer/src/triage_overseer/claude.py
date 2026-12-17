@@ -18,7 +18,7 @@ from pathlib import Path
 TIMEOUT = 10 * 60
 EXIT_GRACE = 2
 MAX_OUTPUT_BYTES = 32 * 1024 * 1024
-# The end of stderr that the harness keeps for the error message.
+# The end of stderr that the overseer keeps for the error message.
 STDERR_TAIL = 1000
 # The environment of the process: the variables that the CLI login needs, and no tokens.
 ENV = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR", "CLAUDE_CONFIG_DIR")
@@ -210,7 +210,7 @@ def _parse(lines: list[bytes]):
 
 def run(
     system: str,
-    document: dict,
+    message: str,
     schema: dict,
     model: str,
     effort: str,
@@ -218,22 +218,23 @@ def run(
     token: str,
     timeout: float = TIMEOUT,
 ) -> Result:
-    """Run one process on `document` in an empty directory with the environment `ENV`.
+    """Run one process on the user message `message` in an empty directory with the environment
+    `ENV`.
 
     Raise `ClaudeError` if the CLI fails, and `TaskError` if it fails only on this input.
     """
     seen, notes, stderr = {}, [], bytearray()
     env = {k: os.environ[k] for k in ENV if k in os.environ}
     with (
-        tempfile.TemporaryDirectory(prefix="triage-harness-") as directory,
-        tempfile.TemporaryDirectory(prefix="triage-harness-mcp-") as private,
+        tempfile.TemporaryDirectory(prefix="triage-overseer-") as directory,
+        tempfile.TemporaryDirectory(prefix="triage-overseer-mcp-") as private,
         tempfile.TemporaryFile() as stdin,
     ):
         # A file and not an argument, so that `ps` does not show the token.
         config = Path(private) / "mcp.json"
         config.touch(mode=0o600)
         config.write_text(json.dumps(server_config(server_args, token)))
-        stdin.write(json.dumps(document, ensure_ascii=False).encode())
+        stdin.write(message.encode())
         stdin.seek(0)
         process = subprocess.Popen(
             command(system, schema, model, effort, config),

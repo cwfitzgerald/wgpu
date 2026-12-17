@@ -1,0 +1,86 @@
+import stat
+from datetime import timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from conftest import NOW, SLUG, add_pr, add_run
+from triage_overseer import store
+
+
+def pr_row(db, number=1):
+    return db.execute("SELECT * FROM pr WHERE number = ?", (number,)).fetchone()
+
+
+def test_connect(cfg, db):
+    path = store.path(cfg)
+    assert path == cfg.var / "triage.sqlite"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    assert db.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+    assert db.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    assert db.isolation_level is None
+    # A run needs its PR.
+    with pytest.raises(Exception, match="FOREIGN KEY"):
+        add_run(db)
+    store.init(db)  # Again: the tables exist.
+
+
+def test_write_rolls_back(db):
+    add_pr(db)
+    with pytest.raises(RuntimeError), store.write(db):
+        db.execute("DELETE FROM pr")
+        raise RuntimeError
+    assert not db.in_transaction and pr_row(db) is not None
+
+
+def test_times():
+    assert store.ts(NOW) == "2026-12-17T12:00:00Z"
+    assert store.ts(NOW.astimezone(ZoneInfo("Asia/Tokyo"))) == "2026-12-17T12:00:00Z"
+    assert store.parse("2026-12-17T12:00:00Z") == NOW
+    with pytest.raises(ValueError):
+        store.parse("2026-12-17T12:00:00+01:00")
+
+
+def test_classification_is_the_newest_ok_run_on_any_head(db):
+    add_pr(db)
+    assert store.classification(db, SLUG, 1) is None
+    first = add_run(db, head="o" * 40)
+    add_run(db, status="failed")
+    assert store.classification(db, SLUG, 1)["id"] == first
+    assert [r["id"] for r in store.runs(db, SLUG, 1)] == [first, first + 1]
+
+
+@pytest.mark.parametrize(
+    "pr,runs,state",
+    [
+        ({"state": "merged"}, [], (None, "the PR is merged")),
+        ({"draft": 1}, [], (None, "the PR is a draft")),
+        ({"ready_at": "2026-12-15T00:00:00Z"}, [], (None, "the PR became ready at")),
+        ({}, [], ("first", "the PR has no run")),
+        ({}, [{"status": "failed", "head": "o" * 40}], ("retry", "the PR has no ok run")),
+        ({}, [{"status": "failed"}] * 2, ("retry", "the PR has no ok run, and 2 failed")),
+        ({}, [{"status": "failed"}] * 3, (None, "3 runs failed on the current head")),
+        ({}, [{"status": "running"}], (None, "run 1 is running")),
+        ({}, [{}], (None, "run 1 classified the current head")),
+        # A new head: a run is due `retriage_hours` after the start of the newest ok run.
+        ({}, [{"head": "o" * 40, "started": NOW - timedelta(hours=24)}], ("head", "run 1")),
+        (
+            {},
+            [{"head": "o" * 40, "started": NOW - timedelta(hours=23)}],
+            (None, "run 1 classified another head; a run is due at 2026-12-17T13:00:00Z"),
+        ),
+        # Failed runs on a new head do not stop the head trigger below the limit.
+        (
+            {},
+            [{"head": "o" * 40, "started": NOW - timedelta(days=2)}, {"status": "failed"}],
+            ("head", "run 1 classified another head"),
+        ),
+    ],
+)
+def test_run_state(cfg, db, pr, runs, state):
+    add_pr(db, **pr)
+    for r in runs:
+        add_run(db, **r)
+    trigger, reason = store.run_state(pr_row(db), store.runs(db, SLUG, 1), cfg, NOW)
+    assert trigger == state[0] and reason.startswith(state[1]), reason

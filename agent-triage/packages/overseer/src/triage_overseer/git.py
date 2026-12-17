@@ -1,4 +1,4 @@
-"""The bare mirrors of the repositories, their fetch, and the git reads of the harness only.
+"""The bare mirrors of the repositories, their fetch, and the git reads of the overseer only.
 
 The tools do not get this module. Each command runs with the settings and environment of
 `triage_mcp.git.run`.

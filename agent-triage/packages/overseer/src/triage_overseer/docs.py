@@ -1,9 +1,9 @@
 """The docs that the model can read: their download, their conversion to text, and their store.
 
-A doc is a GitHub repository, read from its tarball, or a list of PDFs. `triage-harness docs`
+A doc is a GitHub repository, read from its tarball, or a list of PDFs. `triage-overseer docs`
 writes the text of each file of each doc to one SQLite file, the store. The doc tools of the model
 read the store with `triage_mcp.docs`. A file name is a key in the store, never a path on the
-disk. pdfplumber parses each PDF in the process of the harness, so each URL of the config must be
+disk. pdfplumber parses each PDF in the process of the overseer, so each URL of the config must be
 a source that the operator trusts.
 """
 

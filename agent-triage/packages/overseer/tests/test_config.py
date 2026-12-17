@@ -1,0 +1,79 @@
+from pathlib import Path
+
+import pytest
+
+from conftest import FIELD_TAGS, SINCE, TABLES, write_config
+from triage_overseer import config
+
+REPO = '\n[[repo]]\nslug = "o/r"\n'
+
+
+def load(tmp_path, text: str) -> config.Config:
+    return config.load(write_config(tmp_path, SINCE + text))
+
+
+def test_the_shipped_config_loads():
+    cfg = config.load(Path(__file__).parents[3] / "config" / "triage.toml")
+    [repo] = cfg.repos
+    assert repo.slug == "gfx-rs/wgpu" and "gfx-rs/wgpu-native" in cfg.readable
+    assert {t.label for t in repo.tags if t.virtual} == {"impact: webgpu impls", "impact: native"}
+    assert repo.field_tag("webgpu.true").label == "impact: webgpu impls"
+    assert [r.login for r in cfg.reviewers if not r.write] == ["inner-daemons"]
+    assert cfg.is_reviewer("WUMPF") and not cfg.is_reviewer("someone")
+    assert (cfg.root / "config" / "guidance" / repo.guidance).is_file()
+
+
+def test_defaults_and_reviewers(tmp_path):
+    cfg = load(tmp_path, '[[reviewer]]\nlogin = "a"\n\n[[reviewer]]\nlogin = "b"\nwrite = false\n')
+    assert cfg.reviewers == [config.Reviewer("a"), config.Reviewer("b", write=False)]
+    assert set(cfg.defaults) == set(config.SETTINGS)
+    assert cfg.web.public_per_ip_per_minute == 60 and cfg.simulate_no_assignments
+
+
+@pytest.mark.parametrize(
+    "text,match",
+    [
+        ('[[reviewer]]\nlogin = "a"\n\n[[reviewer]]\nlogin = "A"\n', "same login"),
+        ('[[reviewer]]\nlogin = "a"\ntimezone = "Mars/Base"\n', "time zone"),
+        ('[[reviewer]]\nlogin = "a"\nlimit = -1\n', "limit"),
+    ],
+)
+def test_bad_reviewers(tmp_path, text, match):
+    with pytest.raises(SystemExit, match=match):
+        load(tmp_path, text)
+
+
+def test_defaults_need_each_known_key(tmp_path):
+    path = write_config(tmp_path, SINCE)
+    path.write_text(SINCE + TABLES.replace("wait_cap = 1\n", ""))
+    with pytest.raises(SystemExit, match="defaults"):
+        config.load(path)
+    path.write_text(SINCE + TABLES + "other = 1\n")
+    with pytest.raises(SystemExit, match="defaults"):
+        config.load(path)
+
+
+def test_field_tags(tmp_path):
+    repo = load(tmp_path, REPO + FIELD_TAGS).repos[0]
+    assert repo.free_tags == [] and repo.field_tag("type.bug").label == "type.bug"
+    for text in [
+        "",
+        FIELD_TAGS.replace('field = "webgpu.false"', 'field = "webgpu.true"'),
+        FIELD_TAGS.replace('field = "webgpu.false"', 'field = "webgpu.maybe"'),
+        FIELD_TAGS + '[[repo.tag]]\nlabel = "x"\nfield = "type.bug"\ndescription = "D"\n',
+    ]:
+        with pytest.raises(SystemExit, match="exactly one tag"):
+            load(tmp_path, REPO + text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[[repo.tag]]\nlabel = "firefox: triaged"\ndescription = "D"\n',
+        '[[repo.tag]]\nlabel = "Firefox: Triaged"\ndescription = "D"\n',
+        '[[repo.path_label]]\nlabel = "firefox: triaged"\npaths = ["**"]\n',
+    ],
+)
+def test_refuses_firefox_triaged(tmp_path, text):
+    with pytest.raises(SystemExit, match="firefox: triaged"):
+        load(tmp_path, REPO + FIELD_TAGS + text)

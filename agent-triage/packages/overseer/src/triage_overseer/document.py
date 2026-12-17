@@ -11,7 +11,7 @@ from triage_mcp import git
 from triage_mcp import github as mcp_github
 
 from . import github
-from .config import Repo
+from .config import Config, Repo
 
 # Limits, in characters.
 BODY_LIMIT = 6000
@@ -65,23 +65,23 @@ def file_class(repo: Repo, path: str) -> str:
     return "source"
 
 
-def who(repo: Repo, actor: dict | None, association: str | None) -> dict:
-    """Return `{author, role}`. `role` is `bot`, `maintainer`, `reviewer` or `other`."""
+def author_class(cfg: Config, repo: Repo, actor: dict | None) -> str:
+    """Return `maintainer`, `bot` or `contributor` for a GraphQL actor (DESIGN.md, "PR facts")."""
     login = mcp_github.login(actor)
-    if actor and (
-        actor.get("__typename") == "Bot" or login in repo.bots or login.endswith("[bot]")
-    ):
-        role = "bot"
-    elif association in ("MEMBER", "OWNER") or login in repo.extra_maintainers:
-        role = "maintainer"
-    elif association == "COLLABORATOR":
-        role = "reviewer"
-    else:
-        role = "other"
-    return {"author": login, "role": role}
+    if cfg.is_reviewer(login):
+        return "maintainer"
+    bots = {b.casefold() for b in repo.bots}
+    if (actor and actor.get("__typename") == "Bot") or login.casefold() in bots:
+        return "bot"
+    return "contributor"
 
 
-def conversation(repo: Repo, pr: dict) -> dict:
+def who(cfg: Config, repo: Repo, actor: dict | None) -> dict:
+    """Return `{author, author_class}` of a GraphQL actor."""
+    return {"author": mcp_github.login(actor), "author_class": author_class(cfg, repo, actor)}
+
+
+def conversation(cfg: Config, repo: Repo, pr: dict) -> dict:
     """Return the reviews, comments and inline threads of a PR, cut to the limits."""
     items = []
     minimized = 0
@@ -89,21 +89,21 @@ def conversation(repo: Repo, pr: dict) -> dict:
         if c["isMinimized"]:
             minimized += 1
             continue
-        w = who(repo, c["author"], c["authorAssociation"])
-        limit = BOT_LIMIT if w["role"] == "bot" else HUMAN_LIMIT
+        w = who(cfg, repo, c["author"])
+        limit = BOT_LIMIT if w["author_class"] == "bot" else HUMAN_LIMIT
         items.append({"kind": "comment", "at": c["createdAt"], **w, "body": clip(c["body"], limit)})
     for r in pr["reviews"]["nodes"]:
         # A COMMENTED review with no body only holds inline comments; the threads show them.
         if r["state"] == "PENDING" or (r["state"] == "COMMENTED" and not r["body"].strip()):
             continue
-        w = who(repo, r["author"], r["authorAssociation"])
+        w = who(cfg, repo, r["author"])
         items.append(
             {
                 "kind": "review",
                 "at": r["submittedAt"],
                 **w,
                 "state": r["state"],
-                "body": clip(r["body"], BOT_LIMIT if w["role"] == "bot" else HUMAN_LIMIT),
+                "body": clip(r["body"], BOT_LIMIT if w["author_class"] == "bot" else HUMAN_LIMIT),
             }
         )
     items.sort(key=lambda i: i["at"] or "")
@@ -129,7 +129,7 @@ def conversation(repo: Repo, pr: dict) -> dict:
                 "comments": [
                     {
                         "at": c["createdAt"],
-                        **who(repo, c["author"], c["authorAssociation"]),
+                        **who(cfg, repo, c["author"]),
                         "body": clip(c["body"], OPEN_THREAD_LIMIT),
                     }
                     for c in comments
@@ -319,6 +319,7 @@ def overlapping(number: int, changed: list[str], open_prs: list[dict]) -> list[d
 
 
 def build(
+    cfg: Config,
     repo: Repo,
     pr: dict,
     diff: dict,
@@ -339,7 +340,7 @@ def build(
             "repo": repo.slug,
             "number": pr["number"],
             "title": pr["title"],
-            **who(repo, pr["author"], pr["authorAssociation"]),
+            **who(cfg, repo, pr["author"]),
             "base_ref": pr["baseRefName"],
             "created_at": pr["createdAt"],
             "labels": [label["name"] for label in pr["labels"]["nodes"]],
@@ -354,7 +355,7 @@ def build(
         "trees": trees,
         "docs": docs,
         "body": clip(strip_template(pr["body"]), BODY_LIMIT),
-        "conversation": conversation(repo, pr),
+        "conversation": conversation(cfg, repo, pr),
         "diff": {
             "complete": diff["complete"],
             "files": diff["files"],

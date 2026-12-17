@@ -1,27 +1,8 @@
 import pytest
 
-from conftest import FakeClient
+from conftest import FIELD_TAGS, SINCE, FakeClient, write_config
 from triage_mcp.github import GraphQLError
 from triage_overseer import config, github
-
-SINCE = "2026-12-16T00:00:00Z"
-
-
-def test_ready_at():
-    pr = {"createdAt": "c", "timelineItems": {"nodes": []}}
-    assert github.ready_at(pr) == "c"
-    pr["timelineItems"]["nodes"] = [{"createdAt": "r1"}, {"createdAt": "r2"}]
-    assert github.ready_at(pr) == "r2"
-
-
-def node(number, ready, updated, draft=False):
-    return {
-        "number": number,
-        "isDraft": draft,
-        "createdAt": "2026-01-01T00:00:00Z",
-        "updatedAt": updated,
-        "timelineItems": {"nodes": [{"createdAt": ready}]},
-    }
 
 
 def page(nodes, more=True, cursor="c"):
@@ -29,50 +10,63 @@ def page(nodes, more=True, cursor="c"):
     return {"repository": {"pullRequests": {"pageInfo": info, "nodes": nodes}}}
 
 
-def test_ready_prs_pages_until_older_than_since():
-    client = FakeClient(
-        page(
-            [
-                node(9, "2026-12-17T00:00:00Z", "2026-12-18T00:00:00Z"),
-                node(8, "2026-12-17T00:00:00Z", "2026-12-18T00:00:00Z", draft=True),
-                node(3, "2026-12-15T00:00:00Z", "2026-12-17T00:00:00Z"),
-            ],
-            cursor="c1",
-        ),
-        page(
-            [
-                node(5, SINCE, "2026-12-16T01:00:00Z"),
-                node(4, "2026-12-01T00:00:00Z", "2026-12-15T00:00:00Z"),
-            ],
-            cursor="c2",
-        ),
-    )
-    assert github.ready_prs(client, "o/r", SINCE) == [5, 9]
+def test_open_prs_reads_each_page():
+    a = {"number": 1, "isDraft": False, "updatedAt": "u"}
+    b = {"number": 2, "isDraft": True, "updatedAt": "u"}
+    client = FakeClient(page([a], cursor="c1"), page([b], more=False))
+    assert github.open_prs(client, "o/r") == [a, b]
     assert [v["after"] for _, v in client.calls] == [None, "c1"]
-    client = FakeClient(page([], more=True))
-    assert github.ready_prs(client, "o/r", SINCE) == []
-    client = FakeClient(page([node(1, SINCE, SINCE)], more=False))
-    assert github.ready_prs(client, "o/r", SINCE) == [1]
 
 
-def test_ready_prs_with_a_since_in_another_zone(tmp_path):
-    (tmp_path / "triage.toml").write_text('since = "2026-12-16T01:00:00.5+01:00"\n')
-    since = config.load(tmp_path / "triage.toml").since
-    assert since == "2026-12-16T00:00:00Z"
-    client = FakeClient(page([node(1, "2026-12-16T00:30:00Z", "2026-12-16T00:30:00Z")], False))
-    assert github.ready_prs(client, "o/r", since) == [1]
+def test_pr_facts_reads_each_page_of_files():
+    def files(paths, more, cursor="c"):
+        nodes = [{"path": p, "additions": 1, "deletions": 0} for p in paths]
+        return {"pageInfo": {"hasNextPage": more, "endCursor": cursor}, "nodes": nodes}
+
+    def answer(pr):
+        return {"repository": {"pullRequest": pr}}
+
+    client = FakeClient(
+        answer({"number": 1, "files": files(["a"], True, "c1")}),
+        answer({"files": files(["b"], True, "c2")}),
+        answer({"files": files(["c"], False)}),
+    )
+    pr = github.pr_facts(client, "o/r", 1)
+    assert [f["path"] for f in pr["files"]["nodes"]] == ["a", "b", "c"]
+    assert [v.get("after") for _, v in client.calls] == [None, "c1", "c2"]
+    assert github.pr_facts(FakeClient(answer(None)), "o/r", 1) is None
+    assert github.pr_facts(FakeClient(answer({"files": None})), "o/r", 1) == {"files": None}
+
+
+def test_pr_state_merged_count_and_viewer():
+    def state(value):
+        return {"repository": {"pullRequest": value and {"state": value}}}
+
+    client = FakeClient(state("MERGED"), state("CLOSED"), state(None))
+    assert [github.pr_state(client, "o/r", 1) for _ in range(3)] == ["merged", "closed", "closed"]
+    client = FakeClient({"search": {"issueCount": 4}})
+    assert github.merged_count(client, "o/r", "alice") == 4
+    assert client.calls[0][1] == {"q": "repo:o/r is:pr is:merged author:alice"}
+    # A login goes into a search query, so it must be a plain login.
+    with pytest.raises(ValueError):
+        github.merged_count(FakeClient(), "o/r", "a repo:x/y")
+    assert github.viewer(FakeClient({"viewer": {"login": "bot"}})) == "bot"
+
+
+def test_since_in_another_zone(tmp_path):
+    path = write_config(tmp_path, 'since = "2026-12-16T01:00:00.5+01:00"\n')
+    assert config.load(path).since == "2026-12-16T00:00:00Z"
 
 
 @pytest.mark.parametrize("since", ["since = 2026-12-16", 'since = "2026-12-16T00:00:00"'])
 def test_since_needs_a_zone(tmp_path, since):
-    (tmp_path / "triage.toml").write_text(since + "\n")
     with pytest.raises(SystemExit, match="with a zone"):
-        config.load(tmp_path / "triage.toml")
+        config.load(write_config(tmp_path, since + "\n"))
 
 
 def test_since_can_be_a_toml_datetime(tmp_path):
-    (tmp_path / "triage.toml").write_text("since = 2026-12-16T01:00:00+01:00\n")
-    assert config.load(tmp_path / "triage.toml").since == "2026-12-16T00:00:00Z"
+    path = write_config(tmp_path, "since = 2026-12-16T01:00:00+01:00\n")
+    assert config.load(path).since == "2026-12-16T00:00:00Z"
 
 
 def test_add_labels():
@@ -147,10 +141,13 @@ def test_pull_request_reads_each_page_of_checks():
 
 @pytest.mark.parametrize("name", ["base", "head", "other"])
 def test_tree_names_are_unique(tmp_path, name):
-    (tmp_path / "triage.toml").write_text(f"""
-since = "2026-12-16T00:00:00Z"
+    path = write_config(
+        tmp_path,
+        SINCE
+        + f"""
 [[repo]]
 slug = "o/r"
+{FIELD_TAGS}
 [[repo.pin]]
 name = "other"
 slug = "o/p"
@@ -161,9 +158,10 @@ name = "{name}"
 slug = "o/p"
 package = "p"
 tag = "v{{version}}"
-""")
-    with pytest.raises(SystemExit):
-        config.load(tmp_path / "triage.toml")
+""",
+    )
+    with pytest.raises(SystemExit, match="a pin is named"):
+        config.load(path)
 
 
 @pytest.mark.parametrize(
@@ -180,8 +178,6 @@ tag = "v{{version}}"
     ],
 )
 def test_a_doc_needs_repo_and_ref_or_pdfs(tmp_path, doc):
-    (tmp_path / "triage.toml").write_text(
-        f'since = "2026-12-16T00:00:00Z"\n[[doc]]\nname = "d"\ndescription = "D"\n{doc}\n'
-    )
-    with pytest.raises(SystemExit):
-        config.load(tmp_path / "triage.toml")
+    path = write_config(tmp_path, f'{SINCE}[[doc]]\nname = "d"\ndescription = "D"\n{doc}\n')
+    with pytest.raises(SystemExit, match="doc d|same name"):
+        config.load(path)

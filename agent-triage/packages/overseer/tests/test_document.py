@@ -109,17 +109,16 @@ def test_build_diff_is_from_the_merge_base(work):
     assert diff["changed"] == ["pr.rs"] and diff["complete"]
 
 
-def comment(at, login="bob", association="NONE", body="b", minimized=False, typename="User"):
+def comment(at, login="bob", body="b", minimized=False, typename="User"):
     return {
         "author": {"login": login, "__typename": typename},
-        "authorAssociation": association,
         "body": body,
         "createdAt": at,
         "isMinimized": minimized,
     }
 
 
-def test_conversation_roles_limits_and_threads():
+def test_conversation_classes_limits_and_threads(cfg):
     pr = pr_node(
         comments={
             "totalCount": 6,
@@ -128,15 +127,14 @@ def test_conversation_roles_limits_and_threads():
                 comment("2", login="renovate", body="r" * 400),
                 comment("3", login="x[bot]", typename="Bot"),
                 comment("4", minimized=True),
-                comment("5", login="eve", association="CONTRIBUTOR"),
+                comment("5", login="EVE"),
             ],
         },
         reviews=connection(
             [
-                {"author": None, "authorAssociation": "NONE", "state": "COMMENTED",
-                 "body": " ", "submittedAt": "0"},
-                {"author": {"login": "carol"}, "authorAssociation": "COLLABORATOR",
-                 "state": "APPROVED", "body": "ok", "submittedAt": "6"},
+                {"author": None, "state": "COMMENTED", "body": " ", "submittedAt": "0"},
+                {"author": {"login": "carol"}, "state": "APPROVED", "body": "ok",
+                 "submittedAt": "6"},
             ]
         ),
         reviewThreads=connection(
@@ -149,14 +147,14 @@ def test_conversation_roles_limits_and_threads():
             ]
         ),
     )  # fmt: skip
-    conv = document.conversation(make_repo(), pr)
-    timeline = [(i["at"], i["author"], i["role"]) for i in conv["timeline"]]
+    conv = document.conversation(cfg, make_repo(), pr)
+    timeline = [(i["at"], i["author"], i["author_class"]) for i in conv["timeline"]]
     assert timeline == [
-        ("1", "bob", "other"),
+        ("1", "bob", "contributor"),
         ("2", "renovate", "bot"),
         ("3", "x[bot]", "bot"),
-        ("5", "eve", "maintainer"),
-        ("6", "carol", "reviewer"),
+        ("5", "EVE", "maintainer"),
+        ("6", "carol", "contributor"),
     ]
     assert conv["timeline"][0]["body"] == "h" * 2000 + "\n[... 1000 chars cut]"
     assert conv["timeline"][1]["body"] == "r" * 300 + "\n[... 100 chars cut]"
@@ -172,7 +170,7 @@ def test_conversation_roles_limits_and_threads():
     assert conv["omitted"] == {"minimized_comments": 1, "older_comments": 1}
 
 
-def test_conversation_cut_drops_the_oldest_first(monkeypatch):
+def test_conversation_cut_drops_the_oldest_first(cfg, monkeypatch):
     pr = pr_node(
         comments=connection([comment(str(i), body=str(i) * 200) for i in range(1, 4)]),
         reviewThreads=connection(
@@ -183,19 +181,30 @@ def test_conversation_cut_drops_the_oldest_first(monkeypatch):
             ]
         ),
     )  # fmt: skip
-    monkeypatch.setattr(document, "CONVERSATION_LIMIT", 750)
-    conv = document.conversation(make_repo(), pr)
+    monkeypatch.setattr(document, "CONVERSATION_LIMIT", 800)
+    conv = document.conversation(cfg, make_repo(), pr)
     assert [i["at"] for i in conv["timeline"]] == ["3"]
     assert conv["omitted"] == {"dropped_timeline_items": 2}
     monkeypatch.setattr(document, "CONVERSATION_LIMIT", 300)
-    conv = document.conversation(make_repo(), pr)
+    conv = document.conversation(cfg, make_repo(), pr)
     assert conv["timeline"] == []
     assert [c["at"] for c in conv["threads"][0]["comments"]] == ["9"]
     assert conv["omitted"] == {"dropped_timeline_items": 3, "dropped_thread_comments": 1}
     assert len(json.dumps(conv)) <= 300
 
 
-def test_build_shape():
+def test_author_class(cfg):
+    repo = make_repo()
+    # A reviewer is a maintainer, also as a bot account; case is ignored.
+    assert document.author_class(cfg, repo, {"login": "eve", "__typename": "Bot"}) == "maintainer"
+    assert document.author_class(cfg, repo, {"login": "dan", "__typename": "User"}) == "maintainer"
+    assert document.author_class(cfg, repo, {"login": "Renovate", "__typename": "User"}) == "bot"
+    assert document.author_class(cfg, repo, {"login": "x", "__typename": "Bot"}) == "bot"
+    assert document.author_class(cfg, repo, {"login": "x", "__typename": "User"}) == "contributor"
+    assert document.author_class(cfg, repo, None) == "contributor"
+
+
+def test_build_shape(cfg):
     omitted = [
         {"path": f"f{i}.rs", "class": "source", "add": 1, "del": 0, "why": "budget"}
         for i in range(60)
@@ -204,13 +213,13 @@ def test_build_shape():
     ci, overlap, trees = {"state": None}, [{"number": 2}], {"base": "o/r at the tip of trunk"}
     pr = pr_node(body="x" * 7000 + "<!-- help -->")
     docs = {"spec": "The spec."}
-    doc = document.build(make_repo(), pr, diff, ci, overlap, trees, docs)
+    doc = document.build(cfg, make_repo(), pr, diff, ci, overlap, trees, docs)
     assert doc["pr"] == {
         "repo": "o/r",
         "number": 1,
         "title": "Fix a typo",
         "author": "alice",
-        "role": "other",
+        "author_class": "contributor",
         "base_ref": "trunk",
         "created_at": "2026-12-16T01:00:00Z",
         "labels": ["docs"],
@@ -223,7 +232,7 @@ def test_build_shape():
     assert doc["diff"]["omitted"] == omitted[:50] and doc["diff"]["omitted_count"] == 60
     keys = {"pr", "overlapping_prs", "trees", "docs", "body", "conversation", "diff"}
     assert set(doc) == keys
-    assert document.build(make_repo(), pr_node(), diff, ci, [], {}, {})["body"] == "Fix."
+    assert document.build(cfg, make_repo(), pr_node(), diff, ci, [], {}, {})["body"] == "Fix."
 
 
 def run(name, conclusion="SUCCESS", status="COMPLETED", app="github-actions", job=1):

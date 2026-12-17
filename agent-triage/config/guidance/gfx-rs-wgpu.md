@@ -24,6 +24,12 @@ reaches is not a serious fix. Native-only paths are, for example, a native-only 
 ray queries, multiview) and a front end that takes no web input (SPIR-V, GLSL). The `serious_fix`
 reason names the problem that the diff fixes.
 
+## WebGPU implementations
+
+Firefox, Deno and Servo use `wgpu-core`, `wgpu-hal`, `wgpu-types` and `naga`; Deno also uses
+`deno_webgpu`. They do not use the `wgpu` crate. A change to one of these affects them, unless it
+changes only a native-only feature or a front end that takes no web input.
+
 ## Project rules
 
 - **Agent disclosure.** The PR template has an "LLM Use?" section and boxes that an agent adds.

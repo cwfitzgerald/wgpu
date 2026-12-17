@@ -20,11 +20,16 @@ def validate(raw, d=None, seen=frozenset()):
 
 def test_schema_enums():
     props = SCHEMA["properties"]
+    # Free tags only: the field values select the field tags.
     assert props["tags"]["items"]["properties"]["label"] == {"enum": ["bug", "docs"]}
     assert props["related"]["items"]["properties"]["repo"] == {"enum": READABLE}
+    assert props["type"]["properties"]["value"] == {"enum": ["bug", "enhancement"]}
+    assert props["webgpu"]["properties"]["confidence"] == {"enum": ["low", "medium", "high"]}
     assert "maxItems" not in props["tags"]
-    empty = output.schema(make_repo(tags=[]), READABLE)["properties"]["tags"]
+    fields = [t for t in make_repo().tags if t.field]
+    empty = output.schema(make_repo(tags=fields), READABLE)["properties"]["tags"]
     assert empty["maxItems"] == 0
+    assert list(props)[:4] == ["findings", "injection", "security", "related"]
 
 
 def test_validate_keeps_valid_output():
@@ -40,6 +45,10 @@ def test_validate_schema_errors():
     assert validate(output_value(tags=[{"label": "other", "reason": ""}]))[0] is None
     related = {"repo": "x/y", "number": 7, "relation": "fixes", "reason": ""}
     assert validate(output_value(related=[related]))[0] is None
+    assert (
+        validate(output_value(type={"value": "fix", "confidence": "high", "reason": ""}))[0] is None
+    )
+    assert validate(output_value(webgpu={"verdict": True, "reason": ""}))[0] is None
     assert validate(output_value(summary=""))[0] is None
     # A summary of only control and format characters is empty after the clean.
     assert validate(output_value(summary=" ‮\n")) == (None, ["summary: empty"], [])
@@ -55,6 +64,9 @@ def test_validate_cuts_texts_and_lists():
     raw = output_value(
         findings=[dict(finding) for _ in range(4)],
         injection={"verdict": False, "quote": "q" * 161},
+        security={"verdict": True, "reason": "s" * 161},
+        type={"value": "bug", "confidence": "low", "reason": "t" * 101},
+        webgpu={"verdict": True, "confidence": "low", "reason": "w" * 101},
         trivial={"verdict": False, "reason": "r" * 101},
         tags=[{"label": "bug", "reason": " line one\nline two "}],
         summary="s" * 141,
@@ -64,6 +76,8 @@ def test_validate_cuts_texts_and_lists():
     assert len(value["findings"]) == 3
     assert value["findings"][0]["text"] == "x" * 159 + "…"
     assert value["trivial"]["reason"] == "r" * 99 + "…"
+    assert value["security"]["reason"] == "s" * 159 + "…"
+    assert value["type"]["reason"] == "t" * 99 + "…"
     assert value["tags"][0]["reason"] == "line one line two"
     assert len(value["summary"]) == 140 and value["summary"].endswith("…")
     assert cuts == [
@@ -72,6 +86,9 @@ def test_validate_cuts_texts_and_lists():
         "finding",
         "finding",
         "quote",
+        "security",
+        "type.reason",
+        "webgpu.reason",
         "trivial.reason",
         "summary",
     ]
