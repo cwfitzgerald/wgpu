@@ -32,6 +32,18 @@ def test_defaults_and_reviewers(tmp_path):
     assert cfg.reviewers == [config.Reviewer("a"), config.Reviewer("b", write=False)]
     assert set(cfg.defaults) == set(config.SETTINGS)
     assert cfg.web.public_per_ip_per_minute == 60 and cfg.simulate_no_assignments
+    assert cfg.max_concurrent_runs == 2
+
+
+@pytest.mark.parametrize("value", ["0", "9", "true", "1.5"])
+def test_max_concurrent_runs_is_1_to_8(tmp_path, value):
+    with pytest.raises(SystemExit, match="max_concurrent_runs"):
+        load(tmp_path, f"max_concurrent_runs = {value}\n")
+
+
+@pytest.mark.parametrize("value", [1, 8])
+def test_max_concurrent_runs_takes_1_and_8(tmp_path, value):
+    assert load(tmp_path, f"max_concurrent_runs = {value}\n").max_concurrent_runs == value
 
 
 @pytest.mark.parametrize(

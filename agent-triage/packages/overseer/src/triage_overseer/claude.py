@@ -11,6 +11,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +41,9 @@ TOOLS = [
     "get_issue_or_pr",
 ]
 ALLOWED = {"StructuredOutput", *(f"mcp__{SERVER}__{t}" for t in TOOLS)}
+# Set to stop each process at once, such as at Ctrl-C. The processes are in their own session, so
+# SIGINT does not get to them.
+STOP = threading.Event()
 
 
 class ClaudeError(RuntimeError):
@@ -48,6 +52,10 @@ class ClaudeError(RuntimeError):
 
 class TaskError(ClaudeError):
     """The process failed on this input, such as by a timeout. The CLI itself works."""
+
+
+class Stopped(BaseException):
+    """`STOP` is set. Not an `Exception`, so that no run stores it as a failure."""
 
 
 @dataclass
@@ -161,7 +169,7 @@ def _stop(process: subprocess.Popen) -> None:
 def _events(process: subprocess.Popen, stderr: bytearray, timeout: float):
     """Yield the JSON events of the process, and keep the end of its stderr in `stderr`.
 
-    Raise `TaskError` at the timeout or the size limit.
+    Raise `TaskError` at the timeout or the size limit, and `Stopped` when `STOP` is set.
     """
     deadline = time.monotonic() + timeout
     buffer, total, exited = b"", 0, None
@@ -169,6 +177,8 @@ def _events(process: subprocess.Popen, stderr: bytearray, timeout: float):
         selector.register(process.stdout, selectors.EVENT_READ)
         selector.register(process.stderr, selectors.EVENT_READ)
         while selector.get_map():
+            if STOP.is_set():
+                raise Stopped
             if time.monotonic() >= deadline:
                 raise TaskError("Claude process timed out")
             if exited is None and process.poll() is not None:
@@ -221,8 +231,11 @@ def run(
     """Run one process on the user message `message` in an empty directory with the environment
     `ENV`.
 
-    Raise `ClaudeError` if the CLI fails, and `TaskError` if it fails only on this input.
+    Raise `ClaudeError` if the CLI fails, and `TaskError` if it fails only on this input. Raise
+    `Stopped` when `STOP` is set.
     """
+    if STOP.is_set():
+        raise Stopped
     seen, notes, stderr = {}, [], bytearray()
     env = {k: os.environ[k] for k in ENV if k in os.environ}
     with (

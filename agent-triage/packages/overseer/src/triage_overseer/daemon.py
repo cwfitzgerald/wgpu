@@ -1,12 +1,15 @@
 """The poll and the daemon loop. See DESIGN.md, "Processes" and "Runs"."""
 
+import contextlib
 import json
 import logging
 import sqlite3
 import time
+from collections.abc import Sequence
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 
-from . import facts, github, store, triage
+from . import claude, facts, github, store, triage
 from .config import Config
 
 log = logging.getLogger(__name__)
@@ -16,8 +19,11 @@ log = logging.getLogger(__name__)
 TRIGGER_RANK = {"first": 0, "retry": 1, "head": 2}
 # The triggers that the run budget limits and counts.
 BUDGETED = ("retry", "head")
-# The most runs of one daemon loop.
+# The most runs that one daemon loop hands out.
 BATCH_RUNS = 10
+# The longest time in seconds that `make_runs` blocks. Python runs the handler of a SIGINT that a
+# worker thread gets only in the main thread, and only when it wakes.
+TICK = 0.1
 
 
 def interrupt(db: sqlite3.Connection) -> None:
@@ -29,18 +35,29 @@ def interrupt(db: sqlite3.Connection) -> None:
         )
 
 
-def budget(db: sqlite3.Connection, cfg: Config, now: datetime) -> str | None:
+def budget(
+    db: sqlite3.Connection,
+    cfg: Config,
+    now: datetime,
+    handed: Sequence[str] = (),
+    last_id: int | None = None,
+) -> str | None:
     """Return the run counts if a count is at its limit, else None.
 
     Only runs with a trigger of `BUDGETED` count, less the runs that `store.is_outage` matches.
+    `handed` holds the start times (`store.ts`) of the budgeted runs that this poll handed out.
+    Rows with an id over `last_id` are of these runs, so they do not count again.
     """
+    day_start, hour_start = store.ts(now - timedelta(days=1)), store.ts(now - timedelta(hours=1))
     query = (
-        "SELECT status, error, started_at FROM run WHERE started_at >= ?"
+        "SELECT id, status, error, started_at FROM run WHERE started_at >= ?"
         f" AND trigger IN ({', '.join('?' * len(BUDGETED))})"
     )
-    rows = db.execute(query, (store.ts(now - timedelta(days=1)), *BUDGETED)).fetchall()
-    started = [r["started_at"] for r in rows if not store.is_outage(r)]
-    hour = sum(t >= store.ts(now - timedelta(hours=1)) for t in started)
+    rows = db.execute(query, (day_start, *BUDGETED)).fetchall()
+    old = [r for r in rows if last_id is None or r["id"] <= last_id]
+    started = [r["started_at"] for r in old if not store.is_outage(r)]
+    started += [t for t in handed if t >= day_start]
+    hour = sum(t >= hour_start for t in started)
     day = len(started)
     if hour < cfg.max_runs_per_hour and day < cfg.max_runs_per_day:
         return None
@@ -112,33 +129,91 @@ def make_runs(
 ) -> bool:
     """Steps 2 and 3 of a poll: with `apply`, apply the stored labels; then make the due runs.
 
-    Make at most `max_runs` runs, or no limit if None. Return True if it stopped at `max_runs`
-    and a due run remains.
+    Hand out at most `max_runs` runs, or no limit if None, with at most `cfg.max_concurrent_runs`
+    in flight. Return True if it stopped at `max_runs` and a due run remains. After an error that
+    is not `triage.Failed`, hand out no more runs, wait for the runs in flight, and raise the
+    error of this thread, else the first error of a run in hand-out order. An error of this thread
+    that is not an `Exception`, such as Ctrl-C, sets `claude.STOP`, which stops the runs in flight.
     """
+    claude.STOP.clear()
     if apply:
         apply_stored(db, cfg, client)
+    limit = cfg.max_concurrent_runs
     open_prs = {}
-    made = 0
-    for pr, trigger in due(db, cfg, store.now()):
-        # Due runs are in `TRIGGER_RANK` order, so each run after a budgeted run is budgeted too.
-        if trigger in BUDGETED and (counts := budget(db, cfg, store.now())):
-            log.info("run budget spent: %s", counts)
-            return False
-        if max_runs is not None and made >= max_runs:
-            return True
-        made += 1
-        slug, number = pr["repo"], pr["number"]
-        if slug not in open_prs:
-            open_prs[slug] = github.open_pr_files(client, slug)
+    # The rows with a higher id are of the runs of this call, which `budgeted` counts.
+    last_id = db.execute("SELECT coalesce(max(id), 0) FROM run").fetchone()[0]
+    made, budgeted, errors, running, more = 0, [], [], set(), False
+    # The hand-out index of each run, so that errors come in hand-out order.
+    order = {}
+    with ThreadPoolExecutor(limit, thread_name_prefix="run") as pool:
         try:
-            run_id = triage.run(
-                db, cfg, client, read_token, slug, number, trigger, apply, open_prs[slug]
-            )
+            for pr, trigger in due(db, cfg, store.now()):
+                # Wait for a free worker if all are busy; else only collect the finished runs.
+                new, running = _collect(running, limit - 1, order)
+                errors += new
+                if errors:
+                    break
+                # Due runs are in `TRIGGER_RANK` order, so each run after a budgeted run is budgeted
+                # too. The check is here, in this thread, so that the runs in flight count.
+                now = store.now()
+                if trigger in BUDGETED and (counts := budget(db, cfg, now, budgeted, last_id)):
+                    log.info("run budget spent: %s", counts)
+                    break
+                if max_runs is not None and made >= max_runs:
+                    more = True
+                    break
+                made += 1
+                if trigger in BUDGETED:
+                    budgeted.append(store.ts(now))
+                slug, number = pr["repo"], pr["number"]
+                if slug not in open_prs:
+                    open_prs[slug] = github.open_pr_files(client, slug)
+                args = (cfg, client, read_token, slug, number, trigger, apply, open_prs[slug])
+                future = pool.submit(_run_one, *args)
+                order[future] = made
+                running.add(future)
+            errors += _collect(running, 0, order)[0]
+        except BaseException as e:
+            if not isinstance(e, Exception):
+                claude.STOP.set()
+            errors.insert(0, e)
+            errors += _collect(running, 0, order)[0]
+    for e in errors[1:]:
+        if not isinstance(e, claude.Stopped):
+            log.error("another error while the runs stopped: %r", e)
+    if errors:
+        raise errors[0]
+    return more
+
+
+def _collect(running: set, keep: int, order: dict) -> tuple[list, set]:
+    """Wait until at most `keep` runs of `running` are in flight, in steps of `TICK`.
+
+    Return the errors of the finished runs in hand-out order (`order`), and the runs in flight.
+    """
+    done = set()
+    while True:
+        finished, running = wait(running, TICK if len(running) > keep else 0, FIRST_COMPLETED)
+        done |= finished
+        if len(running) <= keep:
+            errors = [f.exception() for f in sorted(done, key=order.get)]
+            return [e for e in errors if e is not None], running
+
+
+def _run_one(cfg, client, read_token, slug, number, trigger, apply, open_prs) -> None:
+    """Make one run in a worker thread, on its own database connection.
+
+    Log `triage.Failed`. Raise each other error. Raise `claude.Stopped` if `claude.STOP` is set.
+    """
+    if claude.STOP.is_set():
+        raise claude.Stopped
+    with contextlib.closing(store.connect(store.path(cfg))) as db:
+        try:
+            run_id = triage.run(db, cfg, client, read_token, slug, number, trigger, apply, open_prs)
         except triage.Failed as e:
             log.warning("run failed: %r", str(e))
-            continue
-        log.info("%s#%d: run %d (%s)", slug, number, run_id, trigger)
-    return False
+            return
+    log.info("%s#%d: run %d (%s)", slug, number, run_id, trigger)
 
 
 def daemon(

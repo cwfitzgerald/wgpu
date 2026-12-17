@@ -45,7 +45,7 @@ database: maintainers change them in the web UI, and the audit log keeps each ch
 | `[[repo.path_label]]`                  | Labels that a changed path adds. The model has no part in these.                       |
 | `impact` in `[[repo]]`                 | `"native"`: each PR of the repository is native, and the model gets no `webgpu` field. |
 | `[[reviewer]]`                         | The maintainers, write access and start time zone.                                     |
-| Top-level keys                         | The run budget, retries, model and effort.                                             |
+| Top-level keys                         | The run budget, the runs at one time, retries, model and effort.                       |
 | `[defaults]`                           | The start values of the settings.                                                      |
 | Web UI, `/settings`                    | The settings: the weights of the formula, `queue_limit`, the draw hour, the expiry.    |
 | Web UI, `/me`                          | Your own queue limit, time zone and pause.                                             |
@@ -93,8 +93,9 @@ uv run triage-web --port 8000                     # the web UI on 127.0.0.1
 `poll`, `daemon` and `triage` take `--apply` to add labels on GitHub. `--apply` refuses the token
 of a reviewer: use a bot account. Deployment of the web UI is not set up.
 
-The first poll makes a run for each open PR, about 150, and takes hours. The daemon does them 10 at
-a time, with the assigner steps between. It sleeps when no run is due, when the run budget stops the
+The first poll makes a run for each open PR, about 150, and takes hours. At most
+`max_concurrent_runs` (2) runs go at one time. The daemon does them in batches of 10, with the
+assigner steps between. It sleeps when no run is due, when the run budget stops the
 due runs, and after an error.
 
 | Variable                                           | Process  | Content                                                        |
@@ -107,6 +108,21 @@ due runs, and after an error.
 | `TRIAGE_OAUTH_CLIENT_ID`                           | web      | Replaces `web.github_client_id` of the config.                 |
 
 ### Local web UI
+
+```sh
+uv run triage-web --port 8000 --dev-login <your login>
+```
+
+Do not use `--dev-login` on a machine with other users or behind a reverse proxy: each request that
+reaches the port is a maintainer.
+
+Then open `http://127.0.0.1:8000/`. The login must be in `[[reviewer]]`. Dev login skips the OAuth
+App and the secrets, and logs in each request as that login. It answers only requests from
+loopback with a `Host` of `127.0.0.1`, `localhost` or `[::1]` and no proxy header. The pages show the PRs of
+`var/triage.sqlite`, so run `poll` first. The web process refuses to start if `GH_TOKEN`,
+`GITHUB_TOKEN` or `GH_READ_TOKEN` is set.
+
+To test the real login:
 
 1. Create a GitHub OAuth App (Settings, Developer settings, OAuth Apps) with the callback URL
    `http://127.0.0.1:8000/auth/callback`.
@@ -124,8 +140,9 @@ due runs, and after an error.
 3. Open `http://127.0.0.1:8000/`, the host of `TRIAGE_BASE_URL`: a session cookie of `localhost`
    does not go to `127.0.0.1`. The pages show the PRs of `var/triage.sqlite`, so run `poll` first.
 
-The session cookie is `Secure`. Chrome and Firefox keep it on `127.0.0.1` and `localhost` over
-http; Safari does not, so the login fails there.
+The session cookie of the real login is `Secure`. Chrome and Firefox keep it on `127.0.0.1` and
+`localhost` over http; Safari does not, so the login fails there. The dev login cookie is not
+`Secure`, so it works in Safari too.
 
 ## How priority and assignment work
 

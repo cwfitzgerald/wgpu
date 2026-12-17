@@ -1,6 +1,9 @@
 import json
 import logging
+import signal
 import sys
+import threading
+import time
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -15,9 +18,11 @@ from triage_overseer import claude, daemon, facts, github, store, triage
 def fakes(cfg, db, monkeypatch):
     """Fake the facts refresh, the open PR read and the run. Return the runs that `poll` made.
 
-    A run of a number in `fail` raises `Failed`, and of a number in `stop` a `ClaudeError`.
+    A run calls `hook` with its number first. A run of a number in `fail` raises `Failed`, and of
+    a number in `stop` a `ClaudeError`. The tests of the run order make one run at a time.
     """
-    made = SimpleNamespace(runs=[], reads=[], fail=set(), stop=set())
+    made = SimpleNamespace(runs=[], reads=[], fail=set(), stop=set(), hook=lambda number: None)
+    cfg.max_concurrent_runs = 1
     monkeypatch.setattr(facts, "refresh", lambda db, cfg, client, now: None)
     monkeypatch.setattr(store, "now", lambda: NOW)
 
@@ -27,6 +32,7 @@ def fakes(cfg, db, monkeypatch):
 
     def run(db, cfg, client, token, slug, number, trigger, apply, open_prs):
         made.runs.append((number, trigger, apply))
+        made.hook(number)
         error = "cli: ClaudeError: Not logged in" if number in made.stop else None
         add_run(db, number, status="failed", trigger=trigger, started=NOW, error=error)
         if number in made.fail:
@@ -145,6 +151,133 @@ def test_a_pr_that_breaks_the_cli_waits_after_max_failures(cfg, db, fakes):
         (1, "retry"),
         (2, "retry"),
     ]
+
+
+# The longest wait of a test thread. A broken build fails at it and does not hang.
+WAIT = 5
+
+
+@pytest.mark.parametrize("limit", [1, 2, 3])
+def test_runs_are_made_with_max_concurrent_runs_at_once(cfg, db, fakes, limit):
+    for n in range(1, 7):
+        add_pr(db, n)
+    cfg.max_concurrent_runs = limit
+    # Each run waits for `limit - 1` others, so the runs must overlap to finish.
+    barrier = threading.Barrier(limit, timeout=WAIT)
+    lock, active, high = threading.Lock(), [0], [0]
+
+    def hook(number):
+        with lock:
+            active[0] += 1
+            high[0] = max(high[0], active[0])
+        barrier.wait()
+        with lock:
+            active[0] -= 1
+
+    fakes.hook = hook
+    assert daemon.make_runs(db, cfg, None, "t", False, None) is False
+    assert sorted(r[0] for r in fakes.runs) == [1, 2, 3, 4, 5, 6]
+    assert high[0] == limit
+
+
+def test_the_budget_counts_runs_in_flight(cfg, db, fakes, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    for n in (1, 2):
+        add_pr(db, n)
+        add_run(db, n, status="failed", started=NOW - timedelta(days=2))
+    cfg.max_concurrent_runs, cfg.max_runs_per_hour = 2, 1
+    # The run of #1 has no row until the budget check of #2 is done.
+    checks, checked = [], threading.Event()
+    real_budget = daemon.budget
+
+    def budget(*args):
+        checks.append(counts := real_budget(*args))
+        if len(checks) == 2:
+            checked.set()
+        return counts
+
+    fakes.hook = lambda number: checked.wait(WAIT)
+    monkeypatch.setattr(daemon, "budget", budget)
+    assert daemon.make_runs(db, cfg, None, "t", False, None) is False
+    assert [r[:2] for r in fakes.runs] == [(1, "retry")]
+    assert "1 retry and head runs in the last hour (limit 1)" in caplog.text
+
+
+def test_a_stop_error_lets_the_runs_in_flight_finish(cfg, db, fakes, monkeypatch, caplog):
+    for n in (1, 2, 3):
+        add_pr(db, n)
+    cfg.max_concurrent_runs = 2
+    fakes.stop = {1}
+    futures, started, finished = [], threading.Event(), []
+
+    class Pool(daemon.ThreadPoolExecutor):
+        def submit(self, fn, *args):
+            futures.append(super().submit(fn, *args))
+            return futures[-1]
+
+    def hook(number):
+        if number == 1:
+            # #1 raises its stop error while #2 runs.
+            assert started.wait(WAIT)
+            return
+        started.set()
+        done = threading.Event()
+        futures[0].add_done_callback(lambda f: done.set())
+        assert done.wait(WAIT)
+        finished.append(number)
+        raise RateLimited("x")
+
+    fakes.hook = hook
+    monkeypatch.setattr(daemon, "ThreadPoolExecutor", Pool)
+    with pytest.raises(claude.ClaudeError, match="Not logged in"):
+        daemon.make_runs(db, cfg, None, "t", False, None)
+    # #2 finished after the stop, and #3 did not start.
+    assert sorted(r[0] for r in fakes.runs) == [1, 2] and finished == [2]
+    assert "another error while the runs stopped: RateLimited('x')" in caplog.text
+
+
+@pytest.mark.parametrize("prs", [2, 3])
+def test_ctrl_c_stops_the_runs_in_flight_at_once(cfg, db, monkeypatch, caplog, prs):
+    """Ctrl-C sets `claude.STOP`, and the runs in flight stop as `claude.run` does.
+
+    With 2 PRs, all runs are handed out at Ctrl-C; with 3, one waits.
+    """
+    for n in range(1, prs + 1):
+        add_pr(db, n)
+    cfg.max_concurrent_runs = 2
+    monkeypatch.setattr(claude, "STOP", threading.Event())
+    monkeypatch.setattr(github, "open_pr_files", lambda client, slug: [])
+    started = threading.Barrier(2, timeout=WAIT)
+
+    def run(db, cfg, client, token, slug, number, trigger, apply, open_prs):
+        add_run(db, number, status="running")
+        # The signal goes to a worker thread, as it can at Ctrl-C.
+        if started.wait() == 0:
+            signal.pthread_kill(threading.get_ident(), signal.SIGINT)
+        if claude.STOP.wait(WAIT):
+            raise claude.Stopped
+
+    monkeypatch.setattr(triage, "run", run)
+    start = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        daemon.make_runs(db, cfg, None, "t", False, None)
+    assert time.monotonic() - start < 1
+    rows = db.execute("SELECT number, status FROM run ORDER BY number")
+    assert [tuple(r) for r in rows] == [
+        (1, "running"),
+        (2, "running"),
+    ]
+    assert "another error" not in caplog.text
+    daemon.interrupt(db)
+    assert {r["error"] for r in db.execute("SELECT * FROM run")} == {store.INTERRUPTED}
+
+
+def test_max_runs_counts_the_runs_handed_out(cfg, db, fakes):
+    for n in range(1, 6):
+        add_pr(db, n)
+    cfg.max_concurrent_runs = 2
+    assert daemon.make_runs(db, cfg, None, "t", False, 3) is True
+    assert sorted(r[0] for r in fakes.runs) == [1, 2, 3]
 
 
 def test_apply_stored(cfg, db, fakes, monkeypatch):

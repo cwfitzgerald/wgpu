@@ -30,6 +30,8 @@ SETTINGS = (
     "wait_days",
     "wait_cap",
 )
+# The highest value of `Config.max_concurrent_runs`.
+MAX_CONCURRENT_RUNS = 8
 # A label that another tool owns. The overseer never adds it.
 FORBIDDEN_LABEL = "firefox: triaged"
 
@@ -138,7 +140,6 @@ class Web:
     base_url: str
     github_client_id: str
     session_hours: int = 12
-    draws_per_login_per_hour: int = 10
     login_per_ip_per_minute: int = 10
     public_per_ip_per_minute: int = 60
 
@@ -162,6 +163,8 @@ class Config:
     max_runs_per_hour: int = 10
     max_runs_per_day: int = 60
     max_failures: int = 3
+    max_concurrent_runs: int = 2
+    """The most model runs of a poll at one time, 1 to `MAX_CONCURRENT_RUNS`."""
     simulate_no_assignments: bool = True
 
     @property
@@ -267,8 +270,12 @@ def load(path: Path) -> Config:
         "max_runs_per_hour",
         "max_runs_per_day",
         "max_failures",
+        "max_concurrent_runs",
         "simulate_no_assignments",
     )
+    runs = raw.get("max_concurrent_runs")
+    if runs is not None and (type(runs) is not int or not 1 <= runs <= MAX_CONCURRENT_RUNS):
+        raise SystemExit(f"max_concurrent_runs must be an integer from 1 to {MAX_CONCURRENT_RUNS}")
     return Config(
         root=path.parent.parent.resolve(),
         repos=repos,
