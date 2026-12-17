@@ -2,6 +2,8 @@ import json
 import stat
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -172,6 +174,21 @@ def test_run_exit_code_and_timeout(fake_cli):
     fake_cli("import time; time.sleep(30)")
     with pytest.raises(claude.TaskError, match="timed out"):
         run(timeout=0.5)
+
+
+def test_stop_ends_the_process_at_once(fake_cli, monkeypatch):
+    monkeypatch.setattr(claude, "STOP", threading.Event())
+    calls = fake_cli("import time; time.sleep(30)")
+    timer = threading.Timer(0.05, claude.STOP.set)
+    timer.start()
+    start = time.monotonic()
+    with pytest.raises(claude.Stopped):
+        run()
+    assert time.monotonic() - start < 3 and len(calls) == 1
+    # With `STOP` set, no process starts.
+    with pytest.raises(claude.Stopped):
+        run()
+    assert len(calls) == 1
 
 
 def test_run_stops_a_child_that_holds_the_pipes(fake_cli, monkeypatch):

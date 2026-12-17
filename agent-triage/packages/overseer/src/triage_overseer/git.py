@@ -4,9 +4,15 @@ The tools do not get this module. Each command runs with the settings and enviro
 `triage_mcp.git.run`.
 """
 
+import contextlib
+import fcntl
+import signal
+import subprocess
 from pathlib import Path
 
 from triage_mcp.git import run
+
+from . import claude
 
 FETCH_FLAGS = ["--quiet", "--no-tags", "--no-write-fetch-head"]
 
@@ -15,12 +21,33 @@ def mirror(var: Path, slug: str) -> Path:
     return var / "git" / (slug.replace("/", "-") + ".git")
 
 
+@contextlib.contextmanager
+def locked(git_dir: Path):
+    """Hold the lock of the mirror `git_dir`: an `flock` of `<git_dir>.lock`.
+
+    Two fetches into one repository can fail on a ref lock. The lock holds across threads and
+    processes, as each call opens the file again. Reads of the mirror do not take it.
+    """
+    git_dir.parent.mkdir(parents=True, exist_ok=True)
+    with open(git_dir.with_name(git_dir.name + ".lock"), "w") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
 def fetch(git_dir: Path, url: str, specs: list[str]) -> None:
-    """Fetch `specs` from `url` into the bare mirror `git_dir`. Make the mirror if it is missing."""
+    """Fetch `specs` from `url` into the bare mirror `git_dir`. Make the mirror if it is missing.
+
+    The caller holds `locked(git_dir)`. Raise `claude.Stopped` if Ctrl-C stopped the fetch.
+    """
     if not git_dir.exists():
-        git_dir.parent.mkdir(parents=True, exist_ok=True)
         run(git_dir, "init", "-q", "--bare", str(git_dir))
-    run(git_dir, "fetch", *FETCH_FLAGS, url, *specs, timeout=3600)
+    try:
+        run(git_dir, "fetch", *FETCH_FLAGS, url, *specs, timeout=3600)
+    except subprocess.CalledProcessError as error:
+        # The fetch is in the process group of the overseer, so SIGINT gets to it too.
+        if claude.STOP.is_set() or error.returncode == -signal.SIGINT:
+            raise claude.Stopped from error
+        raise
 
 
 def fetch_pr(var: Path, slug: str, number: int, base_ref: str) -> Path:
@@ -30,7 +57,8 @@ def fetch_pr(var: Path, slug: str, number: int, base_ref: str) -> Path:
     """
     git_dir = mirror(var, slug)
     specs = [f"+refs/pull/{number}/head:refs/pr/{number}", f"+refs/heads/{base_ref}:refs/base"]
-    fetch(git_dir, f"https://github.com/{slug}.git", specs)
+    with locked(git_dir):
+        fetch(git_dir, f"https://github.com/{slug}.git", specs)
     return git_dir
 
 

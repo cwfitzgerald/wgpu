@@ -1,6 +1,8 @@
 import hashlib
 import json
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import httpx
@@ -135,7 +137,7 @@ def setup(cfg, db, work, monkeypatch):
         path = server_args[server_args.index("--trace") + 1]
         with open(path, "a") as f:
             f.writelines(json.dumps(t) + "\n" for t in trace)
-        if isinstance(result, Exception):
+        if isinstance(result, BaseException):
             raise result
         return result
 
@@ -357,6 +359,17 @@ def test_failures(cfg, db, setup, monkeypatch):
     assert rows[3]["head_sha"] == rows[0]["head_sha"]
 
 
+@pytest.mark.parametrize("error", [claude.Stopped, KeyboardInterrupt])
+def test_a_stop_leaves_the_run_running(cfg, db, setup, error):
+    """`daemon.interrupt` ends the run at the next start."""
+    answers, _, _ = setup
+    answers.append((TRACE, error()))
+    with pytest.raises(error):
+        run(db, cfg)
+    [row] = runs(db)
+    assert row["status"] == "running" and attempts(db, row["id"]) == []
+
+
 def http_error(status: int) -> httpx.HTTPStatusError:
     request = httpx.Request("POST", URL)
     return httpx.HTTPStatusError("x", request=request, response=httpx.Response(status))
@@ -470,6 +483,43 @@ def test_pins(cfg, work, monkeypatch):
         (wgpu, "https://github.com/gfx-rs/wgpu.git", ["+refs/tags/wgpu-v26.0.1:refs/pin/wgpu"]),
         (naga, "https://github.com/gfx-rs/naga.git", [f"+{SHA}:refs/pin/naga"]),
     ]
+
+
+def test_runs_never_write_one_mirror_at_once(cfg, work, monkeypatch):
+    (work / "Cargo.lock").write_text(lock(("wgpu", "26.0.1", REGISTRY)))
+    base = commit(work, "base")
+    repo = make_repo(pins=[Pin("wgpu", "gfx-rs/wgpu", "wgpu", "wgpu-v{version}")])
+    guard, active, overlaps = threading.Lock(), {}, []
+
+    def use(git_dir, *args):
+        """Hold the mirror for a few ms, and keep each use that overlaps another."""
+        with guard:
+            active[git_dir] = active.get(git_dir, 0) + 1
+            if active[git_dir] > 1:
+                overlaps.append(git_dir)
+        time.sleep(0.005)
+        with guard:
+            active[git_dir] -= 1
+        return "c" * 40
+
+    monkeypatch.setattr(git, "fetch", use)
+    monkeypatch.setattr(git, "resolve", use)
+    start = threading.Barrier(6, timeout=5)
+
+    def work_of(n):
+        start.wait()
+        # A pin of another repository and a PR of `gfx-rs/wgpu` use the same mirror.
+        if n % 2:
+            git.fetch_pr(cfg.var, "gfx-rs/wgpu", n, "trunk")
+        else:
+            triage.pins(cfg, repo, work / ".git", base)
+
+    threads = [threading.Thread(target=work_of, args=(n,)) for n in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sum(active.values()) == 0 and overlaps == []
 
 
 def test_pins_with_a_bad_version_or_a_failed_fetch_have_no_tree(cfg, work, monkeypatch):

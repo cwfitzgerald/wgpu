@@ -247,11 +247,14 @@ def pins(cfg: Config, repo: Repo, git_dir: Path, base: str) -> dict[str, tuple[T
         else:
             continue
         mirror = git.mirror(cfg.var, pin.slug)
-        try:
-            git.fetch(mirror, f"https://github.com/{pin.slug}.git", [spec])
-        except subprocess.SubprocessError:
-            continue
-        if commit := git.resolve(mirror, f"refs/pin/{pin.name}"):
+        # The lock covers the resolve: another run can fetch another commit into the same ref.
+        with git.locked(mirror):
+            try:
+                git.fetch(mirror, f"https://github.com/{pin.slug}.git", [spec])
+            except subprocess.SubprocessError:
+                continue
+            commit = git.resolve(mirror, f"refs/pin/{pin.name}")
+        if commit:
             text = f"{pin.slug} at {what}, which Cargo.lock of the base branch pins"
             out[pin.name] = (Tree(mirror, commit), text)
     return out

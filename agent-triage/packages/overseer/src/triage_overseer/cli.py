@@ -84,7 +84,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     sub.add_parser("docs", help="fetch each doc of config/triage.toml and write the doc store")
     args = p.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # The thread name tells the lines of two runs at once apart: `run_0`, `run_1`.
+    fmt = "%(asctime)s %(levelname)s %(threadName)s %(message)s"
+    logging.basicConfig(level=logging.INFO, format=fmt)
     cfg = config.load(config.find())
     if args.command == "docs":
         return docs.build(cfg)
