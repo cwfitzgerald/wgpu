@@ -73,13 +73,31 @@ def check(db: sqlite3.Connection, cfg, pr, s: dict, now: datetime) -> tuple:
     return None, entry
 
 
-def pool(db: sqlite3.Connection, cfg, now: datetime) -> list[dict]:
-    """The pool entries, sorted by `(repo, number)`."""
+def scan(db: sqlite3.Connection, cfg, now: datetime, reviewer: str | None = None) -> tuple:
+    """`(entries, excluded)` for the open non-draft PRs, each sorted by `(repo, number)`.
+
+    `entries` is the pool, less the PRs of `reviewer`. `excluded` holds `{"repo", "number",
+    "reason"}` for each other PR: the first pool rule that it fails, or `own PR`.
+    """
     s = settings(db)
     rows = db.execute(
         "SELECT * FROM pr WHERE state = 'open' AND draft = 0 ORDER BY repo, number"
     ).fetchall()
-    return [entry for pr in rows if (entry := check(db, cfg, pr, s, now)[1]) is not None]
+    entries, excluded = [], []
+    for pr in rows:
+        reason, entry = check(db, cfg, pr, s, now)
+        if reason is None and reviewer is not None and pr["author"].lower() == reviewer.lower():
+            reason = "own PR"
+        if reason is None:
+            entries.append(entry)
+        else:
+            excluded.append({"repo": pr["repo"], "number": pr["number"], "reason": reason})
+    return entries, excluded
+
+
+def pool(db: sqlite3.Connection, cfg, now: datetime) -> list[dict]:
+    """The pool entries, sorted by `(repo, number)`."""
+    return scan(db, cfg, now)[0]
 
 
 def pool_reason(db: sqlite3.Connection, cfg, repo: str, number: int, now: datetime) -> str | None:
@@ -94,7 +112,8 @@ def needs_look(db: sqlite3.Connection, cfg) -> list[dict]:
     """Open PRs whose classification has an injection verdict, or that failed too often.
 
     Each item has `repo`, `number`, `title`, `url`, `kind` (`injection` or `failures`), `run_id`
-    and `text`: the quote, or the error of the last failed run.
+    and `text`: the quote, or the error of the last failed run. A failed run counts if
+    `triage_overseer.store.is_failure` counts it.
     """
     out = []
     for pr in db.execute("SELECT * FROM pr WHERE state = 'open' ORDER BY repo, number"):
@@ -106,12 +125,9 @@ def needs_look(db: sqlite3.Connection, cfg) -> list[dict]:
                 text = injection["quote"]
                 out.append(item | {"kind": "injection", "run_id": run["id"], "text": text})
                 continue
-        on_head = db.execute(
-            "SELECT status, id, error FROM run WHERE repo = ? AND number = ? AND head_sha = ?"
-            " ORDER BY id",
-            (pr["repo"], pr["number"], pr["head_sha"]),
-        ).fetchall()
-        failed = [r for r in on_head if r["status"] == "failed"]
+        runs = store.runs(db, pr["repo"], pr["number"])
+        on_head = [r for r in runs if r["head_sha"] == pr["head_sha"]]
+        failed = [r for r in on_head if store.is_failure(r)]
         if len(failed) >= cfg.max_failures and not any(r["status"] == "ok" for r in on_head):
             last = failed[-1]
             out.append(item | {"kind": "failures", "run_id": last["id"], "text": last["error"]})

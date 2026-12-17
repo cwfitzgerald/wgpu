@@ -6,7 +6,7 @@ def reason(db, cfg, number, now):
 
 
 def test_an_open_classified_pr_is_in_the_pool(db, cfg, add_pr, add_run, now):
-    add_pr(2, ci="FAILURE", mergeable="CONFLICTING", author="renovate", author_class="bot")
+    add_pr(2, author="renovate", author_class="bot")
     add_run(2)
     add_pr(1)
     add_run(1, status="failed", head="old")
@@ -83,6 +83,10 @@ def test_needs_look(db, cfg, add_pr, add_run):
     add_run(4, injection=True)
     add_pr(5)
     add_run(5, status="failed")
+    add_pr(6)
+    for error in ("interrupted", "cli: exit 1", "cli: timeout"):
+        run = add_run(6, status="failed")
+        db.execute("UPDATE run SET error = ? WHERE id = ?", (error, run["id"]))
     assert assigner.needs_look(db, cfg) == [
         {
             "repo": "o/r",
