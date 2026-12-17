@@ -1,0 +1,118 @@
+"""The pool of PRs that a draw can give, and the "needs a human look" list."""
+
+import json
+import sqlite3
+from datetime import datetime
+
+from triage_overseer import store
+
+from .priority import priority
+from .tables import settings
+
+
+def rank(db: sqlite3.Connection, pr) -> int:
+    """The rank of a PR among the open non-draft PRs of its author in its repository, from 1.
+
+    The order is by `ready_at`, oldest first, then by number.
+    """
+    (before,) = db.execute(
+        "SELECT count(*) FROM pr WHERE repo = ? AND lower(author) = lower(?) AND state = 'open'"
+        " AND draft = 0 AND (ready_at < ? OR (ready_at = ? AND number < ?))",
+        (pr["repo"], pr["author"], pr["ready_at"], pr["ready_at"], pr["number"]),
+    ).fetchone()
+    return before + 1
+
+
+def waits_on_author(pr, cfg) -> str | None:
+    """Why the PR waits on its author, or None.
+
+    It waits if the newest review of a reviewer requests changes and no later request asks that
+    reviewer again.
+    """
+    reviews = json.loads(pr["reviews"])
+    requests = json.loads(pr["requests"])
+    for r in cfg.reviewers:
+        login = r.login.lower()
+        own = [x for x in reviews if x["by"].lower() == login]
+        if not own or own[-1]["state"] != "CHANGES_REQUESTED":
+            continue
+        at = own[-1]["at"]
+        if not any(q["reviewer"].lower() == login and q["at"] > at for q in requests):
+            return f"waits on its author: changes requested by {own[-1]['by']} at {at}"
+    return None
+
+
+def check(db: sqlite3.Connection, cfg, pr, s: dict, now: datetime) -> tuple:
+    """`(reason, None)` for the first pool rule that the PR fails, else `(None, entry)`."""
+    if pr["state"] != "open":
+        return f"PR is {pr['state']}", None
+    if pr["draft"]:
+        return "PR is a draft", None
+    run = store.classification(db, pr["repo"], pr["number"])
+    if run is None:
+        return "no ok run", None
+    if json.loads(run["output"])["injection"]["verdict"]:
+        return f"run {run['id']} has an injection verdict", None
+    held = db.execute(
+        "SELECT reviewer, state FROM assignment WHERE repo = ? AND number = ? AND state != 'ended'"
+        " ORDER BY id LIMIT 1",
+        (pr["repo"], pr["number"]),
+    ).fetchone()
+    if held:
+        return f"{held['state']} assignment of {held['reviewer']}", None
+    if not cfg.simulate_no_assignments:
+        assignees = json.loads(pr["assignees"])
+        if assignees:
+            return f"GitHub assignee {assignees[0]['login']}", None
+    reason = waits_on_author(pr, cfg)
+    if reason:
+        return reason, None
+    entry = priority(pr, run, s, now, rank(db, pr), cfg)
+    if entry["weight"] <= 0:
+        return "weight is 0", None
+    return None, entry
+
+
+def pool(db: sqlite3.Connection, cfg, now: datetime) -> list[dict]:
+    """The pool entries, sorted by `(repo, number)`."""
+    s = settings(db)
+    rows = db.execute(
+        "SELECT * FROM pr WHERE state = 'open' AND draft = 0 ORDER BY repo, number"
+    ).fetchall()
+    return [entry for pr in rows if (entry := check(db, cfg, pr, s, now)[1]) is not None]
+
+
+def pool_reason(db: sqlite3.Connection, cfg, repo: str, number: int, now: datetime) -> str | None:
+    """The first pool rule that the PR fails, as a short text, or None if it is in the pool."""
+    pr = db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (repo, number)).fetchone()
+    if pr is None:
+        return "no PR facts"
+    return check(db, cfg, pr, settings(db), now)[0]
+
+
+def needs_look(db: sqlite3.Connection, cfg) -> list[dict]:
+    """Open PRs whose classification has an injection verdict, or that failed too often.
+
+    Each item has `repo`, `number`, `title`, `url`, `kind` (`injection` or `failures`), `run_id`
+    and `text`: the quote, or the error of the last failed run.
+    """
+    out = []
+    for pr in db.execute("SELECT * FROM pr WHERE state = 'open' ORDER BY repo, number"):
+        item = {"repo": pr["repo"], "number": pr["number"], "title": pr["title"], "url": pr["url"]}
+        run = store.classification(db, pr["repo"], pr["number"])
+        if run is not None:
+            injection = json.loads(run["output"])["injection"]
+            if injection["verdict"]:
+                text = injection["quote"]
+                out.append(item | {"kind": "injection", "run_id": run["id"], "text": text})
+                continue
+        on_head = db.execute(
+            "SELECT status, id, error FROM run WHERE repo = ? AND number = ? AND head_sha = ?"
+            " ORDER BY id",
+            (pr["repo"], pr["number"], pr["head_sha"]),
+        ).fetchall()
+        failed = [r for r in on_head if r["status"] == "failed"]
+        if len(failed) >= cfg.max_failures and not any(r["status"] == "ok" for r in on_head):
+            last = failed[-1]
+            out.append(item | {"kind": "failures", "run_id": last["id"], "text": last["error"]})
+    return out

@@ -1,0 +1,157 @@
+"""The sync of the assignments with the PR facts."""
+
+import json
+import sqlite3
+from datetime import datetime, timedelta
+
+from triage_overseer import store
+
+from .pool import rank
+from .priority import priority
+from .tables import assignment, audit, config_reviewer, find_reviewer_row, settings
+
+ACTOR = "daemon"
+
+# End reasons that also end the partner of the assignment.
+PARTNER_ENDS = ("expired", "returned", "unassigned")
+
+
+def sync(db: sqlite3.Connection, cfg, now: datetime) -> None:
+    """Apply the sync rules 1 to 7 to the assignments, in one transaction."""
+    at = store.ts(now)
+    with store.write(db):
+        s = settings(db)
+        query = "SELECT id FROM assignment WHERE state != 'ended' ORDER BY id"
+        ids = [r[0] for r in db.execute(query)]
+        for assignment_id in ids:
+            _rules(db, assignment_id, s, now, at)
+        if not cfg.simulate_no_assignments:
+            _human_assignees(db, cfg, s, now, at)
+            _unassigned(db, at)
+
+
+def _pr(db, repo: str, number: int) -> sqlite3.Row | None:
+    return db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (repo, number)).fetchone()
+
+
+def _rules(db, assignment_id: int, s: dict, now: datetime, at: str) -> None:
+    """Rules 1 to 5 for one assignment. Each rule sees the changes of the rules before it."""
+    a = assignment(db, assignment_id)
+    pr = _pr(db, a["repo"], a["number"])
+    if a["state"] == "ended" or pr is None:
+        return
+    if pr["state"] in ("closed", "merged"):
+        _end(db, a, pr["state"], f"rule 1: PR is {pr['state']}", at)
+        return
+    if pr["draft"]:
+        _end(db, a, "draft", "rule 2: PR is a draft", at)
+        return
+    login = a["reviewer"].lower()
+    own = [x for x in json.loads(pr["reviews"]) if x["by"].lower() == login]
+    review_at = own[-1]["at"] if own else None
+    state, since = a["state"], a["active_since"]
+    if state == "active" and review_at and review_at > since:
+        state = "reviewed"
+        _change(db, a, {"state": state}, f"rule 3: review at {review_at}", at)
+    if state == "reviewed":
+        asks = [q for q in json.loads(pr["requests"]) if q["reviewer"].lower() == login]
+        after = review_at or since
+        if asks and asks[-1]["at"] > after:
+            state, since = "active", asks[-1]["at"]
+            reason = f"rule 4: review request at {since} after review at {after}"
+            _change(db, a, {"state": state, "active_since": since}, reason, at)
+    days = s["expire_days"]
+    if state == "active" and days > 0 and now - store.parse(since) > timedelta(days=days):
+        _end(db, a, "expired", f"rule 5: active since {since}, over {days} days", at)
+
+
+def _change(db, a: dict, new: dict, reason: str, at: str) -> None:
+    """Set columns of an assignment and write the audit row."""
+    old = {k: a[k] for k in new}
+    sets = ", ".join(f"{k} = ?" for k in new)
+    db.execute(f"UPDATE assignment SET {sets} WHERE id = ?", (*new.values(), a["id"]))
+    audit(db, at, ACTOR, "assignment", a["id"], old, new, reason)
+    a.update(new)
+
+
+def _end(db, a: dict, end_reason: str, reason: str, at: str) -> None:
+    """End an assignment, and its partner if the end reason is in `PARTNER_ENDS`."""
+    _change(db, a, {"state": "ended", "ended_at": at, "end_reason": end_reason}, reason, at)
+    if end_reason in PARTNER_ENDS and a["partner_id"] is not None:
+        partner = assignment(db, a["partner_id"])
+        if partner["state"] != "ended":
+            why = f"partner of assignment {a['id']}, which ended as {end_reason}"
+            _end(db, partner, "partner", why, at)
+
+
+def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
+    """Rule 6: a `human` assignment for each human assignee that is a reviewer of the config."""
+    rows = db.execute(
+        "SELECT * FROM pr WHERE state = 'open' AND draft = 0 ORDER BY repo, number"
+    ).fetchall()
+    for pr in rows:
+        for x in json.loads(pr["assignees"]):
+            r = config_reviewer(cfg, x["login"])
+            if not x["human"] or r is None:
+                continue
+            held = db.execute(
+                "SELECT 1 FROM assignment WHERE repo = ? AND number = ? AND lower(reviewer) ="
+                " lower(?) AND state != 'ended'",
+                (pr["repo"], pr["number"], r.login),
+            ).fetchone()
+            if held:
+                continue
+            new_id = db.execute(
+                "INSERT INTO assignment (repo, number, reviewer, source, state, created_at,"
+                " active_since) VALUES (?, ?, ?, 'human', 'active', ?, ?)",
+                (pr["repo"], pr["number"], r.login, at, at),
+            ).lastrowid
+            reason = f"rule 6: GitHub assignee, set by {x['by']} at {x['at']}"
+            audit(db, at, ACTOR, "assignment", new_id, None, assignment(db, new_id), reason)
+            _return_over_limit(db, cfg, r.login, new_id, s, now, at)
+
+
+def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str) -> None:
+    """Rule 6: end active `draw` and `co` assignments of an over-limit reviewer as `returned`.
+
+    The lowest current weight goes first; ties by the newest assignment.
+    """
+    limit = find_reviewer_row(db, login)["queue_limit"]
+    active = db.execute(
+        "SELECT * FROM assignment WHERE lower(reviewer) = lower(?) AND state = 'active'", (login,)
+    ).fetchall()
+    over = len(active) - limit
+    if over <= 0:
+        return
+    bot = [a for a in active if a["source"] != "human"]
+    weighed = [(_weight(db, cfg, a, s, now), -a["id"], a["id"]) for a in bot]
+    for weight, _, assignment_id in sorted(weighed)[:over]:
+        reason = (
+            f"rule 6: {login} is over the limit {limit} after human assignment {human_id};"
+            f" lowest current weight {weight:.4g}"
+        )
+        _end(db, assignment(db, assignment_id), "returned", reason, at)
+
+
+def _weight(db, cfg, a, s: dict, now: datetime) -> float:
+    """The current weight of the PR of an assignment, or 0 if it has no `ok` run."""
+    pr = _pr(db, a["repo"], a["number"])
+    run = store.classification(db, a["repo"], a["number"])
+    if pr is None or run is None:
+        return 0
+    return priority(pr, run, s, now, rank(db, pr), cfg)["weight"]
+
+
+def _unassigned(db, at: str) -> None:
+    """Rule 7: end each `human` assignment whose reviewer is no longer an assignee of the PR."""
+    rows = db.execute(
+        "SELECT * FROM assignment WHERE source = 'human' AND state != 'ended' ORDER BY id"
+    ).fetchall()
+    for a in rows:
+        pr = _pr(db, a["repo"], a["number"])
+        if pr is None:
+            continue
+        logins = {x["login"].lower() for x in json.loads(pr["assignees"])}
+        if a["reviewer"].lower() not in logins:
+            reason = f"rule 7: {a['reviewer']} is not an assignee of the PR"
+            _end(db, dict(a), "unassigned", reason, at)
