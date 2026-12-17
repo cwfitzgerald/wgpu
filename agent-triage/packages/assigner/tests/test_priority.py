@@ -1,0 +1,97 @@
+import pytest
+
+import triage_assigner as assigner
+
+
+def entry(db, cfg, pr, run, now):
+    return assigner.priority(pr, run, assigner.settings(db), now, assigner.rank(db, pr), cfg)
+
+
+def test_factors_with_the_default_settings(db, cfg, add_pr, add_run, now):
+    pr = add_pr(1)
+    e = entry(db, cfg, pr, add_run(1), now)
+    assert e["factors"] == {"tier": 4, "size": 0.5, "author": 0.75, "concurrency": 1, "wait": 1.5}
+    assert e["weight"] == pytest.approx(4 * 0.5 * 0.75 * 1.5)
+    assert e["inputs"] == {
+        "author_class": "contributor",
+        "author_merged": 3,
+        "size": 400,
+        "rank": 1,
+        "ready_at": "2026-12-10T12:00:00Z",
+        "days": 7.0,
+        "type": "bug",
+        "type_source": "model",
+        "impact": "webgpu",
+        "impact_source": "model",
+        "disagrees": False,
+    }
+    assert (e["repo"], e["number"], e["author"], e["run_id"]) == ("o/r", 1, "carol", 1)
+
+
+def test_tiers(db, cfg, add_pr, add_run, now):
+    pr = add_pr(1)
+    cases = {
+        ("bug", True): 4,
+        ("enhancement", True): 3,
+        ("bug", False): 2,
+        ("enhancement", False): 1,
+    }
+    for (kind, webgpu), tier in cases.items():
+        run = add_run(1, type=kind, webgpu=webgpu)
+        assert entry(db, cfg, pr, run, now)["factors"]["tier"] == tier
+    maintainer = add_pr(2, author="alice", author_class="maintainer", author_merged=0)
+    run = add_run(2, type="enhancement", webgpu=False)
+    e = entry(db, cfg, maintainer, run, now)
+    assert e["factors"]["tier"] == 5
+    assert e["factors"]["author"] == 1
+
+
+def test_author_concurrency_and_wait(db, cfg, add_pr, add_run, now):
+    new = add_pr(1, author_merged=0, ready_at="2026-12-17T12:00:00Z")
+    run = add_run(1)
+    e = entry(db, cfg, new, run, now)
+    assert e["factors"]["author"] == 0.5
+    assert e["factors"]["wait"] == 1
+    assert e["inputs"]["rank"] == 1
+    old = add_pr(2, ready_at="2026-10-01T00:00:00Z")
+    add_pr(3, ready_at="2026-10-01T00:00:00Z")
+    add_pr(4, ready_at="2026-10-01T00:00:00Z", draft=1)
+    add_pr(5, ready_at="2026-10-01T00:00:00Z", author="CAROL")
+    assert entry(db, cfg, old, run, now)["factors"]["wait"] == 3
+    # Rank by ready time, then number; the draft does not count; the case of the login does not.
+    e = entry(db, cfg, new, run, now)
+    assert e["inputs"]["rank"] == 4
+    assert e["factors"]["concurrency"] == pytest.approx(1 / (1 + 3 / 2))
+    bot = add_pr(6, author="renovate", author_class="bot", author_merged=None, size=1200)
+    e = entry(db, cfg, bot, run, now)
+    assert (e["factors"]["author"], e["factors"]["concurrency"], e["factors"]["tier"]) == (1, 1, 4)
+    assert e["factors"]["size"] == 0.25
+
+
+def test_human_label_wins_and_disagrees(db, cfg, add_pr, add_run, now):
+    labels = [
+        {"name": "type: enhancement", "by": "alice", "human": True},
+        {"name": "impact: webgpu impls", "by": "bot", "human": False},
+    ]
+    pr = add_pr(1, labels=labels)
+    e = entry(db, cfg, pr, add_run(1, type="bug", webgpu=False), now)
+    i = e["inputs"]
+    assert (i["type"], i["type_source"], i["impact"], i["impact_source"]) == (
+        "enhancement",
+        "human",
+        "native",
+        "model",
+    )
+    assert i["disagrees"] is True
+    assert e["factors"]["tier"] == 1
+    agree = add_pr(2, labels=labels[:1])
+    assert (
+        entry(db, cfg, agree, add_run(2, type="enhancement"), now)["inputs"]["disagrees"] is False
+    )
+
+
+def test_both_labels_of_a_field(db, cfg, add_pr, add_run, now):
+    names = ["type: bug", "type: enhancement", "impact: native", "impact: webgpu impls"]
+    pr = add_pr(1, labels=[{"name": n, "by": "alice", "human": True} for n in names])
+    i = entry(db, cfg, pr, add_run(1, type="enhancement", webgpu=False), now)["inputs"]
+    assert (i["type"], i["impact"], i["disagrees"]) == ("bug", "webgpu", True)

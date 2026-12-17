@@ -1,0 +1,179 @@
+import json
+from collections import Counter
+from datetime import UTC, datetime
+
+import pytest
+
+import triage_assigner as assigner
+from triage_assigner.draw import choose
+
+
+def row(db, draw_id):
+    return db.execute("SELECT * FROM draw WHERE id = ?", (draw_id,)).fetchone()
+
+
+def prs(add_pr, add_run, numbers, **over):
+    for n in numbers:
+        add_pr(n, **over)
+        add_run(n)
+
+
+def test_picks_follow_the_weights():
+    entries = [
+        {"repo": "o/r", "number": n, "author": "x", "weight": w}
+        for n, w in [(1, 1), (2, 2), (3, 5)]
+    ]
+    runs = 4000
+    first = Counter(choose(entries, seed, 1, True, {})[1][0]["number"] for seed in range(runs))
+    for number, share in [(1, 1 / 8), (2, 2 / 8), (3, 5 / 8)]:
+        assert first[number] / runs == pytest.approx(share, abs=0.03)
+    # Without replacement: after 3, 1 and 2 share the second place as 1 to 2.
+    second = Counter()
+    for seed in range(runs):
+        picks = choose(entries, seed, 2, True, {})[1]
+        if picks[0]["number"] == 3:
+            second[picks[1]["number"]] += 1
+    assert second[1] / second.total() == pytest.approx(1 / 3, abs=0.04)
+
+
+def test_fill_takes_free_slots_without_replacement(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, range(1, 6))
+    first = row(db, assigner.draw(db, cfg, "Alice", "fill", "alice", now, seed=1))
+    assert (first["reviewer"], first["kind"], first["wanted"], first["local_date"]) == (
+        "alice",
+        "fill",
+        3,
+        None,
+    )
+    picked = {p["number"] for p in json.loads(first["picks"])}
+    assert len(picked) == 3
+    assert len(json.loads(first["pool"])) == 5
+    queue = assigner.queue(db, "alice")
+    assert [(a["number"], a["source"], a["state"]) for a in queue] == [
+        (p["number"], "draw", "active") for p in json.loads(first["picks"])
+    ]
+    # The queue is full, so a fill draw wants none; the picked PRs left the pool.
+    assert row(db, assigner.draw(db, cfg, "alice", "fill", "alice", now))["wanted"] == 0
+    other = row(db, assigner.draw(db, cfg, "Bob", "fill", "Bob", now))
+    assert {e["number"] for e in json.loads(other["pool"])} == {1, 2, 3, 4, 5} - picked
+    assert len(json.loads(other["picks"])) == 2
+
+
+def test_one_more_also_over_the_limit(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, range(1, 4))
+    assigner.set_reviewer(db, cfg, "alice", queue_limit=0, timezone="UTC", paused=True, actor="a")
+    one = row(db, assigner.draw(db, cfg, "alice", "one_more", "alice", now))
+    assert (one["wanted"], len(json.loads(one["picks"]))) == (1, 1)
+    assert assigner.reviewers(db, cfg)[0]["free"] == -1
+    assert row(db, assigner.draw(db, cfg, "alice", "fill", "alice", now))["wanted"] == 0
+
+
+def test_scheduled_wants_the_free_slots(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, range(1, 3))
+    d = row(db, assigner.draw(db, cfg, "Bob", "scheduled", "daemon", now))
+    assert (d["wanted"], d["local_date"], len(json.loads(d["picks"]))) == (3, "2026-12-17", 2)
+
+
+def test_never_the_authors_own_pr(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, [1, 2], author="ALICE", author_class="maintainer")
+    prs(add_pr, add_run, [3])
+    for seed in range(20):
+        d = row(db, assigner.draw(db, cfg, "alice", "one_more", "alice", now, seed=seed))
+        assert [e["number"] for e in json.loads(d["pool"])] in ([3], [])
+        db.execute("DELETE FROM assignment")
+    assert assigner.queue(db, "alice") == []
+
+
+def test_co_reviewer(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, [1, 2, 3])
+    d = row(db, assigner.draw(db, cfg, "dan", "fill", "dan", now, seed=5))
+    assert json.loads(d["write_free"]) == {"alice": 3, "Bob": 3}
+    # Most free slots, ties by login with case ignored.
+    assert [p["co_reviewer"] for p in json.loads(d["picks"])] == ["alice", "Bob", "alice"]
+    rows = db.execute("SELECT * FROM assignment ORDER BY id").fetchall()
+    assert [(a["reviewer"], a["source"]) for a in rows] == [
+        ("dan", "draw"),
+        ("alice", "co"),
+        ("dan", "draw"),
+        ("Bob", "co"),
+        ("dan", "draw"),
+        ("alice", "co"),
+    ]
+    for main, co in zip(rows[::2], rows[1::2], strict=True):
+        assert (main["partner_id"], co["partner_id"]) == (co["id"], main["id"])
+        assert main["weight"] == co["weight"] is not None
+    reasons = [
+        a["reason"] for a in db.execute("SELECT reason FROM audit WHERE kind = 'assignment'")
+    ]
+    assert reasons[0].startswith(f"draw {d['id']} (fill): key ")
+    assert reasons[1].startswith(f"draw {d['id']} (fill): co-reviewer of assignment 1, as dan")
+    assert [r["free"] for r in assigner.reviewers(db, cfg)] == [1, 2, 0]
+
+
+def test_co_reviewer_skips(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, [1], author="alice", author_class="maintainer")
+    prs(add_pr, add_run, [2])
+    assigner.set_reviewer(db, cfg, "Bob", queue_limit=3, timezone="UTC", paused=True, actor="a")
+    assigner.set_reviewer(db, cfg, "alice", queue_limit=1, timezone="UTC", paused=False, actor="a")
+    d = row(db, assigner.draw(db, cfg, "dan", "fill", "dan", now, seed=3))
+    assert json.loads(d["write_free"]) == {"alice": 1}
+    assert json.loads(d["picks"]) == [{"repo": "o/r", "number": 2, "co_reviewer": "alice"}]
+    assert json.loads(d["skips"]) == [
+        {"repo": "o/r", "number": 1, "reason": "no free write reviewer"}
+    ]
+
+
+def test_replay_gives_the_same_picks(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, range(1, 9))
+    prs(add_pr, add_run, [9, 10], author="Bob", author_class="maintainer")
+    assigner.set_reviewer(db, cfg, "alice", queue_limit=1, timezone="UTC", paused=False, actor="a")
+    assigner.set_reviewer(db, cfg, "dan", queue_limit=6, timezone="UTC", paused=False, actor="a")
+    co = row(db, assigner.draw(db, cfg, "dan", "fill", "dan", now))
+    assert json.loads(co["skips"])
+    write = row(db, assigner.draw(db, cfg, "Bob", "fill", "Bob", now))
+    for d in (co, write):
+        assert d["seed"] >= 0
+        assert assigner.replay(d) == (json.loads(d["picks"]), json.loads(d["skips"]))
+        for e in json.loads(d["pool"]):
+            assert set(e) == {
+                "repo",
+                "number",
+                "author",
+                "run_id",
+                "weight",
+                "factors",
+                "inputs",
+                "key",
+            }
+
+
+def test_draw_refuses_and_rolls_back(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, [1])
+    with pytest.raises(ValueError):
+        assigner.draw(db, cfg, "zed", "fill", "zed", now)
+    with pytest.raises(ValueError):
+        assigner.draw(db, cfg, "alice", "more", "alice", now)
+    assigner.draw(db, cfg, "alice", "scheduled", "daemon", now)
+    with pytest.raises(Exception, match="UNIQUE"):
+        assigner.draw(db, cfg, "alice", "scheduled", "daemon", now)
+    assert db.execute("SELECT count(*) FROM draw").fetchone()[0] == 1
+    assert db.execute("SELECT count(*) FROM assignment").fetchone()[0] == 1
+    assert not db.in_transaction
+
+
+def test_scheduled_draws_once_per_local_date(db, cfg):
+    at = datetime(2026, 12, 17, 2, tzinfo=UTC)
+    # alice (UTC) is at 02:00, Bob (Tokyo) at 11:00, dan (New York) at 21:00 of 2026-12-16.
+    ids = assigner.scheduled_draws(db, cfg, at)
+    assert [(row(db, i)["reviewer"], row(db, i)["local_date"]) for i in ids] == [
+        ("Bob", "2026-12-17"),
+        ("dan", "2026-12-16"),
+    ]
+    assert assigner.scheduled_draws(db, cfg, at) == []
+    later = datetime(2026, 12, 17, 3, tzinfo=UTC)
+    ids = assigner.scheduled_draws(db, cfg, later)
+    assert [(row(db, i)["reviewer"], row(db, i)["actor"]) for i in ids] == [("alice", "daemon")]
+    assigner.set_reviewer(
+        db, cfg, "dan", queue_limit=3, timezone="America/New_York", paused=True, actor="a"
+    )
+    assert assigner.scheduled_draws(db, cfg, datetime(2026, 12, 18, 12, tzinfo=UTC)) == [4, 5]
