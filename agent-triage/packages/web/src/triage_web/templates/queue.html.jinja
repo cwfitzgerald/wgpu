@@ -1,0 +1,36 @@
+{% extends "base.html.jinja" %}
+{% from "macros.html.jinja" import pr_link %}
+{% block title %}My queue{% endblock %}
+{% block main %}
+<h1>My queue</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<dl>
+<dt>Limit</dt><dd>{{ me.queue_limit }}</dd>
+<dt>Active</dt><dd>{{ me.active }}</dd>
+<dt>Free</dt><dd>{{ me.free }}</dd>
+<dt>Paused</dt><dd>{{ "yes" if me.paused else "no" }}</dd>
+<dt>Write access</dt><dd>{{ "yes" if me.write else "no: each pick gets a co-reviewer with write access" }}</dd>
+</dl>
+<form method="post" action="/queue/one-more">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<button type="submit">One more</button>
+</form>
+<form method="post" action="/queue/fill">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<button type="submit">Fill my queue</button>
+</form>
+<p>"One more" draws 1 PR, also at or over the limit. "Fill my queue" draws one PR for each free slot.</p>
+<table>
+<tr><th>PR</th><th>State</th><th>Source</th><th>Draw</th><th>Active since</th><th>Weight</th></tr>
+{% for a in items %}
+<tr>
+<td>{{ pr_link(a.repo, a.number, a.title) }}</td>
+<td>{{ a.state }}</td>
+<td>{{ a.source }}</td>
+<td>{% if a.draw_id %}<a href="/draws/{{ a.draw_id }}">{{ a.draw_id }}</a>{% endif %}</td>
+<td>{{ a.active_since }}</td>
+<td>{{ a.weight | num }}</td>
+</tr>
+{% endfor %}
+</table>
+{% endblock %}

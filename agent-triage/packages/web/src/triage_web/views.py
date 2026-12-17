@@ -1,0 +1,233 @@
+"""The data of each page, read from the database with plain SQL and `triage_assigner`.
+
+`public_pr` makes the only view of a PR that a public page gets. Each other function here is for
+maintainer pages, and its result can hold private model text.
+"""
+
+import json
+import re
+import sqlite3
+from datetime import datetime
+
+import triage_assigner as assigner
+from triage_overseer import store
+from triage_overseer.config import Config
+
+TYPES = ("bug", "enhancement")
+IMPACTS = ("webgpu", "native")
+SOURCES = ("human", "model")
+AUTHOR_CLASSES = ("maintainer", "contributor", "bot")
+FACTORS = ("tier", "size", "author", "concurrency", "wait")
+SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+# The most rows that a list page shows.
+LIMIT = 500
+
+
+def github_url(repo: str, number: int) -> str | None:
+    """The GitHub page of a PR, made from the slug and the number only."""
+    if not SLUG.fullmatch(repo):
+        return None
+    return f"https://github.com/{repo}/pull/{int(number)}"
+
+
+def _enum(value, allowed: tuple) -> str:
+    return value if value in allowed else "unknown"
+
+
+def _free_tags(cfg: Config, repo: str) -> set[str]:
+    """The labels of the free tags of a repository of the config."""
+    found = next((r for r in cfg.repos if r.slug == repo), None)
+    return {t.label for t in found.free_tags} if found else set()
+
+
+def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg: Config) -> dict:
+    """The public view of a PR: GitHub facts and fixed values only, copied into a new dict.
+
+    It holds no model text. A PR with no `ok` run, or whose run has an injection verdict, gets the
+    facts only.
+    """
+    view = {
+        "repo": str(pr["repo"]),
+        "number": int(pr["number"]),
+        "title": str(pr["title"]),
+        "author": str(pr["author"]),
+        "classified": False,
+    }
+    if run is None or entry is None:
+        return view
+    output = json.loads(run["output"])
+    if output["injection"]["verdict"] is not False:
+        return view
+    free = _free_tags(cfg, view["repo"])
+    tags = {t.get("label") for t in output.get("tags", []) if isinstance(t, dict)}
+    inputs = entry["inputs"]
+    merged = inputs["author_merged"]
+    view.update(
+        {
+            "classified": True,
+            "type": _enum(inputs["type"], TYPES),
+            "type_source": _enum(inputs["type_source"], SOURCES),
+            "impact": _enum(inputs["impact"], IMPACTS),
+            "impact_source": _enum(inputs["impact_source"], SOURCES),
+            "disagrees": inputs["disagrees"] is True,
+            "tags": sorted(label for label in tags if label in free),
+            "weight": float(entry["weight"]),
+            "factors": {k: float(entry["factors"][k]) for k in FACTORS},
+            "inputs": {
+                "author_class": _enum(inputs["author_class"], AUTHOR_CLASSES),
+                "author_merged": None if merged is None else int(merged),
+                "size": int(inputs["size"]),
+                "rank": int(inputs["rank"]),
+                "ready_at": store.ts(store.parse(inputs["ready_at"])),
+                "days": float(inputs["days"]),
+            },
+        }
+    )
+    return view
+
+
+def weigh(db, cfg: Config, pr, settings: dict, now: datetime) -> tuple:
+    """`(run, entry)`: the classification of a PR and its priority, or `(None, None)`."""
+    run = store.classification(db, pr["repo"], pr["number"])
+    if run is None:
+        return None, None
+    return run, assigner.priority(pr, run, settings, now, assigner.rank(db, pr), cfg)
+
+
+def find_pr(db, repo: str, number: int) -> sqlite3.Row | None:
+    return db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (repo, number)).fetchone()
+
+
+def _open_prs(db) -> list[sqlite3.Row]:
+    return db.execute("SELECT * FROM pr WHERE state = 'open' ORDER BY repo, number").fetchall()
+
+
+def index(db, cfg: Config, now: datetime) -> list[dict]:
+    """The public view of each open PR with an `ok` run and no injection, highest weight first."""
+    settings = assigner.settings(db)
+    views = [public_pr(pr, *weigh(db, cfg, pr, settings, now), cfg) for pr in _open_prs(db)]
+    return sorted((v for v in views if v["classified"]), key=lambda v: -v["weight"])
+
+
+def pr_private(db, cfg: Config, pr, now: datetime) -> dict:
+    """The maintainer part of the PR page: facts, run state, pool rule, priority, history."""
+    repo, number = pr["repo"], pr["number"]
+    runs = store.runs(db, repo, number)
+    trigger, reason = store.run_state(pr, runs, cfg, now)
+    settings = assigner.settings(db)
+    _, entry = weigh(db, cfg, pr, settings, now)
+    assignments = db.execute(
+        "SELECT * FROM assignment WHERE repo = ? AND number = ? ORDER BY id", (repo, number)
+    ).fetchall()
+    ids = [str(a["id"]) for a in assignments]
+    audit_rows = db.execute(
+        "SELECT * FROM audit WHERE kind = 'assignment' AND subject IN"
+        f" ({', '.join('?' * len(ids))}) ORDER BY id",
+        ids,
+    ).fetchall()
+    return {
+        "facts": dict(pr),
+        "trigger": trigger,
+        "run_reason": reason,
+        "pool_reason": assigner.pool_reason(db, cfg, repo, number, now),
+        "entry": entry,
+        "settings": settings,
+        "assignments": [dict(a) for a in assignments],
+        "audit": [dict(a) for a in audit_rows],
+        "runs": [dict(r) for r in reversed(runs)],
+    }
+
+
+def run_page(db, run_id: int) -> dict | None:
+    """A run with each of its attempts, or None."""
+    run = db.execute("SELECT * FROM run WHERE id = ?", (run_id,)).fetchone()
+    if run is None:
+        return None
+    attempts = []
+    for a in db.execute("SELECT * FROM attempt WHERE run_id = ? ORDER BY n", (run_id,)):
+        attempt = dict(a)
+        for key in ("errors", "notes", "tool_calls"):
+            attempt[key] = json.loads(a[key])
+        attempts.append(attempt)
+    return {"run": dict(run), "attempts": attempts}
+
+
+def queue(db, login: str) -> list[dict]:
+    """The assignments of a reviewer that are not ended, with the title of each PR."""
+    items = []
+    for a in assigner.queue(db, login):
+        pr = find_pr(db, a["repo"], a["number"])
+        items.append(dict(a) | {"title": pr["title"] if pr else ""})
+    return items
+
+
+def reviewer(db, cfg: Config, login: str) -> dict:
+    """The entry of `triage_assigner.reviewers` for a login of the config."""
+    return next(r for r in assigner.reviewers(db, cfg) if r["login"].lower() == login.lower())
+
+
+def queues(db, cfg: Config) -> list[dict]:
+    """Each reviewer of the config with its queue."""
+    return [r | {"queue": queue(db, r["login"])} for r in assigner.reviewers(db, cfg)]
+
+
+def audit(db) -> list[dict]:
+    rows = db.execute("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (LIMIT,))
+    return [dict(r) for r in rows]
+
+
+def draws(db) -> list[dict]:
+    rows = db.execute(
+        "SELECT id, reviewer, actor, at, kind, local_date, wanted, picks, skips FROM draw"
+        " ORDER BY id DESC LIMIT ?",
+        (LIMIT,),
+    )
+    return [
+        dict(r) | {"picks": json.loads(r["picks"]), "skips": json.loads(r["skips"])} for r in rows
+    ]
+
+
+def draw_page(db, draw_id: int) -> dict | None:
+    """A draw with its pool, picks and skips, and whether `replay` gives the stored picks."""
+    row = db.execute("SELECT * FROM draw WHERE id = ?", (draw_id,)).fetchone()
+    if row is None:
+        return None
+    out = dict(row)
+    for key in ("settings", "write_free", "pool", "picks", "skips"):
+        out[key] = json.loads(row[key])
+    out["replays"] = assigner.replay(row) == (out["picks"], out["skips"])
+    return out
+
+
+def security(db) -> list[dict]:
+    """Open PRs whose classification has a security verdict, with the reason."""
+    out = []
+    for pr in _open_prs(db):
+        run = store.classification(db, pr["repo"], pr["number"])
+        if run is None:
+            continue
+        found = json.loads(run["output"])["security"]
+        if found["verdict"]:
+            out.append(_item(pr) | {"run_id": run["id"], "reason": found["reason"]})
+    return out
+
+
+def disagreements(db, cfg: Config, now: datetime) -> list[dict]:
+    """Open PRs where a human field tag label and the classification do not agree."""
+    settings = assigner.settings(db)
+    out = []
+    for pr in _open_prs(db):
+        run, entry = weigh(db, cfg, pr, settings, now)
+        if entry is None or not entry["inputs"]["disagrees"]:
+            continue
+        output = json.loads(run["output"])
+        model = {
+            "model_type": output["type"]["value"],
+            "model_impact": "webgpu" if output["webgpu"]["verdict"] else "native",
+        }
+        out.append(_item(pr) | {"run_id": run["id"], "inputs": entry["inputs"]} | model)
+    return out
+
+
+def _item(pr) -> dict:
+    return {"repo": pr["repo"], "number": pr["number"], "title": pr["title"]}

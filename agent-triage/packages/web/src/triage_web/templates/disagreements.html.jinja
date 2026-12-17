@@ -1,0 +1,20 @@
+{% extends "base.html.jinja" %}
+{% from "macros.html.jinja" import pr_link %}
+{% block title %}Disagreements{% endblock %}
+{% block main %}
+<h1>Disagreements</h1>
+<p>Open PRs where a human label sets the type or the impact, and the classification does not agree. The human label wins.</p>
+<table>
+<tr><th>PR</th><th>Run</th><th>Type</th><th>Model type</th><th>Impact</th><th>Model impact</th></tr>
+{% for i in items %}
+<tr>
+<td>{{ pr_link(i.repo, i.number, i.title) }}</td>
+<td><a href="/run/{{ i.run_id }}">{{ i.run_id }}</a></td>
+<td>{{ i.inputs.type }} ({{ i.inputs.type_source }})</td>
+<td>{{ i.model_type }}</td>
+<td>{{ i.inputs.impact }} ({{ i.inputs.impact_source }})</td>
+<td>{{ i.model_impact }}</td>
+</tr>
+{% endfor %}
+</table>
+{% endblock %}

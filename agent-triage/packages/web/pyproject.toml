@@ -5,9 +5,17 @@ description = "The web interface of the triage tools."
 requires-python = ">=3.13"
 license = "MIT OR Apache-2.0 OR Zlib"
 dependencies = [
+    "httpx>=0.28",
+    "itsdangerous>=2.2",
+    "jinja2>=3.1",
+    "starlette>=0.46",
     "triage-assigner",
     "triage-overseer",
+    "uvicorn>=0.34",
 ]
+
+[project.scripts]
+triage-web = "triage_web.app:main"
 
 [build-system]
 requires = ["hatchling"]

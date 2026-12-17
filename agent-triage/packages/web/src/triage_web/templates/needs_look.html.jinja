@@ -1,0 +1,13 @@
+{% extends "base.html.jinja" %}
+{% from "macros.html.jinja" import pr_link %}
+{% block title %}Needs a look{% endblock %}
+{% block main %}
+<h1>Needs a human look</h1>
+<p>Open PRs whose classification has an injection verdict, and open PRs whose runs failed too often on the current head.</p>
+<table>
+<tr><th>PR</th><th>Kind</th><th>Run</th><th>Quote or error</th></tr>
+{% for i in items %}
+<tr><td>{{ pr_link(i.repo, i.number, i.title) }}</td><td>{{ i.kind }}</td><td><a href="/run/{{ i.run_id }}">{{ i.run_id }}</a></td><td><pre>{{ i.text }}</pre></td></tr>
+{% endfor %}
+</table>
+{% endblock %}

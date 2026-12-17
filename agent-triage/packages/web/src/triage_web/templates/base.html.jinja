@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}PR triage{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+<nav>
+<a href="/">PRs</a>
+{% if maintainer %}
+<a href="/queue">My queue</a>
+<a href="/queues">Queues</a>
+<a href="/me">Me</a>
+<a href="/settings">Settings</a>
+<a href="/draws">Draws</a>
+<a href="/audit">Audit</a>
+<a href="/security">Security</a>
+<a href="/needs-look">Needs a look</a>
+<a href="/disagreements">Disagreements</a>
+{% endif %}
+</nav>
+<div class="user">
+{% if login %}
+{{ login }}{% if not maintainer %} (not a maintainer){% endif %}
+<form method="post" action="/logout">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<button type="submit">Log out</button>
+</form>
+{% else %}
+<a href="/login">Log in with GitHub</a>
+{% endif %}
+</div>
+</header>
+<main>
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

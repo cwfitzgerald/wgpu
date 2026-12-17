@@ -1,0 +1,63 @@
+{% extends "base.html.jinja" %}
+{% from "macros.html.jinja" import pr_link %}
+{% block title %}Run {{ run.id }}{% endblock %}
+{% block main %}
+<h1>Run {{ run.id }}</h1>
+<p>{{ pr_link(run.repo, run.number, "") }}</p>
+<dl>
+<dt>Status</dt><dd>{{ run.status }}</dd>
+<dt>Trigger</dt><dd>{{ run.trigger }}</dd>
+<dt>Head</dt><dd><code>{{ run.head_sha }}</code></dd>
+<dt>Base</dt><dd><code>{{ run.base_sha }}</code></dd>
+<dt>Started</dt><dd>{{ run.started_at }}</dd>
+<dt>Finished</dt><dd>{{ run.finished_at }}</dd>
+<dt>Model</dt><dd>{{ run.model }} ({{ run.effort }})</dd>
+<dt>Prompt SHA-256</dt><dd><code>{{ run.prompt_sha }}</code></dd>
+<dt>Cost (USD)</dt><dd>{{ run.cost_usd | num }}</dd>
+<dt>Trees</dt><dd><pre>{{ run.trees | pretty }}</pre></dd>
+<dt>Docs</dt><dd><pre>{{ run.docs | pretty }}</pre></dd>
+<dt>Cuts</dt><dd><pre>{{ run.cuts | pretty }}</pre></dd>
+</dl>
+{% if run.error %}<h2>Error</h2><pre>{{ run.error }}</pre>{% endif %}
+<h2>Output</h2>
+<pre>{{ run.output | pretty }}</pre>
+<h2>Labels</h2>
+<pre>{{ run.labels | pretty }}</pre>
+<h2>System prompt</h2>
+<p>The exact text.</p>
+<pre>{{ run.system_prompt }}</pre>
+<h2>Input</h2>
+<p>The user message, indented here for reading.</p>
+<pre>{{ run.input | pretty }}</pre>
+<h2>Schema</h2>
+<pre>{{ run.schema | pretty }}</pre>
+
+{% for a in attempts %}
+<h2>Attempt {{ a.n }}</h2>
+<dl>
+<dt>Cost (USD)</dt><dd>{{ a.cost_usd | num }}</dd>
+<dt>Duration (ms)</dt><dd>{{ a.duration_ms }}</dd>
+<dt>Usage</dt><dd><pre>{{ a.usage | pretty }}</pre></dd>
+</dl>
+<h3>Errors</h3>
+{% for e in a.errors %}<pre>{{ e }}</pre>{% else %}<p>None.</p>{% endfor %}
+<h3>Raw output</h3>
+<pre>{{ a.raw_output | pretty }}</pre>
+<h3>Notes</h3>
+{% for note in a.notes %}<pre>{{ note }}</pre>{% else %}<p>None.</p>{% endfor %}
+<h3>Tool calls</h3>
+<table>
+<tr><th>#</th><th>Tool</th><th>Arguments</th><th>Characters</th><th>Items</th><th>Error</th></tr>
+{% for c in a.tool_calls %}
+<tr>
+<td>{{ loop.index }}</td>
+<td>{{ c.tool }}</td>
+<td><pre>{{ c.args | pretty }}</pre></td>
+<td>{{ c.chars }}</td>
+<td><pre>{{ c.get("items") | pretty }}</pre></td>
+<td>{% if c.get("error") %}<pre>{{ c.get("error") }}</pre>{% endif %}</td>
+</tr>
+{% endfor %}
+</table>
+{% endfor %}
+{% endblock %}
