@@ -6,6 +6,7 @@ no GitHub token and starts no model run; its only network calls are the two OAut
 """
 
 import argparse
+import ipaddress
 import json
 import os
 import re
@@ -48,6 +49,8 @@ HEADERS = [
 TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN", "GH_READ_TOKEN")
 OAUTH_PATHS = ("/login", "/auth/callback")
 MAX_FORM_BYTES = 16 * 1024
+# Path ids above this get 404: SQLite integers stop at 2^63 - 1.
+MAX_ID = 10**18 - 1
 # Unicode categories that `plain` shows as escapes: controls, format (such as bidi controls),
 # private use, surrogates, and line and paragraph separators.
 HIDDEN = {"Cc", "Cf", "Co", "Cs", "Zl", "Zp"}
@@ -134,6 +137,17 @@ def reviewer_login(cfg: Config, login) -> str | None:
     return next((r.login for r in cfg.reviewers if r.login.casefold() == login.casefold()), None)
 
 
+def client_key(host: str) -> str:
+    """The rate-limit key of a client address: the address, or its /64 prefix for IPv6."""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    if address.version == 6 and address.ipv4_mapped is None:
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return host
+
+
 async def read_form(request: Request) -> dict[str, str] | None:
     """The fields of a urlencoded form body, or None if the body is not a valid form."""
     kind = request.headers.get("content-type", "").split(";")[0].strip()
@@ -162,9 +176,8 @@ def guard(handler, who: str):
         state = request.app.state
         # uvicorn takes the client from `X-Forwarded-For` only if the peer is 127.0.0.1 (see
         # `main`), so a reverse proxy on the host must set that header.
-        ip = request.client.host if request.client else "unknown"
-        login = request.session.get("login")
-        login = login if isinstance(login, str) else None
+        ip = client_key(request.client.host) if request.client else "unknown"
+        login = auth.session_login(request.session, state.cfg.web.session_hours)
         maintainer = reviewer_login(state.cfg, login)
         if request.url.path in OAUTH_PATHS:
             allowed = state.login_limit.hit(ip)
@@ -173,6 +186,8 @@ def guard(handler, who: str):
         if not allowed:
             return text(429, "Too many requests.")
         if who == MAINTAINER and maintainer is None:
+            return text(404, "Not found.")
+        if any(isinstance(v, int) and v > MAX_ID for v in request.path_params.values()):
             return text(404, "Not found.")
         form = {}
         if request.method == "POST":
@@ -196,7 +211,7 @@ def guard(handler, who: str):
 
 def index(page: Page) -> Response:
     settings = assigner.settings(page.db)
-    prs = views.index(page.db, page.cfg, store.now())
+    prs = views.index(page.db, page.cfg, settings, store.now())
     return page.render("index.html.jinja", prs=prs, settings=settings)
 
 
@@ -206,9 +221,13 @@ def pr(page: Page) -> Response:
     if row is None:
         return text(404, "Not found.")
     now = store.now()
-    run, entry = views.weigh(page.db, page.cfg, row, assigner.settings(page.db), now)
+    settings = assigner.settings(page.db)
+    run = views.classification(page.db, row["repo"], row["number"])
+    entry = views.weigh(page.db, page.cfg, row, run, settings, now)
     public = views.public_pr(row, run, entry, page.cfg)
-    private = views.pr_private(page.db, page.cfg, row, now) if page.maintainer else None
+    private = None
+    if page.maintainer:
+        private = views.pr_private(page.db, page.cfg, row, entry, settings, now)
     return page.render("pr.html.jinja", pr=public, private=private)
 
 
@@ -220,7 +239,7 @@ def run(page: Page) -> Response:
 
 
 def queue(page: Page, error: str | None = None, status: int = 200) -> Response:
-    me = views.reviewer(page.db, page.cfg, page.maintainer)
+    me = assigner.reviewer(page.db, page.cfg, page.maintainer)
     items = views.queue(page.db, page.maintainer)
     return page.render("queue.html.jinja", status, me=me, items=items, error=error)
 
@@ -247,7 +266,7 @@ def queues(page: Page) -> Response:
 
 
 def me(page: Page, error: str | None = None, status: int = 200) -> Response:
-    data = views.reviewer(page.db, page.cfg, page.maintainer)
+    data = assigner.reviewer(page.db, page.cfg, page.maintainer)
     return page.render("me.html.jinja", status, me=data, error=error)
 
 
@@ -421,6 +440,8 @@ def create_app(cfg: Config, db_path: Path, *, env=os.environ, http=auth.http) ->
         https_only=True,
     )
     app = Starlette(routes=routes, middleware=[session])
+    # A redirect to the path with or without a slash takes its host from the `Host` header.
+    app.router.redirect_slashes = False
     web = cfg.web
     app.state.cfg = cfg
     app.state.db_path = db_path

@@ -122,8 +122,6 @@ def add_pr(db, number, **over):
         "ready_at": "2026-12-10T12:00:00Z",
         "head_sha": "h",
         "base_ref": "trunk",
-        "ci": None,
-        "mergeable": None,
         "labels": [],
         "assignees": [],
         "reviews": [],
@@ -261,9 +259,12 @@ def seed_private(db):
         add_run(db, 3, status="failed", text=MARK)
     db.execute(
         "INSERT INTO draw (reviewer, actor, at, kind, seed, wanted, settings, write_free, pool,"
-        " picks, skips) VALUES ('alice', 'alice', '2026-12-17T00:00:00Z', 'fill', 1, 1, '{}',"
-        " '{}', '[]', '[]', ?)",
-        (json.dumps([{"repo": REPO, "number": 1, "reason": f"{MARK}skip"}]),),
+        " excluded, picks, skips) VALUES ('alice', 'alice', '2026-12-17T00:00:00Z', 'fill', 1, 1,"
+        " '{}', '{}', '[]', ?, '[]', ?)",
+        (
+            json.dumps([{"repo": REPO, "number": 2, "reason": f"{MARK}excluded"}]),
+            json.dumps([{"repo": REPO, "number": 1, "reason": f"{MARK}skip"}]),
+        ),
     )
     db.execute(
         "INSERT INTO assignment (repo, number, reviewer, source, draw_id, state, created_at,"
@@ -289,7 +290,6 @@ def test_public_pages_hold_no_model_text(client, github, db, cfg):
             if m == "POST" and path != "/logout":
                 body = client.post(path, data={"csrf": token}).text
                 assert MARK not in body, path
-        # `/login` ends the login of the session, so the GETs come last.
         for path in every:
             body = client.get(path, follow_redirects=False).text
             assert MARK not in body, path
@@ -314,7 +314,8 @@ def test_public_pr_is_an_allowlist(db, cfg):
     pr = db.execute("SELECT * FROM pr").fetchone()
     from triage_web import views
 
-    run, entry = views.weigh(db, cfg, pr, assigner.settings(db), store.now())
+    run = views.classification(db, REPO, 1)
+    entry = views.weigh(db, cfg, pr, run, assigner.settings(db), store.now())
     view = views.public_pr(pr, run, entry, cfg)
     assert MARK not in json.dumps(view)
     assert view["tags"] == ["crash"]
@@ -429,11 +430,31 @@ def test_oauth_flow(client, github):
     assert data["client_secret"] == "client-secret"
     assert auth.challenge(data["code_verifier"]) == query["code_challenge"][0]
     assert data["redirect_uri"] == "https://triage.test/auth/callback"
-    # The session holds the login and the CSRF token only, never the user token.
-    assert set(session(client)) == {"login", "csrf"}
+    # The session holds the login, the login time and the CSRF token only, never the user token.
+    assert set(session(client)) == {"login", "since", "csrf"}
     assert TOKEN not in client.cookies["session"]
     assert TOKEN not in json.dumps(session(client))
     assert "alice" in client.get("/").text
+
+
+def test_login_page_keeps_the_login(client, github):
+    log_in(client, github)
+    assert client.get("/login", follow_redirects=False).status_code == 303
+    assert client.get("/queue").status_code == 200
+
+
+def test_session_lifetime_is_absolute(client, github, cfg, monkeypatch):
+    log_in(client, github)
+    since = session(client)["since"]
+    hours = cfg.web.session_hours
+    clock = type("Clock", (), {})()
+    monkeypatch.setattr(auth, "time", clock)
+    # Each request signs the cookie again, but the login time stays.
+    clock.time = lambda: since + hours * 3600 - 1
+    assert client.get("/queue").status_code == 200
+    clock.time = lambda: since + hours * 3600
+    assert client.get("/queue").status_code == 404
+    assert "Log in with GitHub" in client.get("/").text
 
 
 def test_oauth_refusals(client, github):
@@ -453,6 +474,15 @@ def test_oauth_refusals(client, github):
         assert r.status_code == 400
         assert "<b>" not in r.text
     assert "Log in with GitHub" in client.get("/").text
+
+
+def test_client_key():
+    assert web.client_key("1.2.3.4") == "1.2.3.4"
+    assert web.client_key("testclient") == "testclient"
+    assert web.client_key("2001:db8::1") == web.client_key("2001:db8::ffff:1:2:3")
+    assert web.client_key("2001:db8::1") == "2001:db8::/64"
+    assert web.client_key("2001:db8:0:1::1") != web.client_key("2001:db8::1")
+    assert web.client_key("::ffff:1.2.3.4") != web.client_key("::ffff:1.2.3.5")
 
 
 def test_rate_limits(cfg, db, github):
@@ -549,6 +579,47 @@ def test_draw_buttons_draw_for_the_session_login(client, github, db):
     assert picks[0]["co_reviewer"] == "Bob"
 
 
+def test_huge_ids_give_404(client, github):
+    log_in(client, github)
+    big = "9" * 19
+    for path in [f"/pr/{REPO}/{big}", f"/run/{big}", f"/draws/{big}"]:
+        assert client.get(path).status_code == 404, path
+    assert client.get(f"/pr/{REPO}/{'9' * 18}").status_code == 404
+
+
+def test_no_slash_redirect(client):
+    r = client.get("/queue/", headers={"Host": "evil.example"}, follow_redirects=False)
+    assert r.status_code == 404 and "location" not in r.headers
+
+
+def test_index_lists_no_drafts(client, db):
+    add_pr(db, 1)
+    add_run(db, 1)
+    add_pr(db, 2, draft=1, title="DRAFTPR")
+    add_run(db, 2)
+    body = client.get("/").text
+    assert "PR 1" in body and "DRAFTPR" not in body
+
+
+def test_security_flag_is_invisible_on_public_pages(client, db):
+    for number, author in [(101, "carol"), (202, "erin")]:
+        add_pr(db, number, author=author, title="Same title")
+    add_run(db, 101, out=output(security={"verdict": True, "reason": "A real problem."}))
+    add_run(db, 202, out=output(security={"verdict": False, "reason": "No problem."}))
+
+    def normal(body: str) -> str:
+        for old in ("101", "202"):
+            body = body.replace(old, "N")
+        return body.replace("carol", "A").replace("erin", "A")
+
+    one, two = (client.get(f"/pr/{REPO}/{n}").text for n in (101, 202))
+    assert "Same title" in one and one != two
+    assert normal(one) == normal(two)
+    rows = re.findall(r"<tr>\n<td>.*?</tr>", client.get("/").text, re.S)
+    assert len(rows) == 2 and rows[0] != rows[1]
+    assert normal(rows[0]) == normal(rows[1])
+
+
 def test_maintainer_pages(client, github, db):
     seed_private(db)
     add_pr(db, 4, labels=[{"name": "type: enhancement", "by": "x", "human": True}])
@@ -567,6 +638,7 @@ def test_maintainer_pages(client, github, db):
     assert f"{REPO}#4" in client.get("/disagreements").text
     assert "Bob" in client.get("/queues").text
     assert client.get("/draws").status_code == 200
+    assert f"{MARK}excluded" in client.get("/draws/1").text
     assert client.get("/run/99").status_code == 404
     assert client.get(f"/pr/{REPO}/99").status_code == 404
 

@@ -86,12 +86,25 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
     return view
 
 
-def weigh(db, cfg: Config, pr, settings: dict, now: datetime) -> tuple:
-    """`(run, entry)`: the classification of a PR and its priority, or `(None, None)`."""
-    run = store.classification(db, pr["repo"], pr["number"])
+# The `run` columns that `public_pr`, `assigner.priority` and the maintainer lists read. With
+# `GROUP BY`, SQLite takes each bare column from the row that has `max(run.id)`.
+RUN_COLUMNS = "run.repo, run.number, max(run.id) AS id, run.output"
+
+
+def classification(db, repo: str, number: int) -> sqlite3.Row | None:
+    """The `id` and `output` of the newest `ok` run of a PR, or None."""
+    return db.execute(
+        f"SELECT {RUN_COLUMNS} FROM run WHERE repo = ? AND number = ? AND status = 'ok'"
+        " GROUP BY repo, number",
+        (repo, number),
+    ).fetchone()
+
+
+def weigh(db, cfg: Config, pr, run: sqlite3.Row | None, settings: dict, now: datetime):
+    """The priority entry of a PR with its classification `run`, or None if `run` is None."""
     if run is None:
-        return None, None
-    return run, assigner.priority(pr, run, settings, now, assigner.rank(db, pr), cfg)
+        return None
+    return assigner.priority(pr, run, settings, now, assigner.rank(db, pr), cfg)
 
 
 def find_pr(db, repo: str, number: int) -> sqlite3.Row | None:
@@ -102,20 +115,35 @@ def _open_prs(db) -> list[sqlite3.Row]:
     return db.execute("SELECT * FROM pr WHERE state = 'open' ORDER BY repo, number").fetchall()
 
 
-def index(db, cfg: Config, now: datetime) -> list[dict]:
-    """The public view of each open PR with an `ok` run and no injection, highest weight first."""
-    settings = assigner.settings(db)
-    views = [public_pr(pr, *weigh(db, cfg, pr, settings, now), cfg) for pr in _open_prs(db)]
+def index(db, cfg: Config, settings: dict, now: datetime) -> list[dict]:
+    """The public view of each open non-draft PR with an `ok` run and no injection.
+
+    The order is highest weight first.
+    """
+    runs = db.execute(
+        f"SELECT {RUN_COLUMNS} FROM run JOIN pr USING (repo, number)"
+        " WHERE run.status = 'ok' AND pr.state = 'open'"
+        " GROUP BY run.repo, run.number"
+    )
+    by_pr = {(r["repo"], r["number"]): r for r in runs}
+    prs = db.execute(
+        "SELECT * FROM pr WHERE state = 'open' AND draft = 0 ORDER BY repo, number"
+    ).fetchall()
+    views = []
+    for pr in prs:
+        run = by_pr.get((pr["repo"], pr["number"]))
+        views.append(public_pr(pr, run, weigh(db, cfg, pr, run, settings, now), cfg))
     return sorted((v for v in views if v["classified"]), key=lambda v: -v["weight"])
 
 
-def pr_private(db, cfg: Config, pr, now: datetime) -> dict:
-    """The maintainer part of the PR page: facts, run state, pool rule, priority, history."""
+def pr_private(db, cfg: Config, pr, entry: dict | None, settings: dict, now: datetime) -> dict:
+    """The maintainer part of the PR page: facts, run state, pool rule, priority, history.
+
+    `entry` is the result of `weigh` with `settings`.
+    """
     repo, number = pr["repo"], pr["number"]
     runs = store.runs(db, repo, number)
     trigger, reason = store.run_state(pr, runs, cfg, now)
-    settings = assigner.settings(db)
-    _, entry = weigh(db, cfg, pr, settings, now)
     assignments = db.execute(
         "SELECT * FROM assignment WHERE repo = ? AND number = ? ORDER BY id", (repo, number)
     ).fetchall()
@@ -161,11 +189,6 @@ def queue(db, login: str) -> list[dict]:
     return items
 
 
-def reviewer(db, cfg: Config, login: str) -> dict:
-    """The entry of `triage_assigner.reviewers` for a login of the config."""
-    return next(r for r in assigner.reviewers(db, cfg) if r["login"].lower() == login.lower())
-
-
 def queues(db, cfg: Config) -> list[dict]:
     """Each reviewer of the config with its queue."""
     return [r | {"queue": queue(db, r["login"])} for r in assigner.reviewers(db, cfg)]
@@ -193,7 +216,7 @@ def draw_page(db, draw_id: int) -> dict | None:
     if row is None:
         return None
     out = dict(row)
-    for key in ("settings", "write_free", "pool", "picks", "skips"):
+    for key in ("settings", "write_free", "pool", "excluded", "picks", "skips"):
         out[key] = json.loads(row[key])
     out["replays"] = assigner.replay(row) == (out["picks"], out["skips"])
     return out
@@ -203,7 +226,7 @@ def security(db) -> list[dict]:
     """Open PRs whose classification has a security verdict, with the reason."""
     out = []
     for pr in _open_prs(db):
-        run = store.classification(db, pr["repo"], pr["number"])
+        run = classification(db, pr["repo"], pr["number"])
         if run is None:
             continue
         found = json.loads(run["output"])["security"]
@@ -217,7 +240,8 @@ def disagreements(db, cfg: Config, now: datetime) -> list[dict]:
     settings = assigner.settings(db)
     out = []
     for pr in _open_prs(db):
-        run, entry = weigh(db, cfg, pr, settings, now)
+        run = classification(db, pr["repo"], pr["number"])
+        entry = weigh(db, cfg, pr, run, settings, now)
         if entry is None or not entry["inputs"]["disagrees"]:
             continue
         output = json.loads(run["output"])

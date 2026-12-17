@@ -1,8 +1,8 @@
 """GitHub OAuth login with `state` and PKCE, the session login, and the CSRF token.
 
 The login asks for no scopes. The callback trades the code for a user token, reads the login with
-`GET /user`, and drops the token. The session holds only the login, the CSRF token, and during
-login the state and the PKCE verifier.
+`GET /user`, and drops the token. The session holds only the login, the login time, the CSRF
+token, and during login the state and the PKCE verifier.
 """
 
 import base64
@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import re
 import secrets
+import time
 from urllib.parse import urlencode
 
 import httpx
@@ -42,7 +43,6 @@ def challenge(verifier: str) -> str:
 
 def start(session: dict, client_id: str, redirect_uri: str) -> str:
     """Store a new state and PKCE verifier in the session, and return the authorize URL."""
-    session.pop("login", None)
     session["state"] = secrets.token_urlsafe(32)
     session["verifier"] = secrets.token_urlsafe(64)
     query = {
@@ -102,7 +102,24 @@ def finish(
         raise LoginError("GitHub gave no valid login.")
     session.clear()
     session["login"] = login
+    session["since"] = int(time.time())
     session["csrf"] = secrets.token_urlsafe(32)
+    return login
+
+
+def session_login(session: dict, hours: int) -> str | None:
+    """The login of the session, or None. Clears a session that logged in `hours` or more ago."""
+    login = session.get("login")
+    if login is None:
+        return None
+    since = session.get("since")
+    if (
+        not isinstance(login, str)
+        or not isinstance(since, int)
+        or time.time() - since >= hours * 3600
+    ):
+        session.clear()
+        return None
     return login
 
 

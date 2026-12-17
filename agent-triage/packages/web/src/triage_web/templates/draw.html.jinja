@@ -23,6 +23,12 @@
 <tr><th>PR</th><th>Reason</th></tr>
 {% for s in draw.skips %}<tr><td>{{ pr_link(s.repo, s.number, "") }}</td><td>{{ s.reason }}</td></tr>{% endfor %}
 </table>
+<h2>Not in the pool</h2>
+<p>Each open non-draft PR that was not in the pool of this reviewer, with the first rule that it failed.</p>
+<table>
+<tr><th>PR</th><th>Reason</th></tr>
+{% for x in draw.excluded %}<tr><td>{{ pr_link(x.repo, x.number, "") }}</td><td>{{ x.reason }}</td></tr>{% endfor %}
+</table>
 <h2>Free slots of the write reviewers at the start</h2>
 <pre>{{ draw.write_free | pretty }}</pre>
 <h2>Pool</h2>
