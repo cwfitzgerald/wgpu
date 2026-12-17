@@ -1,4 +1,4 @@
-"""The bare mirrors of the repositories, and the git reads of the harness and of its tools.
+"""The git reads of the tools, and the settings and environment of each git command.
 
 A mirror has no working tree. Nothing here checks out, builds or runs the code of a PR. Each
 command runs with no external diff or text conversion, no hooks, and no automatic maintenance.
@@ -22,14 +22,10 @@ SAFE = [
 ]
 DIFF_ARGS = ["--no-color", "--no-ext-diff", "--no-textconv", "--submodule=short", "-M"]
 DIFF_ARGS += ["--src-prefix=a/", "--dst-prefix=b/"]
-# The variables of the machine that git gets: the locale, and the proxy and CA of `fetch`.
+# The variables of the machine that git gets: the locale, and the proxy and CA of
+# `triage_overseer.git.fetch`.
 ENV = ("PATH", "LANG", "LC_ALL", "TMPDIR", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy")
 ENV += ("SSL_CERT_FILE", "SSL_CERT_DIR")
-FETCH_FLAGS = ["--quiet", "--no-tags", "--no-write-fetch-head"]
-
-
-def mirror(var: Path, slug: str) -> Path:
-    return var / "git" / (slug.replace("/", "-") + ".git")
 
 
 def run(
@@ -49,40 +45,6 @@ def _env(git_dir: Path) -> dict[str, str]:
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_DIR": str(git_dir),
     }
-
-
-def fetch(git_dir: Path, url: str, specs: list[str]) -> None:
-    """Fetch `specs` from `url` into the bare mirror `git_dir`. Make the mirror if it is missing."""
-    if not git_dir.exists():
-        git_dir.parent.mkdir(parents=True, exist_ok=True)
-        run(git_dir, "init", "-q", "--bare", str(git_dir))
-    run(git_dir, "fetch", *FETCH_FLAGS, url, *specs, timeout=3600)
-
-
-def fetch_pr(var: Path, slug: str, number: int, base_ref: str) -> Path:
-    """Fetch the head of PR `number` and the branch `base_ref` into the mirror of `slug`.
-
-    Return the path of the mirror. The first fetch gets the whole history.
-    """
-    git_dir = mirror(var, slug)
-    specs = [f"+refs/pull/{number}/head:refs/pr/{number}", f"+refs/heads/{base_ref}:refs/base"]
-    fetch(git_dir, f"https://github.com/{slug}.git", specs)
-    return git_dir
-
-
-def resolve(git_dir: Path, ref: str) -> str | None:
-    """Return the commit id of `ref`, or None if the mirror does not have it."""
-    if not git_dir.exists():
-        return None
-    out = run(git_dir, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False)
-    return out.stdout.decode().strip() if out.returncode == 0 else None
-
-
-def has_commits(git_dir: Path, revs: list[str]) -> bool:
-    """True if the mirror has each commit of `revs`."""
-    return all(
-        run(git_dir, "cat-file", "-e", f"{r}^{{commit}}", check=False).returncode == 0 for r in revs
-    )
 
 
 def diff(git_dir: Path, base: str, head: str, path: str | None = None) -> str:

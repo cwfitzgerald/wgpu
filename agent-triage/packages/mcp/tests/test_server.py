@@ -6,8 +6,9 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
 from conftest import SLUG, FakeClient, commit, init
-from triage_mcp import docs, github
+from triage_mcp import github
 from triage_mcp import server as tools
+from triage_overseer import docs
 
 READABLE = [SLUG, "o/s"]
 

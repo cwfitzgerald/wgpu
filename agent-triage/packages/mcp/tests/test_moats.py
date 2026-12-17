@@ -1,5 +1,8 @@
 """Tests of the safety moats of DESIGN.md that the other tests do not cover."""
 
+import subprocess
+import sys
+
 import pytest
 
 from conftest import commit
@@ -12,6 +15,15 @@ def test_the_read_client_refuses_mutations():
     client.http = None  # A request would fail; the refusal comes first.
     with pytest.raises(ValueError, match="cannot write"):
         client.run("mutation { addLabelsToLabelable(input: {}) { clientMutationId } }")
+
+
+def test_the_server_loads_only_triage_mcp():
+    # So the server process has no client that can send a mutation, and no fetch.
+    code = "import sys, triage_mcp.server; print(*(m for m in sys.modules if 'triage' in m))"
+    run = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
+    modules = run.stdout.split()
+    assert "triage_mcp.server" in modules
+    assert all(m.startswith("triage_mcp") for m in modules), modules
 
 
 def test_git_ignores_config_and_programs_from_the_environment(work, tmp_path, monkeypatch):
