@@ -202,7 +202,7 @@ description = "The PR changes the bindless native feature."
 label = "feature: 64-bit types"
 description = "The PR changes the 64-bit data types native feature (i64, u64, f64)."
 
-# Labels that the harness adds if a changed file matches.
+# Labels that the overseer adds if a changed file matches.
 [[repo.path_label]]
 label = "naga"
 paths = ["naga/**", "naga-*/**"]

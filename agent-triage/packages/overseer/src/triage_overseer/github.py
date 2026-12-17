@@ -4,11 +4,20 @@ The one write is `add_labels`. The tools do not get this module. Each query is f
 data goes only into its variables.
 """
 
+import contextlib
+import logging
 import os
 import re
 import subprocess
 
-from triage_mcp.github import URL, GraphQLError, ReadClient, data, login
+import httpx
+
+from triage_mcp.github import URL, GraphQLError, RateLimited, ReadClient, data, login
+
+log = logging.getLogger(__name__)
+
+# The HTTP status codes of GitHub that stop a poll: they are not of one PR.
+STOP_STATUS = {401, 403, 429}
 
 # The conversation of a PR, as `document.conversation` reads it.
 CONVERSATION = """
@@ -87,8 +96,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     id number title url state isDraft createdAt updatedAt
     author { login __typename }
-    headRefOid baseRefName mergeable
-    commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } }
+    headRefOid baseRefName
     labels(first: 100) { nodes { name } }
     assignees(first: 100) { nodes { login } }
     reviews(last: 100) { nodes { author { login } state submittedAt } }
@@ -162,6 +170,25 @@ def token() -> str:
     except (OSError, subprocess.SubprocessError) as e:
         raise SystemExit(f"no GitHub token: set GH_TOKEN or log in with gh ({e})") from e
     return out.stdout.strip()
+
+
+def stops(error: Exception) -> bool:
+    """True if `error` stops the poll: a network error, auth, a rate limit or a missing program."""
+    if isinstance(error, httpx.TransportError | RateLimited | FileNotFoundError):
+        return True
+    # A 5xx can be of one PR: GitHub can time out on a PR with a very long conversation.
+    return isinstance(error, httpx.HTTPStatusError) and error.response.status_code in STOP_STATUS
+
+
+@contextlib.contextmanager
+def of_one_pr(slug: str, number: int, what: str):
+    """Log an error of the block that `stops` does not match as a failed `what` of one PR."""
+    try:
+        yield
+    except Exception as e:
+        if stops(e):
+            raise
+        log.warning("%s#%d: %s failed: %r", slug, number, what, e)
 
 
 class Client(ReadClient):

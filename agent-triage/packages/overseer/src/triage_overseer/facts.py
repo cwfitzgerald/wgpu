@@ -24,8 +24,6 @@ COLUMNS = (
     "ready_at",
     "head_sha",
     "base_ref",
-    "ci",
-    "mergeable",
     "labels",
     "assignees",
     "reviews",
@@ -40,12 +38,14 @@ UPSERT = (
 )
 
 
-def _human(event: dict | None, viewer: str) -> bool:
-    """True if a person set the value: no event, or a `User` actor that is not the overseer."""
+def _human(event: dict | None, viewer: str | None) -> bool:
+    """True if a person set the value: no event, or a `User` actor that is not `viewer`."""
     if event is None:
         return True
     actor = event["actor"]
-    return bool(actor) and actor["__typename"] == "User" and not _same(actor["login"], viewer)
+    if not actor or actor["__typename"] != "User":
+        return False
+    return viewer is None or not _same(actor["login"], viewer)
 
 
 def _same(a: str, b: str) -> bool:
@@ -55,8 +55,11 @@ def _same(a: str, b: str) -> bool:
 def row(cfg: Config, repo: Repo, node: dict, viewer: str, now: datetime) -> dict:
     """Return the `pr` row of a `github.FACTS` node, with no `author_merged`.
 
-    `viewer` is the login of the overseer's token.
+    `viewer` is the login of the overseer's token. Its actions are human if it is a reviewer.
+    Each text has a lone surrogate as `?`, so that SQLite can store it.
     """
+    if cfg.is_reviewer(viewer):
+        viewer = None
     labeled = [e for e in node["labeled"]["nodes"] if e]
     assigned = [e for e in node["assigned"]["nodes"] if e and e["assignee"]]
     labels = []
@@ -90,8 +93,7 @@ def row(cfg: Config, repo: Repo, node: dict, viewer: str, now: datetime) -> dict
     files = (node["files"] or {"nodes": []})["nodes"]
     source = [f for f in files if document.file_class(repo, f["path"]) == "source"]
     ready = node["ready"]["nodes"]
-    rollup = github.rollup(node)
-    return {
+    values = {
         "repo": repo.slug,
         "number": node["number"],
         "node_id": node["id"],
@@ -106,8 +108,6 @@ def row(cfg: Config, repo: Repo, node: dict, viewer: str, now: datetime) -> dict
         "ready_at": ready[-1]["createdAt"] if ready else node["createdAt"],
         "head_sha": node["headRefOid"],
         "base_ref": node["baseRefName"],
-        "ci": rollup["state"] if rollup else None,
-        "mergeable": node["mergeable"],
         "labels": json.dumps(labels),
         "assignees": json.dumps(assignees),
         "reviews": json.dumps(reviews),
@@ -115,6 +115,11 @@ def row(cfg: Config, repo: Repo, node: dict, viewer: str, now: datetime) -> dict
         "updated_at": node["updatedAt"],
         "seen_at": store.ts(now),
     }
+    return {k: _clean(v) if isinstance(v, str) else v for k, v in values.items()}
+
+
+def _clean(text: str) -> str:
+    return text.encode("utf-8", "replace").decode()
 
 
 def _read(
@@ -124,12 +129,13 @@ def _read(
     repo: Repo,
     number: int,
     viewer: str,
-    merged: dict[str, int],
+    merged: dict[str, int | None],
     now: datetime,
 ) -> bool:
     """Read the facts of one PR and write its row. Return False if the PR does not exist.
 
-    `merged` holds the merged count of each author that this poll read, by casefolded login.
+    `merged` holds the merged count of each author that this poll read, by casefolded login. An
+    author whose login is not a plain login has None.
     """
     node = github.pr_facts(client, repo.slug, number)
     if node is None:
@@ -138,7 +144,10 @@ def _read(
     if values["author_class"] != "bot":
         key = values["author"].casefold()
         if key not in merged:
-            merged[key] = github.merged_count(client, repo.slug, values["author"])
+            try:
+                merged[key] = github.merged_count(client, repo.slug, values["author"])
+            except ValueError:
+                merged[key] = None
         values["author_merged"] = merged[key]
     with store.write(db):
         db.execute(UPSERT, [values[c] for c in COLUMNS])
@@ -146,26 +155,31 @@ def _read(
 
 
 def refresh(db: sqlite3.Connection, cfg: Config, client: github.Client, now: datetime) -> None:
-    """Refresh the `pr` rows of each repository of the config: step 1 of a poll."""
+    """Refresh the `pr` rows of each repository of the config: step 1 of a poll.
+
+    An error of one PR that `github.stops` does not match is logged, and the PR keeps its old row.
+    """
     viewer = github.viewer(client)
     for repo in cfg.repos:
-        merged: dict[str, int] = {}
+        merged: dict[str, int | None] = {}
         query = "SELECT number, state, updated_at FROM pr WHERE repo = ?"
         rows = {r["number"]: r for r in db.execute(query, (repo.slug,))}
         listed = github.open_prs(client, repo.slug)
+        numbers = {item["number"] for item in listed}
         for item in listed:
             old = rows.get(item["number"])
             if old is None or old["updated_at"] != item["updatedAt"] or old["state"] != "open":
-                _read(db, cfg, client, repo, item["number"], viewer, merged, now)
-        numbers = {item["number"] for item in listed}
+                with github.of_one_pr(repo.slug, item["number"], "facts read"):
+                    _read(db, cfg, client, repo, item["number"], viewer, merged, now)
         for number, old in rows.items():
             if old["state"] == "open" and number not in numbers:
-                state = github.pr_state(client, repo.slug, number)
-                with store.write(db):
-                    db.execute(
-                        "UPDATE pr SET state = ? WHERE repo = ? AND number = ?",
-                        (state, repo.slug, number),
-                    )
+                with github.of_one_pr(repo.slug, number, "state read"):
+                    state = github.pr_state(client, repo.slug, number)
+                    with store.write(db):
+                        db.execute(
+                            "UPDATE pr SET state = ? WHERE repo = ? AND number = ?",
+                            (state, repo.slug, number),
+                        )
 
 
 def refresh_pr(

@@ -31,6 +31,11 @@ SETTINGS = (
 FORBIDDEN_LABEL = "firefox: triaged"
 
 
+def label_key(label: str) -> str:
+    """Return the form of a label for a compare: casefolded, with each run of spaces as one."""
+    return " ".join(label.split()).casefold()
+
+
 @dataclass
 class Tag:
     """A label of the system prompt: a free tag, which the model chooses, or a field tag."""
@@ -179,9 +184,14 @@ def _check_repo(repo: Repo) -> None:
     names = ["base", "head", *(p.name for p in repo.pins)]
     if len(set(names)) != len(names):
         raise SystemExit(f"{repo.slug}: a pin is named base, head or another pin")
-    labels = [t.label for t in repo.tags] + [p.label for p in repo.path_labels]
-    if any(label.casefold() == FORBIDDEN_LABEL for label in labels):
+    tags = [label_key(t.label) for t in repo.tags]
+    paths = [label_key(p.label) for p in repo.path_labels]
+    if label_key(FORBIDDEN_LABEL) in tags + paths:
         raise SystemExit(f"{repo.slug}: the label {FORBIDDEN_LABEL!r} is not allowed")
+    if len(set(tags)) != len(tags):
+        raise SystemExit(f"{repo.slug}: two tags have the same label")
+    if {label_key(t.label) for t in repo.tags if t.virtual} & set(paths):
+        raise SystemExit(f"{repo.slug}: a path label is the label of a virtual tag")
     fields = [t.field for t in repo.tags if t.field is not None]
     if sorted(fields) != sorted(FIELDS):
         raise SystemExit(f"{repo.slug}: each of {FIELDS} must be the field of exactly one tag")

@@ -1,6 +1,9 @@
 import json
 
+import pytest
+
 from conftest import NOW, SLUG, add_pr, connection, make_repo
+from triage_mcp.github import GraphQLError, RateLimited
 from triage_overseer import facts, github
 
 VIEWER = "triage-bot"
@@ -24,7 +27,6 @@ def facts_node(number=1, **over) -> dict:
         "author": user("alice"),
         "headRefOid": "h" * 40,
         "baseRefName": "trunk",
-        "mergeable": "MERGEABLE",
         "commits": connection([{"commit": {"oid": "h" * 40, "statusCheckRollup": None}}]),
         "labels": connection(),
         "assignees": connection(),
@@ -65,10 +67,8 @@ def test_row(cfg):
         {"path": "Cargo.lock", "additions": 100, "deletions": 0},
         {"path": "b.rs", "additions": 1, "deletions": 1},
     ]
-    rollup = {"state": "FAILURE"}
     node = facts_node(
         isDraft=True,
-        commits=connection([{"commit": {"oid": "h" * 40, "statusCheckRollup": rollup}}]),
         labels=connection([{"name": n} for n in ["bug", "docs", "ci", "gone", "old"]]),
         assignees=connection([{"login": "dan"}, {"login": "eve"}]),
         labeled=connection(labeled),
@@ -96,21 +96,24 @@ def test_row(cfg):
         "reviews": [{"by": "dan", "at": "11", "state": "CHANGES_REQUESTED"}],
         "requests": [{"by": "alice", "reviewer": "dan", "at": "9"}],
     }
-    assert {k: row[k] for k in ("size", "draft", "ready_at", "ci", "author_class", "state")} == {
+    assert {k: row[k] for k in ("size", "draft", "ready_at", "author_class", "state")} == {
         "size": 17,
         "draft": 1,
         "ready_at": "2026-12-16T02:00:00Z",
-        "ci": "FAILURE",
         "author_class": "contributor",
         "state": "open",
     }
     plain = facts.row(cfg, make_repo(), facts_node(author=user("eve"), files=None), VIEWER, NOW)
-    assert plain["ready_at"] == "2026-12-16T01:00:00Z" and plain["ci"] is None
+    assert plain["ready_at"] == "2026-12-16T01:00:00Z"
     assert plain["size"] == 0 and plain["author_class"] == "maintainer"
     assert plain["seen_at"] == "2026-12-17T12:00:00Z"
-    # The checks of another commit are not the checks of the head.
-    other = connection([{"commit": {"oid": "o" * 40, "statusCheckRollup": rollup}}])
-    assert facts.row(cfg, make_repo(), facts_node(commits=other), VIEWER, NOW)["ci"] is None
+
+
+def test_the_labels_of_a_reviewer_token_are_human(cfg):
+    labeled = [{"createdAt": "1", "actor": user("Eve"), "label": {"name": "bug"}}]
+    node = facts_node(labels=connection([{"name": "bug"}]), labeled=connection(labeled))
+    [label] = json.loads(facts.row(cfg, make_repo(), node, "eve", NOW)["labels"])
+    assert label == {"name": "bug", "by": "Eve", "human": True}
 
 
 class Routes:
@@ -183,3 +186,46 @@ def test_refresh_pr(cfg, db):
     assert facts.refresh_pr(db, cfg, client, SLUG, 9)
     assert db.execute("SELECT author_merged FROM pr WHERE number = 9").fetchone()[0] == 2
     assert not facts.refresh_pr(db, cfg, client, SLUG, 10)
+
+
+class Failing(Routes):
+    """`Routes` that raises `errors[number]` for the facts or the state read of that PR."""
+
+    def __init__(self, *args, errors):
+        super().__init__(*args)
+        self.errors = errors
+
+    def run(self, query, **v):
+        if query in (github.FACTS, github.STATE) and v["number"] in self.errors:
+            raise self.errors[v["number"]]
+        return super().run(query, **v)
+
+
+def test_an_error_of_one_pr_skips_only_that_pr(cfg, db, caplog):
+    add_pr(db, 9)
+    client = Failing(
+        [listed(n, "u") for n in (1, 2, 3, 4)],
+        {
+            1: facts_node(1, title="a\ud800b"),
+            2: facts_node(2, author=user("odd_login")),
+            3: facts_node(3),
+            4: facts_node(4),
+        },
+        {},
+        {"alice": 1},
+        errors={3: GraphQLError("Timeout\x1b[2J"), 9: GraphQLError("x")},
+    )
+    facts.refresh(db, cfg, client, NOW)
+    rows = {r["number"]: r for r in db.execute("SELECT * FROM pr")}
+    # A lone surrogate is stored as `?`. #2 has an invalid login, so it has no merged count.
+    assert sorted(rows) == [1, 2, 4, 9] and rows[1]["title"] == "a?b"
+    assert rows[9]["state"] == "open"
+    assert "o/r#3: facts read failed: GraphQLError('Timeout\\x1b[2J')" in caplog.text
+    assert rows[2]["author_merged"] is None
+    assert "o/r#9: state read failed" in caplog.text
+
+
+def test_an_error_that_stops_the_poll_raises(cfg, db):
+    client = Failing([listed(1, "u")], {}, {}, {}, errors={1: RateLimited("x")})
+    with pytest.raises(RateLimited):
+        facts.refresh(db, cfg, client, NOW)

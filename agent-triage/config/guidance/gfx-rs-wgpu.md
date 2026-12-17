@@ -27,8 +27,8 @@ reason names the problem that the diff fixes.
 ## WebGPU implementations
 
 Firefox, Deno and Servo use `wgpu-core`, `wgpu-hal`, `wgpu-types` and `naga`; Deno also uses
-`deno_webgpu`. They do not use the `wgpu` crate. A change to one of these affects them, unless it
-changes only a native-only feature or a front end that takes no web input.
+`deno_webgpu`. They do not compile the `wgpu` crate, and they do not reach a native-only feature or
+a `naga` front end that takes no web input (SPIR-V, GLSL).
 
 ## Project rules
 
