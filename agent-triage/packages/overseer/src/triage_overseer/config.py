@@ -1,4 +1,4 @@
-"""Loading of `harness.toml`."""
+"""Loading of `config/triage.toml`."""
 
 import re
 import tomllib
@@ -61,7 +61,7 @@ class Doc:
 class Repo:
     slug: str
     guidance: str | None = None
-    """File in `guidance/` that goes into the system prompt."""
+    """File in `config/guidance/` that goes into the system prompt."""
     extra_maintainers: list[str] = field(default_factory=list)
     """Maintainers that GitHub reports as `CONTRIBUTOR`."""
     bots: list[str] = field(default_factory=list)
@@ -75,7 +75,7 @@ class Repo:
 @dataclass
 class Config:
     root: Path
-    """Directory of `harness.toml`. Relative paths resolve against it."""
+    """The directory that holds `config/triage.toml`. Relative paths resolve against it."""
     since: str
     """`poll` triages only PRs that became ready for review at or after this time."""
     repos: list[Repo]
@@ -97,12 +97,12 @@ class Config:
 
 
 def find(start: Path | None = None) -> Path:
-    """Return the first `harness.toml` in `start` or its parents."""
+    """Return the first `config/triage.toml` in `start` or its parents."""
     start = (start or Path.cwd()).resolve()
     for directory in [start, *start.parents]:
-        if (directory / "harness.toml").is_file():
-            return directory / "harness.toml"
-    raise SystemExit(f"no harness.toml in {start} or its parents")
+        if (directory / "config" / "triage.toml").is_file():
+            return directory / "config" / "triage.toml"
+    raise SystemExit(f"no config/triage.toml in {start} or its parents")
 
 
 def load(path: Path) -> Config:
@@ -144,7 +144,7 @@ def load(path: Path) -> Config:
             raise SystemExit(f"{repo.slug}: a pin is named base, head or another pin")
     options = {k: raw[k] for k in ("model", "effort") if k in raw}
     return Config(
-        root=path.parent.resolve(),
+        root=path.parent.parent.resolve(),
         # The form of the times of GitHub, so that a string compare is a time compare.
         since=since.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         repos=repos,

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from triage_harness import docs
+from triage_mcp import docs
 
 
 def tarball(members, commit="c" * 40):

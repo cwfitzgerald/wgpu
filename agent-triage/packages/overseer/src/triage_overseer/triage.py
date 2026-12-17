@@ -14,12 +14,13 @@ from pathlib import Path
 
 import httpx
 
-from . import claude, docs, document, git, github, output
-from .config import Config, Repo
-from .tools import Context, Tree
+from triage_mcp import docs, git, github
+from triage_mcp.server import Context, Tree
 
-PROMPT = (Path(__file__).parent / "prompt.md").read_text().strip()
-# The tool calls of one process. `tools.py` refuses more.
+from . import claude, document, output
+from .config import Config, Repo
+
+# The tool calls of one process. `triage_mcp.server` refuses more.
 TOOL_CALL_LIMIT = 40
 # After this count of failed runs of a PR, `poll` does not try it again.
 MAX_FAILURES = 3
@@ -38,12 +39,12 @@ def now() -> str:
 
 def system_prompt(cfg: Config, repo: Repo) -> str:
     """Return the prompt, the labels that the model can choose, and the repository guidance."""
-    parts = [PROMPT]
+    parts = [(cfg.root / "config" / "prompt.md").read_text().strip()]
     if repo.tags:
         tags = "\n".join(f"- `{t.label}`: {t.description}" for t in repo.tags)
         parts.append(f"## Labels\n\n{tags}")
     if repo.guidance:
-        guidance = (cfg.root / "guidance" / repo.guidance).read_text().strip()
+        guidance = (cfg.root / "config" / "guidance" / repo.guidance).read_text().strip()
         parts.append(f"## Repository guidance\n\n{guidance}")
     return "\n\n".join(parts)
 

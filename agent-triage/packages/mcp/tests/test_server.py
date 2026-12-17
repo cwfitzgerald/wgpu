@@ -3,10 +3,11 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from conftest import SLUG, FakeClient, commit, init
 from mcp.server.mcpserver.exceptions import ToolError
 
-from triage_harness import docs, github, tools
+from conftest import SLUG, FakeClient, commit, init
+from triage_mcp import docs, github
+from triage_mcp import server as tools
 
 READABLE = [SLUG, "o/s"]
 

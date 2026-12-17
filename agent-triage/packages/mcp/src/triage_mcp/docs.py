@@ -21,7 +21,7 @@ from pathlib import Path
 import httpx
 import re2
 
-from .config import Config, Doc
+from triage_overseer.config import Config, Doc
 
 DOWNLOAD_LIMIT = 64 * 1024 * 1024
 # The text of one doc stops at this size.

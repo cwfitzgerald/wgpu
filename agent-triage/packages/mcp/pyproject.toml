@@ -1,0 +1,15 @@
+[project]
+name = "triage-mcp"
+version = "0.1.0"
+description = "The MCP server of the read-only tools of the triage model."
+license = "MIT OR Apache-2.0 OR Zlib"
+requires-python = ">=3.13"
+dependencies = [
+    "google-re2>=1.1",
+    "httpx>=0.28",
+    "mcp>=2.3,<3",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

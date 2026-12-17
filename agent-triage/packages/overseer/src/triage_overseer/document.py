@@ -7,7 +7,8 @@ import json
 import re
 from pathlib import Path, PurePosixPath
 
-from . import git, github
+from triage_mcp import git, github
+
 from .config import Repo
 
 # Limits, in characters.

@@ -1,9 +1,10 @@
 import argparse
 
 import pytest
-from conftest import SLUG, make_repo
 
-from triage_harness import claude, cli, github, triage
+from conftest import SLUG, make_repo
+from triage_mcp import github
+from triage_overseer import claude, cli, triage
 
 OPEN_PRS = [{"number": 9}]
 

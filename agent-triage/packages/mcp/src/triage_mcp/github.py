@@ -1,6 +1,6 @@
 """GitHub GraphQL client and the queries of the harness.
 
-The one write is `add_labels`. The MCP server (`tools.py`) uses the reads only.
+The one write is `add_labels`. The MCP server (`server.py`) uses the reads only.
 """
 
 import os

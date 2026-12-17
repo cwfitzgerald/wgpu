@@ -1,0 +1,18 @@
+[project]
+name = "triage-web"
+version = "0.1.0"
+description = "The web interface of the triage tools."
+license = "MIT OR Apache-2.0 OR Zlib"
+requires-python = ">=3.13"
+dependencies = [
+    "triage-assigner",
+    "triage-overseer",
+]
+
+[tool.uv.sources]
+triage-assigner = { workspace = true }
+triage-overseer = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

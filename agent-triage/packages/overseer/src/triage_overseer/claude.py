@@ -1,4 +1,4 @@
-"""One `claude -p` process for one PR, with the read-only tools of `tools.py` and nothing else.
+"""One `claude -p` process for one PR, with the read-only tools of `triage_mcp.server` only.
 
 See DESIGN.md, "Model process".
 """
@@ -23,7 +23,7 @@ STDERR_TAIL = 1000
 # The environment of the process: the variables that the CLI login needs, and no tokens.
 ENV = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR", "CLAUDE_CONFIG_DIR")
 SERVER = "harness"
-# The tools of `tools.py`. `tests/test_moats.py` checks that the lists match.
+# The tools of `triage_mcp.server`. `tests/test_moats.py` checks that the lists match.
 TOOLS = [
     "read_file",
     "list_dir",
@@ -98,9 +98,9 @@ def command(system: str, schema: dict, model: str, effort: str, mcp_config: Path
 
 
 def server_config(server_args: list[str], token: str) -> dict:
-    """The MCP config of `tools.py`. Only the server gets the GitHub token."""
+    """The MCP config of `triage_mcp.server`. Only the server gets the GitHub token."""
     # `-I`: no `PYTHON*` variables, and no script or working directory on `sys.path`.
-    cmd = [sys.executable, "-I", "-m", "triage_harness.tools", *server_args]
+    cmd = [sys.executable, "-I", "-m", "triage_mcp.server", *server_args]
     return {
         "mcpServers": {
             SERVER: {
