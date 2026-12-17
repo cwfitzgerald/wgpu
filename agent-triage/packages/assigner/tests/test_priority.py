@@ -96,3 +96,34 @@ def test_both_labels_of_a_field(db, cfg, add_pr, add_run, now):
     pr = add_pr(1, labels=[{"name": n, "by": "alice", "human": True} for n in names])
     i = entry(db, cfg, pr, add_run(1, type="enhancement", webgpu=False), now)["inputs"]
     assert (i["type"], i["impact"], i["disagrees"]) == ("bug", "webgpu", True)
+
+
+def test_a_repository_with_impact_sets_the_impact(db, cfg, add_pr, add_run, now):
+    cfg.repos[0].impact = "native"
+    cfg.repos[0].tags = cfg.repos[0].tags[:3]
+    pr = add_pr(1, labels=[{"name": "type: enhancement", "by": "alice", "human": True}])
+    i = entry(db, cfg, pr, add_run(1, type="bug", webgpu=None), now)["inputs"]
+    assert (i["type"], i["type_source"], i["impact"], i["impact_source"], i["disagrees"]) == (
+        "enhancement",
+        "human",
+        "native",
+        "config",
+        True,
+    )
+
+
+def test_no_impact_gives_a_tier_of_0(db, cfg, add_pr, add_run, now):
+    # A run with no `webgpu` field, of a repository with no `impact`.
+    e = entry(db, cfg, add_pr(1), add_run(1, webgpu=None), now)
+    assert (e["factors"]["tier"], e["weight"], e["inputs"]["impact"]) == (0, 0, None)
+    assert e["inputs"]["disagrees"] is False
+    assert assigner.pool_reason(db, cfg, "o/r", 1, now) == "weight is 0"
+    labels = [{"name": "impact: native", "by": "alice", "human": True}]
+    e = entry(db, cfg, add_pr(2, labels=labels), add_run(2, webgpu=None), now)
+    assert (e["factors"]["tier"], e["inputs"]["impact_source"], e["inputs"]["disagrees"]) == (
+        2,
+        "human",
+        False,
+    )
+    maintainer = add_pr(3, author="alice", author_class="maintainer")
+    assert entry(db, cfg, maintainer, add_run(3, webgpu=None), now)["factors"]["tier"] == 6

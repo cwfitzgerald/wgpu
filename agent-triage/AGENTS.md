@@ -4,6 +4,10 @@
 the guidance (`config/guidance/`) and the config (`config/triage.toml`). Keep them in step with it.
 `README.md` is the short tour; keep it true too.
 
+Two words name the two kinds of values: **config** is `config/triage.toml` in the repository (a PR
+changes it), and **settings** are the values in the database (the web UI changes them, and the
+audit log keeps each change). Use these words in docs, UI text and comments.
+
 The packages: `triage_mcp` (the MCP server of the model's tools), `triage_overseer` (GitHub, the
 model, the CLI and the daemon), `triage_assigner` (priority, pool, draws, assignments) and
 `triage_web` (the web UI).

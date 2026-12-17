@@ -143,6 +143,13 @@ def runs(db: sqlite3.Connection, repo: str, number: int) -> list[sqlite3.Row]:
     return db.execute(query, (repo, number)).fetchall()
 
 
+def open_prs(db: sqlite3.Connection, cfg: Config) -> list[sqlite3.Row]:
+    """Return the open `pr` rows of the repositories of the config, by repository and number."""
+    rows = db.execute("SELECT * FROM pr WHERE state = 'open' ORDER BY repo, number")
+    slugs = {r.slug for r in cfg.repos}
+    return [r for r in rows if r["repo"] in slugs]
+
+
 def classification(db: sqlite3.Connection, repo: str, number: int) -> sqlite3.Row | None:
     """Return the classification of a PR: its newest `ok` run, on any head."""
     query = "SELECT * FROM run WHERE repo = ? AND number = ? AND status = 'ok' ORDER BY id DESC"
@@ -186,8 +193,6 @@ def run_state(
         return None, f"the PR is {pr['state']}"
     if pr["draft"]:
         return None, "the PR is a draft"
-    if pr["ready_at"] < cfg.since:
-        return None, f"the PR became ready at {pr['ready_at']}, before {cfg.since}"
     on_head = [r for r in runs if r["head_sha"] == pr["head_sha"]]
     if running := [r for r in on_head if r["status"] == "running"]:
         return None, f"run {running[-1]['id']} is running"

@@ -1,4 +1,4 @@
-"""The assigner tables, the runtime settings and reviewers, the queues and the audit log."""
+"""The assigner tables, the settings, the reviewer rows, the queues and the audit log."""
 
 import json
 import math
@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS audit (
 """
 
 # Settings that must be integers, with their lowest and highest value.
-INTEGER_SETTINGS = {"draw_hour": (0, 23), "expire_days": (0, None)}
+INTEGER_SETTINGS = {"queue_limit": (0, 50), "draw_hour": (0, 23), "expire_days": (0, None)}
 
 LIMIT_ERROR = "queue_limit must be an integer from 0 to 50"
 
@@ -105,15 +105,15 @@ def _now() -> str:
 def init(db: sqlite3.Connection, cfg) -> None:
     """Create the assigner tables and insert each missing setting and reviewer of the config.
 
-    Raises `ValueError` for a `[defaults]` value, or the limit of an inserted reviewer, that is
-    not valid.
+    A new reviewer row gets the `queue_limit` setting. Raises `ValueError` for a `[defaults]`
+    value that is not valid.
     """
     db.executescript(SCHEMA)
     at = _now()
     with store.write(db):
         for key, value in cfg.defaults.items():
             try:
-                check_setting(key, value)
+                value = check_setting(key, value)
             except ValueError as e:
                 raise ValueError(f"[defaults] in the config: {e}") from None
             cur = db.execute(
@@ -121,21 +121,20 @@ def init(db: sqlite3.Connection, cfg) -> None:
             )
             if cur.rowcount:
                 audit(db, at, "config", "setting", key, None, value)
+        limit = settings(db)["queue_limit"]
         for r in cfg.reviewers:
             if find_reviewer_row(db, r.login) is not None:
                 continue
-            if not valid_limit(r.limit):
-                raise ValueError(f"[[reviewer]] {r.login} in the config: {LIMIT_ERROR}")
             db.execute(
                 "INSERT INTO reviewer (login, queue_limit, timezone) VALUES (?, ?, ?)",
-                (r.login, r.limit, r.timezone),
+                (r.login, limit, r.timezone),
             )
-            new = {"queue_limit": r.limit, "timezone": r.timezone, "paused": False}
+            new = {"queue_limit": limit, "timezone": r.timezone, "paused": False}
             audit(db, at, "config", "reviewer", r.login, None, new)
 
 
 def settings(db: sqlite3.Connection) -> dict[str, float]:
-    """The runtime settings."""
+    """The settings."""
     return {r["key"]: json.loads(r["value"]) for r in db.execute("SELECT key, value FROM setting")}
 
 
@@ -185,7 +184,7 @@ def config_reviewer(cfg, login: str):
 
 
 def reviewers(db: sqlite3.Connection, cfg) -> list[dict]:
-    """Each reviewer of the config: its runtime row, `write`, `active` and `free`."""
+    """Each reviewer of the config: its database row, `write`, `active` and `free`."""
     active = dict(
         db.execute(
             "SELECT lower(reviewer), count(*) FROM assignment WHERE state = 'active' GROUP BY 1"
@@ -227,7 +226,7 @@ def set_reviewer(
     paused: bool,
     actor: str,
 ) -> None:
-    """Change the runtime row of a reviewer. Raises `ValueError` for a value that is not valid."""
+    """Change the database row of a reviewer. Raises `ValueError` for a value that is not valid."""
     if config_reviewer(cfg, login) is None:
         raise ValueError(f"{login} is not a reviewer of the config")
     if not valid_limit(queue_limit):

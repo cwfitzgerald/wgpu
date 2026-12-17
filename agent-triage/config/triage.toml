@@ -1,5 +1,3 @@
-# PRs that became ready for review before this time get no run.
-since = "2026-12-16T00:00:00Z"
 model = "claude-sonnet-5-5"
 effort = "medium"
 # The repositories that the GitHub tools of the model can read.
@@ -7,6 +5,7 @@ readable = ["gfx-rs/wgpu", "gfx-rs/wgpu-native"]
 poll_minutes = 10
 # A PR with a new head gets a new run at most once in this time.
 retriage_hours = 24
+# The run budget: it limits and counts only retry and head runs.
 max_runs_per_hour = 10
 max_runs_per_day = 60
 # After this count of failed runs on one head, no run is due.
@@ -14,8 +13,10 @@ max_failures = 3
 # Pretend that no PR has a GitHub assignee.
 simulate_no_assignments = true
 
-# The start values of the runtime settings. Maintainers change them in the web UI.
+# The start values of the settings. The settings are in the database; maintainers change them in
+# the web UI.
 [defaults]
+queue_limit = 3 # the limit of a reviewer when the database gets the reviewer
 draw_hour = 3
 expire_days = 0 # 0: off
 tier_maintainer_bug = 6
@@ -40,7 +41,8 @@ login_per_ip_per_minute = 10
 public_per_ip_per_minute = 60
 
 # The maintainers. The owner must confirm this list.
-# Start values: `write = true`, `limit = 3`, `timezone = "America/New_York"`.
+# Defaults: `write = true`, `timezone = "America/New_York"`. The time zone is a start value: each
+# reviewer changes it at /me.
 [[reviewer]]
 login = "cwfitzgerald"
 
@@ -254,3 +256,34 @@ paths = ["examples/**"]
 [[repo.path_label]]
 label = "area: infrastructure"
 paths = [".github/**", "xtask/**"]
+
+[[repo]]
+slug = "gfx-rs/wgpu-native"
+guidance = "gfx-rs-wgpu-native.md"
+# Each PR is native for priority. The model does not get the `webgpu` field.
+impact = "native"
+bots = ["dependabot"]
+generated_paths = ["**/Cargo.lock"]
+
+# The tree `wgpu`: the wgpu release that the base branch uses.
+[[repo.pin]]
+name = "wgpu"
+slug = "gfx-rs/wgpu"
+package = "wgpu-core"
+tag = "wgpu-core-v{version}"
+
+# Field tags: the `type` output field selects them. The model does not choose them.
+[[repo.tag]]
+label = "bug"
+field = "type.bug"
+description = "The PR fixes behavior that is wrong."
+
+[[repo.tag]]
+label = "enhancement"
+field = "type.enhancement"
+description = "The PR is not a bug fix: a feature, an API, a refactor, docs or a dependency bump."
+
+# Free tags: labels that the model can choose.
+[[repo.tag]]
+label = "documentation"
+description = "The PR changes only docs or doc comments."

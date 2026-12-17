@@ -1,10 +1,10 @@
 # agent-triage
 
-Tools to triage the PRs of `gfx-rs/wgpu`. An LLM (`claude -p`) reads each PR that is ready for
-review and classifies it: bug or enhancement, WebGPU or native, free tags, a security flag. A fixed
-formula turns that and the PR facts into a weight, and a weighted random draw gives PRs to
-reviewers. The model only classifies: it cannot write, assign or set a priority. Today all of it is
-a dry run, and nothing writes to GitHub.
+Tools to triage the PRs of `gfx-rs/wgpu` and `gfx-rs/wgpu-native`. An LLM (`claude -p`) reads each
+PR that is ready for review and classifies it: bug or enhancement, WebGPU or native (each
+wgpu-native PR is native), free tags, a security flag. A fixed formula turns that and the PR facts
+into a weight, and a weighted random draw gives PRs to reviewers. The model only classifies: it
+cannot write, assign or set a priority. Today all of it is a dry run, and nothing writes to GitHub.
 
 `DESIGN.md` is the full contract. This file is the short tour.
 
@@ -12,15 +12,15 @@ a dry run, and nothing writes to GitHub.
 
 The model gets three inputs, and nothing else:
 
-1. The system prompt: `config/prompt.md`, the tag descriptions of `config/triage.toml`, and the
-   guidance file of the repository.
+1. The system prompt: `config/prompt.md`, `config/prompt-webgpu.md` (not for wgpu-native), the
+   tag descriptions of `config/triage.toml`, and the guidance file of the repository.
 2. One JSON document: the PR facts, the body, the conversation, the diff, and the names of the
    trees and docs that the tools can read.
 3. The results of its tool calls: read-only git, doc and GitHub reads.
 
-What it can change: the labels that it proposes (only from the config list), the `type` and
-`webgpu` fields that pick the priority tier, the injection verdict that takes a PR out of the pool,
-and short texts that only maintainers see.
+What it can change: the labels that it proposes (only from the config list), the `type` and `webgpu`
+fields that pick the priority tier (a wgpu-native PR has no `webgpu` field), the injection verdict
+that takes a PR out of the pool, and short texts that only maintainers see.
 
 To see the exact text for a PR, with no model run:
 
@@ -33,17 +33,22 @@ raw output and each tool call.
 
 ## What you can change
 
-| File or place                          | Controls                                                               |
-| -------------------------------------- | ---------------------------------------------------------------------- |
-| `config/prompt.md`                     | The instructions, the output rules, and the meaning of each field.     |
-| `config/guidance/*.md`                 | What to look for in a PR of a repository, and what a serious fix is.   |
-| `[[repo.tag]]` in `config/triage.toml` | Each label and its description. The description goes in word for word. |
-| `[[repo.path_label]]`                  | Labels that a changed path adds. The model has no part in these.       |
-| `[[reviewer]]`                         | The maintainers, write access, start limit and time zone.              |
-| Top-level keys                         | The run budget, retries, model and effort.                             |
-| `[defaults]`                           | The start values of the runtime settings below.                        |
-| Web UI, `/settings`                    | The weights and knobs of the formula, the draw hour, the expiry.       |
-| Web UI, `/me`                          | Your own queue limit, time zone and pause.                             |
+**Config** is `config/triage.toml` and `config/`: a PR changes it. **Settings** are values in the
+database: maintainers change them in the web UI, and the audit log keeps each change.
+
+| File or place                          | Controls                                                                               |
+| -------------------------------------- | -------------------------------------------------------------------------------------- |
+| `config/prompt.md`                     | The instructions, the output rules, and the meaning of each field.                     |
+| `config/prompt-webgpu.md`              | The meaning of the `webgpu` field. A repository with `impact` does not get it.         |
+| `config/guidance/*.md`                 | What to look for in a PR of a repository, and what a serious fix is.                   |
+| `[[repo.tag]]` in `config/triage.toml` | Each label and its description. The description goes in word for word.                 |
+| `[[repo.path_label]]`                  | Labels that a changed path adds. The model has no part in these.                       |
+| `impact` in `[[repo]]`                 | `"native"`: each PR of the repository is native, and the model gets no `webgpu` field. |
+| `[[reviewer]]`                         | The maintainers, write access and start time zone.                                     |
+| Top-level keys                         | The run budget, retries, model and effort.                                             |
+| `[defaults]`                           | The start values of the settings.                                                      |
+| Web UI, `/settings`                    | The settings: the weights of the formula, `queue_limit`, the draw hour, the expiry.    |
+| Web UI, `/me`                          | Your own queue limit, time zone and pause.                                             |
 
 ## Why the tools are safe
 
@@ -64,7 +69,8 @@ The design assumes that a PR author steers the model. These hold even then:
   in its environment.
 - Private fields stay private: the security flag, the reasons and all model text are on maintainer
   pages only. Public pages get fixed values.
-- A run budget caps the model runs per hour and per day.
+- A run budget caps the retry and head runs per hour and per day. First runs have no budget: each PR
+  gets one.
 
 Each moat has a test. See the table in `DESIGN.md`, "Safety moats", and its known gaps.
 
@@ -79,12 +85,17 @@ uv run triage-overseer docs                       # fetch the specs into var/doc
 uv run triage-overseer triage gfx-rs/wgpu 1234 --dry-run
 uv run triage-overseer triage gfx-rs/wgpu 1234    # one run, prints the output and labels
 uv run triage-overseer poll                       # refresh the PR facts, make the due runs
-uv run triage-overseer daemon                     # poll, assign, sleep; repeat
+uv run triage-overseer poll --max-runs 3          # the same, but at most 3 runs
+uv run triage-overseer daemon                     # poll (10 runs at most), assign, sleep; repeat
 uv run triage-web --port 8000                     # the web UI on 127.0.0.1
 ```
 
 `poll`, `daemon` and `triage` take `--apply` to add labels on GitHub. `--apply` refuses the token
 of a reviewer: use a bot account. Deployment of the web UI is not set up.
+
+The first poll makes a run for each open PR, about 150, and takes hours. The daemon does them 10 at
+a time, with the assigner steps between. It sleeps when no run is due, when the run budget stops the
+due runs, and after an error.
 
 | Variable                                           | Process  | Content                                                        |
 | -------------------------------------------------- | -------- | -------------------------------------------------------------- |
@@ -92,6 +103,29 @@ of a reviewer: use a bot account. Deployment of the web UI is not set up.
 | `GH_READ_TOKEN`                                    | overseer | The token of the tools. Give one with public read access only. |
 | `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the GitHub OAuth App.                            |
 | `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, 32 characters or more.          |
+| `TRIAGE_BASE_URL`                                  | web      | Replaces `web.base_url` of the config.                         |
+| `TRIAGE_OAUTH_CLIENT_ID`                           | web      | Replaces `web.github_client_id` of the config.                 |
+
+### Local web UI
+
+1. Create a GitHub OAuth App (Settings, Developer settings, OAuth Apps) with the callback URL
+   `http://127.0.0.1:8000/auth/callback`.
+2. Set the variables, then start the web UI. The web process refuses to start if `GH_TOKEN`,
+   `GITHUB_TOKEN` or `GH_READ_TOKEN` is set.
+
+   ```sh
+   export TRIAGE_BASE_URL=http://127.0.0.1:8000
+   export TRIAGE_OAUTH_CLIENT_ID=<client id of the app>
+   export TRIAGE_OAUTH_CLIENT_SECRET=<a client secret of the app>
+   export TRIAGE_SESSION_SECRET=$(openssl rand -hex 32)
+   uv run triage-web --port 8000
+   ```
+
+3. Open `http://127.0.0.1:8000/`, the host of `TRIAGE_BASE_URL`: a session cookie of `localhost`
+   does not go to `127.0.0.1`. The pages show the PRs of `var/triage.sqlite`, so run `poll` first.
+
+The session cookie is `Secure`. Chrome and Firefox keep it on `127.0.0.1` and `localhost` over
+http; Safari does not, so the login fails there.
 
 ## How priority and assignment work
 
@@ -99,12 +133,13 @@ of a reviewer: use a bot account. Deployment of the web UI is not set up.
 
 The six tiers, highest first: maintainer bug, maintainer enhancement, WebGPU bug, WebGPU
 enhancement, native bug, native enhancement. A maintainer PR gets a maintainer tier from its
-author, not from the model.
+author, not from the model. A wgpu-native PR is native from the config.
 
-Each reviewer has a queue with a limit. Once a day, and when a reviewer presses "One more" or "Fill
-my queue", a draw picks PRs from the pool, each with a chance in proportion to its weight. A
-reviewer with no write access gets a co-reviewer with write access on each pick. Each draw stores
-its seed and pool, so it can be replayed. See `DESIGN.md`, "Priority", "Pool" and "Assignment".
+Each reviewer has one queue for both repositories, with a limit. Once a day, and when a reviewer
+presses "One more" or "Fill my queue", a draw picks PRs from the pool, each with a chance in
+proportion to its weight. A reviewer with no write access gets a co-reviewer with write access on
+each pick. Each draw stores its seed and pool, so it can be replayed. See `DESIGN.md`, "Priority",
+"Pool" and "Assignment".
 
 ## Checks
 

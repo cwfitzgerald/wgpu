@@ -98,10 +98,7 @@ def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
 
     The author of the PR gets none. Rules 3 and 4 apply to the assignment before the slot count.
     """
-    rows = db.execute(
-        "SELECT * FROM pr WHERE state = 'open' AND draft = 0 ORDER BY repo, number"
-    ).fetchall()
-    for pr in rows:
+    for pr in (p for p in store.open_prs(db, cfg) if not p["draft"]):
         for x in json.loads(pr["assignees"]):
             r = config_reviewer(cfg, x["login"])
             if not x["human"] or r is None or r.login.lower() == pr["author"].lower():

@@ -56,6 +56,14 @@ def _dry_run(cfg, client, args) -> None:
     )
 
 
+def _runs(text: str) -> int:
+    """The value of `--max-runs`: an integer, 0 or more."""
+    n = int(text)
+    if n < 0:
+        raise argparse.ArgumentTypeError("must be 0 or more")
+    return n
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="triage-overseer")
     sub = p.add_subparsers(dest="command", required=True)
@@ -63,7 +71,10 @@ def main(argv: list[str] | None = None) -> None:
     loop.add_argument("--apply", action="store_true", help="add the labels to the PRs")
     poll = sub.add_parser("poll", help="refresh the PR facts and make the due runs, once")
     poll.add_argument("--apply", action="store_true", help="add the labels to the PRs")
-    one = sub.add_parser("triage", help="make one run on one PR, with no budget check")
+    poll.add_argument(
+        "--max-runs", type=_runs, metavar="N", help="make at most N runs in this poll"
+    )
+    one = sub.add_parser("triage", help="make one run on one PR, with no due or budget check")
     one.add_argument("repo")
     one.add_argument("number", type=int)
     mode = one.add_mutually_exclusive_group()
@@ -96,6 +107,6 @@ def main(argv: list[str] | None = None) -> None:
         if args.command == "triage":
             _triage(db, cfg, client, read_token, args)
         elif args.command == "poll":
-            daemon.poll(db, cfg, client, read_token, args.apply)
+            daemon.poll(db, cfg, client, read_token, args.apply, args.max_runs)
         else:
             daemon.daemon(db, cfg, client, read_token, args.apply)

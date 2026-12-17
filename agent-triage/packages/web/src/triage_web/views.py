@@ -15,7 +15,7 @@ from triage_overseer.config import Config
 
 TYPES = ("bug", "enhancement")
 IMPACTS = ("webgpu", "native")
-SOURCES = ("human", "model")
+SOURCES = ("human", "model", "config")
 AUTHOR_CLASSES = ("maintainer", "contributor", "bot")
 FACTORS = ("tier", "size", "author", "concurrency", "wait")
 SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -111,12 +111,8 @@ def find_pr(db, repo: str, number: int) -> sqlite3.Row | None:
     return db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (repo, number)).fetchone()
 
 
-def _open_prs(db) -> list[sqlite3.Row]:
-    return db.execute("SELECT * FROM pr WHERE state = 'open' ORDER BY repo, number").fetchall()
-
-
 def index(db, cfg: Config, settings: dict, now: datetime) -> list[dict]:
-    """The public view of each open non-draft PR with an `ok` run and no injection.
+    """The public view of each open non-draft PR of the config with an `ok` run and no injection.
 
     The order is highest weight first.
     """
@@ -126,11 +122,8 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> list[dict]:
         " GROUP BY run.repo, run.number"
     )
     by_pr = {(r["repo"], r["number"]): r for r in runs}
-    prs = db.execute(
-        "SELECT * FROM pr WHERE state = 'open' AND draft = 0 ORDER BY repo, number"
-    ).fetchall()
     views = []
-    for pr in prs:
+    for pr in (p for p in store.open_prs(db, cfg) if not p["draft"]):
         run = by_pr.get((pr["repo"], pr["number"]))
         views.append(public_pr(pr, run, weigh(db, cfg, pr, run, settings, now), cfg))
     return sorted((v for v in views if v["classified"]), key=lambda v: -v["weight"])
@@ -222,10 +215,10 @@ def draw_page(db, draw_id: int) -> dict | None:
     return out
 
 
-def security(db) -> list[dict]:
+def security(db, cfg: Config) -> list[dict]:
     """Open PRs whose classification has a security verdict, with the reason."""
     out = []
-    for pr in _open_prs(db):
+    for pr in store.open_prs(db, cfg):
         run = classification(db, pr["repo"], pr["number"])
         if run is None:
             continue
@@ -239,15 +232,16 @@ def disagreements(db, cfg: Config, now: datetime) -> list[dict]:
     """Open PRs where a human field tag label and the classification do not agree."""
     settings = assigner.settings(db)
     out = []
-    for pr in _open_prs(db):
+    for pr in store.open_prs(db, cfg):
         run = classification(db, pr["repo"], pr["number"])
         entry = weigh(db, cfg, pr, run, settings, now)
         if entry is None or not entry["inputs"]["disagrees"]:
             continue
         output = json.loads(run["output"])
+        webgpu = output.get("webgpu")
         model = {
             "model_type": output["type"]["value"],
-            "model_impact": "webgpu" if output["webgpu"]["verdict"] else "native",
+            "model_impact": ("webgpu" if webgpu["verdict"] else "native") if webgpu else "",
         }
         out.append(_item(pr) | {"run_id": run["id"], "inputs": entry["inputs"]} | model)
     return out

@@ -326,7 +326,7 @@ def draw(page: Page) -> Response:
 
 
 def security(page: Page) -> Response:
-    return page.render("security.html.jinja", items=views.security(page.db))
+    return page.render("security.html.jinja", items=views.security(page.db, page.cfg))
 
 
 def needs_look(page: Page) -> Response:
@@ -340,8 +340,8 @@ def disagreements(page: Page) -> Response:
 
 
 def login(page: Page) -> Response:
-    web = page.cfg.web
-    url = auth.start(page.request.session, web.github_client_id, redirect_uri(page.cfg))
+    state = page.request.app.state
+    url = auth.start(page.request.session, state.client_id, redirect_uri(state.base_url))
     return RedirectResponse(url, status_code=303)
 
 
@@ -351,9 +351,9 @@ def callback(page: Page) -> Response:
         auth.finish(
             page.request.session,
             dict(page.request.query_params),
-            page.cfg.web.github_client_id,
+            state.client_id,
             state.client_secret,
-            redirect_uri(page.cfg),
+            redirect_uri(state.base_url),
             state.http,
         )
     except auth.LoginError as e:
@@ -366,8 +366,8 @@ def logout(page: Page) -> Response:
     return RedirectResponse("/", status_code=303)
 
 
-def redirect_uri(cfg: Config) -> str:
-    return cfg.web.base_url.rstrip("/") + "/auth/callback"
+def redirect_uri(base_url: str) -> str:
+    return base_url.rstrip("/") + "/auth/callback"
 
 
 # Each route with its access. `guard` enforces the access column. `/static` serves the CSS to all.
@@ -418,7 +418,8 @@ class Headers:
 def create_app(cfg: Config, db_path: Path, *, env=os.environ, http=auth.http) -> Headers:
     """The ASGI app. Raises `SystemExit` if a secret is missing or a GitHub token is set.
 
-    `http` sends the two OAuth requests; tests replace it.
+    `TRIAGE_BASE_URL` and `TRIAGE_OAUTH_CLIENT_ID` replace `web.base_url` and
+    `web.github_client_id` of the config. `http` sends the two OAuth requests; tests replace it.
     """
     for name in TOKEN_VARIABLES:
         if name in env:
@@ -444,6 +445,8 @@ def create_app(cfg: Config, db_path: Path, *, env=os.environ, http=auth.http) ->
     app.router.redirect_slashes = False
     web = cfg.web
     app.state.cfg = cfg
+    app.state.base_url = env.get("TRIAGE_BASE_URL") or web.base_url
+    app.state.client_id = env.get("TRIAGE_OAUTH_CLIENT_ID") or web.github_client_id
     app.state.db_path = db_path
     app.state.http = http
     app.state.client_secret = client_secret

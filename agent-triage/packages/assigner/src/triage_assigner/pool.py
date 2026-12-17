@@ -80,11 +80,8 @@ def scan(db: sqlite3.Connection, cfg, now: datetime, reviewer: str | None = None
     "reason"}` for each other PR: the first pool rule that it fails, or `own PR`.
     """
     s = settings(db)
-    rows = db.execute(
-        "SELECT * FROM pr WHERE state = 'open' AND draft = 0 ORDER BY repo, number"
-    ).fetchall()
     entries, excluded = [], []
-    for pr in rows:
+    for pr in (p for p in store.open_prs(db, cfg) if not p["draft"]):
         reason, entry = check(db, cfg, pr, s, now)
         if reason is None and reviewer is not None and pr["author"].lower() == reviewer.lower():
             reason = "own PR"
@@ -116,7 +113,7 @@ def needs_look(db: sqlite3.Connection, cfg, now: datetime) -> list[dict]:
     `triage_overseer.store.is_failure` counts it at `now`.
     """
     out = []
-    for pr in db.execute("SELECT * FROM pr WHERE state = 'open' ORDER BY repo, number"):
+    for pr in store.open_prs(db, cfg):
         item = {"repo": pr["repo"], "number": pr["number"], "title": pr["title"], "url": pr["url"]}
         run = store.classification(db, pr["repo"], pr["number"])
         if run is not None:

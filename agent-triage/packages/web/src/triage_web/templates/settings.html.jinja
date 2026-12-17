@@ -4,7 +4,7 @@
 {% block main %}
 <h1>Settings</h1>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
-<p>Each tier weight must be at least 0, and each other knob above 0. <code>draw_hour</code> is an integer from 0 to 23. <code>expire_days</code> is an integer of at least 0; 0 turns expiry off. The audit log keeps each old value.</p>
+<p>These settings are in the database. The config gives only their start values. Each tier weight must be at least 0. <code>queue_limit</code> is an integer from 0 to 50: the queue limit that a reviewer gets when the database first gets their row. A change does not change the limit of a reviewer who has a row; each reviewer sets their own at <a href="/me">/me</a>. <code>draw_hour</code> is an integer from 0 to 23. <code>expire_days</code> is an integer of at least 0; 0 turns expiry off. Each other setting must be above 0. The audit log keeps each old value.</p>
 <table>
 <tr><th>Key</th><th>Value</th><th>Change</th></tr>
 {% for key, value in settings | dictsort %}
