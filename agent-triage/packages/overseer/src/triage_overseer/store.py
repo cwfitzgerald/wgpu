@@ -12,6 +12,10 @@ from pathlib import Path
 from .config import Config
 
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+# The error of a run that was `running` when its process stopped.
+INTERRUPTED = "interrupted"
+# The start of the error of a run that a failure of the Claude CLI itself ended.
+CLI_ERROR = "cli: "
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS pr (
@@ -29,8 +33,6 @@ CREATE TABLE IF NOT EXISTS pr (
   ready_at TEXT NOT NULL,
   head_sha TEXT NOT NULL,
   base_ref TEXT NOT NULL,
-  ci TEXT,                         -- check rollup state of the head, or NULL
-  mergeable TEXT,                  -- MERGEABLE, CONFLICTING or UNKNOWN
   labels TEXT NOT NULL,            -- [{"name", "by", "human"}]
   assignees TEXT NOT NULL,         -- [{"login", "by", "at", "human"}]
   reviews TEXT NOT NULL,           -- [{"by", "at", "state"}], oldest first, no PENDING
@@ -146,6 +148,17 @@ def classification(db: sqlite3.Connection, repo: str, number: int) -> sqlite3.Ro
     return db.execute(query, (repo, number)).fetchone()
 
 
+def is_failure(run: sqlite3.Row) -> bool:
+    """True if a run counts toward `max_failures`: failed, not `INTERRUPTED` or `CLI_ERROR`."""
+    error = run["error"] or ""
+    return run["status"] == "failed" and error != INTERRUPTED and not error.startswith(CLI_ERROR)
+
+
+def failures(db: sqlite3.Connection, repo: str, number: int, head_sha: str) -> int:
+    """Return the count of the runs of a PR on `head_sha` that `is_failure` counts."""
+    return sum(is_failure(r) for r in runs(db, repo, number) if r["head_sha"] == head_sha)
+
+
 def run_state(
     pr: sqlite3.Row, runs: list[sqlite3.Row], cfg: Config, now: datetime
 ) -> tuple[str | None, str]:
@@ -165,7 +178,7 @@ def run_state(
         return None, f"run {running[-1]['id']} is running"
     if done := [r for r in on_head if r["status"] == "ok"]:
         return None, f"run {done[-1]['id']} classified the current head"
-    failed = sum(r["status"] == "failed" for r in on_head)
+    failed = sum(is_failure(r) for r in on_head)
     if failed >= cfg.max_failures:
         return None, f"{failed} runs failed on the current head"
     ok = [r for r in runs if r["status"] == "ok"]

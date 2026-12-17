@@ -5,6 +5,7 @@ See DESIGN.md, "Runs".
 
 import hashlib
 import json
+import logging
 import re
 import sqlite3
 import subprocess
@@ -12,21 +13,18 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-import httpx
-
 from triage_mcp import docs as mcp_docs
 from triage_mcp import git as mcp_git
-from triage_mcp import github as mcp_github
 from triage_mcp.server import Context, Tree
 
 from . import claude, docs, document, git, github, output, store
-from .config import FORBIDDEN_LABEL, Config, Repo
+from .config import FORBIDDEN_LABEL, Config, Repo, label_key
+
+log = logging.getLogger(__name__)
 
 # The tool calls of one process. `triage_mcp.server` refuses more.
 TOOL_CALL_LIMIT = 40
 ERROR_LIMIT = 1000
-# The HTTP status codes of GitHub that stop a poll: they are not of one PR.
-STOP_STATUS = {401, 403, 429}
 # How the system prompt states the field value that selects each field tag.
 FIELD_TEXT = {
     "type.bug": "`type.value` is `bug`",
@@ -91,19 +89,32 @@ def labels(repo: Repo, value: dict, changed: list[str], pr_labels: list[str]) ->
 
 
 def add_labels(
-    cfg: Config, client: github.Client, slug: str, node_id: str, new: list[str]
+    cfg: Config,
+    client: github.Client,
+    slug: str,
+    node_id: str,
+    new: list[str],
+    pr_labels: list[str],
 ) -> list[str]:
-    """Add `new` to the PR, less the virtual tags and `FORBIDDEN_LABEL`. Return missing labels."""
-    virtual = {t.label for t in cfg.repo(slug).tags if t.virtual} | {FORBIDDEN_LABEL}
-    return github.add_labels(client, slug, node_id, [x for x in new if x not in virtual])
+    """Add the labels of `new` that the config allows and the PR does not have. Return the missing.
 
-
-def _stops(error: Exception) -> bool:
-    """True if `error` stops the poll: it is not of one PR."""
-    if isinstance(error, httpx.TransportError | mcp_github.RateLimited | FileNotFoundError):
-        return True
-    # A 5xx can be of this PR: GitHub can time out on a PR with a very long conversation.
-    return isinstance(error, httpx.HTTPStatusError) and error.response.status_code in STOP_STATUS
+    `pr_labels` are the current labels of the PR. The config allows the tags that are not virtual
+    and the path labels, never `FORBIDDEN_LABEL`. A field tag does not go on if the PR has a label
+    of the same field. Labels compare by `config.label_key`.
+    """
+    repo = cfg.repo(slug)
+    allowed = {label_key(t.label): t.label for t in repo.tags if not t.virtual}
+    allowed |= {label_key(p.label): p.label for p in repo.path_labels}
+    allowed.pop(label_key(FORBIDDEN_LABEL), None)
+    have = {label_key(label) for label in pr_labels}
+    fields = [(t.field.partition(".")[0], label_key(t.label)) for t in repo.tags if t.field]
+    on_pr = {field for field, key in fields if key in have}
+    have |= {key for field, key in fields if field in on_pr}
+    keys = [label_key(label) for label in new]
+    if refused := [label for label, key in zip(new, keys, strict=True) if key not in allowed]:
+        log.warning("%s: labels that the config does not allow: %r", slug, refused)
+    send = [allowed[k] for k in dict.fromkeys(keys) if k in allowed and k not in have]
+    return github.add_labels(client, slug, node_id, send)
 
 
 def _trace(path: Path) -> list[dict]:
@@ -112,6 +123,11 @@ def _trace(path: Path) -> list[dict]:
 
 def _json(value) -> str:
     return json.dumps(value, ensure_ascii=False)
+
+
+def message(doc: dict) -> str:
+    """Return the user message and `run.input` text: the JSON of `doc`, a lone surrogate as `?`."""
+    return _json(doc).encode("utf-8", "replace").decode()
 
 
 def run(
@@ -130,25 +146,28 @@ def run(
     `read_token` goes to the tools of the model. With `apply`, add the labels to the PR.
     `open_prs` is the output of `github.open_pr_files`, or None to read it.
 
-    A failure of this PR stores a failed run and raises `Failed`. A network error, a GitHub rate
-    limit, a status of `STOP_STATUS` or a missing program raises as it is; it stores no run, or
-    marks the started run failed. A `ClaudeError` of the CLI itself, such as a lost login, stores
-    a failed run and raises as it is.
+    A failure of this PR stores a failed run and raises `Failed`. An error that `github.stops`
+    raises as it is; it stores no run, or marks the started run failed. A `ClaudeError` of the CLI
+    itself, such as a lost login, stores a failed run with the error prefix `store.CLI_ERROR` and
+    raises as it is.
     """
     pr = db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (slug, number)).fetchone()
     state = {"head_sha": pr["head_sha"], "started_at": store.ts(store.now()), "run_id": None}
     try:
         return _run(db, cfg, client, read_token, pr, trigger, apply, open_prs, state)
     except Exception as e:
-        if _stops(e) and state["run_id"] is None:
+        if github.stops(e) and state["run_id"] is None:
             raise
+        cli = isinstance(e, claude.ClaudeError) and not isinstance(e, claude.TaskError)
         text = str(e) if isinstance(e, Failed) else f"{type(e).__name__}: {e}"
+        if cli:
+            text = store.CLI_ERROR + text
         finish = {"status": "failed", "error": text[:ERROR_LIMIT]}
         if state["run_id"] is None:
             # A failure before the model process: the run has no prompt and no input.
             state["run_id"] = _insert(db, cfg, slug, number, trigger, state, finish)
         _finish(db, state["run_id"], finish)
-        if _stops(e) or (isinstance(e, claude.ClaudeError) and not isinstance(e, claude.TaskError)):
+        if cli or github.stops(e):
             raise
         raise Failed(f"{slug}#{number}: {text}") from e
 
@@ -305,7 +324,7 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, open_prs, state) -
     state["head_sha"] = pr["headRefOid"]
     system = system_prompt(cfg, repo)
     schema = output.schema(repo, cfg.readable)
-    message = _json(doc)
+    text = message(doc)
     state["run_id"] = run_id = _insert(
         db,
         cfg,
@@ -317,7 +336,7 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, open_prs, state) -
             "base_sha": pr["baseRefOid"],
             "prompt_sha": hashlib.sha256(system.encode()).hexdigest()[:12],
             "system_prompt": system,
-            "input": message,
+            "input": text,
             "schema": json.dumps(schema),
             "trees": _json({name: tree.commit for name, tree in p["context"].trees.items()}),
             "docs": _json(p["docs"]),
@@ -334,7 +353,7 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, open_prs, state) -
             trace_file.unlink(missing_ok=True)
             try:
                 result = claude.run(
-                    system, message, schema, cfg.model, cfg.effort, server_args, read_token
+                    system, text, schema, cfg.model, cfg.effort, server_args, read_token
                 )
             except claude.ClaudeError as e:
                 _attempt(db, run_id, n, _trace(trace_file), errors=_json([str(e)]))
@@ -361,7 +380,9 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, open_prs, state) -
     found = labels(repo, value, diff["changed"], doc["pr"]["labels"])
     found |= {"applied": apply, "missing": []}
     if apply:
-        found["missing"] = add_labels(cfg, client, slug, pr["id"], found["new"])
+        found["missing"] = add_labels(
+            cfg, client, slug, pr["id"], found["new"], doc["pr"]["labels"]
+        )
     _finish(
         db,
         run_id,

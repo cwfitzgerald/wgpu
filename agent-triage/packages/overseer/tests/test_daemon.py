@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import NOW, SLUG, add_pr, add_run
+from triage_mcp.github import GraphQLError, RateLimited
 from triage_overseer import claude, daemon, facts, github, store, triage
 
 
@@ -47,10 +48,10 @@ def test_due_order(cfg, db):
     add_pr(db, 6, repo="o/other")
     add_run(db, 3, head="o" * 40, started=NOW - timedelta(days=2))
     add_run(db, 4, status="failed")
-    # PRs with no ok run first, then by ready time. A repository that is not in the config
-    # gets no run.
+    # By trigger, then by ready time: a retry waits for each first run, also of a newer PR. A
+    # repository that is not in the config gets no run.
     due = [(pr["number"], trigger) for pr, trigger in daemon.due(db, cfg, NOW)]
-    assert due == [(2, "first"), (4, "retry"), (1, "first"), (3, "head")]
+    assert due == [(2, "first"), (1, "first"), (4, "retry"), (3, "head")]
 
 
 def test_poll_runs_each_due_pr(cfg, db, fakes, caplog):
@@ -60,7 +61,7 @@ def test_poll_runs_each_due_pr(cfg, db, fakes, caplog):
     daemon.poll(db, cfg, None, "t", apply=True)
     assert fakes.runs == [(1, "first", True), (2, "first", True), (3, "first", True)]
     assert fakes.reads == [SLUG]
-    assert "run failed: o/r#1: boom" in caplog.text
+    assert "run failed: 'o/r#1: boom'" in caplog.text
 
 
 def test_poll_stops_at_a_cli_error(cfg, db, fakes):
@@ -95,14 +96,14 @@ def test_apply_stored(cfg, db, fakes, monkeypatch):
 
     def add_labels(client, slug, node_id, labels):
         added.append((node_id, labels))
-        return ["b"]
+        return ["docs"]
 
     monkeypatch.setattr(github, "add_labels", add_labels)
-    labels = json.dumps([{"name": "a", "by": None, "human": True}])
+    labels = json.dumps([{"name": "bug", "by": None, "human": True}])
     add_pr(db, 1, labels=labels)
     add_pr(db, 2)
     add_pr(db, 3)
-    new = {"new": ["a", "b", "impact: native"], "applied": False, "missing": []}
+    new = {"new": ["bug", "docs", "impact: native", "area: core"], "applied": False, "missing": []}
     one = add_run(db, 1, labels=json.dumps(new))
     add_run(db, 2, labels=json.dumps(new | {"applied": True}))
     # A run of another head is not applied.
@@ -110,11 +111,37 @@ def test_apply_stored(cfg, db, fakes, monkeypatch):
     daemon.poll(db, cfg, None, "t", apply=False)
     assert added == []
     daemon.poll(db, cfg, None, "t", apply=True)
-    assert added == [("PR_1", ["b"])]
+    assert added == [("PR_1", ["docs", "area: core"])]
     found = json.loads(db.execute("SELECT labels FROM run WHERE id = ?", (one,)).fetchone()[0])
-    assert found == new | {"applied": True, "missing": ["b"]}
+    assert found == new | {"applied": True, "missing": ["docs"]}
     daemon.poll(db, cfg, None, "t", apply=True)
     assert len(added) == 1
+
+
+def test_a_failed_label_write_skips_only_its_pr(cfg, db, fakes, monkeypatch, caplog):
+    def add_labels(client, slug, node_id, labels):
+        if node_id == "PR_1":
+            raise GraphQLError("Resource not accessible\x1b[2J")
+        return []
+
+    monkeypatch.setattr(github, "add_labels", add_labels)
+    new = json.dumps({"new": ["docs"], "applied": False, "missing": []})
+    add_pr(db, 1)
+    add_pr(db, 2)
+    one, two = add_run(db, 1, labels=new), add_run(db, 2, labels=new)
+    daemon.apply_stored(db, cfg, None)
+    applied = {r["id"]: json.loads(r["labels"])["applied"] for r in db.execute("SELECT * FROM run")}
+    assert applied == {one: False, two: True}
+    assert (
+        "o/r#1: label write failed: GraphQLError('Resource not accessible\\x1b[2J')" in caplog.text
+    )
+
+    def stop(*args):
+        raise RateLimited("x")
+
+    monkeypatch.setattr(github, "add_labels", stop)
+    with pytest.raises(RateLimited):
+        daemon.apply_stored(db, cfg, None)
 
 
 def test_interrupt(db):
@@ -130,7 +157,7 @@ class Stop(Exception):
     pass
 
 
-def test_daemon_runs_the_assigner_after_a_complete_poll(cfg, db, monkeypatch):
+def test_daemon_runs_the_assigner_after_each_facts_refresh(cfg, db, monkeypatch):
     calls = []
     assigner = SimpleNamespace(
         init=lambda db, cfg: calls.append("init"),
@@ -138,11 +165,17 @@ def test_daemon_runs_the_assigner_after_a_complete_poll(cfg, db, monkeypatch):
         scheduled_draws=lambda db, cfg, now: calls.append("draws"),
     )
     monkeypatch.setitem(sys.modules, "triage_assigner", assigner)
-    polls = iter([None, RuntimeError("GitHub is down"), None])
+    refreshes = iter([None, RuntimeError("GitHub is down"), None])
+    runs = iter([None, claude.ClaudeError("Not logged in")])
 
-    def poll(db, cfg, client, token, apply):
-        calls.append("poll")
-        if error := next(polls):
+    def refresh(db, cfg, client, now):
+        calls.append("refresh")
+        if error := next(refreshes):
+            raise error
+
+    def make_runs(db, cfg, client, token, apply):
+        calls.append("runs")
+        if error := next(runs):
             raise error
 
     sleeps = []
@@ -152,12 +185,14 @@ def test_daemon_runs_the_assigner_after_a_complete_poll(cfg, db, monkeypatch):
         if len(sleeps) == 3:
             raise Stop
 
-    monkeypatch.setattr(daemon, "poll", poll)
-    add_pr(db)
-    running = add_run(db, status="running")
+    monkeypatch.setattr(facts, "refresh", refresh)
+    monkeypatch.setattr(daemon, "make_runs", make_runs)
     with pytest.raises(Stop):
         daemon.daemon(db, cfg, None, "t", False, sleep=sleep)
-    assert calls == ["init", "poll", "sync", "draws", "poll", "poll", "sync", "draws"]
+    # A failed refresh skips the poll. A failed run step does not skip the assigner.
+    assert calls == [
+        *["init", "refresh", "runs", "sync", "draws"],
+        "refresh",
+        *["refresh", "runs", "sync", "draws"],
+    ]
     assert sleeps == [600] * 3
-    assert store.runs(db, SLUG, 1)[0]["id"] == running
-    assert store.runs(db, SLUG, 1)[0]["error"] == "interrupted"

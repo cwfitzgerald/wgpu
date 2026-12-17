@@ -4,7 +4,7 @@ import subprocess
 import pytest
 
 from conftest import commit, connection, git, make_repo, pr_node
-from triage_mcp import git as harness_git
+from triage_mcp import git as mcp_git
 from triage_overseer import document
 
 
@@ -24,7 +24,7 @@ def test_split_diff_quoted_paths(work, quote_path):
     (work / "z b" / "empty b").write_text("")
     (work / 'b"in.png').write_bytes(b"\0\1")
     commit(work, "pr")
-    args = ["-c", f"core.quotePath={quote_path}", "diff", *harness_git.DIFF_ARGS]
+    args = ["-c", f"core.quotePath={quote_path}", "diff", *mcp_git.DIFF_ARGS]
     out = subprocess.run(["git", "-C", work, *args, f"{base}...HEAD"], capture_output=True)
     files = {f["path"]: f for f in document.split_diff(out.stdout.decode())}
     assert set(files) == {*names, "gone.rs", 'b"in.png', 'new"name.rs', "z b/empty b"}

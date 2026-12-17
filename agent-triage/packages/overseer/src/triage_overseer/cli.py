@@ -18,8 +18,18 @@ def _lock(cfg):
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
+        lock.close()
         raise SystemExit("another daemon, poll or triage runs") from None
     return lock
+
+
+def _check_apply(cfg, client) -> None:
+    """Refuse `--apply` if the token is of a reviewer, whose labels the facts count as human."""
+    login = github.viewer(client)
+    if cfg.is_reviewer(login):
+        raise SystemExit(
+            f"--apply needs the token of a bot account that is not a reviewer; it is of {login}"
+        )
 
 
 def _triage(db, cfg, client, read_token, args) -> None:
@@ -30,7 +40,7 @@ def _triage(db, cfg, client, read_token, args) -> None:
             db, cfg, client, read_token, args.repo, args.number, "manual", args.apply
         )
     except triage.Failed as e:
-        raise SystemExit(str(e)) from None
+        raise SystemExit(f"run failed: {str(e)!r}") from None
     run = db.execute("SELECT output, labels FROM run WHERE id = ?", (run_id,)).fetchone()
     out = {"run": run_id, "output": json.loads(run["output"]), "labels": json.loads(run["labels"])}
     json.dump(out, sys.stdout, indent=2)
@@ -38,13 +48,15 @@ def _triage(db, cfg, client, read_token, args) -> None:
 
 
 def _dry_run(cfg, client, args) -> None:
+    """Print the system prompt and the user message that a run would give the model."""
     p = triage.prepare(cfg, client, args.repo, args.number, None)
     system = triage.system_prompt(cfg, cfg.repo(args.repo))
-    json.dump({"system": system, "input": p["doc"]}, sys.stdout, indent=2, ensure_ascii=False)
-    print()
+    sys.stdout.write(
+        f"# System prompt\n\n{system}\n\n# User message\n\n{triage.message(p['doc'])}\n"
+    )
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="triage-overseer")
     sub = p.add_subparsers(dest="command", required=True)
     loop = sub.add_parser("daemon", help="poll, run the assigner steps, sleep; repeat")
@@ -60,21 +72,26 @@ def main() -> None:
         "--dry-run", action="store_true", help="print the prompt and the input; run no model"
     )
     sub.add_parser("docs", help="fetch each doc of config/triage.toml and write the doc store")
-    args = p.parse_args()
+    args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = config.load(config.find())
     if args.command == "docs":
         return docs.build(cfg)
     client = github.Client(github.token())
-    if args.command == "triage" and args.dry_run:
-        return _dry_run(cfg, client, args)
-    # The tools of the model need only read access. A token with less access is safer.
-    read_token = os.environ.get("GH_READ_TOKEN")
-    if not read_token:
-        logging.warning("GH_READ_TOKEN is not set, so the tools of the model get the write token")
-        read_token = github.token()
+    if args.apply:
+        _check_apply(cfg, client)
     with _lock(cfg), contextlib.closing(store.connect(store.path(cfg))) as db:
         store.init(db)
+        daemon.interrupt(db)
+        if args.command == "triage" and args.dry_run:
+            return _dry_run(cfg, client, args)
+        # The tools of the model need only read access. A token with less access is safer.
+        read_token = os.environ.get("GH_READ_TOKEN")
+        if not read_token:
+            logging.warning(
+                "GH_READ_TOKEN is not set, so the tools of the model get the write token"
+            )
+            read_token = github.token()
         if args.command == "triage":
             _triage(db, cfg, client, read_token, args)
         elif args.command == "poll":

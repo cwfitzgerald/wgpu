@@ -72,8 +72,22 @@ def test_field_tags(tmp_path):
         '[[repo.tag]]\nlabel = "firefox: triaged"\ndescription = "D"\n',
         '[[repo.tag]]\nlabel = "Firefox: Triaged"\ndescription = "D"\n',
         '[[repo.path_label]]\nlabel = "firefox: triaged"\npaths = ["**"]\n',
+        '[[repo.path_label]]\nlabel = " Firefox:  triaged"\npaths = ["**"]\n',
     ],
 )
 def test_refuses_firefox_triaged(tmp_path, text):
     with pytest.raises(SystemExit, match="firefox: triaged"):
         load(tmp_path, REPO + FIELD_TAGS + text)
+
+
+@pytest.mark.parametrize(
+    "text,match",
+    [
+        ('[[repo.tag]]\nlabel = "Type.Bug "\ndescription = "D"\n', "same label"),
+        ('[[repo.path_label]]\nlabel = "webgpu.TRUE"\npaths = ["**"]\n', "virtual tag"),
+    ],
+)
+def test_refuses_label_clashes(tmp_path, text, match):
+    tags = FIELD_TAGS.replace('field = "webgpu.true"', 'field = "webgpu.true"\nvirtual = true')
+    with pytest.raises(SystemExit, match=match):
+        load(tmp_path, REPO + tags + text)

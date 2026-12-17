@@ -4,10 +4,10 @@
 model chooses only the arguments of fixed reads, and it cannot run a command, write a file or send
 its own query. GitHub GraphQL reads go through `github.ReadClient`.
 
-The git tools read trees: commits of bare mirrors that the harness fetched, such as the base and
+The git tools read trees: commits of bare mirrors that the overseer fetched, such as the base and
 the head of the PR, and a pinned repository. The doc tools read the doc store (`docs.py`). The
 GitHub tools read only the repositories in `readable`, and the logs of the checks of the PR head.
-Each call is a line of `--trace`, which the harness reads after the run. After `--limit` calls,
+Each call is a line of `--trace`, which the overseer reads after the run. After `--limit` calls,
 each tool returns an error.
 
 Run: `python -I -m triage_mcp.server --context FILE --trace FILE --limit N`, with the GitHub

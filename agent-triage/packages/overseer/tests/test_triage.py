@@ -230,8 +230,40 @@ def test_virtual_labels_are_never_applied(cfg, db, setup):
     [(_, _, sent)] = labels
     assert "impact: webgpu" not in sent and "impact: native" not in sent
     # Also a stored label list that names a virtual tag, as after a config change.
-    triage.add_labels(cfg, None, SLUG, "PR_1", ["impact: webgpu", "firefox: triaged", "bug"])
+    triage.add_labels(cfg, None, SLUG, "PR_1", ["impact: webgpu", "firefox: triaged", "bug"], [])
     assert labels[-1] == (SLUG, "PR_1", ["bug"])
+
+
+def test_add_labels_sends_only_labels_of_the_config(cfg, setup, caplog):
+    _, labels, _ = setup
+    # `new` as a tampered database row can hold it.
+    new = ["bug", "Firefox:  Triaged", " firefox: triaged", "maintainers only", "AREA: core",
+           "type: bug", "Impact: Native"]  # fmt: skip
+    triage.add_labels(cfg, None, SLUG, "PR_1", new, [])
+    assert labels[-1] == (SLUG, "PR_1", ["bug", "area: core", "type: bug"])
+    assert "'maintainers only'" in caplog.text
+    # A person added a label of the `type` field after the run: the person wins.
+    triage.add_labels(cfg, None, SLUG, "PR_1", new, ["Type:  Enhancement", "BUG"])
+    assert labels[-1] == (SLUG, "PR_1", ["area: core"])
+
+
+def test_the_run_stores_the_exact_prompt_and_message(cfg, db, setup, monkeypatch):
+    answers, _, _ = setup
+    answers.append(([], result(output_value())))
+    given, fake = [], claude.run
+
+    def run_model(system, message, *args):
+        given.append((system, message))
+        return fake(system, message, *args)
+
+    monkeypatch.setattr(claude, "run", run_model)
+    run(db, cfg)
+    [row] = runs(db)
+    assert given == [(row["system_prompt"], row["input"])]
+
+
+def test_message_replaces_a_lone_surrogate():
+    assert triage.message({"title": "a\ud800é"}) == '{"title": "a?é"}'
 
 
 def test_invalid_output_runs_again_once(cfg, db, setup):
@@ -276,7 +308,7 @@ def test_failures(cfg, db, setup, monkeypatch):
     rows = runs(db)
     assert [r["error"] for r in rows] == [
         "TaskError: Claude process timed out",
-        "ClaudeError: Not logged in",
+        "cli: ClaudeError: Not logged in",
         # A network error after the start of the run ends it.
         "ConnectError: down",
         "the PR is not open and ready for review",

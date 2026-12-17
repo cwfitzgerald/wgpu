@@ -93,7 +93,7 @@ def grep(
 ) -> list[str]:
     """Return at most `limit` lines `path:line:text` that match the extended regex `pattern`.
 
-    Git stops when the harness has `limit` lines, so a pattern that matches each line costs
+    Git stops when the tools have `limit` lines, so a pattern that matches each line costs
     little. Git is stopped after `timeout` seconds.
     """
     args = ["grep", "-I", "-n", "-E", "--no-color", "-e", pattern, rev]

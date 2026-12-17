@@ -9,7 +9,7 @@ import httpx
 URL = "https://api.github.com/graphql"
 
 JOB_LOG = "https://api.github.com/repos/{slug}/actions/jobs/{job}/logs"
-# The most bytes of a job log that the harness downloads.
+# The most bytes of a job log that the tools download.
 LOG_DOWNLOAD_LIMIT = 64 * 1024 * 1024
 
 

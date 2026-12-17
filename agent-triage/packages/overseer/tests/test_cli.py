@@ -1,0 +1,112 @@
+import json
+
+import pytest
+
+from conftest import SLUG, add_pr, add_run, output_value
+from triage_overseer import cli, config, daemon, docs, facts, github, store, triage
+
+
+@pytest.fixture
+def calls(cfg, db, monkeypatch):
+    """Fake the config, the token, GitHub and each command. Return the calls of the commands."""
+    made = []
+    monkeypatch.setattr(config, "find", lambda: cfg.root / "config" / "triage.toml")
+    monkeypatch.setattr(config, "load", lambda path: cfg)
+    monkeypatch.setattr(github, "token", lambda: "write-token")
+    monkeypatch.setattr(github, "Client", lambda token: "client")
+    monkeypatch.setattr(github, "viewer", lambda client: "triage-bot")
+    monkeypatch.setenv("GH_READ_TOKEN", "read-token")
+    monkeypatch.setattr(docs, "build", lambda cfg: made.append("docs"))
+    for name in ("poll", "daemon"):
+        monkeypatch.setattr(
+            daemon,
+            name,
+            lambda db, cfg, client, token, apply, name=name: made.append(
+                (name, client, token, apply)
+            ),
+        )
+    return made
+
+
+def test_the_lock_allows_one_holder(cfg):
+    with cli._lock(cfg), pytest.raises(SystemExit, match="another"):
+        cli._lock(cfg)
+    cli._lock(cfg).close()
+
+
+@pytest.mark.parametrize(
+    "argv,call",
+    [
+        (["poll"], ("poll", "client", "read-token", False)),
+        (["poll", "--apply"], ("poll", "client", "read-token", True)),
+        (["daemon", "--apply"], ("daemon", "client", "read-token", True)),
+    ],
+)
+def test_poll_and_daemon(db, calls, argv, call):
+    add_pr(db)
+    running = add_run(db, status="running")
+    cli.main(argv)
+    assert calls == [call]
+    # Each command that takes the lock ends the runs of a process that stopped.
+    assert store.runs(db, SLUG, 1)[0]["id"] == running
+    assert store.runs(db, SLUG, 1)[0]["error"] == "interrupted"
+
+
+def test_commands_wait_for_the_lock(cfg, calls):
+    with cli._lock(cfg):
+        for argv in (
+            ["poll"],
+            ["daemon"],
+            ["triage", SLUG, "1"],
+            ["triage", SLUG, "1", "--dry-run"],
+        ):
+            with pytest.raises(SystemExit, match="another"):
+                cli.main(argv)
+    assert calls == []
+
+
+def test_apply_refuses_the_token_of_a_reviewer(calls, monkeypatch):
+    monkeypatch.setattr(github, "viewer", lambda client: "Eve")
+    for argv in (["poll", "--apply"], ["daemon", "--apply"], ["triage", SLUG, "1", "--apply"]):
+        with pytest.raises(SystemExit, match="bot account that is not a reviewer"):
+            cli.main(argv)
+    assert calls == []
+    cli.main(["poll"])
+    assert calls == [("poll", "client", "read-token", False)]
+
+
+def test_triage(db, calls, monkeypatch, capsys):
+    add_pr(db)
+    labels = {"new": ["bug"], "applied": False}
+    run_id = add_run(db, output=json.dumps(output_value()), labels=json.dumps(labels))
+    given = []
+    monkeypatch.setattr(facts, "refresh_pr", lambda db, cfg, client, slug, n: n == 1)
+
+    def run(db, cfg, client, token, slug, number, trigger, apply):
+        given.append((client, token, slug, number, trigger, apply))
+        return run_id
+
+    monkeypatch.setattr(triage, "run", run)
+    cli.main(["triage", SLUG, "1"])
+    assert given == [("client", "read-token", SLUG, 1, "manual", False)]
+    out = json.loads(capsys.readouterr().out)
+    assert out == {"run": run_id, "output": output_value(), "labels": labels}
+    with pytest.raises(SystemExit, match="does not exist"):
+        cli.main(["triage", SLUG, "2"])
+
+
+def test_dry_run_prints_the_exact_prompt_and_message(cfg, calls, monkeypatch, capsys):
+    doc = {"pr": {"title": "a\ud800 é"}}
+    monkeypatch.setattr(triage, "prepare", lambda cfg, client, slug, n, open_prs: {"doc": doc})
+    monkeypatch.setattr(github, "viewer", lambda client: "eve")
+    cli.main(["triage", SLUG, "1", "--dry-run"])
+    system = triage.system_prompt(cfg, cfg.repo(SLUG))
+    expected = f"# System prompt\n\n{system}\n\n# User message\n\n{triage.message(doc)}\n"
+    assert capsys.readouterr().out == expected
+
+
+def test_docs_takes_no_token_and_no_lock(cfg, calls, monkeypatch):
+    monkeypatch.setattr(github, "token", None)
+    with cli._lock(cfg):
+        cli.main(["docs"])
+    assert calls == ["docs"]

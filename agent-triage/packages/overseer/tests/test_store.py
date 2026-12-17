@@ -61,6 +61,12 @@ def test_classification_is_the_newest_ok_run_on_any_head(db):
         ({}, [{"status": "failed", "head": "o" * 40}], ("retry", "the PR has no ok run")),
         ({}, [{"status": "failed"}] * 2, ("retry", "the PR has no ok run, and 2 failed")),
         ({}, [{"status": "failed"}] * 3, (None, "3 runs failed on the current head")),
+        # Interrupted runs and failures of the CLI do not count.
+        (
+            {},
+            [{"status": "failed", "error": e} for e in ["interrupted", "cli: x", "cli: y", "z"]],
+            ("retry", "the PR has no ok run, and 1 failed"),
+        ),
         ({}, [{"status": "running"}], (None, "run 1 is running")),
         ({}, [{}], (None, "run 1 classified the current head")),
         # A new head: a run is due `retriage_hours` after the start of the newest ok run.
@@ -84,3 +90,12 @@ def test_run_state(cfg, db, pr, runs, state):
         add_run(db, **r)
     trigger, reason = store.run_state(pr_row(db), store.runs(db, SLUG, 1), cfg, NOW)
     assert trigger == state[0] and reason.startswith(state[1]), reason
+
+
+def test_failures(db):
+    add_pr(db)
+    for error in ["interrupted", "cli: ClaudeError: Not logged in", "invalid output", None]:
+        add_run(db, status="failed", error=error)
+    add_run(db, status="failed", head="o" * 40, error="invalid output")
+    add_run(db)
+    assert store.failures(db, SLUG, 1, "h" * 40) == 2
