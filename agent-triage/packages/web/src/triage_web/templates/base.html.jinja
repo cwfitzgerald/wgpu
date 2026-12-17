@@ -7,6 +7,9 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+{% if dev_login %}
+<p class="dev">Dev login as {{ dev_login }}. No authentication. Loopback only.</p>
+{% endif %}
 <header>
 <nav>
 <a href="/">PRs</a>
@@ -25,10 +28,12 @@
 <div class="user">
 {% if login %}
 {{ login }}{% if not maintainer %} (not a maintainer){% endif %}
+{% if not dev_login %}
 <form method="post" action="/logout">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <button type="submit">Log out</button>
 </form>
+{% endif %}
 {% else %}
 <a href="/login">Log in with GitHub</a>
 {% endif %}

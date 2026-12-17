@@ -4,6 +4,14 @@ body {
   line-height: 1.4;
 }
 
+.dev {
+  margin: 0;
+  padding: 0.5em 1em;
+  border-bottom: 3px solid #a00;
+  color: #a00;
+  font-weight: bold;
+}
+
 header {
   display: flex;
   flex-wrap: wrap;

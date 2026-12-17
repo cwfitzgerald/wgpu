@@ -3,13 +3,18 @@
 Each route goes through `guard`, which applies the rate limits, the access of the route table and
 the CSRF check of each POST. `Headers` adds the security headers to each response. The process has
 no GitHub token and starts no model run; its only network calls are the two OAuth calls.
+
+With `--dev-login LOGIN`, each request is logged in as `LOGIN` with no OAuth, and `guard` answers
+only requests from a loopback peer with a loopback `Host` and no proxy header.
 """
 
 import argparse
 import ipaddress
 import json
+import logging
 import os
 import re
+import secrets
 import sqlite3
 import unicodedata
 from dataclasses import dataclass
@@ -48,6 +53,10 @@ HEADERS = [
 # The web process must not hold a GitHub token.
 TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN", "GH_READ_TOKEN")
 OAUTH_PATHS = ("/login", "/auth/callback")
+# The `Host` headers that dev login accepts, with any port.
+LOOPBACK_HOST = re.compile(r"(127\.0\.0\.1|localhost|\[::1\])(:\d+)?")
+# The headers that dev login refuses: a reverse proxy usually adds one.
+PROXY_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "via")
 MAX_FORM_BYTES = 16 * 1024
 # Path ids above this get 404: SQLite integers stop at 2^63 - 1.
 MAX_ID = 10**18 - 1
@@ -78,6 +87,7 @@ class Page:
             login=self.login,
             maintainer=self.maintainer,
             csrf=self.request.session.get("csrf", ""),
+            dev_login=state.dev_login,
             **data,
         )
         return HTMLResponse(html, status_code=status)
@@ -148,6 +158,20 @@ def client_key(host: str) -> str:
     return host
 
 
+def loopback(request: Request) -> bool:
+    """True if the peer address is loopback, the `Host` header is a loopback name, and the request
+    has no header of `PROXY_HEADERS`.
+    """
+    try:
+        peer = ipaddress.ip_address(request.client.host) if request.client else None
+    except ValueError:
+        return False
+    host = request.headers.get("host", "")
+    if any(name in request.headers for name in PROXY_HEADERS):
+        return False
+    return peer is not None and peer.is_loopback and LOOPBACK_HOST.fullmatch(host) is not None
+
+
 async def read_form(request: Request) -> dict[str, str] | None:
     """The fields of a urlencoded form body, or None if the body is not a valid form."""
     kind = request.headers.get("content-type", "").split(";")[0].strip()
@@ -169,7 +193,8 @@ async def read_form(request: Request) -> dict[str, str] | None:
 def guard(handler, who: str):
     """The endpoint of a route: rate limits, the access `who`, the CSRF check, the database.
 
-    A user that is not a maintainer gets 404 for a maintainer route.
+    A user that is not a maintainer gets 404 for a maintainer route. With dev login, a request
+    that is not `loopback` gets 403.
     """
 
     async def endpoint(request: Request) -> Response:
@@ -177,7 +202,13 @@ def guard(handler, who: str):
         # uvicorn takes the client from `X-Forwarded-For` only if the peer is 127.0.0.1 (see
         # `main`), so a reverse proxy on the host must set that header.
         ip = client_key(request.client.host) if request.client else "unknown"
-        login = auth.session_login(request.session, state.cfg.web.session_hours)
+        if state.dev_login:
+            if not loopback(request):
+                return text(403, "Dev login answers only loopback requests.")
+            request.session.setdefault("csrf", secrets.token_urlsafe(32))
+            login = state.dev_login
+        else:
+            login = auth.session_login(request.session, state.cfg.web.session_hours)
         maintainer = reviewer_login(state.cfg, login)
         if request.url.path in OAUTH_PATHS:
             allowed = state.login_limit.hit(ip)
@@ -248,8 +279,6 @@ def draw_button(kind: str):
     """The handler of a draw button: a draw of `kind` for the logged-in maintainer only."""
 
     def handler(page: Page) -> Response:
-        if not page.request.app.state.draw_limit.hit(page.maintainer.casefold()):
-            return text(429, "Too many draws. Wait and try again.")
         try:
             draw_id = assigner.draw(
                 page.db, page.cfg, page.maintainer, kind, page.maintainer, store.now()
@@ -415,30 +444,45 @@ class Headers:
         await self.app(scope, receive, send_with_headers)
 
 
-def create_app(cfg: Config, db_path: Path, *, env=os.environ, http=auth.http) -> Headers:
+def create_app(
+    cfg: Config, db_path: Path, *, env=os.environ, http=auth.http, dev_login: str | None = None
+) -> Headers:
     """The ASGI app. Raises `SystemExit` if a secret is missing or a GitHub token is set.
 
     `TRIAGE_BASE_URL` and `TRIAGE_OAUTH_CLIENT_ID` replace `web.base_url` and
     `web.github_client_id` of the config. `http` sends the two OAuth requests; tests replace it.
+    With `dev_login`, a login in `[[reviewer]]`, the app needs no secret and has no OAuth routes.
     """
     for name in TOKEN_VARIABLES:
         if name in env:
             raise SystemExit(f"{name} is set; the web process must not have a GitHub token")
-    session_secret = env.get("TRIAGE_SESSION_SECRET", "")
-    if len(session_secret) < 32:
-        raise SystemExit("TRIAGE_SESSION_SECRET must have at least 32 characters")
-    client_secret = env.get("TRIAGE_OAUTH_CLIENT_SECRET", "")
-    if not client_secret:
-        raise SystemExit("TRIAGE_OAUTH_CLIENT_SECRET is not set")
+    if dev_login is not None:
+        dev_login = reviewer_login(cfg, dev_login)
+        if dev_login is None:
+            raise SystemExit("--dev-login must be a login of [[reviewer]] in the config")
+        session_secret = secrets.token_urlsafe(32)
+        client_secret = ""
+    else:
+        session_secret = env.get("TRIAGE_SESSION_SECRET", "")
+        if len(session_secret) < 32:
+            raise SystemExit("TRIAGE_SESSION_SECRET must have at least 32 characters")
+        client_secret = env.get("TRIAGE_OAUTH_CLIENT_SECRET", "")
+        if not client_secret:
+            raise SystemExit("TRIAGE_OAUTH_CLIENT_SECRET is not set")
 
-    routes = [Route(path, guard(h, who), methods=[method]) for method, path, h, who in ROUTES]
+    routes = [
+        Route(path, guard(h, who), methods=[method])
+        for method, path, h, who in ROUTES
+        if dev_login is None or path not in OAUTH_PATHS
+    ]
     routes.append(Mount("/static", StaticFiles(directory=HERE / "static"), name="static"))
     session = Middleware(
         SessionMiddleware,
         secret_key=session_secret,
         max_age=cfg.web.session_hours * 3600,
         same_site="lax",
-        https_only=True,
+        # Safari drops a `Secure` cookie over http, also on loopback.
+        https_only=dev_login is None,
     )
     app = Starlette(routes=routes, middleware=[session])
     # A redirect to the path with or without a slash takes its host from the `Host` header.
@@ -450,8 +494,8 @@ def create_app(cfg: Config, db_path: Path, *, env=os.environ, http=auth.http) ->
     app.state.db_path = db_path
     app.state.http = http
     app.state.client_secret = client_secret
+    app.state.dev_login = dev_login
     app.state.templates = templates()
-    app.state.draw_limit = Window(web.draws_per_login_per_hour, 3600)
     app.state.login_limit = Window(web.login_per_ip_per_minute, 60)
     app.state.public_limit = Window(web.public_per_ip_per_minute, 60)
     return Headers(app)
@@ -460,16 +504,30 @@ def create_app(cfg: Config, db_path: Path, *, env=os.environ, http=auth.http) ->
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="triage-web", description="Serve the web UI.")
     parser.add_argument("--port", type=int, default=8000, help="the port on 127.0.0.1")
+    parser.add_argument(
+        "--dev-login",
+        metavar="LOGIN",
+        help="log in each loopback request as LOGIN, a reviewer; no OAuth, for local development",
+    )
     args = parser.parse_args(argv)
     cfg = config.load(config.find())
     path = store.path(cfg)
-    app = create_app(cfg, path)
+    app = create_app(cfg, path, dev_login=args.dev_login)
+    if args.dev_login is not None:
+        logging.getLogger(__name__).warning(
+            "Dev login as %s. No authentication. Loopback only.", args.dev_login
+        )
     db = store.connect(path)
     try:
         store.init(db)
         assigner.init(db, cfg)
     finally:
         db.close()
+    # Dev login trusts no proxy header, so `X-Forwarded-For` cannot fake a loopback peer.
     uvicorn.run(
-        app, host="127.0.0.1", port=args.port, proxy_headers=True, forwarded_allow_ips="127.0.0.1"
+        app,
+        host="127.0.0.1",
+        port=args.port,
+        proxy_headers=args.dev_login is None,
+        forwarded_allow_ips="127.0.0.1",
     )

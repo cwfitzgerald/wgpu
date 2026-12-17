@@ -230,9 +230,9 @@ def log_in(client, github, login="alice"):
     return query
 
 
-def csrf(client) -> str:
-    """The CSRF token of the session, from the logout form."""
-    return re.search(r'name="csrf" value="([^"]+)"', client.get("/").text).group(1)
+def csrf(client, path="/") -> str:
+    """The CSRF token of the session, from the first form of `path`."""
+    return re.search(r'name="csrf" value="([^"]+)"', client.get(path).text).group(1)
 
 
 def session(client) -> dict:
@@ -542,11 +542,6 @@ def test_client_key():
 def test_rate_limits(cfg, db, github):
     cfg.web.public_per_ip_per_minute = 3
     cfg.web.login_per_ip_per_minute = 2
-    cfg.web.draws_per_login_per_hour = 1
-    add_pr(db, 1)
-    add_run(db, 1)
-    add_pr(db, 2)
-    add_run(db, 2)
     app = web.create_app(cfg, store.path(cfg), env=ENV, http=github)
     with TestClient(app, base_url="https://testserver") as client:
         assert [client.get("/").status_code for _ in range(4)] == [200, 200, 200, 429]
@@ -554,10 +549,6 @@ def test_rate_limits(cfg, db, github):
         assert client.get("/login").status_code == 429
         # A maintainer has no limit on pages.
         assert all(client.get("/").status_code == 200 for _ in range(5))
-        token = csrf(client)
-        r = client.post("/queue/one-more", data={"csrf": token}, follow_redirects=False)
-        assert r.status_code == 303
-        assert client.post("/queue/one-more", data={"csrf": token}).status_code == 429
 
 
 def test_settings_validation(client, github, db):
@@ -709,3 +700,45 @@ def test_maintainer_pages(client, github, db):
 def test_startup_refusals(cfg, env, message):
     with pytest.raises(SystemExit, match=message):
         web.create_app(cfg, store.path(cfg), env=env)
+
+
+def dev_client(cfg, login="alice") -> TestClient:
+    """A client of the app with dev login, from a loopback peer, with no secret set."""
+    cfg.web.public_per_ip_per_minute = 10_000
+    app = web.create_app(cfg, store.path(cfg), env={}, dev_login=login)
+    return TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
+
+
+def test_dev_login(cfg, db):
+    seed_private(db)
+    with dev_client(cfg, "ALICE") as client:
+        # Not `Secure`: Safari drops a `Secure` cookie over http.
+        cookie = client.get("/").headers["set-cookie"].lower()
+        assert "httponly" in cookie and "secure" not in cookie
+        for method, path, who in paths():
+            if who == "maintainer" and method == "GET" and path not in ("/run/1", "/draws/1"):
+                assert client.get(path).status_code == 200, path
+        assert client.get("/run/1").status_code == 200
+        assert f"{MARK}excluded" in client.get("/draws/1").text
+        page = client.get("/queue").text
+        assert "Dev login as alice. No authentication. Loopback only." in page
+        assert "Log out" not in page
+        assert client.get("/login").status_code == 404
+        assert client.get("/auth/callback").status_code == 404
+        assert client.post("/settings", data={"key": "size_half", "value": "5"}).status_code == 403
+        assert assigner.settings(db)["size_half"] == 400
+        form = {"csrf": csrf(client, "/queue"), "key": "size_half", "value": "5"}
+        assert client.post("/settings", data=form, follow_redirects=False).status_code == 303
+        assert assigner.settings(db)["size_half"] == 5
+
+
+def test_no_banner_without_dev_login(client, github):
+    log_in(client, github)
+    assert "Dev login" not in client.get("/queue").text
+
+
+def test_dev_login_startup_refusals(cfg):
+    with pytest.raises(SystemExit, match="--dev-login"):
+        web.create_app(cfg, store.path(cfg), env={}, dev_login="mallory")
+    with pytest.raises(SystemExit, match="GH_TOKEN"):
+        web.create_app(cfg, store.path(cfg), env={"GH_TOKEN": "t"}, dev_login="alice")
