@@ -46,11 +46,13 @@ the shortest part of that text, at most 160 characters; empty when false.
 related: issues and PRs that bear on this PR, at most 5. Only items that a tool returned or
 that `pr.closes` or `overlapping_prs` lists; the harness drops other items. A shared changelog
 alone does not make PRs related. relation:
+
 - duplicate: an open PR that makes the same change.
 - superseded_by: a PR that replaces this one, such as a newer PR of the same change.
 - supersedes: a PR that this one replaces, as its author or a maintainer says.
 - fixes: an issue that this PR fixes.
 - related: an issue or PR that a reviewer must know about.
+
 reason: at most 160 characters: the facts that show the relation.
 
 trivial: true if a reviewer can confirm from the diff alone, at a glance, that the change is correct

@@ -2,15 +2,15 @@
 name = "triage-assigner"
 version = "0.1.0"
 description = "The assignment of reviewers to pull requests."
-license = "MIT OR Apache-2.0 OR Zlib"
 requires-python = ">=3.13"
+license = "MIT OR Apache-2.0 OR Zlib"
 dependencies = [
     "triage-overseer",
 ]
 
-[tool.uv.sources]
-triage-overseer = { workspace = true }
-
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.uv.sources]
+triage-overseer = { workspace = true }
