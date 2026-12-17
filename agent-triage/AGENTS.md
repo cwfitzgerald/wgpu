@@ -2,6 +2,11 @@
 
 `DESIGN.md` is the contract between the code (`packages/*/src`), the prompt (`config/prompt.md`),
 the guidance (`config/guidance/`) and the config (`config/triage.toml`). Keep them in step with it.
+`README.md` is the short tour; keep it true too.
+
+The packages: `triage_mcp` (the MCP server of the model's tools), `triage_overseer` (GitHub, the
+model, the CLI and the daemon), `triage_assigner` (priority, pool, draws, assignments) and
+`triage_web` (the web UI).
 
 ## Checks
 
@@ -18,7 +23,13 @@ Run these in `agent-triage/`.
   free-form query or a path outside the trees and the doc store without a request from the user.
   Any new tool output is hostile input.
 - Nothing checks out, builds or runs the code of a PR.
-- The MCP server sends GraphQL only through `triage_mcp.github.ReadClient`. Each new safety moat
-  gets a row in DESIGN.md, "Safety moats", and a test.
+- The MCP server sends GraphQL only through `triage_mcp.github.ReadClient`. `triage_mcp` imports
+  no other package.
 - The one GitHub write is `triage_overseer.github.add_labels`, with `--apply`. Do not add another
   write without a request from the user. Tests and checks must not write to GitHub.
+- `triage_assigner` has no network: no GitHub, no model, the database only.
+- The web process holds no GitHub token and starts no model run. `triage_web` imports from
+  `triage_overseer` only `store` and `config`.
+- Public pages get PR data only through `triage_web.views.public_pr`. Model text and the security
+  field go on maintainer pages only.
+- Each new safety moat gets a row in DESIGN.md, "Safety moats", and a test.

@@ -1,0 +1,115 @@
+# agent-triage
+
+Tools to triage the PRs of `gfx-rs/wgpu`. An LLM (`claude -p`) reads each PR that is ready for
+review and classifies it: bug or enhancement, WebGPU or native, free tags, a security flag. A fixed
+formula turns that and the PR facts into a weight, and a weighted random draw gives PRs to
+reviewers. The model only classifies: it cannot write, assign or set a priority. Today all of it is
+a dry run, and nothing writes to GitHub.
+
+`DESIGN.md` is the full contract. This file is the short tour.
+
+## What the model sees and what it can do
+
+The model gets three inputs, and nothing else:
+
+1. The system prompt: `config/prompt.md`, the tag descriptions of `config/triage.toml`, and the
+   guidance file of the repository.
+2. One JSON document: the PR facts, the body, the conversation, the diff, and the names of the
+   trees and docs that the tools can read.
+3. The results of its tool calls: read-only git, doc and GitHub reads.
+
+What it can change: the labels that it proposes (only from the config list), the `type` and
+`webgpu` fields that pick the priority tier, the injection verdict that takes a PR out of the pool,
+and short texts that only maintainers see.
+
+To see the exact text for a PR, with no model run:
+
+```sh
+uv run triage-overseer triage gfx-rs/wgpu 1234 --dry-run
+```
+
+After a run, the run page of the web UI (`/run/{id}`) shows the exact system prompt, the input, the
+raw output and each tool call.
+
+## What you can change
+
+| File or place                          | Controls                                                               |
+| -------------------------------------- | ---------------------------------------------------------------------- |
+| `config/prompt.md`                     | The instructions, the output rules, and the meaning of each field.     |
+| `config/guidance/*.md`                 | What to look for in a PR of a repository, and what a serious fix is.   |
+| `[[repo.tag]]` in `config/triage.toml` | Each label and its description. The description goes in word for word. |
+| `[[repo.path_label]]`                  | Labels that a changed path adds. The model has no part in these.       |
+| `[[reviewer]]`                         | The maintainers, write access, start limit and time zone.              |
+| Top-level keys                         | The run budget, retries, model and effort.                             |
+| `[defaults]`                           | The start values of the runtime settings below.                        |
+| Web UI, `/settings`                    | The weights and knobs of the formula, the draw hour, the expiry.       |
+| Web UI, `/me`                          | Your own queue limit, time zone and pause.                             |
+
+## Why the tools are safe
+
+The design assumes that a PR author steers the model. These hold even then:
+
+- The tools are an MCP server in its own process and package (`triage_mcp`), which imports nothing
+  else. It has no write, no shell and no access to the database.
+- Each tool is a fixed read. The model picks arguments only: a tree, a path, a pattern. It cannot
+  pick a host, a URL, a query or a path on disk. GraphQL goes through a client that refuses a
+  mutation.
+- No PR code runs. Git reads objects of bare mirrors, with no hooks, no config of the machine and
+  no diff programs.
+- Token split: only the MCP server gets the read token (`GH_READ_TOKEN`), through a 0600 file. The
+  `claude` process gets no token, no built-in tools and no settings.
+- The one GitHub write is `add_labels`, only with `--apply`. It sends only labels of the config,
+  never a virtual label, never `firefox: triaged`, and nothing when the model saw an injection.
+- The web process has no GitHub token and starts no model run. It refuses to start if a token is
+  in its environment.
+- Private fields stay private: the security flag, the reasons and all model text are on maintainer
+  pages only. Public pages get fixed values.
+- A run budget caps the model runs per hour and per day.
+
+Each moat has a test. See the table in `DESIGN.md`, "Safety moats", and its known gaps.
+
+## Run it
+
+You need `uv`, `git`, the `claude` CLI logged in, and a GitHub token. Run the commands in this
+folder.
+
+```sh
+uv sync
+uv run triage-overseer docs                       # fetch the specs into var/docs.sqlite
+uv run triage-overseer triage gfx-rs/wgpu 1234 --dry-run
+uv run triage-overseer triage gfx-rs/wgpu 1234    # one run, prints the output and labels
+uv run triage-overseer poll                       # refresh the PR facts, make the due runs
+uv run triage-overseer daemon                     # poll, assign, sleep; repeat
+uv run triage-web --port 8000                     # the web UI on 127.0.0.1
+```
+
+`poll`, `daemon` and `triage` take `--apply` to add labels on GitHub. `--apply` refuses the token
+of a reviewer: use a bot account. Deployment of the web UI is not set up.
+
+| Variable                                           | Process  | Content                                                        |
+| -------------------------------------------------- | -------- | -------------------------------------------------------------- |
+| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of `add_labels`.                    |
+| `GH_READ_TOKEN`                                    | overseer | The token of the tools. Give one with public read access only. |
+| `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the GitHub OAuth App.                            |
+| `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, 32 characters or more.          |
+
+## How priority and assignment work
+
+`weight = tier × size × author × concurrency × wait`
+
+The six tiers, highest first: maintainer bug, maintainer enhancement, WebGPU bug, WebGPU
+enhancement, native bug, native enhancement. A maintainer PR gets a maintainer tier from its
+author, not from the model.
+
+Each reviewer has a queue with a limit. Once a day, and when a reviewer presses "One more" or "Fill
+my queue", a draw picks PRs from the pool, each with a chance in proportion to its weight. A
+reviewer with no write access gets a co-reviewer with write access on each pick. Each draw stores
+its seed and pool, so it can be replayed. See `DESIGN.md`, "Priority", "Pool" and "Assignment".
+
+## Checks
+
+```sh
+uv run pytest
+uv run ruff check
+uv run ruff format --check
+```
