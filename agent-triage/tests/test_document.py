@@ -1,0 +1,333 @@
+import json
+import subprocess
+
+import pytest
+from conftest import commit, connection, git, make_repo, pr_node
+
+from triage_harness import document
+from triage_harness import git as harness_git
+
+
+@pytest.mark.parametrize("quote_path", ["true", "false"])
+def test_split_diff_quoted_paths(work, quote_path):
+    names = ['q"uote.rs', "tab\tname.rs", "naïve.rs", "back\\slash.rs", "a b.rs", "z b/c.rs"]
+    (work / "z b").mkdir()
+    for name in names:
+        (work / name).write_text("old\n")
+    (work / "gone.rs").write_text("x\n")
+    (work / 'old"name.rs').write_text("same\n" * 20)
+    base = commit(work, "base")
+    for name in names:
+        (work / name).write_text("new\n")
+    (work / "gone.rs").unlink()
+    (work / 'old"name.rs').rename(work / 'new"name.rs')
+    (work / "z b" / "empty b").write_text("")
+    (work / 'b"in.png').write_bytes(b"\0\1")
+    commit(work, "pr")
+    args = ["-c", f"core.quotePath={quote_path}", "diff", *harness_git.DIFF_ARGS]
+    out = subprocess.run(["git", "-C", work, *args, f"{base}...HEAD"], capture_output=True)
+    files = {f["path"]: f for f in document.split_diff(out.stdout.decode())}
+    assert set(files) == {*names, "gone.rs", 'b"in.png', 'new"name.rs', "z b/empty b"}
+    assert files['b"in.png']["why"] == "binary"
+    assert files["naïve.rs"]["why"] is None
+    assert (files["naïve.rs"]["add"], files["naïve.rs"]["del"]) == (1, 1)
+
+
+def test_split_diff_unparsed():
+    [f] = document.split_diff("diff --git odd\nindex 1..2\n")
+    assert f == {
+        "path": "diff --git odd",
+        "old": None,
+        "patch": f["patch"],
+        "why": "unparsed",
+        "add": 0,
+        "del": 0,
+    }
+
+
+def test_build_diff_changed_has_the_old_path_of_a_rename(work):
+    (work / "old.rs").write_text("".join(f"line {n}\n" for n in range(50)))
+    base = commit(work, "base")
+    (work / "old.rs").rename(work / "new.rs")
+    head = commit(work, "head")
+    diff = document.build_diff(make_repo(), work / ".git", base, head)
+    assert diff["changed"] == ["new.rs", "old.rs"]
+
+
+def test_split_diff_unquotes_the_old_path_of_a_rename():
+    head = 'diff --git "a/a\\"q.rs" b/c.rs\nsimilarity index 90%\n'
+    text = head + 'rename from "a\\"q.rs"\nrename to c.rs\n'
+    [f] = document.split_diff(text)
+    assert (f["path"], f["old"]) == ("c.rs", 'a"q.rs')
+
+
+def test_build_diff_order_budget_and_binary(work, monkeypatch):
+    base = commit(work, "base")
+    (work / "tests").mkdir()
+    (work / "tests" / "t.rs").write_text("test\n")
+    (work / "big.rs").write_text("x\n" * 400)
+    (work / "small.rs").write_text("y\n")
+    (work / "a b.rs").write_text("z\n")
+    (work / "Cargo.lock").write_text("lock\n")
+    (work / "img.png").write_bytes(b"\0\1\2")
+    head = commit(work, "pr")
+    monkeypatch.setattr(document, "DIFF_BUDGET", 600)
+    diff = document.build_diff(make_repo(), work / ".git", base, head)
+    assert [(f["path"], f["class"]) for f in diff["files"]] == [
+        ("a b.rs", "source"),
+        ("small.rs", "source"),
+        ("tests/t.rs", "test"),
+        ("Cargo.lock", "generated"),
+    ]
+    assert diff["omitted"] == [
+        {"path": "big.rs", "class": "source", "add": 400, "del": 0, "why": "budget"},
+        {"path": "img.png", "class": "source", "add": 0, "del": 0, "why": "binary"},
+    ]
+    assert diff["complete"] is False
+    # The counts include the omitted files.
+    assert diff["loc"] == {
+        "source": {"add": 402, "del": 0},
+        "test": {"add": 1, "del": 0},
+        "generated": {"add": 1, "del": 0},
+    }
+    assert sorted(diff["changed"]) == sorted(
+        ["a b.rs", "small.rs", "big.rs", "img.png", "tests/t.rs", "Cargo.lock"]
+    )
+
+
+def test_build_diff_is_from_the_merge_base(work):
+    (work / "a.rs").write_text("a\n")
+    root = commit(work, "root")
+    git(work, "switch", "-qc", "pr")
+    (work / "pr.rs").write_text("pr\n")
+    head = commit(work, "pr")
+    git(work, "switch", "-q", "trunk")
+    (work / "a.rs").write_text("changed on trunk\n")
+    base = commit(work, "trunk")
+    assert base != root
+    diff = document.build_diff(make_repo(), work / ".git", base, head)
+    assert diff["changed"] == ["pr.rs"] and diff["complete"]
+
+
+def comment(at, login="bob", association="NONE", body="b", minimized=False, typename="User"):
+    return {
+        "author": {"login": login, "__typename": typename},
+        "authorAssociation": association,
+        "body": body,
+        "createdAt": at,
+        "isMinimized": minimized,
+    }
+
+
+def test_conversation_roles_limits_and_threads():
+    pr = pr_node(
+        comments={
+            "totalCount": 6,
+            "nodes": [
+                comment("1", body="h" * 3000),
+                comment("2", login="renovate", body="r" * 400),
+                comment("3", login="x[bot]", typename="Bot"),
+                comment("4", minimized=True),
+                comment("5", login="eve", association="CONTRIBUTOR"),
+            ],
+        },
+        reviews=connection(
+            [
+                {"author": None, "authorAssociation": "NONE", "state": "COMMENTED",
+                 "body": " ", "submittedAt": "0"},
+                {"author": {"login": "carol"}, "authorAssociation": "COLLABORATOR",
+                 "state": "APPROVED", "body": "ok", "submittedAt": "6"},
+            ]
+        ),
+        reviewThreads=connection(
+            [
+                {"isResolved": True, "isOutdated": False, "path": "a.rs", "line": 1,
+                 "originalLine": 1, "comments": {"totalCount": 3, "nodes": [comment("1", "y")]}},
+                {"isResolved": False, "isOutdated": False, "path": "b.rs", "line": None,
+                 "originalLine": 9,
+                 "comments": {"totalCount": 2, "nodes": [comment("2", body="t" * 1200)]}},
+            ]
+        ),
+    )  # fmt: skip
+    conv = document.conversation(make_repo(), pr)
+    timeline = [(i["at"], i["author"], i["role"]) for i in conv["timeline"]]
+    assert timeline == [
+        ("1", "bob", "other"),
+        ("2", "renovate", "bot"),
+        ("3", "x[bot]", "bot"),
+        ("5", "eve", "maintainer"),
+        ("6", "carol", "reviewer"),
+    ]
+    assert conv["timeline"][0]["body"] == "h" * 2000 + "\n[... 1000 chars cut]"
+    assert conv["timeline"][1]["body"] == "r" * 300 + "\n[... 100 chars cut]"
+    assert conv["threads"][0] == {
+        "path": "a.rs",
+        "resolved": True,
+        "outdated": False,
+        "comment_count": 3,
+        "last_author": "y",
+    }
+    assert conv["threads"][1]["line"] == 9 and conv["threads"][1]["more_comments"] == 1
+    assert conv["threads"][1]["comments"][0]["body"].startswith("t" * 1000 + "\n[")
+    assert conv["omitted"] == {"minimized_comments": 1, "older_comments": 1}
+
+
+def test_conversation_cut_drops_the_oldest_first(monkeypatch):
+    pr = pr_node(
+        comments=connection([comment(str(i), body=str(i) * 200) for i in range(1, 4)]),
+        reviewThreads=connection(
+            [
+                {"isResolved": False, "isOutdated": False, "path": "a.rs", "line": 1,
+                 "originalLine": 1,
+                 "comments": connection([comment("0", body="o" * 200), comment("9")])},
+            ]
+        ),
+    )  # fmt: skip
+    monkeypatch.setattr(document, "CONVERSATION_LIMIT", 750)
+    conv = document.conversation(make_repo(), pr)
+    assert [i["at"] for i in conv["timeline"]] == ["3"]
+    assert conv["omitted"] == {"dropped_timeline_items": 2}
+    monkeypatch.setattr(document, "CONVERSATION_LIMIT", 300)
+    conv = document.conversation(make_repo(), pr)
+    assert conv["timeline"] == []
+    assert [c["at"] for c in conv["threads"][0]["comments"]] == ["9"]
+    assert conv["omitted"] == {"dropped_timeline_items": 3, "dropped_thread_comments": 1}
+    assert len(json.dumps(conv)) <= 300
+
+
+def test_build_shape():
+    omitted = [
+        {"path": f"f{i}.rs", "class": "source", "add": 1, "del": 0, "why": "budget"}
+        for i in range(60)
+    ]
+    diff = {"complete": False, "files": [], "omitted": omitted, "loc": {"x": 1}}
+    ci, overlap, trees = {"state": None}, [{"number": 2}], {"base": "o/r at the tip of trunk"}
+    pr = pr_node(body="x" * 7000 + "<!-- help -->")
+    docs = {"spec": "The spec."}
+    doc = document.build(make_repo(), pr, diff, ci, overlap, trees, docs)
+    assert doc["pr"] == {
+        "repo": "o/r",
+        "number": 1,
+        "title": "Fix a typo",
+        "author": "alice",
+        "role": "other",
+        "base_ref": "trunk",
+        "created_at": "2026-12-16T01:00:00Z",
+        "labels": ["docs"],
+        "closes": [{"repo": "o/r", "number": 7}],
+        "loc": {"x": 1},
+        "ci": ci,
+    }
+    assert doc["overlapping_prs"] == overlap and doc["trees"] == trees and doc["docs"] == docs
+    assert doc["body"] == "x" * 6000 + "\n[... 1000 chars cut]"
+    assert doc["diff"]["omitted"] == omitted[:50] and doc["diff"]["omitted_count"] == 60
+    keys = {"pr", "overlapping_prs", "trees", "docs", "body", "conversation", "diff"}
+    assert set(doc) == keys
+    assert document.build(make_repo(), pr_node(), diff, ci, [], {}, {})["body"] == "Fix."
+
+
+def run(name, conclusion="SUCCESS", status="COMPLETED", app="github-actions", job=1):
+    """A `CheckRun` of the status check rollup."""
+    suite = {"app": {"slug": app} if app else None}
+    return {"__typename": "CheckRun", "name": name, "status": status, "conclusion": conclusion,
+            "databaseId": job, "checkSuite": suite}  # fmt: skip
+
+
+def status(context, state):
+    """A `StatusContext` of the status check rollup."""
+    return {"__typename": "StatusContext", "context": context, "state": state}
+
+
+def with_checks(*contexts, state="FAILURE"):
+    rollup = {"state": state, "contexts": {"nodes": list(contexts)}}
+    commit = {"oid": "h" * 40, "statusCheckRollup": rollup}
+    return pr_node(commits=connection([{"commit": commit}]))
+
+
+def test_checks_and_ci_facts(monkeypatch):
+    pr = with_checks(
+        run("build", job=1),
+        run("build", "FAILURE", job=2),
+        run("lint", None, status="IN_PROGRESS", job=3),
+        run("skip", "SKIPPED", job=4),
+        run("ext", "TIMED_OUT", app="circleci", job=5),
+        run("orphan", "NEUTRAL", app=None, job=6),
+        status("ci/a", "PENDING"),
+        status("ci/b", "EXPECTED"),
+        status("ci/c", "ERROR"),
+        status("ci/d", "SUCCESS"),
+        status("build", "FAILURE"),
+        status("lint (2)", "SUCCESS"),
+        status("lint", "SUCCESS"),
+    )
+    checks = document.checks(pr)
+    assert [(c["name"], c["state"], c["job"]) for c in checks] == [
+        ("build", "passed", 1),
+        ("build (2)", "failed", 2),
+        ("lint", "pending", 3),
+        ("skip", "other", 4),
+        # Only a check of GitHub Actions has a job.
+        ("ext", "failed", None),
+        ("orphan", "other", None),
+        ("ci/a", "pending", None),
+        ("ci/b", "pending", None),
+        ("ci/c", "failed", None),
+        ("ci/d", "passed", None),
+        ("build (3)", "failed", None),
+        ("lint (2)", "passed", None),
+        # A suffix that another check has is skipped, so each name is unique.
+        ("lint (3)", "passed", None),
+    ]
+    failed = ["build (2)", "ext", "ci/c", "build (3)"]
+    assert document.ci_facts(pr, checks) == {
+        "state": "FAILURE",
+        "failed": failed,
+        "failed_count": 4,
+        "passed": 4,
+        "pending": 3,
+        "other": 2,
+    }
+    monkeypatch.setattr(document, "CHECK_LIMIT", 2)
+    facts = document.ci_facts(pr, checks)
+    assert facts["failed"] == failed[:2] and facts["failed_count"] == 4
+    empty = {"state": None, "failed": [], "failed_count": 0, "passed": 0, "pending": 0, "other": 0}
+    assert document.checks(pr_node()) == []
+    assert document.ci_facts(pr_node(), []) == empty
+    no_rollup = pr_node(
+        commits=connection([{"commit": {"oid": "h" * 40, "statusCheckRollup": None}}])
+    )
+    assert document.checks(no_rollup) == [] and document.ci_facts(no_rollup, []) == empty
+    # The checks of another commit are not the checks of the head.
+    assert document.checks(pr | {"headRefOid": "o" * 40}) == []
+
+
+def test_overlapping(monkeypatch):
+    def open_pr(number, files):
+        return {"number": number, "title": f"t{number}", "draft": False, "author": "a",
+                "files": files, "files_complete": True}  # fmt: skip
+
+    changed = ["a.rs", "b.rs", "c.rs"]
+    open_prs = [
+        open_pr(1, changed),  # This PR.
+        open_pr(5, ["c.rs", "a.rs"]),
+        open_pr(3, ["b.rs", "x.rs"]),
+        open_pr(2, ["z.rs"]),
+        open_pr(4, ["c.rs"]),
+    ]
+    out = document.overlapping(1, changed, open_prs)
+    assert [(p["number"], p["shared_count"], p["shared"]) for p in out] == [
+        (5, 2, ["a.rs", "c.rs"]),
+        (3, 1, ["b.rs"]),
+        (4, 1, ["c.rs"]),
+    ]
+    assert out[0] == {k: v for k, v in open_prs[1].items() if k != "files"} | {
+        "shared_count": 2,
+        "shared": ["a.rs", "c.rs"],
+    }
+    monkeypatch.setattr(document, "SHARED_LIMIT", 1)
+    monkeypatch.setattr(document, "OVERLAP_LIMIT", 2)
+    out = document.overlapping(1, changed, open_prs)
+    assert [(p["number"], p["shared_count"], p["shared"]) for p in out] == [
+        (5, 2, ["a.rs"]),
+        (3, 1, ["b.rs"]),
+    ]

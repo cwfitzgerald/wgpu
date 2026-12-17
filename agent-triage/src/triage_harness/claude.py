@@ -1,0 +1,283 @@
+"""One `claude -p` process for one PR, with the read-only tools of `tools.py` and nothing else.
+
+See DESIGN.md, "Model process".
+"""
+
+import contextlib
+import json
+import os
+import selectors
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+TIMEOUT = 10 * 60
+EXIT_GRACE = 2
+MAX_OUTPUT_BYTES = 32 * 1024 * 1024
+# The end of stderr that the harness keeps for the error message.
+STDERR_TAIL = 1000
+# The environment of the process: the variables that the CLI login needs, and no tokens.
+ENV = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR", "CLAUDE_CONFIG_DIR")
+SERVER = "harness"
+# The tools of `tools.py`. `tests/test_moats.py` checks that the lists match.
+TOOLS = [
+    "read_file",
+    "list_dir",
+    "grep",
+    "git_log",
+    "show_commit",
+    "diff_file",
+    "read_doc",
+    "list_doc",
+    "search_docs",
+    "pr_commits",
+    "ci_log",
+    "search_github",
+    "get_issue_or_pr",
+]
+ALLOWED = {"StructuredOutput", *(f"mcp__{SERVER}__{t}" for t in TOOLS)}
+
+
+class ClaudeError(RuntimeError):
+    """The process failed or its output was invalid."""
+
+
+class TaskError(ClaudeError):
+    """The process failed on this input, such as by a timeout. The CLI itself works."""
+
+
+@dataclass
+class Result:
+    output: object
+    """The structured output, which the caller validates."""
+    notes: list[str]
+    """The text that the model wrote between its tool calls."""
+    usage: dict
+    model: str
+    cost_usd: float | None
+    duration_ms: int | None
+
+
+def command(system: str, schema: dict, model: str, effort: str, mcp_config: Path) -> list[str]:
+    """The command: the tools of `mcp_config` only, and no settings, plugins or session."""
+    return [
+        "claude",
+        "--print",
+        "--model",
+        model,
+        "--effort",
+        effort,
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--json-schema",
+        json.dumps(schema),
+        "--system-prompt",
+        system,
+        "--tools",
+        "",
+        "--restricted",
+        "--setting-sources",
+        "",
+        "--strict-mcp-config",
+        "--mcp-config",
+        str(mcp_config),
+        "--allowedTools",
+        ",".join(sorted(ALLOWED - {"StructuredOutput"})),
+        "--disable-slash-commands",
+        "--no-session-persistence",
+        "--permission-mode",
+        "dontAsk",
+        "--permission-prompts",
+        "none",
+    ]
+
+
+def server_config(server_args: list[str], token: str) -> dict:
+    """The MCP config of `tools.py`. Only the server gets the GitHub token."""
+    # `-I`: no `PYTHON*` variables, and no script or working directory on `sys.path`.
+    cmd = [sys.executable, "-I", "-m", "triage_harness.tools", *server_args]
+    return {
+        "mcpServers": {
+            SERVER: {
+                "type": "stdio",
+                "command": cmd[0],
+                "args": cmd[1:],
+                "env": {"GH_TOKEN": token},
+            }
+        }
+    }
+
+
+def check(event: dict, seen: dict) -> None:
+    """Raise if the CLI offers or calls a tool other than `ALLOWED`, or lacks the MCP server.
+
+    Keep the `init` and `result` events in `seen`.
+    """
+    kind = event.get("type")
+    if kind == "system" and event.get("subtype") == "init":
+        tools, servers = event.get("tools"), event.get("mcp_servers")
+        connected = [(s.get("name"), s.get("status")) for s in servers or []]
+        if not isinstance(tools, list) or set(tools) != ALLOWED or len(tools) != len(ALLOWED):
+            raise ClaudeError(f"Claude started with tools {tools}")
+        if connected != [(SERVER, "connected")]:
+            raise ClaudeError(f"Claude started with MCP servers {servers}")
+        seen["init"] = event
+    elif kind == "assistant":
+        for block in _blocks(event):
+            # Text of the PR can make the model call a tool that does not exist. The CLI refuses
+            # it, and the PR fails.
+            if block.get("type") == "tool_use" and block.get("name") not in ALLOWED:
+                raise TaskError(f"Claude called the tool {block.get('name')}")
+    elif kind == "result":
+        if "init" not in seen:
+            raise ClaudeError("Claude gave no init event")
+        seen["result"] = event
+
+
+def _blocks(event: dict) -> list[dict]:
+    message = event.get("message")
+    blocks = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(blocks, list) or not all(isinstance(b, dict) for b in blocks):
+        raise ClaudeError("Invalid Claude message")
+    return blocks
+
+
+def _stop(process: subprocess.Popen) -> None:
+    """Stop the process group, including the MCP server."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, signal.SIGTERM)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        process.wait(timeout=2)
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
+
+
+def _events(process: subprocess.Popen, stderr: bytearray, timeout: float):
+    """Yield the JSON events of the process, and keep the end of its stderr in `stderr`.
+
+    Raise `TaskError` at the timeout or the size limit.
+    """
+    deadline = time.monotonic() + timeout
+    buffer, total, exited = b"", 0, None
+    with selectors.DefaultSelector() as selector:
+        selector.register(process.stdout, selectors.EVENT_READ)
+        selector.register(process.stderr, selectors.EVENT_READ)
+        while selector.get_map():
+            if time.monotonic() >= deadline:
+                raise TaskError("Claude process timed out")
+            if exited is None and process.poll() is not None:
+                exited = time.monotonic()
+            ready = selector.select(timeout=0.1)
+            # A child of the CLI, such as the MCP server, can hold the pipes after the CLI exits.
+            if not ready and exited is not None and time.monotonic() >= exited + EXIT_GRACE:
+                break
+            for key, _ in ready:
+                data = os.read(key.fd, 65536)
+                total += len(data)
+                if total > MAX_OUTPUT_BYTES:
+                    raise TaskError("Claude output exceeded the size limit")
+                if not data:
+                    selector.unregister(key.fileobj)
+                if key.fileobj is process.stderr:
+                    stderr += data
+                    del stderr[:-STDERR_TAIL]
+                    continue
+                *lines, buffer = (buffer + data).split(b"\n")
+                yield from _parse(lines)
+    # The last line can lack a line break.
+    yield from _parse([buffer])
+
+
+def _parse(lines: list[bytes]):
+    """Yield the JSON event of each line that is not empty."""
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except (ValueError, UnicodeDecodeError) as error:
+            raise ClaudeError("Invalid JSON from Claude") from error
+        if not isinstance(event, dict):
+            raise ClaudeError("Invalid Claude event")
+        yield event
+
+
+def run(
+    system: str,
+    document: dict,
+    schema: dict,
+    model: str,
+    effort: str,
+    server_args: list[str],
+    token: str,
+    timeout: float = TIMEOUT,
+) -> Result:
+    """Run one process on `document` in an empty directory with the environment `ENV`.
+
+    Raise `ClaudeError` if the CLI fails, and `TaskError` if it fails only on this input.
+    """
+    seen, notes, stderr = {}, [], bytearray()
+    env = {k: os.environ[k] for k in ENV if k in os.environ}
+    with (
+        tempfile.TemporaryDirectory(prefix="triage-harness-") as directory,
+        tempfile.TemporaryDirectory(prefix="triage-harness-mcp-") as private,
+        tempfile.TemporaryFile() as stdin,
+    ):
+        # A file and not an argument, so that `ps` does not show the token.
+        config = Path(private) / "mcp.json"
+        config.touch(mode=0o600)
+        config.write_text(json.dumps(server_config(server_args, token)))
+        stdin.write(json.dumps(document, ensure_ascii=False).encode())
+        stdin.seek(0)
+        process = subprocess.Popen(
+            command(system, schema, model, effort, config),
+            cwd=directory,
+            env=env,
+            stdin=stdin,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        try:
+            for event in _events(process, stderr, timeout):
+                check(event, seen)
+                if event.get("type") == "assistant":
+                    notes += [b["text"] for b in _blocks(event) if b.get("type") == "text"]
+            code = process.wait(timeout=EXIT_GRACE)
+        except subprocess.TimeoutExpired as error:
+            raise ClaudeError("Claude closed its output and did not exit") from error
+        finally:
+            _stop(process)
+            process.stdout.close()
+            process.stderr.close()
+    if "result" not in seen:
+        detail = stderr.decode(errors="replace").strip()
+        raise ClaudeError(f"Claude exited with code {code} and no result: {detail}")
+    # The CLI can exit with an error code after an error result. The result tells the kind.
+    result = seen["result"]
+    if result.get("is_error") or result.get("subtype") != "success":
+        detail = " ".join(str(result.get(k)) for k in ("errors", "result") if result.get(k))
+        # An error result with the subtype `success`, such as a lost login, is a CLI error. A
+        # prompt that is too long is not.
+        task = result.get("subtype") != "success" or "prompt is too long" in detail.lower()
+        raise (TaskError if task else ClaudeError)(f"Claude failed: {detail}")
+    if code != 0:
+        raise ClaudeError(f"Claude exited with code {code}")
+    if result.get("structured_output") is None:
+        raise TaskError("Claude gave no structured output")
+    cost = result.get("total_cost_usd")
+    duration = result.get("duration_ms")
+    return Result(
+        output=result["structured_output"],
+        notes=notes,
+        usage={k: v for k, v in result.get("usage", {}).items() if isinstance(v, int)},
+        model=next(iter(result.get("modelUsage") or {}), model),
+        cost_usd=float(cost) if isinstance(cost, int | float) else None,
+        duration_ms=duration if isinstance(duration, int) else None,
+    )

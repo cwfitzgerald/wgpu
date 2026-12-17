@@ -1,0 +1,327 @@
+import asyncio
+import json
+from types import SimpleNamespace
+
+import pytest
+from conftest import SLUG, FakeClient, commit, init
+from mcp.server.mcpserver.exceptions import ToolError
+
+from triage_harness import docs, github, tools
+
+READABLE = [SLUG, "o/s"]
+
+
+@pytest.mark.parametrize(
+    "query,expected",
+    [
+        ("crash repo:evil/x", "crash"),
+        ("-repo:o/r  crash ORG:evil", "crash"),
+        ("User:a Owner:b crash -org:c", "crash"),
+        ("crash my-repo:x", "crash my-repo:x"),
+    ],
+)
+def test_scoped_query(query, expected):
+    assert tools.scoped_query(query, READABLE) == f"{expected} repo:o/r repo:o/s"
+
+
+DOCS = {
+    "vk": {"chapters/sync.adoc": "= Sync\nA Barrier here.\n", "xml/vk.xml": "<barrier/>\n"},
+    "metal": {"msl.txt": "[page 1]\nbarrier | 1\n"},
+    "hidden": {"x.txt": "barrier\n"},
+}
+
+
+@pytest.fixture
+def server(work, tmp_path, monkeypatch):
+    """A server on a repository with a base and a head commit, a `spec` tree in another
+    repository, and a doc store with the docs `vk` and `metal`. Return `(call, trace, client,
+    base, head)`.
+    """
+    cfg = SimpleNamespace(var=tmp_path, docs=[SimpleNamespace(name=n) for n in DOCS])
+    monkeypatch.setattr(docs, "fetch", lambda doc: ("v", DOCS[doc.name]))
+    docs.build(cfg)
+    (work / "src").mkdir()
+    (work / "src" / "lib.rs").write_text("".join(f"line {n}\n" for n in range(1, 501)))
+    (work / ":(exclude)x").write_text("needle\n")
+    (work / "img.png").write_bytes(b"\0needle")
+    base = commit(work, "base")
+    (work / "src" / "new.rs").write_text("fn needle() {}\n")
+    (work / "big.rs").write_text("".join(f"row {n}\n" for n in range(1, 501)))
+    head = commit(work, "head\n\nMore text.")
+    spec = init(tmp_path / "spec")
+    (spec / "spec.md").write_text("# Spec\nA needle.\n")
+    spec_commit = commit(spec, "spec")
+    context = tools.Context(
+        slug=SLUG,
+        readable=READABLE,
+        trees={
+            "base": tools.Tree(work / ".git", base),
+            "head": tools.Tree(work / ".git", head),
+            "spec": tools.Tree(spec / ".git", spec_commit),
+        },
+        checks={"CI / test": 42},
+        store=str(docs.store_path(tmp_path)),
+        docs=["metal", "vk"],
+    )
+    trace = tmp_path / "trace.jsonl"
+    client = FakeClient()
+    app = tools.server(context, client, trace, limit=15)
+
+    def call(name, **args):
+        result = asyncio.run(app.call_tool(name, args))
+        return result.content[0].text
+
+    return call, trace, client, base, head
+
+
+def test_grep_error_reaches_the_model(server):
+    call = server[0]
+    with pytest.raises(ToolError, match="parenth"):
+        call("grep", tree="head", pattern="(")
+
+
+def lines(trace):
+    return [json.loads(line) for line in trace.read_text().splitlines()]
+
+
+def test_git_tools(server):
+    call, trace, _, base, head = server
+    text = call("read_file", tree="base", path="src/lib.rs", start_line=2)
+    assert text.splitlines()[0] == "2\tline 2"
+    assert text.splitlines()[-2:] == ["401\tline 401", "[lines 402 to 500 not shown]"]
+    assert call("read_file", tree="head", path="src/lib.rs", start_line=3, end_line=4) == (
+        "3\tline 3\n4\tline 4\n[lines 5 to 500 not shown]"
+    )
+    assert call("read_file", tree="head", path="img.png") == "[binary file]"
+    with pytest.raises(ToolError):
+        call("read_file", tree="base", path="src/new.rs")
+    assert call("list_dir", tree="head", path="src/") == "lib.rs\nnew.rs"
+    assert call("list_dir", tree="base") == ":(exclude)x\nimg.png\nsrc/"
+    assert (
+        call("grep", tree="head", pattern="needle")
+        == ":(exclude)x:1:needle\nsrc/new.rs:1:fn needle() {}"
+    )
+    # The path is literal: no pathspec magic.
+    assert call("grep", tree="head", pattern="needle", path=":(exclude)x") == ":(exclude)x:1:needle"
+    assert call("grep", tree="base", pattern="needle", path="src") == "[no matches]"
+    log = call("git_log", tree="head", path="src/new.rs").splitlines()
+    assert len(log) == 1 and log[0].startswith(head) and log[0].endswith("t: head")
+    assert len(call("git_log", tree="head", count=99).splitlines()) == 2
+    assert call("show_commit", sha=head[:10].upper()).startswith(f"{head}\nt ")
+    for sha in ("HEAD", "--all", "trunk~1"):
+        with pytest.raises(ToolError):
+            call("show_commit", sha=sha)
+    entries = lines(trace)
+    assert len(entries) == 15
+    assert entries[0] == {
+        "tool": "read_file",
+        "args": {"tree": "base", "path": "src/lib.rs", "start_line": 2, "end_line": None},
+        "chars": len(text),
+        "items": [],
+    }
+    assert entries[3]["error"] == "no file 'src/new.rs' in base"
+    assert entries[3]["chars"] == 0
+    # The limit is 15 calls.
+    with pytest.raises(ToolError):
+        call("list_dir", tree="base")
+    assert "spent" in lines(trace)[-1]["error"]
+    assert [e["error"] for e in entries[-3:]] == [
+        "no commit 'HEAD'",
+        "no commit '--all'",
+        "no commit 'trunk~1'",
+    ]
+
+
+def test_a_tool_error_message_reaches_the_model(server):
+    call = server[0]
+    with pytest.raises(ToolError, match="no file"):
+        call("read_file", tree="base", path="nothing.rs")
+
+
+def test_github_tools(server):
+    call, trace, client, *_ = server
+
+    def node(repo, number, typename="Issue"):
+        return {
+            "__typename": typename,
+            "number": number,
+            "title": "t",
+            "issueState" if typename == "Issue" else "prState": "OPEN",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "author": None,
+            "repository": {"nameWithOwner": repo},
+        }
+
+    client.answers.append(
+        {
+            "search": {
+                "issueCount": 3,
+                "nodes": [node(SLUG, 3, "PullRequest"), node("evil/x", 4), None],
+            }
+        }
+    )
+    out = json.loads(call("search_github", query="crash repo:evil/x", kind="pr"))
+    assert out == {
+        "total": 3,
+        "results": [
+            {
+                "repo": SLUG,
+                "number": 3,
+                "kind": "pr",
+                "title": "t",
+                "state": "OPEN",
+                "author": "ghost",
+                "created_at": "2026-01-01T00:00:00Z",
+            }
+        ],
+    }
+    assert client.calls[-1][1] == {"q": "crash repo:o/r repo:o/s is:pr", "n": 10}
+    with pytest.raises(ToolError):
+        call("get_issue_or_pr", repo="evil/x", number=1)
+    issue = node("o/s", 5) | {
+        "stateReason": None,
+        "closedAt": None,
+        "body": "b" * 5000,
+        "labels": {"nodes": [{"name": "bug"}]},
+        "comments": {"totalCount": 1, "nodes": [{"author": None, "createdAt": "x", "body": "c"}]},
+    }
+    client.answers.append({"repository": {"issueOrPullRequest": issue}})
+    out = json.loads(call("get_issue_or_pr", repo="o/s", number=5))
+    assert out["kind"] == "issue" and len(out["body"]) == 4000 and out["labels"] == ["bug"]
+    assert client.calls[-1][1] == {"owner": "o", "name": "s", "number": 5}
+    client.answers.append({"repository": {"issueOrPullRequest": None}})
+    with pytest.raises(ToolError):
+        call("get_issue_or_pr", repo="o/s", number=6)
+    assert len(client.calls) == 3
+    assert [(e["tool"], e["items"], "error" in e) for e in lines(trace)] == [
+        ("search_github", [{"repo": SLUG, "number": 3}], False),
+        ("get_issue_or_pr", [], True),
+        ("get_issue_or_pr", [{"repo": "o/s", "number": 5}], False),
+        ("get_issue_or_pr", [], True),
+    ]
+
+
+def test_trees_by_name(server):
+    call, trace, *_ = server
+    with pytest.raises(ToolError, match=r"no tree 'nope'; trees: \['base', 'head', 'spec'\]"):
+        call("read_file", tree="nope", path="spec.md")
+    assert call("read_file", tree="spec", path="spec.md") == "1\t# Spec\n2\tA needle."
+    assert call("list_dir", tree="spec") == "spec.md"
+    assert call("grep", tree="spec", pattern="needle") == "spec.md:2:A needle."
+    [log] = call("git_log", tree="spec").splitlines()
+    assert log.endswith("t: spec")
+    with pytest.raises(ToolError, match="no file 'spec.md' in head"):
+        call("read_file", tree="head", path="spec.md")
+
+
+def test_doc_tools(server):
+    call, trace, *_ = server
+    assert call("list_doc", doc="vk") == "chapters/\nxml/"
+    assert call("list_doc", doc="vk", path="/chapters/") == "sync.adoc"
+    assert (
+        call("read_doc", doc="vk", file="chapters/sync.adoc", start_line=2) == "2\tA Barrier here."
+    )
+    assert call("search_docs", pattern="(?i)barrier") == (
+        "metal:msl.txt:2:barrier | 1\n"
+        "vk:chapters/sync.adoc:2:A Barrier here.\n"
+        "vk:xml/vk.xml:1:<barrier/>"
+    )
+    assert (
+        call("search_docs", pattern="barrier", doc="vk", path="xml") == "vk:xml/vk.xml:1:<barrier/>"
+    )
+    assert call("search_docs", pattern="barrier", doc="vk", path="xm") == "[no matches]"
+    assert call("search_docs", pattern="(a+)+$") == "[no matches]"
+    for name, args, error in [
+        ("read_doc", {"doc": "hidden", "file": "x.txt"}, "no doc 'hidden'"),
+        ("search_docs", {"pattern": "x", "doc": "hidden"}, "no doc 'hidden'"),
+        ("read_doc", {"doc": "vk", "file": "nope"}, "no file 'nope' in vk"),
+        ("list_doc", {"doc": "vk", "path": "nope"}, "no directory 'nope' in vk"),
+        ("search_docs", {"pattern": "("}, "bad pattern"),
+        # RE2 has no back references.
+        ("search_docs", {"pattern": r"(a)\1"}, "bad pattern"),
+    ]:
+        with pytest.raises(ToolError, match=error):
+            call(name, **args)
+
+
+def test_doc_tools_without_a_store(tmp_path):
+    tree = tools.Tree(tmp_path, "a" * 40)
+    context = tools.Context(SLUG, READABLE, {"base": tree, "head": tree}, {}, "x", [])
+    app = tools.server(context, FakeClient(), tmp_path / "t.jsonl", limit=5)
+    with pytest.raises(ToolError, match="there are no docs"):
+        asyncio.run(app.call_tool("search_docs", {"pattern": "x"}))
+    with pytest.raises(ToolError, match=r"no doc 'vk'; docs: \[\]"):
+        asyncio.run(app.call_tool("read_doc", {"doc": "vk", "file": "a"}))
+
+
+def test_diff_file(server):
+    call, *_ = server
+    page = call("diff_file", path="big.rs").splitlines()
+    assert page[0] == "1\tdiff --git a/big.rs b/big.rs"
+    assert page[6] == "7\t+row 1"
+    assert page[-2:] == ["400\t+row 394", "[lines 401 to 506 not shown]"]
+    assert call("diff_file", path="/big.rs/", start_line=506) == "506\t+row 500"
+    assert call("diff_file", path="big.rs", start_line=507) == "[the text has 506 lines]"
+    for path in ("", "/", "."):
+        with pytest.raises(ToolError, match="one file"):
+            call("diff_file", path=path)
+    # The path is literal: `:(exclude)x` is a file that the PR does not change.
+    for path in (":(exclude)x", "src/lib.rs"):
+        with pytest.raises(ToolError, match="the PR does not change"):
+            call("diff_file", path=path)
+
+
+def test_pr_commits_lists_only_the_commits_of_the_pr(server):
+    call, _, _, base, head = server
+    [line] = call("pr_commits").splitlines()
+    assert line.startswith(head) and line.endswith("t: head")
+    assert base not in line
+
+
+def test_ci_log(server, monkeypatch):
+    call, trace, client, *_ = server
+    reads = []
+
+    def job_log_tail(c, slug, job, size):
+        reads.append((c, slug, job, size))
+        return b"2026-12-16T01:02:03.4567890Z \x1b[31mboom\x1b[0m\n"
+
+    monkeypatch.setattr(github, "job_log_tail", job_log_tail)
+    with pytest.raises(ToolError, match="no GitHub Actions log for 'CI / lint'"):
+        call("ci_log", check="CI / lint")
+    assert reads == []
+    assert call("ci_log", check="CI / test") == "boom"
+    assert reads == [(client, SLUG, 42, tools.LOG_TAIL_BYTES)]
+    assert [e["args"] for e in lines(trace)] == [{"check": "CI / lint"}, {"check": "CI / test"}]
+
+
+def test_log_tail():
+    stamp = "2026-12-16T01:02:03.4567890Z "
+    raw = [f"{stamp}\x1b[1;31mstep {n}\x1b[0m" for n in range(5)]
+    raw[1] = f"{stamp}##[error]first"
+    raw[2] = f"{stamp}##[error]last"
+    raw += [f"{stamp}cleanup {n}" for n in range(5)]
+    text = "\n".join(raw).encode()
+    assert tools.log_tail(text).splitlines() == [
+        "step 0",
+        "##[error]first",
+        "##[error]last",
+        "step 3",
+        "step 4",
+        "cleanup 0",
+    ]
+    long = "\n".join(f"{n}" for n in range(tools.LOG_TAIL_LINES + 5)).encode()
+    out = tools.log_tail(long).splitlines()
+    assert len(out) == tools.LOG_TAIL_LINES and out[-1] == str(tools.LOG_TAIL_LINES + 4)
+
+
+def test_context_round_trip(tmp_path):
+    context = tools.Context(
+        slug=SLUG,
+        readable=READABLE,
+        trees={"base": tools.Tree(tmp_path / "a.git", "b" * 40)},
+        checks={"CI": 1},
+        store=str(tmp_path / "docs.sqlite"),
+        docs=["spec"],
+    )
+    assert tools.Context.load(context.dump()) == context
