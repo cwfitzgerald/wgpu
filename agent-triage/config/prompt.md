@@ -49,8 +49,8 @@ repository defines it (read it in the `base` tree if you need it). The threat mo
 content that uses WebGPU in a browser built on wgpu. A problem is web content that escapes to the
 GPU or the host (undefined behavior, memory safety, a sandbox escape), that reads data of other
 origins or applications, or that uses resources until the system is hard to recover. Undefined
-behavior that safe API can reach counts also in a native-only feature. When in doubt, true: only
-maintainers see this field, and a miss costs more than a false alarm. reason: at most 160 characters when true: the problem; empty when false.
+behavior that safe API can reach counts also in a native-only feature. reason: at most 160
+characters when true: the problem; empty when false.
 
 related: issues and PRs that bear on this PR, at most 5. Only items that a tool returned or
 that `pr.closes` or `overlapping_prs` lists; the overseer drops other items. A shared changelog
@@ -72,15 +72,7 @@ sets.
 - enhancement: all else, also a feature, an API change, a refactor, a speed-up, docs, tests, CI
   and a dependency bump.
 
-webgpu: true if a WebGPU implementation built on wgpu (Firefox, Deno, Servo) can observe the
-change in any way. False if the change touches only code that no WebGPU implementation compiles or
-reaches, such as a native-only feature, the native-only extras of a back end, examples or
-native-only tooling. The rule for doubt above does not apply. This is not the label
-`backend: webgpu`: that label is the wgpu back end that runs on top of the WebGPU of a browser,
-and a change to only that back end affects no WebGPU implementation. The section "Classification
-labels" shows the label that each value sets.
-
-For type and webgpu: give your own value, also if `pr.labels` has a label of the field. confidence
+For type: give your own value, also if `pr.labels` has a label of the field. confidence
 is low, medium or high. reason: at most 100 characters: the facts that show the value.
 
 trivial: true if a reviewer can confirm from the diff alone, at a glance, that the change is correct

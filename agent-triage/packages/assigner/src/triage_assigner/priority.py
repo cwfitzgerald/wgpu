@@ -15,12 +15,17 @@ FIELD_VALUES = {
 }
 
 
+def _repo(pr, cfg):
+    """The `[[repo]]` of the PR, or None."""
+    return next((r for r in cfg.repos if r.slug == pr["repo"]), None)
+
+
 def human_values(pr, cfg) -> dict[str, str]:
     """The `type` and `impact` that the human field tag labels of the PR set.
 
     With both labels of one field, `bug` and `webgpu` win. Labels compare by `label_key`.
     """
-    repo = next((r for r in cfg.repos if r.slug == pr["repo"]), None)
+    repo = _repo(pr, cfg)
     fields = {label_key(t.label): t.field for t in (repo.tags if repo else []) if t.field}
     keys = [label_key(x["name"]) for x in json.loads(pr["labels"]) if x["human"]]
     found = {fields[k] for k in keys if k in fields}
@@ -36,25 +41,31 @@ def priority(pr, run, settings: dict, now: datetime, rank: int, cfg) -> dict:
     """The pool entry of a PR without `key`: the weight, each factor and its inputs.
 
     `run` is the newest `ok` run of the PR. `rank` is the rank of the PR among the open non-draft
-    PRs of its author in the repository, from 1.
+    PRs of its author in the repository, from 1. A repository with `impact` sets the impact. With
+    no impact from a human label, the config or the model, a PR that is not of a maintainer gets a
+    tier of 0.
     """
     output = json.loads(run["output"])
-    model = {
-        "type": output["type"]["value"],
-        "impact": "webgpu" if output["webgpu"]["verdict"] else "native",
-    }
+    model = {"type": output["type"]["value"]}
+    repo = _repo(pr, cfg)
+    if repo and repo.impact:
+        fixed = {"impact": repo.impact}
+    else:
+        fixed = {}
+        if "webgpu" in output:
+            model["impact"] = "webgpu" if output["webgpu"]["verdict"] else "native"
     human = human_values(pr, cfg)
-    value = model | human
-    disagrees = any(human[k] != model[k] for k in human)
+    value = model | fixed | human
+    disagrees = any(k in model and human[k] != model[k] for k in human)
 
     author_class = pr["author_class"]
     contributor = author_class not in ("maintainer", "bot")
-    tier_class = "maintainer" if author_class == "maintainer" else value["impact"]
+    tier_class = "maintainer" if author_class == "maintainer" else value.get("impact")
     m = pr["author_merged"] or 0
     days = (now - store.parse(pr["ready_at"])).total_seconds() / 86400
     s = settings
     factors = {
-        "tier": s[f"tier_{tier_class}_{value['type']}"],
+        "tier": s[f"tier_{tier_class}_{value['type']}"] if tier_class else 0,
         "size": 1 / (1 + pr["size"] / s["size_half"]),
         "author": (
             s["author_floor"] + (1 - s["author_floor"]) * m / (m + s["author_half"])
@@ -83,8 +94,8 @@ def priority(pr, run, settings: dict, now: datetime, rank: int, cfg) -> dict:
             "days": days,
             "type": value["type"],
             "type_source": "human" if "type" in human else "model",
-            "impact": value["impact"],
-            "impact_source": "human" if "impact" in human else "model",
+            "impact": value.get("impact"),
+            "impact_source": "human" if "impact" in human else "config" if fixed else "model",
             "disagrees": disagrees,
         },
     }

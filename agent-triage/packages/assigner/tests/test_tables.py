@@ -18,16 +18,23 @@ def test_init_inserts_missing_values_and_never_overwrites(db, cfg):
     assert json.loads(first["new"]) == {"queue_limit": 3, "timezone": "UTC", "paused": False}
 
     assigner.set_setting(db, "size_half", 100, "alice")
+    assigner.set_setting(db, "queue_limit", 5, "alice")
     cfg.defaults["size_half"] = 999
-    cfg.defaults["new_knob"] = 2
-    cfg.reviewers.append(Reviewer("ALICE", limit=9))
+    cfg.defaults["new_setting"] = 2
+    cfg.reviewers.append(Reviewer("ALICE", timezone="Europe/Paris"))
     cfg.reviewers.append(Reviewer("erin"))
     assigner.init(db, cfg)
     assert assigner.settings(db)["size_half"] == 100
-    assert assigner.settings(db)["new_knob"] == 2
-    logins = [r["login"] for r in db.execute("SELECT login FROM reviewer ORDER BY login")]
-    assert logins == ["alice", "Bob", "dan", "erin"]
-    assert len(audits(db, "setting")) == len(cfg.defaults) + 1
+    assert assigner.settings(db)["new_setting"] == 2
+    rows = db.execute("SELECT login, queue_limit, timezone FROM reviewer ORDER BY login")
+    # A new row gets the current `queue_limit` setting; a row that exists does not change.
+    assert [tuple(r) for r in rows] == [
+        ("alice", 3, "UTC"),
+        ("Bob", 3, "Asia/Tokyo"),
+        ("dan", 3, "America/New_York"),
+        ("erin", 5, "America/New_York"),
+    ]
+    assert len(audits(db, "setting")) == len(cfg.defaults) + 2
     assert audits(db, "reviewer")[-1]["subject"] == "erin"
 
 
@@ -47,7 +54,7 @@ def test_set_setting(db):
     assert (last["actor"], last["subject"], last["old"], last["new"]) == (
         "alice",
         "wait_cap",
-        "3",
+        "3.0",
         "2.5",
     )
     bad = [
@@ -62,6 +69,8 @@ def test_set_setting(db):
         ("wait_days", "x"),
         ("wait_days", True),
         ("author_floor", 1.5),
+        ("queue_limit", 51),
+        ("queue_limit", 2.5),
     ]
     for key, value in bad:
         with pytest.raises(ValueError):
@@ -71,7 +80,13 @@ def test_set_setting(db):
 
 @pytest.mark.parametrize(
     "key,value",
-    [("size_half", 0), ("author_floor", 1.5), ("draw_hour", 24), ("wait_cap", True)],
+    [
+        ("size_half", 0),
+        ("author_floor", 1.5),
+        ("draw_hour", 24),
+        ("wait_cap", True),
+        ("queue_limit", -1),
+    ],
 )
 def test_init_refuses_bad_defaults(cfg, db, key, value):
     cfg.defaults[key] = value
@@ -80,11 +95,14 @@ def test_init_refuses_bad_defaults(cfg, db, key, value):
     assert not db.in_transaction
 
 
-def test_init_refuses_a_bad_limit(cfg, db):
-    cfg.reviewers.append(Reviewer("erin", limit=51))
-    with pytest.raises(ValueError, match="erin"):
-        assigner.init(db, cfg)
-    assert db.execute("SELECT count(*) FROM reviewer").fetchone()[0] == 3
+def test_init_stores_the_checked_value(cfg, db):
+    db.execute("DELETE FROM setting")
+    db.execute("DELETE FROM reviewer")
+    cfg.defaults["queue_limit"] = 3.0
+    assigner.init(db, cfg)
+    stored = db.execute("SELECT value FROM setting WHERE key = 'queue_limit'").fetchone()[0]
+    limits = [r[0] for r in db.execute("SELECT queue_limit FROM reviewer")]
+    assert stored == "3" and limits == [3, 3, 3] and all(type(x) is int for x in limits)
 
 
 def test_reviewers_and_set_reviewer(db, cfg):

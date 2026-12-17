@@ -4,14 +4,17 @@ import re
 import tomllib
 import zoneinfo
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
-# The values of `Tag.field`. Each is on exactly one tag of each repository.
+# The values of `Tag.field`. Each is on exactly one tag of each repository, less the `webgpu`
+# fields in a repository with `impact`.
 FIELDS = ("type.bug", "type.enhancement", "webgpu.true", "webgpu.false")
-# The keys of `[defaults]`: the start values of the runtime settings of the assigner.
+# The allowed values of `Repo.impact`.
+IMPACTS = ("native",)
+# The keys of `[defaults]`: the start values of the settings of the assigner.
 SETTINGS = (
+    "queue_limit",
     "draw_hour",
     "expire_days",
     "tier_maintainer_bug",
@@ -100,10 +103,17 @@ class Repo:
     tags: list[Tag] = field(default_factory=list)
     path_labels: list[PathLabel] = field(default_factory=list)
     pins: list[Pin] = field(default_factory=list)
+    impact: str | None = None
+    """The impact of each PR, one of `IMPACTS`. None: the model sets it with the `webgpu` field."""
 
     @property
     def free_tags(self) -> list[Tag]:
         return [t for t in self.tags if t.field is None]
+
+    @property
+    def fields(self) -> tuple[str, ...]:
+        """The values of `FIELDS` that the tags of this repository must have."""
+        return FIELDS[:2] if self.impact else FIELDS
 
     def field_tag(self, name: str) -> Tag:
         """Return the tag whose `field` is `name`, one of `FIELDS`."""
@@ -112,18 +122,18 @@ class Repo:
 
 @dataclass
 class Reviewer:
-    """A maintainer who reviews PRs. These are the start values of the assigner."""
+    """A maintainer who reviews PRs."""
 
     login: str
     write: bool = True
     """False if each pick of this reviewer needs a co-reviewer with write access."""
-    limit: int = 3
     timezone: str = "America/New_York"
+    """The time zone that the assigner gives the reviewer when it creates the reviewer's row."""
 
 
 @dataclass
 class Web:
-    """The settings of the web process."""
+    """The `[web]` config of the web process."""
 
     base_url: str
     github_client_id: str
@@ -137,13 +147,11 @@ class Web:
 class Config:
     root: Path
     """The directory that holds `config/triage.toml`. Relative paths resolve against it."""
-    since: str
-    """PRs that became ready before this time get no run."""
     repos: list[Repo]
     readable: list[str]
     """The repositories that the GitHub tools of the model can read."""
     defaults: dict[str, float]
-    """The start value of each runtime setting, by key of `SETTINGS`."""
+    """The start value of each setting, by key of `SETTINGS`."""
     web: Web
     reviewers: list[Reviewer] = field(default_factory=list)
     docs: list[Doc] = field(default_factory=list)
@@ -192,9 +200,11 @@ def _check_repo(repo: Repo) -> None:
         raise SystemExit(f"{repo.slug}: two tags have the same label")
     if {label_key(t.label) for t in repo.tags if t.virtual} & set(paths):
         raise SystemExit(f"{repo.slug}: a path label is the label of a virtual tag")
+    if repo.impact not in (None, *IMPACTS):
+        raise SystemExit(f"{repo.slug}: impact must be one of {IMPACTS}")
     fields = [t.field for t in repo.tags if t.field is not None]
-    if sorted(fields) != sorted(FIELDS):
-        raise SystemExit(f"{repo.slug}: each of {FIELDS} must be the field of exactly one tag")
+    if sorted(fields) != sorted(repo.fields):
+        raise SystemExit(f"{repo.slug}: each of {repo.fields} must be the field of exactly one tag")
 
 
 def _check_docs(docs: list[Doc]) -> None:
@@ -216,8 +226,6 @@ def _check_reviewers(reviewers: list[Reviewer]) -> None:
     if len(set(logins)) != len(logins):
         raise SystemExit("two reviewers have the same login")
     for r in reviewers:
-        if not isinstance(r.limit, int) or r.limit < 0:
-            raise SystemExit(f"reviewer {r.login}: limit must be an integer of at least 0")
         try:
             zoneinfo.ZoneInfo(r.timezone)
         except (ValueError, zoneinfo.ZoneInfoNotFoundError):
@@ -236,16 +244,12 @@ def load(path: Path) -> Config:
             tags=[Tag(**t) for t in r.get("tag", [])],
             path_labels=[PathLabel(p["label"], p["paths"]) for p in r.get("path_label", [])],
             pins=[Pin(**p) for p in r.get("pin", [])],
+            impact=r.get("impact"),
         )
         for r in raw.get("repo", [])
     ]
     for repo in repos:
         _check_repo(repo)
-    since = raw["since"]
-    if isinstance(since, str):  # TOML reads an unquoted time as a `datetime`.
-        since = datetime.fromisoformat(since)
-    if not isinstance(since, datetime) or since.utcoffset() is None:
-        raise SystemExit("since must be a time with a zone, such as 2026-12-16T00:00:00Z")
     docs = [Doc(**d) for d in raw.get("doc", [])]
     _check_docs(docs)
     reviewers = [Reviewer(**r) for r in raw.get("reviewer", [])]
@@ -255,7 +259,7 @@ def load(path: Path) -> Config:
         raise SystemExit(f"[defaults] must have exactly the keys {SETTINGS}")
     if "web" not in raw:
         raise SystemExit("the config has no [web] table")
-    options = (
+    keys = (
         "model",
         "effort",
         "poll_minutes",
@@ -267,13 +271,11 @@ def load(path: Path) -> Config:
     )
     return Config(
         root=path.parent.parent.resolve(),
-        # The form of the times of GitHub, so that a string compare is a time compare.
-        since=since.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         repos=repos,
         readable=raw.get("readable", [r.slug for r in repos]),
         defaults=defaults,
         web=Web(**raw["web"]),
         reviewers=reviewers,
         docs=docs,
-        **{k: raw[k] for k in options if k in raw},
+        **{k: raw[k] for k in keys if k in raw},
     )

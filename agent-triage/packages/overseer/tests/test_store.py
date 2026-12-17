@@ -56,7 +56,8 @@ def test_classification_is_the_newest_ok_run_on_any_head(db):
     [
         ({"state": "merged"}, [], (None, "the PR is merged")),
         ({"draft": 1}, [], (None, "the PR is a draft")),
-        ({"ready_at": "2026-12-15T00:00:00Z"}, [], (None, "the PR became ready at")),
+        # The backlog is in scope: an old PR gets a first run too.
+        ({"ready_at": "2020-01-01T00:00:00Z"}, [], ("first", "the PR has no run")),
         ({}, [], ("first", "the PR has no run")),
         ({}, [{"status": "failed", "head": "o" * 40}], ("retry", "the PR has no ok run")),
         ({}, [{"status": "failed"}] * 2, ("retry", "the PR has no ok run, and 2 failed")),

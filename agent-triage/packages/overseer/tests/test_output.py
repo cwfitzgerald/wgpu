@@ -32,6 +32,16 @@ def test_schema_enums():
     assert list(props)[:4] == ["findings", "injection", "security", "related"]
 
 
+def test_a_repository_with_impact_has_no_webgpu_field():
+    schema = output.schema(make_repo(tags=make_repo().tags[:4], impact="native"), READABLE)
+    assert "webgpu" not in schema["properties"] and "webgpu" not in schema["required"]
+    raw = output_value()
+    del raw["webgpu"]
+    value, errs, cuts = output.validate(raw, schema, doc(), set())
+    assert (value, errs, cuts) == (raw, [], [])
+    assert output.validate(output_value(), schema, doc(), set())[0] is None
+
+
 def test_validate_keeps_valid_output():
     value, errs, cuts = validate(output_value())
     assert (value, errs, cuts) == (output_value(), [], [])

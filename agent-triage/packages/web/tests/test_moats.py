@@ -15,7 +15,6 @@ ENV = {"TRIAGE_SESSION_SECRET": "s" * 40, "TRIAGE_OAUTH_CLIENT_SECRET": "client-
 def test_web_has_no_token_and_no_model(tmp_path, name):
     cfg = Config(
         root=tmp_path,
-        since="2026-12-01T00:00:00Z",
         repos=[],
         readable=[],
         defaults={},

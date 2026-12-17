@@ -74,17 +74,24 @@ def test_poll_stops_at_a_cli_error(cfg, db, fakes):
     assert [r[0] for r in fakes.runs] == [1]
 
 
-def test_budget_stops_runs(cfg, db, fakes, caplog):
+def test_budget_stops_retry_and_head_runs(cfg, db, fakes, caplog):
     caplog.set_level(logging.INFO)
     for n in range(1, 6):
         add_pr(db, n)
+        add_run(db, n, status="failed", trigger="retry", started=NOW - timedelta(days=2))
+    add_pr(db, 6)
     cfg.max_runs_per_hour, cfg.max_runs_per_day = 2, 3
-    # A run 2 hours ago counts for the day only; a run 2 days ago counts for neither.
-    add_run(db, 5, started=NOW - timedelta(hours=2))
-    add_run(db, 5, started=NOW - timedelta(days=2))
+    # A head run 2 hours ago counts for the day only. First and manual runs never count.
+    add_pr(db, 7)
+    add_run(db, 7, trigger="head", started=NOW - timedelta(hours=2))
+    add_run(db, 7, trigger="first")
+    add_run(db, 7, trigger="manual")
     daemon.poll(db, cfg, None, "t", apply=False)
-    assert [r[0] for r in fakes.runs] == [1, 2]
-    assert "2 runs in the last hour (limit 2), 3 in the last 24 hours (limit 3)" in caplog.text
+    assert [r[:2] for r in fakes.runs] == [(6, "first"), (1, "retry"), (2, "retry")]
+    assert (
+        "2 retry and head runs in the last hour (limit 2), 3 in the last 24 hours (limit 3)"
+        in caplog.text
+    )
     fakes.runs.clear()
     cfg.max_runs_per_hour = 10
     daemon.poll(db, cfg, None, "t", apply=False)
@@ -96,11 +103,28 @@ def test_budget_ignores_interrupted_runs_and_cli_errors(cfg, db):
     add_pr(db)
     cfg.max_runs_per_hour = 2
     for error in ["interrupted", "cli: x", "cli: y"]:
-        add_run(db, status="failed", error=error)
-    add_run(db, status="failed", error="invalid output")
+        add_run(db, status="failed", trigger="retry", error=error)
+    add_run(db, status="failed", trigger="head", error="invalid output")
     assert daemon.budget(db, cfg, NOW) is None
-    add_run(db, status="running")
-    assert daemon.budget(db, cfg, NOW).startswith("2 runs in the last hour")
+    add_run(db, status="running", trigger="retry")
+    assert daemon.budget(db, cfg, NOW).startswith("2 retry and head runs in the last hour")
+
+
+def test_first_runs_have_no_budget_and_max_runs_stops(cfg, db, fakes):
+    for n in range(1, 5):
+        add_pr(db, n)
+    cfg.max_runs_per_hour = cfg.max_runs_per_day = 0
+    assert daemon.make_runs(db, cfg, None, "t", False, 2) is True
+    assert [r[0] for r in fakes.runs] == [1, 2]
+    # #1 and #2 failed, so they are retry runs, which the budget stops.
+    assert daemon.make_runs(db, cfg, None, "t", False, None) is False
+    assert [r[0] for r in fakes.runs] == [1, 2, 3, 4]
+    fakes.runs.clear()
+    cfg.max_runs_per_hour = cfg.max_runs_per_day = 10
+    daemon.poll(db, cfg, None, "t", apply=False, max_runs=1)
+    assert [r[:2] for r in fakes.runs] == [(1, "retry")]
+    # It stops at `max_runs` only if a due run remains.
+    assert daemon.make_runs(db, cfg, None, "t", False, 4) is False
 
 
 def test_a_pr_that_breaks_the_cli_waits_after_max_failures(cfg, db, fakes):
@@ -189,7 +213,7 @@ class Stop(Exception):
     pass
 
 
-def test_daemon_runs_the_assigner_after_each_facts_refresh(cfg, db, monkeypatch):
+def test_daemon_loop(cfg, db, monkeypatch):
     calls = []
     assigner = SimpleNamespace(
         init=lambda db, cfg: calls.append("init"),
@@ -197,34 +221,60 @@ def test_daemon_runs_the_assigner_after_each_facts_refresh(cfg, db, monkeypatch)
         scheduled_draws=lambda db, cfg, now: calls.append("draws"),
     )
     monkeypatch.setitem(sys.modules, "triage_assigner", assigner)
-    refreshes = iter([None, RuntimeError("GitHub is down"), None])
-    runs = iter([None, claude.ClaudeError("Not logged in")])
+    refreshes = iter([None, RuntimeError("GitHub is down"), None, None])
+    runs = iter([True, claude.ClaudeError("Not logged in"), False])
 
     def refresh(db, cfg, client, now):
         calls.append("refresh")
         if error := next(refreshes):
             raise error
 
-    def make_runs(db, cfg, client, token, apply):
+    def make_runs(db, cfg, client, token, apply, max_runs):
         calls.append("runs")
-        if error := next(runs):
-            raise error
-
-    sleeps = []
+        assert max_runs == daemon.BATCH_RUNS
+        result = next(runs)
+        if isinstance(result, Exception):
+            raise result
+        return result
 
     def sleep(seconds):
-        sleeps.append(seconds)
-        if len(sleeps) == 3:
+        assert seconds == cfg.poll_minutes * 60
+        calls.append("sleep")
+        if calls.count("sleep") == 3:
             raise Stop
 
     monkeypatch.setattr(facts, "refresh", refresh)
     monkeypatch.setattr(daemon, "make_runs", make_runs)
     with pytest.raises(Stop):
         daemon.daemon(db, cfg, None, "t", False, sleep=sleep)
-    # A failed refresh skips the poll. A failed run step does not skip the assigner.
+    # Due runs remain after the first batch, so no sleep. A failed refresh skips the runs and the
+    # assigner. A failed run step does not skip the assigner.
     assert calls == [
         *["init", "refresh", "runs", "sync", "draws"],
-        "refresh",
-        *["refresh", "runs", "sync", "draws"],
+        *["refresh", "sleep"],
+        *["refresh", "runs", "sync", "draws", "sleep"],
+        *["refresh", "runs", "sync", "draws", "sleep"],
     ]
-    assert sleeps == [600] * 3
+
+
+def test_daemon_sleeps_when_the_budget_blocks_the_next_run(cfg, db, fakes, monkeypatch):
+    noop = lambda *args: None  # noqa: E731
+    assigner = SimpleNamespace(init=noop, sync=noop, scheduled_draws=noop)
+    monkeypatch.setitem(sys.modules, "triage_assigner", assigner)
+    for n in (1, 2, 3):
+        add_pr(db, n)
+    add_run(db, 3, status="failed", started=NOW - timedelta(days=2))
+    cfg.max_runs_per_hour = 0
+
+    def sleep(seconds):
+        raise Stop
+
+    # The first runs have no budget. The retry run of #3 is due, but the budget blocks it.
+    with pytest.raises(Stop):
+        daemon.daemon(db, cfg, None, "t", False, sleep=sleep)
+    assert [r[:2] for r in fakes.runs] == [(1, "first"), (2, "first")]
+    assert [(pr["number"], t) for pr, t in daemon.due(db, cfg, NOW)] == [
+        (1, "retry"),
+        (2, "retry"),
+        (3, "retry"),
+    ]

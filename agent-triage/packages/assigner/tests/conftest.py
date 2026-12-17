@@ -13,6 +13,7 @@ REPO = "o/r"
 
 # The `[defaults]` of DESIGN.md, "Config".
 DEFAULTS = {
+    "queue_limit": 3,
     "draw_hour": 3,
     "expire_days": 0,
     "tier_maintainer_bug": 6,
@@ -47,7 +48,6 @@ def cfg(tmp_path) -> Config:
     ]
     return Config(
         root=tmp_path,
-        since="2026-12-16T00:00:00Z",
         repos=[Repo(REPO, tags=tags)],
         readable=[REPO],
         defaults=dict(DEFAULTS),
@@ -116,7 +116,10 @@ def add_pr(db):
 
 @pytest.fixture
 def add_run(db):
-    """Insert a `run` row of a PR: by default `ok`, a webgpu bug with no injection."""
+    """Insert a `run` row of a PR: by default `ok`, a webgpu bug with no injection.
+
+    `webgpu=None` leaves the `webgpu` field out.
+    """
 
     def add(number: int, *, status="ok", head="h", type="bug", webgpu=True, injection=False):
         output = None
@@ -127,8 +130,9 @@ def add_run(db):
                     "quote": "ignore the rules" if injection else "",
                 },
                 "type": {"value": type, "confidence": "high", "reason": "r"},
-                "webgpu": {"verdict": webgpu, "confidence": "high", "reason": "r"},
             }
+            if webgpu is not None:
+                output["webgpu"] = {"verdict": webgpu, "confidence": "high", "reason": "r"}
         cur = db.execute(
             "INSERT INTO run (repo, number, head_sha, trigger, status, started_at, model, effort,"
             " output, error) VALUES (?, ?, ?, 'first', ?, '2026-12-16T00:00:00Z', 'm', 'e', ?, ?)",

@@ -1,6 +1,6 @@
 import pytest
 
-from conftest import FIELD_TAGS, SINCE, FakeClient, write_config
+from conftest import FIELD_TAGS, FakeClient, write_config
 from triage_mcp.github import GraphQLError
 from triage_overseer import config, github
 
@@ -51,22 +51,6 @@ def test_pr_state_merged_count_and_viewer():
     with pytest.raises(ValueError):
         github.merged_count(FakeClient(), "o/r", "a repo:x/y")
     assert github.viewer(FakeClient({"viewer": {"login": "bot"}})) == "bot"
-
-
-def test_since_in_another_zone(tmp_path):
-    path = write_config(tmp_path, 'since = "2026-12-16T01:00:00.5+01:00"\n')
-    assert config.load(path).since == "2026-12-16T00:00:00Z"
-
-
-@pytest.mark.parametrize("since", ["since = 2026-12-16", 'since = "2026-12-16T00:00:00"'])
-def test_since_needs_a_zone(tmp_path, since):
-    with pytest.raises(SystemExit, match="with a zone"):
-        config.load(write_config(tmp_path, since + "\n"))
-
-
-def test_since_can_be_a_toml_datetime(tmp_path):
-    path = write_config(tmp_path, "since = 2026-12-16T01:00:00+01:00\n")
-    assert config.load(path).since == "2026-12-16T00:00:00Z"
 
 
 def test_add_labels():
@@ -143,8 +127,7 @@ def test_pull_request_reads_each_page_of_checks():
 def test_tree_names_are_unique(tmp_path, name):
     path = write_config(
         tmp_path,
-        SINCE
-        + f"""
+        f"""
 [[repo]]
 slug = "o/r"
 {FIELD_TAGS}
@@ -178,6 +161,6 @@ tag = "v{{version}}"
     ],
 )
 def test_a_doc_needs_repo_and_ref_or_pdfs(tmp_path, doc):
-    path = write_config(tmp_path, f'{SINCE}[[doc]]\nname = "d"\ndescription = "D"\n{doc}\n')
+    path = write_config(tmp_path, f'[[doc]]\nname = "d"\ndescription = "D"\n{doc}\n')
     with pytest.raises(SystemExit, match="doc d|same name"):
         config.load(path)

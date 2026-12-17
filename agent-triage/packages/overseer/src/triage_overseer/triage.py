@@ -39,8 +39,13 @@ class Failed(RuntimeError):
 
 
 def system_prompt(cfg: Config, repo: Repo) -> str:
-    """Return the prompt, the free tags, the field tags and the repository guidance."""
+    """Return the prompt, the `webgpu` rule, the free tags, the field tags and the guidance.
+
+    A repository with `impact` gets no `webgpu` rule.
+    """
     parts = [(cfg.root / "config" / "prompt.md").read_text().strip()]
+    if not repo.impact:
+        parts.append((cfg.root / "config" / "prompt-webgpu.md").read_text().strip())
     if repo.free_tags:
         tags = "\n".join(f"- `{t.label}`: {t.description}" for t in repo.free_tags)
         parts.append(f"## Labels\n\n{tags}")
@@ -66,10 +71,10 @@ def labels(repo: Repo, value: dict, changed: list[str], pr_labels: list[str]) ->
     the PR. Labels of the PR compare by `config.label_key`.
     """
     by_path = path_labels(repo, changed)
-    selected = [
-        repo.field_tag(f"type.{value['type']['value']}"),
-        repo.field_tag(f"webgpu.{'true' if value['webgpu']['verdict'] else 'false'}"),
-    ]
+    selected = [repo.field_tag(f"type.{value['type']['value']}")]
+    if "webgpu" in value:
+        verdict = "true" if value["webgpu"]["verdict"] else "false"
+        selected.append(repo.field_tag(f"webgpu.{verdict}"))
     by_model = [t["label"] for t in value["tags"]] + [t.label for t in selected]
     withheld = value["injection"]["verdict"]
     have = {label_key(label) for label in pr_labels}

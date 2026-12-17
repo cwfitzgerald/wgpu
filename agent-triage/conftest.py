@@ -67,11 +67,11 @@ def make_repo(**over) -> Repo:
 def cfg(tmp_path) -> Config:
     (tmp_path / "config" / "guidance").mkdir(parents=True)
     (tmp_path / "config" / "prompt.md").write_text("Triage the PR.\n")
+    (tmp_path / "config" / "prompt-webgpu.md").write_text("Rule of webgpu.\n")
     (tmp_path / "config" / "guidance" / "o-r.md").write_text("Look for unsafe code.\n")
     repo = make_repo(guidance="o-r.md")
     return Config(
         root=tmp_path,
-        since="2026-12-16T00:00:00Z",
         repos=[repo],
         readable=[SLUG, "o/s"],
         defaults=dict.fromkeys(SETTINGS, 1.0),
@@ -94,7 +94,7 @@ HEAD = "h" * 40
 
 
 def add_pr(db, number=1, **over) -> None:
-    """Insert a `pr` row: open, ready after `since`, at `HEAD`."""
+    """Insert a `pr` row: open, ready, at `HEAD`."""
     row = {
         "repo": SLUG,
         "number": number,
@@ -145,7 +145,6 @@ def add_run(db, number=1, status="ok", head=HEAD, started=NOW, **over) -> int:
     return cursor.lastrowid
 
 
-SINCE = 'since = "2026-12-16T00:00:00Z"\n'
 # The tables that `config/triage.toml` needs.
 TABLES = """
 [web]

@@ -9,7 +9,7 @@ import pytest
 from conftest import SLUG, add_pr, commit, make_repo, output_value, pr_node
 from triage_mcp.github import URL, RateLimited
 from triage_mcp.server import Context, Tree
-from triage_overseer import claude, docs, git, github, output, store, triage
+from triage_overseer import claude, config, docs, git, github, output, store, triage
 from triage_overseer.config import Doc, Pin
 
 TOKEN = "gh-secret"
@@ -26,7 +26,7 @@ def test_path_labels():
 
 def test_system_prompt(cfg):
     text = triage.system_prompt(cfg, cfg.repo(SLUG))
-    assert text.startswith("Triage the PR.\n\n## Labels")
+    assert text.startswith("Triage the PR.\n\nRule of webgpu.\n\n## Labels")
     assert "## Labels\n\n- `bug`: Fixes a bug.\n- `docs`: Docs only.\n\n" in text
     assert (
         "## Classification labels\n\n"
@@ -37,7 +37,21 @@ def test_system_prompt(cfg):
     ) in text
     assert text.endswith("## Repository guidance\n\nLook for unsafe code.")
     bare = triage.system_prompt(cfg, make_repo(tags=make_repo().tags[2:]))
-    assert bare.startswith("Triage the PR.\n\n## Classification labels\n\n")
+    assert bare.startswith("Triage the PR.\n\nRule of webgpu.\n\n## Classification labels\n\n")
+    native = triage.system_prompt(cfg, make_repo(tags=make_repo().tags[:4], impact="native"))
+    assert native.endswith("- `type: enhancement`, when `type.value` is `enhancement`: Not a fix.")
+    assert "webgpu" not in native and native.startswith("Triage the PR.\n\n## Labels")
+
+
+def test_the_shipped_prompt_states_the_webgpu_rule_once():
+    cfg = config.load(Path(__file__).parents[3] / "config" / "triage.toml")
+    wgpu, native = (triage.system_prompt(cfg, r) for r in cfg.repos)
+    rule = "webgpu: true if"
+    assert wgpu.count(rule) == 1 and native.count(rule) == 0
+    # The native guidance names the paths of `webgpu.h`.
+    assert "webgpu" not in native.partition("## Repository guidance")[0]
+    assert "`webgpu.verdict` is" in wgpu and "`webgpu.verdict` is" not in native
+    assert "When in doubt, true" not in wgpu
 
 
 def test_labels():
@@ -65,6 +79,14 @@ def test_labels():
     injection = value | {"injection": {"verdict": True, "quote": "q"}}
     found = triage.labels(repo, injection, ["core/a.rs"], [])
     assert found["withheld"] and found["new"] == ["area: core"]
+
+
+def test_labels_of_a_repository_with_impact():
+    repo = make_repo(tags=make_repo().tags[:4], impact="native")
+    value = output_value()
+    del value["webgpu"]
+    found = triage.labels(repo, value, [], [])
+    assert found["by_model"] == ["bug", "type: bug"] and found["virtual"] == []
 
 
 def runs(db) -> list:

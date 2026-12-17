@@ -14,7 +14,7 @@ import triage_assigner as assigner
 from triage_overseer import store
 from triage_overseer.config import Config, Repo, Reviewer, Tag, Web
 from triage_web import app as web
-from triage_web import auth
+from triage_web import auth, views
 
 REPO = "o/r"
 ENV = {"TRIAGE_SESSION_SECRET": "s" * 40, "TRIAGE_OAUTH_CLIENT_SECRET": "client-secret"}
@@ -22,6 +22,7 @@ TOKEN = "gho_user_token_value"
 # Each model text and private field of the seed holds this marker.
 MARK = "ZQXMARK"
 DEFAULTS = {
+    "queue_limit": 3,
     "draw_hour": 3,
     "expire_days": 0,
     "tier_maintainer_bug": 6,
@@ -79,7 +80,6 @@ def cfg(tmp_path) -> Config:
     ]
     return Config(
         root=tmp_path,
-        since="2026-12-01T00:00:00Z",
         repos=[Repo(REPO, tags=tags)],
         readable=[REPO],
         defaults=dict(DEFAULTS),
@@ -165,7 +165,7 @@ def output(text: str = "", **over) -> dict:
     } | over
 
 
-def add_run(db, number, *, status="ok", out=None, text="", head="h") -> int:
+def add_run(db, number, *, status="ok", out=None, text="", head="h", repo=REPO) -> int:
     """Insert a run whose each text column holds `text`, and two attempts."""
     run_id = db.execute(
         "INSERT INTO run (repo, number, head_sha, base_sha, trigger, status, started_at,"
@@ -174,7 +174,7 @@ def add_run(db, number, *, status="ok", out=None, text="", head="h") -> int:
         " VALUES (?, ?, ?, 'b', 'first', ?, '2026-12-16T00:00:00Z', '2026-12-16T00:05:00Z',"
         " 'model', 'medium', 'abc', ?, ?, ?, ?, ?, ?, ?, ?, 0.5, ?)",
         (
-            REPO,
+            repo,
             number,
             head,
             status,
@@ -321,8 +321,6 @@ def test_public_pr_is_an_allowlist(db, cfg):
     add_pr(db, 1)
     add_run(db, 1, text=MARK)
     pr = db.execute("SELECT * FROM pr").fetchone()
-    from triage_web import views
-
     run = views.classification(db, REPO, 1)
     entry = views.weigh(db, cfg, pr, run, assigner.settings(db), store.now())
     view = views.public_pr(pr, run, entry, cfg)
@@ -344,6 +342,53 @@ def test_public_pr_is_an_allowlist(db, cfg):
         "factors",
         "inputs",
     }
+
+
+def test_native_repository_pages(client, github, cfg, db):
+    tags = [t for t in cfg.repos[0].tags if not (t.field or "").startswith("webgpu.")]
+    cfg.repos.append(Repo("o/n", tags=tags, impact="native"))
+    human = [{"name": "type: enhancement", "by": "x", "human": True}]
+    add_pr(db, 1, repo="o/n", labels=human)
+    out = output()
+    del out["webgpu"]
+    add_run(db, 1, out=out, repo="o/n")
+    pr = views.find_pr(db, "o/n", 1)
+    run = views.classification(db, "o/n", 1)
+    entry = views.weigh(db, cfg, pr, run, assigner.settings(db), store.now())
+    view = views.public_pr(pr, run, entry, cfg)
+    assert (view["impact"], view["impact_source"], view["factors"]["tier"]) == (
+        "native",
+        "config",
+        1,
+    )
+    assert "native (source: config)" in client.get("/pr/o/n/1").text
+    assert "o/n#1" in client.get("/").text
+    log_in(client, github)
+    page = client.get("/disagreements").text
+    assert "native (config)" in page and "<td></td>" in page and "None" not in page
+
+
+def test_a_repository_not_in_the_config_is_not_listed(client, github, cfg, db):
+    human = [{"name": "type: enhancement", "by": "x", "human": True}]
+    add_pr(db, 1, repo="o/gone", labels=human)
+    add_run(db, 1, repo="o/gone")
+    add_pr(db, 2, repo="o/gone")
+    add_run(db, 2, repo="o/gone", out=output(injection={"verdict": True, "quote": "q"}))
+    assert assigner.pool(db, cfg, store.now()) == []
+    log_in(client, github)
+    for path in ["/", "/security", "/disagreements", "/needs-look"]:
+        assert "o/gone" not in client.get(path).text, path
+
+
+def test_environment_sets_the_base_url_and_the_client_id(cfg, db, github):
+    env = ENV | {"TRIAGE_BASE_URL": "http://127.0.0.1:8000", "TRIAGE_OAUTH_CLIENT_ID": "local"}
+    app = web.create_app(cfg, store.path(cfg), env=env, http=github)
+    with TestClient(app, base_url="https://testserver") as client:
+        query = log_in(client, github)
+    callback = "http://127.0.0.1:8000/auth/callback"
+    assert query["client_id"] == ["local"] and query["redirect_uri"] == [callback]
+    data = github.calls[0][3]
+    assert (data["client_id"], data["redirect_uri"]) == ("local", callback)
 
 
 def test_model_text_is_escaped(client, github, db):

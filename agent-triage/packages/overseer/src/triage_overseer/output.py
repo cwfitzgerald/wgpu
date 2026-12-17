@@ -39,11 +39,12 @@ def schema(repo: Repo, readable: list[str]) -> dict:
     """Return the output schema for a PR of `repo`. It has no length caps; `validate` cuts.
 
     The evidence (`findings`, `injection`, `security`, `related`) comes before the verdicts, so
-    the model writes it first. `tags` holds free tags only.
+    the model writes it first. `tags` holds free tags only. A repository with `impact` gets no
+    `webgpu` field.
     """
     labels = [t.label for t in repo.free_tags]
     tag_label = {"enum": labels} if labels else {"type": "string"}
-    return {
+    value = {
         "type": "object",
         "additionalProperties": False,
         "required": [
@@ -128,6 +129,10 @@ def schema(repo: Repo, readable: list[str]) -> dict:
             "summary": {"type": "string", "minLength": 1},
         },
     }
+    if repo.impact:
+        value["required"].remove("webgpu")
+        del value["properties"]["webgpu"]
+    return value
 
 
 def errors(schema: dict, value) -> list[str]:
@@ -173,7 +178,7 @@ def validate(
         f["text"] = _cut(f["text"], CAPS["finding"], "finding", cuts)
     v["injection"]["quote"] = _cut(v["injection"]["quote"], CAPS["quote"], "quote", cuts)
     v["security"]["reason"] = _cut(v["security"]["reason"], CAPS["security"], "security", cuts)
-    for key in ("type", "webgpu", "trivial", "serious_fix"):
+    for key in [k for k in ("type", "webgpu", "trivial", "serious_fix") if k in v]:
         v[key]["reason"] = _cut(v[key]["reason"], CAPS["reason"], f"{key}.reason", cuts)
     for t in v["tags"]:
         t["reason"] = _cut(t["reason"], CAPS["tag"], "tag.reason", cuts)

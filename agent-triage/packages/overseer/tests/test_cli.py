@@ -17,14 +17,18 @@ def calls(cfg, db, monkeypatch):
     monkeypatch.setattr(github, "viewer", lambda client: "triage-bot")
     monkeypatch.setenv("GH_READ_TOKEN", "read-token")
     monkeypatch.setattr(docs, "build", lambda cfg: made.append("docs"))
-    for name in ("poll", "daemon"):
-        monkeypatch.setattr(
-            daemon,
-            name,
-            lambda db, cfg, client, token, apply, name=name: made.append(
-                (name, client, token, apply)
-            ),
-        )
+    monkeypatch.setattr(
+        daemon,
+        "poll",
+        lambda db, cfg, client, token, apply, max_runs: made.append(
+            ("poll", client, token, apply, max_runs)
+        ),
+    )
+    monkeypatch.setattr(
+        daemon,
+        "daemon",
+        lambda db, cfg, client, token, apply: made.append(("daemon", client, token, apply)),
+    )
     return made
 
 
@@ -37,8 +41,8 @@ def test_the_lock_allows_one_holder(cfg):
 @pytest.mark.parametrize(
     "argv,call",
     [
-        (["poll"], ("poll", "client", "read-token", False)),
-        (["poll", "--apply"], ("poll", "client", "read-token", True)),
+        (["poll"], ("poll", "client", "read-token", False, None)),
+        (["poll", "--apply", "--max-runs", "5"], ("poll", "client", "read-token", True, 5)),
         (["daemon", "--apply"], ("daemon", "client", "read-token", True)),
     ],
 )
@@ -50,6 +54,13 @@ def test_poll_and_daemon(db, calls, argv, call):
     # Each command that takes the lock ends the runs of a process that stopped.
     assert store.runs(db, SLUG, 1)[0]["id"] == running
     assert store.runs(db, SLUG, 1)[0]["error"] == "interrupted"
+
+
+def test_max_runs_refuses_a_negative_count(calls, capsys):
+    with pytest.raises(SystemExit) as e:
+        cli.main(["poll", "--max-runs", "-1"])
+    assert e.value.code == 2 and "--max-runs: must be 0 or more" in capsys.readouterr().err
+    assert calls == []
 
 
 def test_commands_wait_for_the_lock(cfg, calls):
@@ -71,7 +82,7 @@ def test_apply_refuses_the_token_of_a_reviewer(calls, monkeypatch):
             cli.main(argv)
     assert calls == []
     cli.main(["poll"])
-    assert calls == [("poll", "client", "read-token", False)]
+    assert calls == [("poll", "client", "read-token", False, None)]
 
 
 def test_triage(db, calls, monkeypatch, capsys):

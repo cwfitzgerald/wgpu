@@ -2,25 +2,29 @@ from pathlib import Path
 
 import pytest
 
-from conftest import FIELD_TAGS, SINCE, TABLES, write_config
+from conftest import FIELD_TAGS, TABLES, write_config
 from triage_overseer import config
 
 REPO = '\n[[repo]]\nslug = "o/r"\n'
 
 
 def load(tmp_path, text: str) -> config.Config:
-    return config.load(write_config(tmp_path, SINCE + text))
+    return config.load(write_config(tmp_path, text))
 
 
 def test_the_shipped_config_loads():
     cfg = config.load(Path(__file__).parents[3] / "config" / "triage.toml")
-    [repo] = cfg.repos
-    assert repo.slug == "gfx-rs/wgpu" and "gfx-rs/wgpu-native" in cfg.readable
+    repo, native = cfg.repos
+    assert repo.slug == "gfx-rs/wgpu" and repo.impact is None
     assert {t.label for t in repo.tags if t.virtual} == {"impact: webgpu impls", "impact: native"}
     assert repo.field_tag("webgpu.true").label == "impact: webgpu impls"
+    assert native.slug == "gfx-rs/wgpu-native" and native.impact == "native"
+    assert native.field_tag("type.bug").label == "bug" and [p.name for p in native.pins] == ["wgpu"]
+    assert cfg.readable == [repo.slug, native.slug]
     assert [r.login for r in cfg.reviewers if not r.write] == ["inner-daemons"]
     assert cfg.is_reviewer("WUMPF") and not cfg.is_reviewer("someone")
-    assert (cfg.root / "config" / "guidance" / repo.guidance).is_file()
+    for r in cfg.repos:
+        assert (cfg.root / "config" / "guidance" / r.guidance).is_file()
 
 
 def test_defaults_and_reviewers(tmp_path):
@@ -35,7 +39,6 @@ def test_defaults_and_reviewers(tmp_path):
     [
         ('[[reviewer]]\nlogin = "a"\n\n[[reviewer]]\nlogin = "A"\n', "same login"),
         ('[[reviewer]]\nlogin = "a"\ntimezone = "Mars/Base"\n', "time zone"),
-        ('[[reviewer]]\nlogin = "a"\nlimit = -1\n', "limit"),
     ],
 )
 def test_bad_reviewers(tmp_path, text, match):
@@ -44,11 +47,11 @@ def test_bad_reviewers(tmp_path, text, match):
 
 
 def test_defaults_need_each_known_key(tmp_path):
-    path = write_config(tmp_path, SINCE)
-    path.write_text(SINCE + TABLES.replace("wait_cap = 1\n", ""))
+    path = write_config(tmp_path, "")
+    path.write_text(TABLES.replace("wait_cap = 1\n", ""))
     with pytest.raises(SystemExit, match="defaults"):
         config.load(path)
-    path.write_text(SINCE + TABLES + "other = 1\n")
+    path.write_text(TABLES + "other = 1\n")
     with pytest.raises(SystemExit, match="defaults"):
         config.load(path)
 
@@ -64,6 +67,17 @@ def test_field_tags(tmp_path):
     ]:
         with pytest.raises(SystemExit, match="exactly one tag"):
             load(tmp_path, REPO + text)
+
+
+def test_impact_native_has_no_webgpu_field_tags(tmp_path):
+    native = REPO + 'impact = "native"\n'
+    type_tags = FIELD_TAGS.split('[[repo.tag]]\nlabel = "webgpu.true"')[0]
+    repo = load(tmp_path, native + type_tags).repos[0]
+    assert repo.impact == "native" and repo.fields == ("type.bug", "type.enhancement")
+    with pytest.raises(SystemExit, match="exactly one tag"):
+        load(tmp_path, native + FIELD_TAGS)
+    with pytest.raises(SystemExit, match="impact must be one of"):
+        load(tmp_path, REPO + 'impact = "webgpu"\n' + type_tags)
 
 
 @pytest.mark.parametrize(
