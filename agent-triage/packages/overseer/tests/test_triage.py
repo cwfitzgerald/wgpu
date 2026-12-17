@@ -5,11 +5,12 @@ from pathlib import Path
 
 import httpx
 import pytest
-from conftest import SLUG, commit, make_repo, output_value, pr_node
 
-from triage_harness import claude, docs, git, github, triage
-from triage_harness.config import Doc, Pin
-from triage_harness.tools import Context, Tree
+from conftest import SLUG, commit, make_repo, output_value, pr_node
+from triage_mcp import docs, git, github
+from triage_mcp.server import Context, Tree
+from triage_overseer import claude, triage
+from triage_overseer.config import Doc, Pin
 
 TOKEN = "gh-secret"
 
@@ -25,11 +26,11 @@ def test_path_labels():
 
 def test_system_prompt(cfg):
     text = triage.system_prompt(cfg, cfg.repo(SLUG))
-    assert text.startswith(triage.PROMPT)
+    assert text.startswith("Triage the PR.\n\n## Labels")
     assert "## Labels\n\n- `bug`: Fixes a bug.\n- `docs`: Docs only." in text
     assert text.endswith("## Repository guidance\n\nLook for unsafe code.")
     bare = triage.system_prompt(cfg, make_repo(tags=[]))
-    assert bare == triage.PROMPT
+    assert bare == "Triage the PR."
 
 
 @pytest.fixture

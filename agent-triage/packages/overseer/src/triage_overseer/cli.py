@@ -8,7 +8,9 @@ import json
 import os
 import sys
 
-from . import config, docs, github, triage
+from triage_mcp import docs, github
+
+from . import config, triage
 
 
 def _lock(cfg):
@@ -76,7 +78,7 @@ def main() -> None:
     )
     poll = sub.add_parser("poll", help="triage each PR that became ready and has no log")
     poll.add_argument("--apply", action="store_true", help="add the labels to the PRs")
-    sub.add_parser("docs", help="fetch each doc of harness.toml and write the doc store")
+    sub.add_parser("docs", help="fetch each doc of config/triage.toml and write the doc store")
     args = p.parse_args()
     cfg = config.load(config.find())
     if args.command == "docs":

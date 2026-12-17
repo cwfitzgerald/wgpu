@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from triage_harness import claude
+from triage_overseer import claude
 
 OUTPUT = {"summary": "Fixes a typo."}
 SCHEMA = {"type": "object"}

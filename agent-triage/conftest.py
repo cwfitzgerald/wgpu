@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from triage_harness.config import Config, PathLabel, Repo, Tag
+from triage_overseer.config import Config, PathLabel, Repo, Tag
 
 SLUG = "o/r"
 
@@ -56,8 +56,9 @@ def make_repo(**over) -> Repo:
 
 @pytest.fixture
 def cfg(tmp_path) -> Config:
-    (tmp_path / "guidance").mkdir()
-    (tmp_path / "guidance" / "o-r.md").write_text("Look for unsafe code.\n")
+    (tmp_path / "config" / "guidance").mkdir(parents=True)
+    (tmp_path / "config" / "prompt.md").write_text("Triage the PR.\n")
+    (tmp_path / "config" / "guidance" / "o-r.md").write_text("Look for unsafe code.\n")
     repo = make_repo(guidance="o-r.md")
     return Config(root=tmp_path, since="2026-12-16T00:00:00Z", repos=[repo], readable=[SLUG, "o/s"])
 

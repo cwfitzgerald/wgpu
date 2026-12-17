@@ -1,8 +1,9 @@
 import httpx
 import pytest
-from conftest import FakeClient
 
-from triage_harness import config, github
+from conftest import FakeClient
+from triage_mcp import github
+from triage_overseer import config
 
 SINCE = "2026-12-16T00:00:00Z"
 
@@ -56,8 +57,8 @@ def test_ready_prs_pages_until_older_than_since():
 
 
 def test_ready_prs_with_a_since_in_another_zone(tmp_path):
-    (tmp_path / "harness.toml").write_text('since = "2026-12-16T01:00:00.5+01:00"\n')
-    since = config.load(tmp_path / "harness.toml").since
+    (tmp_path / "triage.toml").write_text('since = "2026-12-16T01:00:00.5+01:00"\n')
+    since = config.load(tmp_path / "triage.toml").since
     assert since == "2026-12-16T00:00:00Z"
     client = FakeClient(page([node(1, "2026-12-16T00:30:00Z", "2026-12-16T00:30:00Z")], False))
     assert github.ready_prs(client, "o/r", since) == [1]
@@ -65,14 +66,14 @@ def test_ready_prs_with_a_since_in_another_zone(tmp_path):
 
 @pytest.mark.parametrize("since", ["since = 2026-12-16", 'since = "2026-12-16T00:00:00"'])
 def test_since_needs_a_zone(tmp_path, since):
-    (tmp_path / "harness.toml").write_text(since + "\n")
+    (tmp_path / "triage.toml").write_text(since + "\n")
     with pytest.raises(SystemExit, match="with a zone"):
-        config.load(tmp_path / "harness.toml")
+        config.load(tmp_path / "triage.toml")
 
 
 def test_since_can_be_a_toml_datetime(tmp_path):
-    (tmp_path / "harness.toml").write_text("since = 2026-12-16T01:00:00+01:00\n")
-    assert config.load(tmp_path / "harness.toml").since == "2026-12-16T00:00:00Z"
+    (tmp_path / "triage.toml").write_text("since = 2026-12-16T01:00:00+01:00\n")
+    assert config.load(tmp_path / "triage.toml").since == "2026-12-16T00:00:00Z"
 
 
 def test_add_labels():
@@ -228,7 +229,7 @@ def test_pull_request_reads_each_page_of_checks():
 
 @pytest.mark.parametrize("name", ["base", "head", "other"])
 def test_tree_names_are_unique(tmp_path, name):
-    (tmp_path / "harness.toml").write_text(f"""
+    (tmp_path / "triage.toml").write_text(f"""
 since = "2026-12-16T00:00:00Z"
 [[repo]]
 slug = "o/r"
@@ -244,7 +245,7 @@ package = "p"
 tag = "v{{version}}"
 """)
     with pytest.raises(SystemExit):
-        config.load(tmp_path / "harness.toml")
+        config.load(tmp_path / "triage.toml")
 
 
 @pytest.mark.parametrize(
@@ -261,8 +262,8 @@ tag = "v{{version}}"
     ],
 )
 def test_a_doc_needs_repo_and_ref_or_pdfs(tmp_path, doc):
-    (tmp_path / "harness.toml").write_text(
+    (tmp_path / "triage.toml").write_text(
         f'since = "2026-12-16T00:00:00Z"\n[[doc]]\nname = "d"\ndescription = "D"\n{doc}\n'
     )
     with pytest.raises(SystemExit):
-        config.load(tmp_path / "harness.toml")
+        config.load(tmp_path / "triage.toml")

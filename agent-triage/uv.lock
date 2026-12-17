@@ -8,6 +8,24 @@ resolution-markers = [
     "python_full_version < '3.14'",
 ]
 
+[manifest]
+members = [
+    "triage-assigner",
+    "triage-mcp",
+    "triage-overseer",
+    "triage-web",
+]
+
+[manifest.dependency-groups]
+dev = [
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "ruff", specifier = ">=0.11" },
+    { name = "triage-assigner", editable = "packages/assigner" },
+    { name = "triage-mcp", editable = "packages/mcp" },
+    { name = "triage-overseer", editable = "packages/overseer" },
+    { name = "triage-web", editable = "packages/web" },
+]
+
 [[package]]
 name = "annotated-types"
 version = "0.8.0"
@@ -985,6 +1003,68 @@ wheels = [
 ]
 
 [[package]]
+name = "triage-assigner"
+version = "0.1.0"
+source = { editable = "packages/assigner" }
+dependencies = [
+    { name = "triage-overseer" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "triage-overseer", editable = "packages/overseer" }]
+
+[[package]]
+name = "triage-mcp"
+version = "0.1.0"
+source = { editable = "packages/mcp" }
+dependencies = [
+    { name = "google-re2" },
+    { name = "httpx" },
+    { name = "mcp" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "google-re2", specifier = ">=1.1" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "mcp", specifier = ">=2.3,<3" },
+]
+
+[[package]]
+name = "triage-overseer"
+version = "0.1.0"
+source = { editable = "packages/overseer" }
+dependencies = [
+    { name = "httpx" },
+    { name = "jsonschema" },
+    { name = "pdfplumber" },
+    { name = "triage-mcp" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "jsonschema", specifier = ">=4.23" },
+    { name = "pdfplumber", specifier = ">=0.11" },
+    { name = "triage-mcp", editable = "packages/mcp" },
+]
+
+[[package]]
+name = "triage-web"
+version = "0.1.0"
+source = { editable = "packages/web" }
+dependencies = [
+    { name = "triage-assigner" },
+    { name = "triage-overseer" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "triage-assigner", editable = "packages/assigner" },
+    { name = "triage-overseer", editable = "packages/overseer" },
+]
+
+[[package]]
 name = "truststore"
 version = "0.10.5"
 source = { registry = "https://pypi.org/simple" }
@@ -1025,37 +1105,4 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/2c/8f/89bff6f7703a2663a234374ee3ae9ec6b99815cb4cfbec2b9f78f781b749/uvicorn-0.58.0.tar.gz", hash = "sha256:fa388b2da85283ab6fe2d656cff2c5e067c510b10db907ef71b5903deca4c62f", size = 119380, upload-time = "2026-12-16T10:15:27.532Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0c/91/6f86d2781c752382f77f9b7f1dbbbaafd5172e9cc7b36a9804f99a0d9007/uvicorn-0.58.0-py3-none-any.whl", hash = "sha256:438461e63406d4d7688c70cfe5b83ac9bbb3dae0554e653fe4d154c64665603e", size = 89603, upload-time = "2026-12-16T10:15:26.102Z" },
-]
-
-[[package]]
-name = "wgpu-triage-agent-harness"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "google-re2" },
-    { name = "httpx" },
-    { name = "jsonschema" },
-    { name = "mcp" },
-    { name = "pdfplumber" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "google-re2", specifier = ">=1.1" },
-    { name = "httpx", specifier = ">=0.28" },
-    { name = "jsonschema", specifier = ">=4.23" },
-    { name = "mcp", specifier = ">=2.3,<3" },
-    { name = "pdfplumber", specifier = ">=0.11" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=8.3" },
-    { name = "ruff", specifier = ">=0.11" },
 ]

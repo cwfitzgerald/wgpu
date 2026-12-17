@@ -2,10 +2,10 @@ import json
 import subprocess
 
 import pytest
-from conftest import commit, connection, git, make_repo, pr_node
 
-from triage_harness import document
-from triage_harness import git as harness_git
+from conftest import commit, connection, git, make_repo, pr_node
+from triage_mcp import git as harness_git
+from triage_overseer import document
 
 
 @pytest.mark.parametrize("quote_path", ["true", "false"])

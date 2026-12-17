@@ -1,6 +1,5 @@
 from conftest import SLUG, make_repo, output_value
-
-from triage_harness import output
+from triage_overseer import output
 
 READABLE = [SLUG, "o/s"]
 SCHEMA = output.schema(make_repo(), READABLE)

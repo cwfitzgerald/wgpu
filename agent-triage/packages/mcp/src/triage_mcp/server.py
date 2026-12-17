@@ -10,7 +10,7 @@ GitHub tools read only the repositories in `readable`, and the logs of the check
 Each call is a line of `--trace`, which the harness reads after the run. After `--limit` calls,
 each tool returns an error.
 
-Run: `python -I -m triage_harness.tools --context FILE --trace FILE --limit N`, with the GitHub
+Run: `python -I -m triage_mcp.server --context FILE --trace FILE --limit N`, with the GitHub
 token in `GH_TOKEN`. The context file is the JSON of `Context`.
 """
 
