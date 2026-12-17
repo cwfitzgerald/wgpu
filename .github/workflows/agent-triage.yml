@@ -1,0 +1,48 @@
+name: Agent Triage
+
+on:
+  push:
+    branches: [trunk]
+    paths:
+      - "agent-triage/**"
+      - ".github/workflows/agent-triage.yml"
+  pull_request:
+    paths:
+      - "agent-triage/**"
+      - ".github/workflows/agent-triage.yml"
+
+# Every time a PR is pushed to, cancel any previous jobs. This
+# makes us behave nicer to github and get faster turnaround times
+# on PRs that are pushed to multiple times in rapid succession.
+concurrency:
+  group: ${{github.workflow}}-${{github.ref}}
+  cancel-in-progress: ${{github.event_name == 'pull_request'}}
+
+jobs:
+  check:
+    name: Lint and test
+    runs-on: ${{ github.repository_owner == 'gfx-rs' && 'blacksmith-4vcpu-ubuntu-2604' || 'ubuntu-26.04' }}
+    permissions: {}
+    defaults:
+      run:
+        working-directory: agent-triage
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check
+
+      - name: Check format
+        run: uv run ruff format --check
+
+      - name: Test
+        run: uv run pytest -q
