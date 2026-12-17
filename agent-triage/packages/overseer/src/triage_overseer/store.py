@@ -4,6 +4,7 @@ See DESIGN.md, "Storage". Each package creates its own tables. A JSON column hol
 """
 
 import contextlib
+import json
 import os
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -148,15 +149,29 @@ def classification(db: sqlite3.Connection, repo: str, number: int) -> sqlite3.Ro
     return db.execute(query, (repo, number)).fetchone()
 
 
-def is_failure(run: sqlite3.Row) -> bool:
-    """True if a run counts toward `max_failures`: failed, not `INTERRUPTED` or `CLI_ERROR`."""
+def clean(text: str) -> str:
+    """Return `text` with each lone surrogate as `?`, so that SQLite can store it."""
+    return text.encode("utf-8", "replace").decode()
+
+
+def json_text(value) -> str:
+    """Return the JSON text of `value` for a JSON column, with no lone surrogate."""
+    return clean(json.dumps(value, ensure_ascii=False))
+
+
+def is_outage(run: sqlite3.Row) -> bool:
+    """True if a failed run ended with `INTERRUPTED` or an error that starts with `CLI_ERROR`."""
     error = run["error"] or ""
-    return run["status"] == "failed" and error != INTERRUPTED and not error.startswith(CLI_ERROR)
+    return run["status"] == "failed" and (error == INTERRUPTED or error.startswith(CLI_ERROR))
 
 
-def failures(db: sqlite3.Connection, repo: str, number: int, head_sha: str) -> int:
-    """Return the count of the runs of a PR on `head_sha` that `is_failure` counts."""
-    return sum(is_failure(r) for r in runs(db, repo, number) if r["head_sha"] == head_sha)
+def is_failure(run: sqlite3.Row, cfg: Config, now: datetime) -> bool:
+    """True if a run counts toward `max_failures`. See DESIGN.md, "Errors"."""
+    if run["status"] != "failed":
+        return False
+    if is_outage(run):
+        return now < parse(run["started_at"]) + timedelta(hours=cfg.retriage_hours)
+    return True
 
 
 def run_state(
@@ -178,7 +193,7 @@ def run_state(
         return None, f"run {running[-1]['id']} is running"
     if done := [r for r in on_head if r["status"] == "ok"]:
         return None, f"run {done[-1]['id']} classified the current head"
-    failed = sum(is_failure(r) for r in on_head)
+    failed = sum(is_failure(r, cfg, now) for r in on_head)
     if failed >= cfg.max_failures:
         return None, f"{failed} runs failed on the current head"
     ok = [r for r in runs if r["status"] == "ok"]

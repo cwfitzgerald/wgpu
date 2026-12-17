@@ -27,7 +27,8 @@ def fakes(cfg, db, monkeypatch):
 
     def run(db, cfg, client, token, slug, number, trigger, apply, open_prs):
         made.runs.append((number, trigger, apply))
-        add_run(db, number, status="failed", trigger=trigger, started=NOW)
+        error = "cli: ClaudeError: Not logged in" if number in made.stop else None
+        add_run(db, number, status="failed", trigger=trigger, started=NOW, error=error)
         if number in made.fail:
             raise triage.Failed(f"{slug}#{number}: boom")
         if number in made.stop:
@@ -89,6 +90,37 @@ def test_budget_stops_runs(cfg, db, fakes, caplog):
     daemon.poll(db, cfg, None, "t", apply=False)
     assert fakes.runs == []
     assert daemon.budget(db, cfg, NOW + timedelta(days=1, hours=2)) is None
+
+
+def test_budget_ignores_interrupted_runs_and_cli_errors(cfg, db):
+    add_pr(db)
+    cfg.max_runs_per_hour = 2
+    for error in ["interrupted", "cli: x", "cli: y"]:
+        add_run(db, status="failed", error=error)
+    add_run(db, status="failed", error="invalid output")
+    assert daemon.budget(db, cfg, NOW) is None
+    add_run(db, status="running")
+    assert daemon.budget(db, cfg, NOW).startswith("2 runs in the last hour")
+
+
+def test_a_pr_that_breaks_the_cli_waits_after_max_failures(cfg, db, fakes):
+    # An old interrupted run makes both PRs `retry`, so #1 comes first.
+    for n in (1, 2):
+        add_pr(db, n)
+        add_run(db, n, status="failed", started=NOW - timedelta(days=2), error="interrupted")
+    fakes.stop = {1}
+    # Each poll stops at #1. After `max_failures` tries, #1 is not due, and #2 gets its run.
+    for _ in range(cfg.max_failures):
+        with pytest.raises(claude.ClaudeError):
+            daemon.poll(db, cfg, None, "t", apply=False)
+    daemon.poll(db, cfg, None, "t", apply=False)
+    assert [r[0] for r in fakes.runs] == [1] * cfg.max_failures + [2]
+    # After `retriage_hours`, #1 is due again.
+    later = NOW + timedelta(hours=cfg.retriage_hours)
+    assert [(pr["number"], t) for pr, t in daemon.due(db, cfg, later)] == [
+        (1, "retry"),
+        (2, "retry"),
+    ]
 
 
 def test_apply_stored(cfg, db, fakes, monkeypatch):

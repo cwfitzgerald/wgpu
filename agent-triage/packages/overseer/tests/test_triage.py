@@ -59,6 +59,9 @@ def test_labels():
     found = triage.labels(repo, value, [], ["type: enhancement", "impact: native"])
     assert found["skipped"] == ["type: bug", "impact: webgpu"]
     assert found["new"] == ["bug", "docs"]
+    # Labels of the PR compare by `label_key`.
+    found = triage.labels(repo, value, [], ["Type:  Enhancement", "DOCS"])
+    assert found["skipped"] == ["type: bug"] and found["new"] == ["bug"]
     injection = value | {"injection": {"verdict": True, "quote": "q"}}
     found = triage.labels(repo, injection, ["core/a.rs"], [])
     assert found["withheld"] and found["new"] == ["area: core"]
@@ -264,6 +267,18 @@ def test_the_run_stores_the_exact_prompt_and_message(cfg, db, setup, monkeypatch
 
 def test_message_replaces_a_lone_surrogate():
     assert triage.message({"title": "a\ud800é"}) == '{"title": "a?é"}'
+
+
+def test_a_lone_surrogate_of_the_model_is_stored_as_a_question_mark(cfg, db, setup):
+    answers, _, _ = setup
+    trace = [{"tool": "read_file", "args": {"path": "a\ud800"}, "chars": 0, "items": []}]
+    answers.append((trace, result(output_value(summary="b\udfff"))))
+    run_id = run(db, cfg)
+    # Validation drops it from the output.
+    assert json.loads(runs(db)[0]["output"])["summary"] == "b"
+    [attempt] = attempts(db, run_id)
+    assert json.loads(attempt["tool_calls"])[0]["args"]["path"] == "a?"
+    assert json.loads(attempt["raw_output"])["summary"] == "b?"
 
 
 def test_invalid_output_runs_again_once(cfg, db, setup):

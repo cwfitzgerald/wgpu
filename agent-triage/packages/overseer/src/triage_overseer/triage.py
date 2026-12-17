@@ -63,7 +63,7 @@ def labels(repo: Repo, value: dict, changed: list[str], pr_labels: list[str]) ->
     """Return the labels of a run, less `applied` and `missing`. See DESIGN.md, "Labels".
 
     `value` is the validated output, `changed` the changed paths, and `pr_labels` the labels of
-    the PR.
+    the PR. Labels of the PR compare by `config.label_key`.
     """
     by_path = path_labels(repo, changed)
     selected = [
@@ -72,19 +72,20 @@ def labels(repo: Repo, value: dict, changed: list[str], pr_labels: list[str]) ->
     ]
     by_model = [t["label"] for t in value["tags"]] + [t.label for t in selected]
     withheld = value["injection"]["verdict"]
+    have = {label_key(label) for label in pr_labels}
     # The fields that a label of the PR sets.
-    on_pr = {t.field.partition(".")[0] for t in repo.tags if t.field and t.label in pr_labels}
+    on_pr = {t.field.partition(".")[0] for t in repo.tags if t.field and label_key(t.label) in have}
     skipped = [t.label for t in selected if t.field.partition(".")[0] in on_pr]
     virtual_tags = {t.label for t in repo.tags if t.virtual}
     virtual = [label for label in by_model if label in virtual_tags]
-    dropped = {*skipped, *virtual, *(by_model if withheld else ()), *pr_labels}
+    dropped = {label_key(x) for x in (*skipped, *virtual, *(by_model if withheld else ()))} | have
     return {
         "by_path": by_path,
         "by_model": by_model,
         "withheld": withheld,
         "skipped": skipped,
         "virtual": virtual,
-        "new": [label for label in dict.fromkeys(by_path + by_model) if label not in dropped],
+        "new": [x for x in dict.fromkeys(by_path + by_model) if label_key(x) not in dropped],
     }
 
 
@@ -121,13 +122,9 @@ def _trace(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
-def _json(value) -> str:
-    return json.dumps(value, ensure_ascii=False)
-
-
 def message(doc: dict) -> str:
     """Return the user message and `run.input` text: the JSON of `doc`, a lone surrogate as `?`."""
-    return _json(doc).encode("utf-8", "replace").decode()
+    return store.json_text(doc)
 
 
 def run(
@@ -162,7 +159,7 @@ def run(
         text = str(e) if isinstance(e, Failed) else f"{type(e).__name__}: {e}"
         if cli:
             text = store.CLI_ERROR + text
-        finish = {"status": "failed", "error": text[:ERROR_LIMIT]}
+        finish = {"status": "failed", "error": store.clean(text[:ERROR_LIMIT])}
         if state["run_id"] is None:
             # A failure before the model process: the run has no prompt and no input.
             state["run_id"] = _insert(db, cfg, slug, number, trigger, state, finish)
@@ -203,7 +200,7 @@ def _finish(db, run_id: int, values: dict) -> None:
 
 
 def _attempt(db, run_id: int, n: int, trace: list[dict], **values) -> None:
-    row = {"run_id": run_id, "n": n, "tool_calls": _json(trace), "notes": "[]"} | values
+    row = {"run_id": run_id, "n": n, "tool_calls": store.json_text(trace), "notes": "[]"} | values
     with store.write(db):
         db.execute(
             f"INSERT INTO attempt ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
@@ -338,8 +335,10 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, open_prs, state) -
             "system_prompt": system,
             "input": text,
             "schema": json.dumps(schema),
-            "trees": _json({name: tree.commit for name, tree in p["context"].trees.items()}),
-            "docs": _json(p["docs"]),
+            "trees": store.json_text(
+                {name: tree.commit for name, tree in p["context"].trees.items()}
+            ),
+            "docs": store.json_text(p["docs"]),
         },
     )
     with tempfile.TemporaryDirectory(prefix="triage-overseer-trace-") as directory:
@@ -356,7 +355,7 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, open_prs, state) -
                     system, text, schema, cfg.model, cfg.effort, server_args, read_token
                 )
             except claude.ClaudeError as e:
-                _attempt(db, run_id, n, _trace(trace_file), errors=_json([str(e)]))
+                _attempt(db, run_id, n, _trace(trace_file), errors=store.json_text([str(e)]))
                 raise
             trace = _trace(trace_file)
             seen = {(i["repo"], i["number"]) for t in trace for i in t["items"]}
@@ -366,10 +365,10 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, open_prs, state) -
                 run_id,
                 n,
                 trace,
-                raw_output=_json(result.output),
-                errors=_json(errors),
-                notes=_json(result.notes),
-                usage=_json(result.usage),
+                raw_output=store.json_text(result.output),
+                errors=store.json_text(errors),
+                notes=store.json_text(result.notes),
+                usage=store.json_text(result.usage),
                 cost_usd=result.cost_usd,
                 duration_ms=result.duration_ms,
             )
@@ -389,9 +388,9 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, open_prs, state) -
         {
             "status": "ok",
             "model": result.model,
-            "output": _json(value),
-            "cuts": _json(cuts),
-            "labels": _json(found),
+            "output": store.json_text(value),
+            "cuts": store.json_text(cuts),
+            "labels": store.json_text(found),
         },
     )
     return run_id

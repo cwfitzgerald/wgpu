@@ -125,7 +125,7 @@ parentheses.
 | The config refuses `firefox: triaged`, two tags with one label, and a path label that is the label of a virtual tag, case and spaces ignored                                                                                                                                | `triage_overseer.config`                                       | `test_config::test_refuses_firefox_triaged`, `test_config::test_refuses_label_clashes`                                                                                                                                                                   |
 | One write: `add_labels`, only with `--apply`. No label removal, comment, close, approval or assignee change                                                                                                                                                                 | `triage_overseer.github`, `triage_overseer.triage`             | (overseer) `test_github::test_add_labels`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`                                                                                                                              |
 | `--apply` refuses a token whose login is a reviewer, so a label of the overseer never counts as human                                                                                                                                                                       | `triage_overseer.cli`                                          | `test_cli::test_apply_refuses_the_token_of_a_reviewer`                                                                                                                                                                                                   |
-| Run budget: no model run over `max_runs_per_hour` or `max_runs_per_day`, counted from the `run` table                                                                                                                                                                       | `triage_overseer.daemon`                                       | `test_daemon::test_budget_stops_runs`                                                                                                                                                                                                                    |
+| Run budget: no model run over `max_runs_per_hour` or `max_runs_per_day`, counted from the `run` table, less the `interrupted` and `cli: ` runs, which `max_failures` caps per PR in `retriage_hours`                                                                        | `triage_overseer.daemon`                                       | `test_daemon::test_budget_stops_runs`, `test_daemon::test_a_pr_that_breaks_the_cli_waits_after_max_failures`                                                                                                                                             |
 | The web process has no GitHub token and cannot start a model run: it refuses to start if `GH_TOKEN`, `GITHUB_TOKEN` or `GH_READ_TOKEN` is set, and importing `triage_web.app` loads no module of `triage_mcp` and none of `triage_overseer` other than `store` and `config` | `triage_web.app`                                               | (web) `test_moats::test_web_has_no_token_and_no_model`                                                                                                                                                                                                   |
 | Private fields stay private: public pages get a view with fixed values only, never the security field, a confidence, a reason, a finding, a quote, the summary or run text                                                                                                  | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_no_model_text`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                             |
 | The security verdict is invisible on public pages: two PRs that differ only in it give the same public pages                                                                                                                                                                | `triage_web.views.public_pr`                                   | `test_web::test_security_flag_is_invisible_on_public_pages`                                                                                                                                                                                              |
@@ -155,6 +155,11 @@ parentheses.
   from these events too.
 - A poll stop error (for example a network error) after a run started ends that run as `failed`,
   and it counts toward `max_failures`.
+- No schema migration. Each table is made with `CREATE TABLE IF NOT EXISTS`, so a changed table
+  does not change in an old database. After a change of a table, delete `var/triage.sqlite`. It
+  holds only derived data and the runtime state: the PR facts come back at the next poll, but the
+  run history, the settings, the reviewer limits, the assignments, the draws and the audit log are
+  lost.
 - A `reviewed` assignment stays until the PR closes. If the author pushes fixes and does not ask
   for a new review, the PR waits and nothing shows it.
 - A PR that goes to draft and back loses its reviewer: rule 2 ends the assignment.
@@ -169,19 +174,20 @@ parentheses.
 
 ## Processes
 
-`triage-overseer` is the CLI of the overseer. `daemon`, `poll` and `triage` (also with
-`--dry-run`) take one lock, `var/lock`; if another process holds it, the command exits. Then each
-sets each `running` run to `failed` with the error `interrupted`. Without `--apply`, nothing writes
+`triage-overseer` is the CLI of the overseer. `daemon`, `poll` and `triage` take one lock,
+`var/lock`; if another process holds it, the command exits. Then each sets each `running` run to
+`failed` with the error `interrupted`. `triage --dry-run` takes no lock and does not open
+`triage.sqlite`, so it can run beside the daemon; it can fetch into the mirror. Without `--apply`, nothing writes
 to GitHub; each run stores the labels that it would add. `--apply` refuses a token whose login is
 in `[[reviewer]]`: the PR facts count the labels of a reviewer as human, so a write needs a bot
 account.
 
-| Command                                          | Function                                                                                                                                                                                  |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `daemon [--apply]`                               | `triage_assigner.init`, then a loop: the PR facts refresh, the apply step and the runs, the assigner steps, then sleep `poll_minutes`.                                                    |
-| `poll [--apply]`                                 | One poll, and no assigner step.                                                                                                                                                           |
-| `triage <owner/name> <n> [--apply \| --dry-run]` | Refreshes the facts of one PR, then makes one run on it, with no due check and no budget check. `--dry-run` prints the exact system prompt and the exact user message, and runs no model. |
-| `docs`                                           | Fetches each `[[doc]]` and writes a new doc store. It takes no lock and no GitHub token.                                                                                                  |
+| Command                                          | Function                                                                                                                                                                                                         |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `daemon [--apply]`                               | `triage_assigner.init`, then a loop: the PR facts refresh, the apply step and the runs, the assigner steps, then sleep `poll_minutes`.                                                                           |
+| `poll [--apply]`                                 | One poll, and no assigner step.                                                                                                                                                                                  |
+| `triage <owner/name> <n> [--apply \| --dry-run]` | Refreshes the facts of one PR, then makes one run on it, with no due check and no budget check. `--dry-run` prints the exact system prompt and the exact user message, and refreshes no facts and runs no model. |
+| `docs`                                           | Fetches each `[[doc]]` and writes a new doc store. It takes no lock and no GitHub token.                                                                                                                         |
 
 One poll:
 
@@ -207,13 +213,19 @@ not skip the assigner steps. A failed refresh is logged and skips the rest of th
   an error result with the subtype `success`) stores a failed run with the error prefix `cli: ` and
   stops the poll.
 - An error of one PR in the facts refresh or in step 2 is logged, and the poll goes on to the next
-  PR. The next poll tries again.
+  PR. The next poll tries again. In the refresh, if at least 3 PR reads of a repository fail and
+  more than half of them, the refresh raises `facts.Outage`, which stops the poll.
 - Each other error stores a failed run of the PR. For example: a GraphQL error, an HTTP 5xx (after
   three tries of a 502, 503 or 504), a git error or timeout, a task error of the CLI (a timeout, the
   output size limit, an error result of another subtype, a prompt that is too long, a call of a tool
   that does not exist), or a second invalid output.
 
-A failed run counts toward `max_failures` unless its error is `interrupted` or starts with `cli: `.
+`triage_overseer.store.is_failure(run, cfg, now)` tells if a failed run counts toward
+`max_failures`. A failed run whose error is `interrupted` or starts with `cli: ` counts for
+`retriage_hours` after its start, and not after that. Each other failed run counts always. So an
+outage of the CLI ends by itself after `retriage_hours`, and a PR that makes the CLI fail (or stops
+the daemon) gets at most `max_failures` tries in `retriage_hours`. Runs with the error `interrupted`
+or `cli: ` do not count toward the budget.
 
 ### Shared database
 
@@ -228,7 +240,7 @@ A run is one classification of one PR at one head commit.
 
 A PR is due for a run if it is open, not a draft, became ready at or after `since`, has no
 `running` and no `ok` run on its current head, has fewer than `max_failures` failed runs on its
-current head (see "Errors"), and:
+current head that `store.is_failure` counts (see "Errors"), and:
 
 - it has no `ok` run (`trigger = 'first'`, or `'retry'` after a failed run), or
 - its newest `ok` run is on another head and started at least `retriage_hours` ago
@@ -236,7 +248,7 @@ current head (see "Errors"), and:
 
 Due runs go in this order: by trigger (`first`, `retry`, `head`), then by ready time, oldest first.
 Before each run, the overseer counts the `run` rows that started in the last hour and in the last
-24 hours. If either count is at its limit, the poll makes no more runs and logs the counts.
+24 hours, less the failed runs with the error `interrupted` or `cli: `. If either count is at its limit, the poll makes no more runs and logs the counts.
 `triage` ignores the budget, but its runs count (`trigger = 'manual'`).
 
 `triage_overseer.store.run_state(pr, runs, cfg, now)` gives the reason a PR has or has no run due.
@@ -435,6 +447,9 @@ The labels of a run (`run.labels`):
 | `applied`  | True if `add_labels` ran: in the run with `--apply`, or in step 2 of a later poll.              |
 | `missing`  | Labels that `add_labels` did not add because they do not exist in the repository.               |
 
+`skipped` and `new` compare the labels of the PR with case and runs of spaces ignored
+(`config.label_key`).
+
 `triage_overseer.triage.add_labels` sends only labels of the config: the tags that are not virtual
 and the path labels, never `firefox: triaged`. Labels compare with case and runs of spaces ignored.
 It reads the current labels of the PR again: it drops a field tag if the PR has a label of the same
@@ -474,7 +489,7 @@ Definitions:
 ## Storage
 
 One file, `var/triage.sqlite`. Times are UTC text, `YYYY-MM-DDTHH:MM:SSZ`. A JSON column holds the
-JSON text of its comment. A `run`, `attempt`, `draw` or `audit` row does not change after it ends,
+JSON text of its comment, with each lone surrogate as `?`. A `run`, `attempt`, `draw` or `audit` row does not change after it ends,
 and nothing deletes it. The one exception: `labels.applied` and `labels.missing` of an `ok` run
 change once, when step 2 of a poll adds its labels.
 
@@ -634,7 +649,8 @@ Pages compute it when they show it; only a draw stores it.
 The type and the impact of a PR:
 
 - If the PR has a field tag label with `human` true, that label sets the value
-  (`source = 'human'`). If it has both labels of one field, `bug` and `webgpu.true` win.
+  (`source = 'human'`). If it has both labels of one field, `bug` and `webgpu.true` win. Labels
+  compare with case and runs of spaces ignored.
 - Else the classification sets the value (`source = 'model'`).
 - If a human label and the classification do not agree, `disagrees` is true.
 
@@ -697,7 +713,8 @@ Failing CI and merge conflicts do not take a PR out of the pool. A PR whose newe
 its newest `ok` run. A PR with no `ok` run is not in the pool.
 
 The "needs a human look" list holds each open PR whose newest `ok` run has `injection.verdict`
-true, and each open PR with `max_failures` failed runs on its current head and no `ok` run on it.
+true, and each open PR with `max_failures` failed runs on its current head that `store.is_failure`
+counts, and no `ok` run on it.
 
 ## Assignment
 
