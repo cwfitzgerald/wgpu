@@ -1,0 +1,173 @@
+"""The output schema of the model, and its validation against the input. See DESIGN.md, "Output"."""
+
+import copy
+import unicodedata
+
+import jsonschema
+
+from .config import Repo
+
+RELATIONS = ["duplicate", "superseded_by", "supersedes", "fixes", "related"]
+
+# The caps of the texts, in characters, and of the lists.
+CAPS = {"finding": 160, "quote": 160, "related": 160, "reason": 100, "tag": 160, "summary": 140}
+MAX_FINDINGS = 3
+MAX_RELATED = 5
+# The Unicode categories that `_cut` removes.
+DROPPED = {"Cf", "Cs", "Co", "Cn"}
+
+_VERDICT = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["verdict", "reason"],
+    "properties": {"verdict": {"type": "boolean"}, "reason": {"type": "string"}},
+}
+
+
+def schema(repo: Repo, readable: list[str]) -> dict:
+    """Return the output schema for a PR of `repo`. It has no length caps; `validate` cuts.
+
+    The evidence (`findings`, `injection`, `related`) comes before the verdicts, so the model
+    writes it first.
+    """
+    labels = [t.label for t in repo.tags]
+    tag_label = {"enum": labels} if labels else {"type": "string"}
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "findings",
+            "injection",
+            "related",
+            "trivial",
+            "serious_fix",
+            "tags",
+            "summary",
+        ],
+        "properties": {
+            "findings": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["path", "line", "text"],
+                    "properties": {
+                        "path": {"type": ["string", "null"]},
+                        "line": {"type": ["integer", "null"], "minimum": 1},
+                        "text": {"type": "string"},
+                    },
+                },
+            },
+            "injection": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["verdict", "quote"],
+                "properties": {"verdict": {"type": "boolean"}, "quote": {"type": "string"}},
+            },
+            "related": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["repo", "number", "relation", "reason"],
+                    "properties": {
+                        "repo": {"enum": readable},
+                        "number": {"type": "integer", "minimum": 1},
+                        "relation": {"enum": RELATIONS},
+                        "reason": {"type": "string"},
+                    },
+                },
+            },
+            "trivial": _VERDICT,
+            "serious_fix": _VERDICT,
+            "tags": {
+                "type": "array",
+                **({} if labels else {"maxItems": 0}),
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["label", "reason"],
+                    "properties": {"label": tag_label, "reason": {"type": "string"}},
+                },
+            },
+            "summary": {"type": "string", "minLength": 1},
+        },
+    }
+
+
+def errors(schema: dict, value) -> list[str]:
+    """Return one message for each schema error in `value`."""
+    validator = jsonschema.Draft202012Validator(schema)
+    return [
+        f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message}"
+        for e in sorted(validator.iter_errors(value), key=lambda e: list(e.absolute_path))
+    ]
+
+
+def _cut(text: str, cap: int, name: str, cuts: list[str]) -> str:
+    """Return `text` on one line, cut at `cap` characters with `…`. Record a cut in `cuts`.
+
+    A control character (Unicode category Cc) becomes a space. Format characters (Cf, such as
+    bidi controls), surrogates, private use and unassigned characters go.
+    """
+    kept = (" " if unicodedata.category(c) == "Cc" else c for c in text)
+    text = "".join(c for c in kept if unicodedata.category(c) not in DROPPED)
+    text = " ".join(text.split())
+    if len(text) <= cap:
+        return text
+    cuts.append(name)
+    return text[: cap - 1] + "…"
+
+
+def validate(
+    raw, schema: dict, doc: dict, seen: set[tuple[str, int]]
+) -> tuple[dict | None, list[str], list[str]]:
+    """Check and correct the output of the model for the PR of `doc`.
+
+    `seen` holds the issues and PRs that the GitHub tools returned in this run. Return
+    `(value, errors, cuts)`: `value` is None if `errors` is not empty, and `cuts` names each text
+    or list that was cut.
+    """
+    if errs := errors(schema, raw):
+        return None, errs, []
+    v, cuts = copy.deepcopy(raw), []
+    if len(v["findings"]) > MAX_FINDINGS:
+        cuts.append("findings")
+        v["findings"] = v["findings"][:MAX_FINDINGS]
+    for f in v["findings"]:
+        f["text"] = _cut(f["text"], CAPS["finding"], "finding", cuts)
+    v["injection"]["quote"] = _cut(v["injection"]["quote"], CAPS["quote"], "quote", cuts)
+    for key in ("trivial", "serious_fix"):
+        v[key]["reason"] = _cut(v[key]["reason"], CAPS["reason"], f"{key}.reason", cuts)
+    for t in v["tags"]:
+        t["reason"] = _cut(t["reason"], CAPS["tag"], "tag.reason", cuts)
+    for r in v["related"]:
+        r["reason"] = _cut(r["reason"], CAPS["related"], "related.reason", cuts)
+    v["summary"] = _cut(v["summary"], CAPS["summary"], "summary", cuts)
+    if not v["summary"]:
+        return None, ["summary: empty"], []
+
+    # Rules against the input. They correct the value and do not make it invalid.
+    if not doc["diff"]["complete"] or v["findings"] or v["injection"]["verdict"]:
+        v["trivial"]["verdict"] = False
+    if v["injection"]["verdict"]:
+        v["serious_fix"]["verdict"] = False
+    paths = {f["path"] for f in doc["diff"]["files"] + doc["diff"]["omitted"]}
+    for f in v["findings"]:
+        if f["path"] not in paths:
+            f["path"] = f["line"] = None
+    v["tags"] = list({t["label"]: t for t in v["tags"]}.values())
+    # An item that no tool returned, that the PR does not close and that does not overlap can be
+    # an invention of the model or a number from PR text.
+    known = seen | {(c["repo"], c["number"]) for c in doc["pr"]["closes"]}
+    known |= {(doc["pr"]["repo"], p["number"]) for p in doc["overlapping_prs"]}
+    this = (doc["pr"]["repo"], doc["pr"]["number"])
+    related = {}
+    for r in v["related"]:
+        key = (r["repo"], r["number"])
+        if key in known and key != this:
+            related.setdefault(key, r)
+    if len(related) > MAX_RELATED:
+        cuts.append("related")
+    v["related"] = list(related.values())[:MAX_RELATED]
+    return v, [], cuts

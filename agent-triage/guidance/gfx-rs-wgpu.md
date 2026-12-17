@@ -1,0 +1,43 @@
+# gfx-rs/wgpu
+
+## What to look for
+
+- Correctness bugs.
+- Missing validation. `wgpu-core` must validate; `wgpu-hal` does not, and trusts its caller.
+- Undefined behavior that safe API can reach.
+- Panics on untrusted input in `naga` and `wgpu-core`. Shaders and API calls can come from web
+  content.
+
+Missing tests and missing changelog entries are not findings.
+
+## Serious fix
+
+Set `serious_fix` only if the PR fixes one of these:
+
+- Undefined behavior that safe API can reach.
+- A panic or a hang on untrusted input (`naga`, `wgpu-core`).
+- A validation hole that web content can reach.
+- A crash, device loss, wrong output or unbounded leak that users hit on common hardware.
+
+The test is what web content can reach. A problem of the first three kinds that only native code
+reaches is not a serious fix. Native-only paths are, for example, a native-only feature (`f64`,
+ray queries, multiview) and a front end that takes no web input (SPIR-V, GLSL). The `serious_fix`
+reason names the problem that the diff fixes.
+
+## Project rules
+
+- **Agent disclosure.** The PR template has an "LLM Use?" section and boxes that an agent adds.
+  LLM use is permitted. Make a finding only if the disclosure rule of the project blocks the
+  merge. Judge the code.
+- **Version bumps.** A dependency or CI action update is trivial at any version if it changes no
+  code other than version numbers and lock files. CI finds a problem of the new version.
+
+## Areas
+
+`naga` (front ends, back ends, validation), `wgpu-core`, `wgpu-hal` back ends (Vulkan, Metal, DX12,
+GLES), `wgpu` API, `deno_webgpu` and CTS, tests and CI. A `naga` back-end change often has a large
+diff under `naga/tests/out/`; these are generated snapshots. Read them only to confirm that the
+output changed as the PR says.
+
+Issues of `wgpu-native` often come from bugs in `wgpu`. Search both repositories for a related
+issue.

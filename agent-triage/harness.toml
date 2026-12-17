@@ -1,0 +1,161 @@
+# PRs that became ready for review before this time are not triaged by `poll`.
+since = "2026-12-16T00:00:00Z"
+model = "claude-sonnet-5-5"
+effort = "medium"
+# The repositories that the GitHub tools of the model can read.
+readable = ["gfx-rs/wgpu", "gfx-rs/wgpu-native"]
+
+# Docs and specs. `triage-harness docs` fetches them into `var/docs.sqlite`; the model reads them
+# with the doc tools.
+[[doc]]
+name = "vulkan-docs"
+repo = "KhronosGroup/Vulkan-Docs"
+ref = "main"
+description = "The Vulkan spec: AsciiDoc chapters in chapters/, and the registry xml/vk.xml."
+[[doc]]
+name = "gpuweb"
+repo = "gpuweb/gpuweb"
+ref = "main"
+description = "The WebGPU spec (spec/index.bs) and the WGSL spec (wgsl/index.bs), in Bikeshed."
+[[doc]]
+name = "spirv-registry"
+repo = "KhronosGroup/SPIRV-Registry"
+ref = "main"
+description = """\
+SPIR-V extension specs (extensions/), extended instruction sets (extended/) and \
+non-semantic sets (nonsemantic/). Not the core spec."""
+[[doc]]
+name = "spirv-headers"
+repo = "KhronosGroup/SPIRV-Headers"
+ref = "main"
+description = "The SPIR-V grammar: include/spirv/unified1/spirv.core.grammar.json and spirv.hpp."
+[[doc]]
+name = "directx-specs"
+repo = "microsoft/DirectX-Specs"
+ref = "master"
+description = "Microsoft D3D12 feature specs in Markdown (d3d/)."
+[[doc]]
+name = "webgpu-headers"
+repo = "webgpu-native/webgpu-headers"
+ref = "main"
+description = "The standard webgpu.h C header and its YAML source, which wgpu-native implements."
+
+[[doc]]
+name = "metal"
+pdfs = [
+    "https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf",
+    "https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf",
+]
+description = """\
+Apple's Metal Shading Language spec and Metal feature set tables, converted from PDF to text. \
+A line [page N] starts each page. Each table row is one line, with | between cells."""
+
+[[repo]]
+slug = "gfx-rs/wgpu"
+guidance = "gfx-rs-wgpu.md"
+extra_maintainers = ["andyleiserson", "Vecvec"]
+bots = ["renovate", "mergify", "dependabot"]
+test_paths = ["tests/**", "**/tests/**", "cts_runner/**"]
+generated_paths = ["naga/tests/out/**", "**/Cargo.lock", "**/*.snap"]
+
+# Labels that the model can choose.
+[[repo.tag]]
+label = "type: bug"
+description = "The PR fixes behavior that is wrong."
+[[repo.tag]]
+label = "type: enhancement"
+description = "The PR adds a feature or an API."
+[[repo.tag]]
+label = "kind: refactor"
+description = "The PR changes the structure of code and not its behavior."
+[[repo.tag]]
+label = "area: validation"
+description = "The PR changes validation, diagnostics or error handling."
+[[repo.tag]]
+label = "area: performance"
+description = "The main goal of the PR is speed or memory use."
+[[repo.tag]]
+label = "area: documentation"
+description = "The PR changes only docs or doc comments."
+[[repo.tag]]
+label = "tag: crash"
+description = "The PR fixes a crash or a panic."
+[[repo.tag]]
+label = "tag: data corruption"
+description = "The PR fixes data that is wrong and that no error reports."
+[[repo.tag]]
+label = "feature: raytracing"
+description = "The PR changes the ray tracing native feature."
+[[repo.tag]]
+label = "feature: mesh shaders"
+description = "The PR changes the mesh shading native feature."
+[[repo.tag]]
+label = "feature: bindless"
+description = "The PR changes the bindless native feature."
+[[repo.tag]]
+label = "feature: 64-bit types"
+description = "The PR changes the 64-bit data types native feature (i64, u64, f64)."
+
+# Labels that the harness adds if a changed file matches.
+[[repo.path_label]]
+label = "naga"
+paths = ["naga/**", "naga-*/**"]
+[[repo.path_label]]
+label = "area: naga front-end"
+paths = ["naga/src/front/**"]
+[[repo.path_label]]
+label = "area: naga back-end"
+paths = ["naga/src/back/**"]
+[[repo.path_label]]
+label = "area: core"
+paths = ["wgpu-core/**", "wgpu-core-*/**"]
+[[repo.path_label]]
+label = "backend: vulkan"
+paths = ["wgpu-hal/src/vulkan/**"]
+[[repo.path_label]]
+label = "backend: metal"
+paths = ["wgpu-hal/src/metal/**"]
+[[repo.path_label]]
+label = "backend: dx12"
+paths = ["wgpu-hal/src/dx12/**"]
+[[repo.path_label]]
+label = "backend: gles"
+paths = ["wgpu-hal/src/gles/**"]
+[[repo.path_label]]
+label = "backend: webgpu"
+paths = ["wgpu/src/backend/webgpu.rs", "wgpu/src/backend/webgpu/**"]
+[[repo.path_label]]
+label = "area: deno"
+paths = ["deno_webgpu/**"]
+[[repo.path_label]]
+label = "area: cts"
+paths = ["cts_runner/**"]
+[[repo.path_label]]
+label = "area: examples"
+paths = ["examples/**"]
+[[repo.path_label]]
+label = "area: infrastructure"
+paths = [".github/**", "xtask/**"]
+
+[[repo]]
+slug = "gfx-rs/wgpu-native"
+guidance = "gfx-rs-wgpu-native.md"
+bots = ["dependabot"]
+generated_paths = ["**/Cargo.lock"]
+
+# The tree `wgpu`: the wgpu release that the base branch uses.
+[[repo.pin]]
+name = "wgpu"
+slug = "gfx-rs/wgpu"
+package = "wgpu-core"
+tag = "wgpu-core-v{version}"
+
+[[repo.tag]]
+label = "bug"
+description = "The PR fixes behavior that is wrong."
+[[repo.tag]]
+label = "enhancement"
+description = "The PR adds a feature or an API."
+[[repo.tag]]
+label = "documentation"
+description = "The PR changes only docs or doc comments."

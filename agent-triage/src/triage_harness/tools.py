@@ -1,0 +1,464 @@
+"""The MCP server of the model's read-only tools: git reads, doc reads and GitHub reads.
+
+`claude -p` starts it over stdio as its own process for one PR. All input here is hostile: the
+model chooses only the arguments of fixed reads, and it cannot run a command, write a file or send
+its own query. GitHub GraphQL reads go through `github.ReadClient`.
+
+The git tools read trees: commits of bare mirrors that the harness fetched, such as the base and
+the head of the PR, and a pinned repository. The doc tools read the doc store (`docs.py`). The
+GitHub tools read only the repositories in `readable`, and the logs of the checks of the PR head.
+Each call is a line of `--trace`, which the harness reads after the run. After `--limit` calls,
+each tool returns an error.
+
+Run: `python -I -m triage_harness.tools --context FILE --trace FILE --limit N`, with the GitHub
+token in `GH_TOKEN`. The context file is the JSON of `Context`.
+"""
+
+import argparse
+import json
+import os
+import re
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+from . import docs as doc_store
+from . import git, github
+
+READ_LINES = 400
+LINE_CHARS = 300
+LIST_LIMIT = 500
+GREP_LIMIT = 100
+LOG_LIMIT = 50
+COMMIT_CHARS = 8000
+BODY_CHARS = 4000
+COMMENT_CHARS = 1000
+SEARCH_RESULTS = 10
+COMMITS_LIMIT = 100
+LOG_TAIL_BYTES = 64 * 1024
+LOG_TAIL_LINES = 300
+# A timestamp at the start of each line of a GitHub Actions log, and a terminal color code.
+LOG_NOISE = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z |\x1b\[[0-9;]*m", re.MULTILINE)
+# The line where GitHub Actions reports a failed step.
+LOG_ERROR = "##[error]"
+
+KIND_QUALIFIER = {"issue": " is:issue", "pr": " is:pr", "any": ""}
+# Search qualifiers that pick repositories. The server sets the repositories itself.
+SCOPE = re.compile(r"(?i)(?<![\w-])-?(repo|org|user|owner):[^\s()]+")
+
+SEARCH = """
+query($q: String!, $n: Int!) { search(query: $q, type: ISSUE, first: $n) {
+  issueCount
+  nodes {
+    __typename
+    ... on Issue {
+      number title issueState: state createdAt author { login } repository { nameWithOwner }
+    }
+    ... on PullRequest {
+      number title prState: state createdAt author { login } repository { nameWithOwner }
+    }
+  }
+} }
+"""
+
+ITEM = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) {
+    __typename
+    ... on Issue {
+      number title issueState: state stateReason createdAt closedAt author { login } body
+      labels(first: 20) { nodes { name } }
+      comments(last: 10) { totalCount nodes { author { login } createdAt body } }
+    }
+    ... on PullRequest {
+      number title prState: state createdAt closedAt mergedAt baseRefName author { login } body
+      labels(first: 20) { nodes { name } }
+      comments(last: 10) { totalCount nodes { author { login } createdAt body } }
+      files(first: 100) { totalCount nodes { path } }
+      closingIssuesReferences(first: 10) { nodes { number repository { nameWithOwner } } }
+    }
+  } }
+}
+"""
+
+
+def scoped_query(query: str, repos: list[str]) -> str:
+    """Return `query` with its repository qualifiers replaced by one `repo:` for each of `repos`."""
+    query = " ".join(SCOPE.sub(" ", query).split())
+    return " ".join([query, *(f"repo:{r}" for r in repos)])
+
+
+def _lines(text: str, start: int, end: int | None) -> str:
+    lines = text.splitlines()
+    if start > len(lines):
+        return f"[the text has {len(lines)} lines]"
+    end = len(lines) if end is None else max(end, start)
+    end = min(end, start + READ_LINES - 1, len(lines))
+    out = [f"{n}\t{lines[n - 1][:LINE_CHARS]}" for n in range(start, end + 1)]
+    if end < len(lines):
+        out.append(f"[lines {end + 1} to {len(lines)} not shown]")
+    return "\n".join(out)
+
+
+def _capped(lines: list[str], limit: int, more: str) -> str:
+    """Return the first `limit` lines, and the line `more` if there are more."""
+    return "\n".join(lines[:limit] + ([more] if len(lines) > limit else []))
+
+
+def log_tail(raw: bytes) -> str:
+    """Return the end of a job log with no timestamps or color codes.
+
+    The text after the last error line is cleanup, so it ends 3 lines after that line.
+    """
+    lines = LOG_NOISE.sub("", raw.decode(errors="replace").removeprefix("\ufeff")).splitlines()
+    errors = [i for i, line in enumerate(lines) if line.startswith(LOG_ERROR)]
+    if errors:
+        lines = lines[: errors[-1] + 4]
+    return "\n".join(line[:LINE_CHARS] for line in lines[-LOG_TAIL_LINES:])
+
+
+def item_view(node: dict) -> dict:
+    """Return the fields of an issue or PR that the model sees, cut to the limits."""
+    out = {
+        "kind": "pr" if node["__typename"] == "PullRequest" else "issue",
+        "number": node["number"],
+        "title": node["title"],
+        "state": node.get("issueState") or node.get("prState"),
+        "author": github.login(node["author"]),
+        "created_at": node["createdAt"],
+        "closed_at": node["closedAt"],
+        "labels": [label["name"] for label in node["labels"]["nodes"]],
+        "body": (node["body"] or "")[:BODY_CHARS],
+        "comment_count": node["comments"]["totalCount"],
+        "last_comments": [
+            {
+                "author": github.login(c["author"]),
+                "at": c["createdAt"],
+                "body": c["body"][:COMMENT_CHARS],
+            }
+            for c in node["comments"]["nodes"]
+        ],
+    }
+    if out["kind"] == "issue":
+        out["state_reason"] = node["stateReason"]
+    else:
+        out |= {
+            "merged_at": node["mergedAt"],
+            "base_ref": node["baseRefName"],
+            "file_count": node["files"]["totalCount"],
+            "files": [f["path"] for f in node["files"]["nodes"]],
+            "closes": [
+                {"repo": i["repository"]["nameWithOwner"], "number": i["number"]}
+                for i in node["closingIssuesReferences"]["nodes"]
+            ],
+        }
+    return out
+
+
+@dataclass
+class Tree:
+    """A commit that the git tools can read, in the git directory that has it."""
+
+    git_dir: Path
+    commit: str
+
+
+@dataclass
+class Context:
+    """What the tools of one run can read."""
+
+    slug: str
+    readable: list[str]
+    trees: dict[str, Tree]
+    """The trees by name. `base` and `head` are the base and the head of the PR."""
+    checks: dict[str, int]
+    """The GitHub Actions job of each check of the PR head, by check name."""
+    store: str
+    """The path of the doc store."""
+    docs: list[str]
+    """The docs of the store that the tools can read."""
+
+    def dump(self) -> str:
+        trees = {k: {"git_dir": str(t.git_dir), "commit": t.commit} for k, t in self.trees.items()}
+        return json.dumps(self.__dict__ | {"trees": trees})
+
+    @classmethod
+    def load(cls, text: str) -> "Context":
+        raw = json.loads(text)
+        trees = {k: Tree(Path(t["git_dir"]), t["commit"]) for k, t in raw["trees"].items()}
+        return cls(**raw | {"trees": trees})
+
+
+def server(context: Context, client: github.ReadClient, trace: Path, limit: int) -> MCPServer:
+    """Return the server."""
+    app = MCPServer("harness")
+    calls = 0
+    # The server runs tools in worker threads.
+    lock = threading.Lock()
+    pr = context.trees["head"].git_dir
+    base, head = context.trees["base"].commit, context.trees["head"].commit
+
+    db = doc_store.connect(Path(context.store)) if context.docs else None
+
+    def doc_of(name: str) -> str:
+        if db is None or name not in context.docs:
+            raise ValueError(f"no doc {name!r}; docs: {context.docs}")
+        return name
+
+    def tree_of(name: str) -> Tree:
+        if name not in context.trees:
+            raise ValueError(f"no tree {name!r}; trees: {sorted(context.trees)}")
+        return context.trees[name]
+
+    def record(tool: str, args: dict, result: str, items=(), error: str | None = None) -> str:
+        entry = {"tool": tool, "args": args, "chars": len(result), "items": list(items)}
+        if error:
+            entry["error"] = error
+        with lock, trace.open("a") as f:
+            f.write(json.dumps(entry) + "\n")
+        return result
+
+    def call(tool: str, args: dict, body) -> str:
+        """Run `body`, which returns `(text, items)`, and record the call.
+
+        An error goes to the model as the text of a `ToolError`.
+        """
+        nonlocal calls
+        try:
+            with lock:
+                calls += 1
+                if calls > limit:
+                    raise ToolError(f"The {limit} tool calls are spent. Give your answer now.")
+            text, items = body()
+        except Exception as e:
+            message = str(e)[:300] or type(e).__name__
+            record(tool, args, "", error=message)
+            raise ToolError(message) from e
+        return record(tool, args, text, items)
+
+    @app.tool()
+    def read_file(tree: str, path: str, start_line: int = 1, end_line: int | None = None) -> str:
+        """Read lines of a file of a tree. The input document lists the trees.
+
+        At most 400 lines per call. Lines are numbered. A file over 4 MiB is an error.
+        """
+
+        def body():
+            t = tree_of(tree)
+            data = git.show(t.git_dir, t.commit, path.strip("/"))
+            if data is None:
+                raise ValueError(f"no file {path!r} in {tree}")
+            if b"\0" in data:
+                return "[binary file]", ()
+            return _lines(data.decode(errors="replace"), max(start_line, 1), end_line), ()
+
+        args = {"tree": tree, "path": path, "start_line": start_line, "end_line": end_line}
+        return call("read_file", args, body)
+
+    @app.tool()
+    def list_dir(tree: str, path: str = "") -> str:
+        """List a directory of a tree. A directory entry ends with `/`."""
+
+        def body():
+            t = tree_of(tree)
+            entries = git.ls_tree(t.git_dir, t.commit, path.strip("/"))
+            if entries is None:
+                raise ValueError(f"no directory {path!r} in {tree}")
+            more = f"[{len(entries) - LIST_LIMIT} more]"
+            return _capped(entries, LIST_LIMIT, more), ()
+
+        return call("list_dir", {"tree": tree, "path": path}, body)
+
+    @app.tool()
+    def grep(tree: str, pattern: str, path: str = "") -> str:
+        """Search the text files of a tree for an extended regular expression, as `git grep -E`.
+
+        `path` limits the search to a file or directory. At most 100 lines `path:line:text`.
+        """
+
+        def body():
+            t = tree_of(tree)
+            lines = git.grep(t.git_dir, t.commit, pattern, path.strip("/"), GREP_LIMIT + 1)
+            lines = [line[:LINE_CHARS] for line in lines]
+            return _capped(lines, GREP_LIMIT, "[more matches not shown]") or "[no matches]", ()
+
+        return call("grep", {"tree": tree, "pattern": pattern, "path": path}, body)
+
+    @app.tool()
+    def git_log(tree: str, path: str = "", count: int = 20) -> str:
+        """List the commits of a tree that change `path`, newest first. At most 50.
+
+        Each line is `sha date author: subject`.
+        """
+
+        def body():
+            t = tree_of(tree)
+            n = max(1, min(count, LOG_LIMIT))
+            return "\n".join(git.log(t.git_dir, t.commit, path.strip("/"), n)) or "[no commits]", ()
+
+        return call("git_log", {"tree": tree, "path": path, "count": count}, body)
+
+    @app.tool()
+    def read_doc(doc: str, file: str, start_line: int = 1, end_line: int | None = None) -> str:
+        """Read lines of a file of a doc. The input document lists the docs.
+
+        At most 400 lines per call. Lines are numbered.
+        """
+
+        def body():
+            text = doc_store.read(db, doc_of(doc), file.strip("/"))
+            if text is None:
+                raise ValueError(f"no file {file!r} in {doc}")
+            return _lines(text, max(start_line, 1), end_line), ()
+
+        args = {"doc": doc, "file": file, "start_line": start_line, "end_line": end_line}
+        return call("read_doc", args, body)
+
+    @app.tool()
+    def list_doc(doc: str, path: str = "") -> str:
+        """List a directory of a doc. A directory entry ends with `/`."""
+
+        def body():
+            entries = doc_store.list_dir(db, doc_of(doc), path.strip("/"))
+            if entries is None:
+                raise ValueError(f"no directory {path!r} in {doc}")
+            more = f"[{len(entries) - LIST_LIMIT} more]"
+            return _capped(entries, LIST_LIMIT, more), ()
+
+        return call("list_doc", {"doc": doc, "path": path}, body)
+
+    @app.tool()
+    def search_docs(pattern: str, doc: str | None = None, path: str = "") -> str:
+        """Search the docs for an RE2 regular expression, one line at a time. `(?i)` ignores case.
+
+        `doc` limits the search to one doc, and `path` to a file or directory. At most 100 lines
+        `doc:file:line:text`.
+        """
+
+        def body():
+            if db is None:
+                raise ValueError("there are no docs")
+            names = context.docs if doc is None else [doc_of(doc)]
+            lines = doc_store.grep(db, names, path.strip("/"), pattern, GREP_LIMIT + 1, LINE_CHARS)
+            return _capped(lines, GREP_LIMIT, "[more matches not shown]") or "[no matches]", ()
+
+        args = {"pattern": pattern, "doc": doc, "path": path}
+        return call("search_docs", args, body)
+
+    @app.tool()
+    def show_commit(sha: str) -> str:
+        """Show the message and the changed files of a commit of the repository of the PR."""
+
+        def body():
+            text = git.commit(pr, sha.lower())
+            if text is None:
+                raise ValueError(f"no commit {sha!r}")
+            return text[:COMMIT_CHARS], ()
+
+        return call("show_commit", {"sha": sha}, body)
+
+    @app.tool()
+    def diff_file(path: str, start_line: int = 1) -> str:
+        """Show the diff of the PR for one file, with 10 lines of context.
+
+        Use it for a file that the input omits. At most 400 lines per call, from `start_line` of
+        the diff.
+        """
+
+        def body():
+            if path.strip("/.") == "":
+                raise ValueError("give the path of one file")
+            text = git.diff(pr, base, head, path.strip("/"))
+            if not text:
+                raise ValueError(f"the PR does not change {path!r}")
+            return _lines(text, max(start_line, 1), None), ()
+
+        return call("diff_file", {"path": path, "start_line": start_line}, body)
+
+    @app.tool()
+    def pr_commits() -> str:
+        """List the commits of the PR, newest first, as `sha date author: subject`. At most 100."""
+
+        def body():
+            return "\n".join(git.commits(pr, base, head, COMMITS_LIMIT)) or "[no commits]", ()
+
+        return call("pr_commits", {}, body)
+
+    @app.tool()
+    def ci_log(check: str) -> str:
+        """Read the end of the log of a GitHub Actions check of the PR head. At most 300 lines.
+
+        `check` is a name from `pr.ci`.
+        """
+
+        def body():
+            if check not in context.checks:
+                raise ValueError(f"no GitHub Actions log for {check!r}")
+            raw = github.job_log_tail(client, context.slug, context.checks[check], LOG_TAIL_BYTES)
+            return log_tail(raw), ()
+
+        return call("ci_log", {"check": check}, body)
+
+    @app.tool()
+    def search_github(query: str, kind: Literal["issue", "pr", "any"] = "any") -> str:
+        """Search the issues and PRs of the readable repositories with GitHub search syntax.
+
+        Repository qualifiers are replaced. At most 10 results, the best match first.
+        """
+
+        def body():
+            q = scoped_query(query, context.readable) + KIND_QUALIFIER[kind]
+            data = client.run(SEARCH, q=q, n=SEARCH_RESULTS)["search"]
+            results = [
+                {
+                    "repo": n["repository"]["nameWithOwner"],
+                    "number": n["number"],
+                    "kind": "pr" if n["__typename"] == "PullRequest" else "issue",
+                    "title": n["title"],
+                    "state": n.get("issueState") or n.get("prState"),
+                    "author": github.login(n["author"]),
+                    "created_at": n["createdAt"],
+                }
+                for n in data["nodes"]
+                if n and n["repository"]["nameWithOwner"] in context.readable
+            ]
+            items = [{"repo": r["repo"], "number": r["number"]} for r in results]
+            return json.dumps({"total": data["issueCount"], "results": results}), items
+
+        return call("search_github", {"query": query, "kind": kind}, body)
+
+    @app.tool()
+    def get_issue_or_pr(repo: str, number: int) -> str:
+        """Read one issue or PR: its body, labels, last comments and, for a PR, its files."""
+
+        def body():
+            if repo not in context.readable:
+                raise ValueError(f"{repo!r} is not readable; readable: {context.readable}")
+            owner, name = repo.split("/")
+            found = client.run(ITEM, owner=owner, name=name, number=number)["repository"]
+            node = found and found["issueOrPullRequest"]
+            if node is None:
+                raise ValueError(f"{repo}#{number} does not exist")
+            return json.dumps(item_view(node)), [{"repo": repo, "number": number}]
+
+        return call("get_issue_or_pr", {"repo": repo, "number": number}, body)
+
+    return app
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--context", type=Path, required=True)
+    p.add_argument("--trace", type=Path, required=True)
+    p.add_argument("--limit", type=int, required=True)
+    a = p.parse_args()
+    client = github.ReadClient(os.environ["GH_TOKEN"])
+    server(Context.load(a.context.read_text()), client, a.trace, a.limit).run("stdio")
+
+
+if __name__ == "__main__":
+    main()
