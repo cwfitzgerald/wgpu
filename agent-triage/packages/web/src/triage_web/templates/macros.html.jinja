@@ -1,0 +1,39 @@
+{# Shared parts of pages. #}
+
+{% macro pr_link(repo, number, title) -%}
+<a href="/pr/{{ repo }}/{{ number }}">{{ repo }}#{{ number }}</a> {{ title }}
+{%- endmacro %}
+
+{% macro formula(settings) %}
+<p><code>weight = tier × size × author × concurrency × wait</code></p>
+<table>
+<tr><th>Factor</th><th>Formula</th></tr>
+<tr><td>tier</td><td><code>tier_&lt;class&gt;_&lt;type&gt;</code>; class is <code>maintainer</code> for a maintainer author, else <code>webgpu</code> or <code>native</code> from the impact</td></tr>
+<tr><td>size</td><td><code>1 / (1 + size / size_half)</code></td></tr>
+<tr><td>author</td><td>contributor: <code>author_floor + (1 - author_floor) × m / (m + author_half)</code>, <code>m</code> = merged PRs of the author; maintainer or bot: 1</td></tr>
+<tr><td>concurrency</td><td>contributor: <code>1 / (1 + (rank - 1) / concurrency_half)</code>, rank among the open PRs of the author, oldest first; maintainer or bot: 1</td></tr>
+<tr><td>wait</td><td><code>min(wait_cap, 1 + days / wait_days)</code>, days since the PR became ready</td></tr>
+</table>
+<h3>Settings</h3>
+<table>
+<tr><th>Key</th><th>Value</th></tr>
+{% for key, value in settings | dictsort %}
+<tr><td><code>{{ key }}</code></td><td>{{ value }}</td></tr>
+{% endfor %}
+</table>
+{% endmacro %}
+
+{% macro weight(factors, inputs, value) %}
+<dl>
+<dt>Weight</dt><dd>{{ value | num }}</dd>
+{% for name in FACTORS %}
+<dt>{{ name }}</dt><dd>{{ factors[name] | num }}</dd>
+{% endfor %}
+</dl>
+<table>
+<tr><th>Input</th><th>Value</th></tr>
+{% for key, value in inputs | dictsort %}
+<tr><td><code>{{ key }}</code></td><td>{{ value | num if value is float else value }}</td></tr>
+{% endfor %}
+</table>
+{% endmacro %}

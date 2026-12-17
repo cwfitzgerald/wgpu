@@ -1,0 +1,85 @@
+{% extends "base.html.jinja" %}
+{% from "macros.html.jinja" import weight, pr_link %}
+{% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
+{% block main %}
+<h1>{{ pr.repo }}#{{ pr.number }}</h1>
+<p>{{ pr.title }}</p>
+{% set url = github_url(pr.repo, pr.number) %}
+{% if url %}<p><a href="{{ url }}">The PR on GitHub</a></p>{% endif %}
+<dl>
+<dt>Author</dt><dd>{{ pr.author }}</dd>
+</dl>
+{% if pr.classified %}
+<h2>Classification</h2>
+<dl>
+<dt>Type</dt><dd>{{ pr.type }} (source: {{ pr.type_source }})</dd>
+<dt>Impact</dt><dd>{{ pr.impact }} (source: {{ pr.impact_source }})</dd>
+<dt>Tags</dt><dd>{{ pr.tags | join(", ") }}</dd>
+</dl>
+<h2>Weight</h2>
+{{ weight(pr.factors, pr.inputs, pr.weight) }}
+{% else %}
+<p>No public classification.</p>
+{% endif %}
+
+{% if private %}
+<h2>Run state</h2>
+<dl>
+<dt>Due run</dt><dd>{{ private.trigger or "none" }}</dd>
+<dt>Reason</dt><dd>{{ private.run_reason }}</dd>
+<dt>Pool</dt><dd>{{ private.pool_reason or "in the pool" }}</dd>
+</dl>
+
+{% if private.entry %}
+<h2>Priority, all inputs</h2>
+{{ weight(private.entry.factors, private.entry.inputs, private.entry.weight) }}
+<p>Run {{ private.entry.run_id }}. Settings:</p>
+<pre>{{ private.settings | pretty }}</pre>
+{% endif %}
+
+<h2>Facts</h2>
+<dl>
+{% for key, value in private.facts.items() %}
+<dt>{{ key }}</dt>
+<dd>{% if key in ("labels", "assignees", "reviews", "requests") %}<pre>{{ value | pretty }}</pre>{% else %}{{ value }}{% endif %}</dd>
+{% endfor %}
+</dl>
+
+<h2>Assignments</h2>
+<table>
+<tr><th>Id</th><th>Reviewer</th><th>Source</th><th>Draw</th><th>Partner</th><th>State</th><th>Created</th><th>Active since</th><th>Ended</th><th>End reason</th><th>Weight</th></tr>
+{% for a in private.assignments %}
+<tr>
+<td>{{ a.id }}</td><td>{{ a.reviewer }}</td><td>{{ a.source }}</td>
+<td>{% if a.draw_id %}<a href="/draws/{{ a.draw_id }}">{{ a.draw_id }}</a>{% endif %}</td>
+<td>{{ a.partner_id }}</td><td>{{ a.state }}</td><td>{{ a.created_at }}</td><td>{{ a.active_since }}</td>
+<td>{{ a.ended_at }}</td><td>{{ a.end_reason }}</td><td>{{ a.weight | num }}</td>
+</tr>
+{% endfor %}
+</table>
+
+<h2>Audit</h2>
+<table>
+<tr><th>At</th><th>Actor</th><th>Assignment</th><th>Old</th><th>New</th><th>Reason</th></tr>
+{% for a in private.audit %}
+<tr><td>{{ a.at }}</td><td>{{ a.actor }}</td><td>{{ a.subject }}</td><td><pre>{{ a.old | pretty }}</pre></td><td><pre>{{ a.new | pretty }}</pre></td><td>{{ a.reason }}</td></tr>
+{% endfor %}
+</table>
+
+<h2>Runs</h2>
+{% for r in private.runs %}
+<h3><a href="/run/{{ r.id }}">Run {{ r.id }}</a>: {{ r.status }}</h3>
+<dl>
+<dt>Trigger</dt><dd>{{ r.trigger }}</dd>
+<dt>Head</dt><dd><code>{{ r.head_sha }}</code></dd>
+<dt>Started</dt><dd>{{ r.started_at }}</dd>
+<dt>Finished</dt><dd>{{ r.finished_at }}</dd>
+<dt>Model</dt><dd>{{ r.model }} ({{ r.effort }})</dd>
+<dt>Cost (USD)</dt><dd>{{ r.cost_usd | num }}</dd>
+{% if r.error %}<dt>Error</dt><dd><pre>{{ r.error }}</pre></dd>{% endif %}
+</dl>
+{% if r.output %}<h4>Output</h4><pre>{{ r.output | pretty }}</pre>{% endif %}
+{% if r.labels %}<h4>Labels</h4><pre>{{ r.labels | pretty }}</pre>{% endif %}
+{% endfor %}
+{% endif %}
+{% endblock %}

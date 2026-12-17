@@ -1,0 +1,12 @@
+{% extends "base.html.jinja" %}
+{% block title %}Audit{% endblock %}
+{% block main %}
+<h1>Audit</h1>
+<p>Newest first, at most 500 rows.</p>
+<table>
+<tr><th>Id</th><th>At</th><th>Actor</th><th>Kind</th><th>Subject</th><th>Old</th><th>New</th><th>Reason</th></tr>
+{% for a in rows %}
+<tr><td>{{ a.id }}</td><td>{{ a.at }}</td><td>{{ a.actor }}</td><td>{{ a.kind }}</td><td>{{ a.subject }}</td><td><pre>{{ a.old | pretty }}</pre></td><td><pre>{{ a.new | pretty }}</pre></td><td>{{ a.reason }}</td></tr>
+{% endfor %}
+</table>
+{% endblock %}

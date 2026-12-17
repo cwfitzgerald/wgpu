@@ -1,0 +1,12 @@
+{% extends "base.html.jinja" %}
+{% block title %}Draws{% endblock %}
+{% block main %}
+<h1>Draws</h1>
+<p>Newest first, at most 500 rows.</p>
+<table>
+<tr><th>Id</th><th>At</th><th>Reviewer</th><th>Actor</th><th>Kind</th><th>Local date</th><th>Wanted</th><th>Picks</th><th>Skips</th></tr>
+{% for d in draws %}
+<tr><td><a href="/draws/{{ d.id }}">{{ d.id }}</a></td><td>{{ d.at }}</td><td>{{ d.reviewer }}</td><td>{{ d.actor }}</td><td>{{ d.kind }}</td><td>{{ d.local_date }}</td><td>{{ d.wanted }}</td><td>{{ d.picks | length }}</td><td>{{ d.skips | length }}</td></tr>
+{% endfor %}
+</table>
+{% endblock %}

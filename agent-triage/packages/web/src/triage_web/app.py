@@ -1,0 +1,451 @@
+"""The web UI: the app factory, the route table with the access of each route, and `main`.
+
+Each route goes through `guard`, which applies the rate limits, the access of the route table and
+the CSRF check of each POST. `Headers` adds the security headers to each response. The process has
+no GitHub token and starts no model run; its only network calls are the two OAuth calls.
+"""
+
+import argparse
+import json
+import os
+import re
+import sqlite3
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import parse_qsl
+
+import jinja2
+import uvicorn
+from markupsafe import Markup
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware import Middleware
+from starlette.middleware.sessions import SessionMiddleware
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+
+import triage_assigner as assigner
+from triage_overseer import config, store
+from triage_overseer.config import Config
+
+from . import auth, views
+from .limits import Window
+
+HERE = Path(__file__).parent
+HEADERS = [
+    (
+        b"content-security-policy",
+        b"default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self';"
+        b" base-uri 'none'; frame-ancestors 'none'",
+    ),
+    (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"same-origin"),
+]
+# The web process must not hold a GitHub token.
+TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN", "GH_READ_TOKEN")
+OAUTH_PATHS = ("/login", "/auth/callback")
+MAX_FORM_BYTES = 16 * 1024
+# Unicode categories that `plain` shows as escapes: controls, format (such as bidi controls),
+# private use, surrogates, and line and paragraph separators.
+HIDDEN = {"Cc", "Cf", "Co", "Cs", "Zl", "Zp"}
+
+ALL = "all"
+MAINTAINER = "maintainer"
+
+
+@dataclass
+class Page:
+    """One request after `guard`: the database, the user and the form."""
+
+    request: Request
+    db: sqlite3.Connection
+    cfg: Config
+    login: str | None
+    """The GitHub login of the session."""
+    maintainer: str | None
+    """The login as `[[reviewer]]` spells it, if the user is a maintainer."""
+    form: dict[str, str]
+
+    def render(self, template: str, status: int = 200, **data) -> HTMLResponse:
+        state = self.request.app.state
+        html = state.templates.get_template(template).render(
+            login=self.login,
+            maintainer=self.maintainer,
+            csrf=self.request.session.get("csrf", ""),
+            **data,
+        )
+        return HTMLResponse(html, status_code=status)
+
+
+def text(status: int, message: str) -> PlainTextResponse:
+    return PlainTextResponse(message, status_code=status)
+
+
+def plain(value):
+    """The `finalize` of the templates: show hidden characters as `\\u{...}` text.
+
+    Autoescape then escapes the result.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, Markup):
+        return value
+    return "".join(
+        f"\\u{{{ord(c):04x}}}" if c not in "\n\t" and unicodedata.category(c) in HIDDEN else c
+        for c in str(value)
+    )
+
+
+def pretty(value) -> str:
+    """JSON text or a value as indented JSON. Text that is not JSON stays as it is."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return value
+    return json.dumps(value, indent=2, ensure_ascii=False)
+
+
+def number(value) -> str:
+    return "" if value is None else f"{value:.4g}"
+
+
+def templates() -> jinja2.Environment:
+    """The template environment. Autoescape is on for every template."""
+    env = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(HERE / "templates"),
+        autoescape=True,
+        finalize=plain,
+    )
+    env.filters["pretty"] = pretty
+    env.filters["num"] = number
+    env.globals["github_url"] = views.github_url
+    env.globals["FACTORS"] = views.FACTORS
+    return env
+
+
+def reviewer_login(cfg: Config, login) -> str | None:
+    """The login as `[[reviewer]]` spells it, or None. Case is ignored."""
+    if not isinstance(login, str):
+        return None
+    return next((r.login for r in cfg.reviewers if r.login.casefold() == login.casefold()), None)
+
+
+async def read_form(request: Request) -> dict[str, str] | None:
+    """The fields of a urlencoded form body, or None if the body is not a valid form."""
+    kind = request.headers.get("content-type", "").split(";")[0].strip()
+    if kind != "application/x-www-form-urlencoded":
+        return None
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_FORM_BYTES:
+            return None
+    try:
+        pairs = parse_qsl(body.decode(), keep_blank_values=True, max_num_fields=20)
+    except ValueError:
+        return None
+    form = dict(pairs)
+    return form if len(form) == len(pairs) else None
+
+
+def guard(handler, who: str):
+    """The endpoint of a route: rate limits, the access `who`, the CSRF check, the database.
+
+    A user that is not a maintainer gets 404 for a maintainer route.
+    """
+
+    async def endpoint(request: Request) -> Response:
+        state = request.app.state
+        # uvicorn takes the client from `X-Forwarded-For` only if the peer is 127.0.0.1 (see
+        # `main`), so a reverse proxy on the host must set that header.
+        ip = request.client.host if request.client else "unknown"
+        login = request.session.get("login")
+        login = login if isinstance(login, str) else None
+        maintainer = reviewer_login(state.cfg, login)
+        if request.url.path in OAUTH_PATHS:
+            allowed = state.login_limit.hit(ip)
+        else:
+            allowed = maintainer is not None or state.public_limit.hit(ip)
+        if not allowed:
+            return text(429, "Too many requests.")
+        if who == MAINTAINER and maintainer is None:
+            return text(404, "Not found.")
+        form = {}
+        if request.method == "POST":
+            form = await read_form(request)
+            if form is None or not auth.csrf_ok(request.session, form):
+                return text(403, "The form is not valid. Load the page again.")
+
+        def call() -> Response:
+            db = store.connect(state.db_path)
+            try:
+                return handler(Page(request, db, state.cfg, login, maintainer, form))
+            finally:
+                db.close()
+
+        response = await run_in_threadpool(call)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    return endpoint
+
+
+def index(page: Page) -> Response:
+    settings = assigner.settings(page.db)
+    prs = views.index(page.db, page.cfg, store.now())
+    return page.render("index.html.jinja", prs=prs, settings=settings)
+
+
+def pr(page: Page) -> Response:
+    p = page.request.path_params
+    row = views.find_pr(page.db, f"{p['owner']}/{p['name']}", p["number"])
+    if row is None:
+        return text(404, "Not found.")
+    now = store.now()
+    run, entry = views.weigh(page.db, page.cfg, row, assigner.settings(page.db), now)
+    public = views.public_pr(row, run, entry, page.cfg)
+    private = views.pr_private(page.db, page.cfg, row, now) if page.maintainer else None
+    return page.render("pr.html.jinja", pr=public, private=private)
+
+
+def run(page: Page) -> Response:
+    data = views.run_page(page.db, page.request.path_params["id"])
+    if data is None:
+        return text(404, "Not found.")
+    return page.render("run.html.jinja", **data)
+
+
+def queue(page: Page, error: str | None = None, status: int = 200) -> Response:
+    me = views.reviewer(page.db, page.cfg, page.maintainer)
+    items = views.queue(page.db, page.maintainer)
+    return page.render("queue.html.jinja", status, me=me, items=items, error=error)
+
+
+def draw_button(kind: str):
+    """The handler of a draw button: a draw of `kind` for the logged-in maintainer only."""
+
+    def handler(page: Page) -> Response:
+        if not page.request.app.state.draw_limit.hit(page.maintainer.casefold()):
+            return text(429, "Too many draws. Wait and try again.")
+        try:
+            draw_id = assigner.draw(
+                page.db, page.cfg, page.maintainer, kind, page.maintainer, store.now()
+            )
+        except ValueError as e:
+            return queue(page, str(e), 400)
+        return RedirectResponse(f"/draws/{draw_id}", status_code=303)
+
+    return handler
+
+
+def queues(page: Page) -> Response:
+    return page.render("queues.html.jinja", reviewers=views.queues(page.db, page.cfg))
+
+
+def me(page: Page, error: str | None = None, status: int = 200) -> Response:
+    data = views.reviewer(page.db, page.cfg, page.maintainer)
+    return page.render("me.html.jinja", status, me=data, error=error)
+
+
+def me_post(page: Page) -> Response:
+    limit = page.form.get("queue_limit", "")
+    timezone = page.form.get("timezone", "")
+    paused = page.form.get("paused", "0")
+    if not re.fullmatch(r"\d{1,2}", limit):
+        return me(page, "queue_limit must be an integer from 0 to 50", 400)
+    if paused not in ("0", "1"):
+        return me(page, "paused must be 0 or 1", 400)
+    try:
+        assigner.set_reviewer(
+            page.db,
+            page.cfg,
+            page.maintainer,
+            queue_limit=int(limit),
+            timezone=timezone,
+            paused=paused == "1",
+            actor=page.maintainer,
+        )
+    except ValueError as e:
+        return me(page, str(e), 400)
+    return RedirectResponse("/me", status_code=303)
+
+
+def settings(page: Page, error: str | None = None, status: int = 200) -> Response:
+    data = assigner.settings(page.db)
+    return page.render("settings.html.jinja", status, settings=data, error=error)
+
+
+def settings_post(page: Page) -> Response:
+    key = page.form.get("key", "")
+    value = page.form.get("value", "")
+    if not re.fullmatch(r"\d{1,9}(\.\d{1,9})?", value):
+        return settings(page, "The value must be a number such as 3 or 0.5", 400)
+    try:
+        assigner.set_setting(page.db, key, value, page.maintainer)
+    except ValueError as e:
+        return settings(page, str(e), 400)
+    return RedirectResponse("/settings", status_code=303)
+
+
+def audit(page: Page) -> Response:
+    return page.render("audit.html.jinja", rows=views.audit(page.db))
+
+
+def draws(page: Page) -> Response:
+    return page.render("draws.html.jinja", draws=views.draws(page.db))
+
+
+def draw(page: Page) -> Response:
+    data = views.draw_page(page.db, page.request.path_params["id"])
+    if data is None:
+        return text(404, "Not found.")
+    return page.render("draw.html.jinja", draw=data)
+
+
+def security(page: Page) -> Response:
+    return page.render("security.html.jinja", items=views.security(page.db))
+
+
+def needs_look(page: Page) -> Response:
+    items = assigner.needs_look(page.db, page.cfg)
+    return page.render("needs_look.html.jinja", items=items)
+
+
+def disagreements(page: Page) -> Response:
+    items = views.disagreements(page.db, page.cfg, store.now())
+    return page.render("disagreements.html.jinja", items=items)
+
+
+def login(page: Page) -> Response:
+    web = page.cfg.web
+    url = auth.start(page.request.session, web.github_client_id, redirect_uri(page.cfg))
+    return RedirectResponse(url, status_code=303)
+
+
+def callback(page: Page) -> Response:
+    state = page.request.app.state
+    try:
+        auth.finish(
+            page.request.session,
+            dict(page.request.query_params),
+            page.cfg.web.github_client_id,
+            state.client_secret,
+            redirect_uri(page.cfg),
+            state.http,
+        )
+    except auth.LoginError as e:
+        return text(400, str(e))
+    return RedirectResponse("/", status_code=303)
+
+
+def logout(page: Page) -> Response:
+    page.request.session.clear()
+    return RedirectResponse("/", status_code=303)
+
+
+def redirect_uri(cfg: Config) -> str:
+    return cfg.web.base_url.rstrip("/") + "/auth/callback"
+
+
+# Each route with its access. `guard` enforces the access column. `/static` serves the CSS to all.
+ROUTES = [
+    ("GET", "/", index, ALL),
+    ("GET", "/pr/{owner}/{name}/{number:int}", pr, ALL),
+    ("GET", "/run/{id:int}", run, MAINTAINER),
+    ("GET", "/queue", queue, MAINTAINER),
+    ("POST", "/queue/one-more", draw_button("one_more"), MAINTAINER),
+    ("POST", "/queue/fill", draw_button("fill"), MAINTAINER),
+    ("GET", "/queues", queues, MAINTAINER),
+    ("GET", "/me", me, MAINTAINER),
+    ("POST", "/me", me_post, MAINTAINER),
+    ("GET", "/settings", settings, MAINTAINER),
+    ("POST", "/settings", settings_post, MAINTAINER),
+    ("GET", "/audit", audit, MAINTAINER),
+    ("GET", "/draws", draws, MAINTAINER),
+    ("GET", "/draws/{id:int}", draw, MAINTAINER),
+    ("GET", "/security", security, MAINTAINER),
+    ("GET", "/needs-look", needs_look, MAINTAINER),
+    ("GET", "/disagreements", disagreements, MAINTAINER),
+    ("GET", "/login", login, ALL),
+    ("GET", "/auth/callback", callback, ALL),
+    ("POST", "/logout", logout, ALL),
+]
+
+
+class Headers:
+    """ASGI wrapper that adds `HEADERS` to each response, also errors and static files."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        names = {name for name, _ in HEADERS}
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                kept = [h for h in message.get("headers", []) if h[0].lower() not in names]
+                message["headers"] = kept + HEADERS
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+def create_app(cfg: Config, db_path: Path, *, env=os.environ, http=auth.http) -> Headers:
+    """The ASGI app. Raises `SystemExit` if a secret is missing or a GitHub token is set.
+
+    `http` sends the two OAuth requests; tests replace it.
+    """
+    for name in TOKEN_VARIABLES:
+        if name in env:
+            raise SystemExit(f"{name} is set; the web process must not have a GitHub token")
+    session_secret = env.get("TRIAGE_SESSION_SECRET", "")
+    if len(session_secret) < 32:
+        raise SystemExit("TRIAGE_SESSION_SECRET must have at least 32 characters")
+    client_secret = env.get("TRIAGE_OAUTH_CLIENT_SECRET", "")
+    if not client_secret:
+        raise SystemExit("TRIAGE_OAUTH_CLIENT_SECRET is not set")
+
+    routes = [Route(path, guard(h, who), methods=[method]) for method, path, h, who in ROUTES]
+    routes.append(Mount("/static", StaticFiles(directory=HERE / "static"), name="static"))
+    session = Middleware(
+        SessionMiddleware,
+        secret_key=session_secret,
+        max_age=cfg.web.session_hours * 3600,
+        same_site="lax",
+        https_only=True,
+    )
+    app = Starlette(routes=routes, middleware=[session])
+    web = cfg.web
+    app.state.cfg = cfg
+    app.state.db_path = db_path
+    app.state.http = http
+    app.state.client_secret = client_secret
+    app.state.templates = templates()
+    app.state.draw_limit = Window(web.draws_per_login_per_hour, 3600)
+    app.state.login_limit = Window(web.login_per_ip_per_minute, 60)
+    app.state.public_limit = Window(web.public_per_ip_per_minute, 60)
+    return Headers(app)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="triage-web", description="Serve the web UI.")
+    parser.add_argument("--port", type=int, default=8000, help="the port on 127.0.0.1")
+    args = parser.parse_args(argv)
+    cfg = config.load(config.find())
+    path = store.path(cfg)
+    app = create_app(cfg, path)
+    db = store.connect(path)
+    try:
+        store.init(db)
+        assigner.init(db, cfg)
+    finally:
+        db.close()
+    uvicorn.run(
+        app, host="127.0.0.1", port=args.port, proxy_headers=True, forwarded_allow_ips="127.0.0.1"
+    )

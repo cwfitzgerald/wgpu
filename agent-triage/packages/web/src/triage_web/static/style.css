@@ -1,0 +1,71 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0;
+  line-height: 1.4;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5em;
+  padding: 0.5em 1em;
+  border-bottom: 1px solid #ccc;
+}
+
+nav a {
+  margin-right: 0.75em;
+}
+
+.user form {
+  display: inline;
+}
+
+main {
+  padding: 0 1em 2em;
+}
+
+table {
+  border-collapse: collapse;
+  margin: 0.5em 0;
+}
+
+th,
+td {
+  border: 1px solid #ccc;
+  padding: 0.2em 0.4em;
+  text-align: left;
+  vertical-align: top;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content auto;
+  gap: 0.2em 1em;
+}
+
+dt {
+  font-weight: bold;
+}
+
+dd {
+  margin: 0;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100ch;
+  margin: 0;
+  background: #f4f4f4;
+  padding: 0.3em;
+}
+
+form {
+  margin: 0.3em 0;
+}
+
+.error {
+  color: #a00;
+  font-weight: bold;
+}

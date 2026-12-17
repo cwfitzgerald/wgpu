@@ -1,0 +1,585 @@
+"""Tests of the web UI with a real SQLite file, hand-made rows and a fake GitHub."""
+
+import base64
+import json
+import re
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+import pytest
+from starlette.testclient import TestClient
+
+import triage_assigner as assigner
+from triage_overseer import store
+from triage_overseer.config import Config, Repo, Reviewer, Tag, Web
+from triage_web import app as web
+from triage_web import auth
+
+REPO = "o/r"
+ENV = {"TRIAGE_SESSION_SECRET": "s" * 40, "TRIAGE_OAUTH_CLIENT_SECRET": "client-secret"}
+TOKEN = "gho_user_token_value"
+# Each model text and private field of the seed holds this marker.
+MARK = "ZQXMARK"
+DEFAULTS = {
+    "draw_hour": 3,
+    "expire_days": 0,
+    "tier_maintainer_bug": 6,
+    "tier_maintainer_enhancement": 5,
+    "tier_webgpu_bug": 4,
+    "tier_webgpu_enhancement": 3,
+    "tier_native_bug": 2,
+    "tier_native_enhancement": 1,
+    "size_half": 400,
+    "author_floor": 0.5,
+    "author_half": 3,
+    "concurrency_half": 2,
+    "wait_days": 14,
+    "wait_cap": 3,
+}
+
+
+class FakeGitHub:
+    """The two OAuth calls. `login` is the login that `GET /user` gives."""
+
+    def __init__(self):
+        self.login = "alice"
+        self.calls = []
+        self.fail = False
+
+    def __call__(self, method, url, *, headers, data=None):
+        self.calls.append((method, url, headers, data))
+        if self.fail:
+            raise httpx.ConnectError("down")
+        if url == auth.TOKEN_URL:
+            return {"access_token": TOKEN, "token_type": "bearer", "scope": ""}
+        assert url == auth.USER_URL
+        assert headers["Authorization"] == f"Bearer {TOKEN}"
+        return {"login": self.login, "id": 1}
+
+
+@pytest.fixture
+def cfg(tmp_path) -> Config:
+    """Write reviewers `alice` and `Bob`, and `dan` with no write access."""
+    tags = [
+        Tag("crash", "A crash."),
+        Tag("docs", "Docs."),
+        Tag("type: bug", "A fix.", field="type.bug"),
+        Tag("type: enhancement", "Not a fix.", field="type.enhancement"),
+        Tag("impact: webgpu impls", "WebGPU.", field="webgpu.true", virtual=True),
+        Tag("impact: native", "Native.", field="webgpu.false", virtual=True),
+    ]
+    return Config(
+        root=tmp_path,
+        since="2026-12-01T00:00:00Z",
+        repos=[Repo(REPO, tags=tags)],
+        readable=[REPO],
+        defaults=dict(DEFAULTS),
+        web=Web("https://triage.test", "client-id"),
+        reviewers=[
+            Reviewer("alice", timezone="UTC"),
+            Reviewer("Bob", timezone="Asia/Tokyo"),
+            Reviewer("dan", write=False),
+        ],
+    )
+
+
+@pytest.fixture
+def db(cfg):
+    db = store.connect(store.path(cfg))
+    store.init(db)
+    assigner.init(db, cfg)
+    yield db
+    db.close()
+
+
+@pytest.fixture
+def github():
+    return FakeGitHub()
+
+
+@pytest.fixture
+def client(cfg, db, github):
+    """A client of the app, with high rate limits so that the tests do not reach them."""
+    cfg.web.public_per_ip_per_minute = cfg.web.login_per_ip_per_minute = 10_000
+    app = web.create_app(cfg, store.path(cfg), env=ENV, http=github)
+    with TestClient(app, base_url="https://testserver") as c:
+        yield c
+
+
+def add_pr(db, number, **over):
+    row = {
+        "repo": REPO,
+        "number": number,
+        "node_id": f"PR_{number}",
+        "title": f"PR {number}",
+        "url": f"https://github.com/{REPO}/pull/{number}",
+        "author": "carol",
+        "author_class": "contributor",
+        "author_merged": 3,
+        "size": 400,
+        "state": "open",
+        "draft": 0,
+        "ready_at": "2026-12-10T12:00:00Z",
+        "head_sha": "h",
+        "base_ref": "trunk",
+        "ci": None,
+        "mergeable": None,
+        "labels": [],
+        "assignees": [],
+        "reviews": [],
+        "requests": [],
+        "updated_at": "2026-12-10T12:00:00Z",
+        "seen_at": "2026-12-17T12:00:00Z",
+    } | over
+    for k in ("labels", "assignees", "reviews", "requests"):
+        row[k] = json.dumps(row[k])
+    db.execute(
+        f"INSERT INTO pr ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+        tuple(row.values()),
+    )
+
+
+def output(text: str = "", **over) -> dict:
+    """A run output whose each free-text field holds `text` and a field name."""
+    return {
+        "findings": [{"path": f"{text}path", "line": 1, "text": f"{text}finding"}],
+        "injection": {"verdict": False, "quote": f"{text}quote"},
+        "security": {"verdict": True, "reason": f"{text}security"},
+        "related": [{"repo": REPO, "number": 9, "relation": "related", "reason": f"{text}rel"}],
+        "type": {"value": "bug", "confidence": f"{text}conf", "reason": f"{text}type"},
+        "webgpu": {"verdict": True, "confidence": "high", "reason": f"{text}webgpu"},
+        "trivial": {"verdict": False, "reason": f"{text}trivial"},
+        "serious_fix": {"verdict": False, "reason": f"{text}serious"},
+        "tags": [
+            {"label": "crash", "reason": f"{text}tag"},
+            {"label": f"{text}badtag", "reason": "r"},
+        ],
+        "summary": f"{text}summary",
+    } | over
+
+
+def add_run(db, number, *, status="ok", out=None, text="", head="h") -> int:
+    """Insert a run whose each text column holds `text`, and two attempts."""
+    run_id = db.execute(
+        "INSERT INTO run (repo, number, head_sha, base_sha, trigger, status, started_at,"
+        " finished_at, model, effort, prompt_sha, system_prompt, input, schema, trees, docs,"
+        " output, cuts, labels, cost_usd, error)"
+        " VALUES (?, ?, ?, 'b', 'first', ?, '2026-12-16T00:00:00Z', '2026-12-16T00:05:00Z',"
+        " 'model', 'medium', 'abc', ?, ?, ?, ?, ?, ?, ?, ?, 0.5, ?)",
+        (
+            REPO,
+            number,
+            head,
+            status,
+            f"{text}system prompt",
+            json.dumps({"body": f"{text}input"}),
+            json.dumps({"title": f"{text}schema"}),
+            json.dumps({"base": f"{text}tree"}),
+            json.dumps({"doc": f"{text}docver"}),
+            json.dumps(out if out is not None else output(text)) if status == "ok" else None,
+            json.dumps([f"{text}cut"]),
+            json.dumps({"by_model": [f"{text}label"], "new": []}),
+            f"{text}error" if status == "failed" else None,
+        ),
+    ).lastrowid
+    for n in (1, 2):
+        db.execute(
+            "INSERT INTO attempt (run_id, n, raw_output, errors, notes, tool_calls, usage,"
+            " cost_usd, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, 0.25, 1000)",
+            (
+                run_id,
+                n,
+                json.dumps({"summary": f"{text}raw"}),
+                json.dumps([f"{text}schema error"]),
+                json.dumps([f"{text}note"]),
+                json.dumps(
+                    [
+                        {
+                            "tool": "read_file",
+                            "args": {"path": f"{text}arg"},
+                            "chars": 10,
+                            "items": [],
+                            "error": f"{text}toolerror",
+                        },
+                        {"tool": "list_dir", "args": {}, "chars": 3, "items": []},
+                    ]
+                ),
+                json.dumps({"input_tokens": 5}),
+            ),
+        )
+    return run_id
+
+
+def log_in(client, github, login="alice"):
+    """Run the OAuth flow with the fake GitHub, and return the authorize URL query."""
+    github.login = login
+    r = client.get("/login", follow_redirects=False)
+    assert r.status_code == 303
+    query = parse_qs(urlparse(r.headers["location"]).query)
+    r = client.get(
+        "/auth/callback", params={"code": "c", "state": query["state"][0]}, follow_redirects=False
+    )
+    assert r.status_code == 303, r.text
+    return query
+
+
+def csrf(client) -> str:
+    """The CSRF token of the session, from the logout form."""
+    return re.search(r'name="csrf" value="([^"]+)"', client.get("/").text).group(1)
+
+
+def session(client) -> dict:
+    """The data of the session cookie, which is signed but not encrypted."""
+    value = client.cookies["session"]
+    data = value.split(".")[0]
+    return json.loads(base64.b64decode(data + "=" * (-len(data) % 4)))
+
+
+def paths():
+    """A path for each route, with the ids of the seed."""
+    out = []
+    for method, path, _, who in web.ROUTES:
+        path = path.replace("{owner}/{name}/{number:int}", f"{REPO}/1").replace("{id:int}", "1")
+        out.append((method, path, who))
+    return out
+
+
+def seed_private(db):
+    """Rows with a marker in each text.
+
+    PR 1 has a failed and an ok run, PR 2 an injection, PR 3 three failed runs. Also a draw, an
+    assignment and an audit row.
+    """
+    add_pr(db, 1)
+    add_run(db, 1, status="failed", text=MARK)
+    add_run(db, 1, text=MARK)
+    add_pr(db, 2)
+    out = output(MARK, injection={"verdict": True, "quote": f"{MARK}injection"})
+    add_run(db, 2, out=out, text=MARK)
+    add_pr(db, 3)
+    for _ in range(3):
+        add_run(db, 3, status="failed", text=MARK)
+    db.execute(
+        "INSERT INTO draw (reviewer, actor, at, kind, seed, wanted, settings, write_free, pool,"
+        " picks, skips) VALUES ('alice', 'alice', '2026-12-17T00:00:00Z', 'fill', 1, 1, '{}',"
+        " '{}', '[]', '[]', ?)",
+        (json.dumps([{"repo": REPO, "number": 1, "reason": f"{MARK}skip"}]),),
+    )
+    db.execute(
+        "INSERT INTO assignment (repo, number, reviewer, source, draw_id, state, created_at,"
+        " active_since) VALUES (?, 1, 'Bob', 'draw', 1, 'active', 'x', 'x')",
+        (REPO,),
+    )
+    db.execute(
+        "INSERT INTO audit (at, actor, kind, subject, reason)"
+        " VALUES ('x', 'alice', 'assignment', '1', ?)",
+        (f"{MARK}audit",),
+    )
+
+
+def test_public_pages_hold_no_model_text(client, github, db, cfg):
+    seed_private(db)
+    public = ["/", f"/pr/{REPO}/1", f"/pr/{REPO}/2", f"/pr/{REPO}/3", "/static/style.css"]
+    every = public + ["/login", "/auth/callback?code=x&state=y", "/nope"]
+    every += [p for m, p, _ in paths() if m == "GET"]
+
+    def check():
+        token = csrf(client) if client.cookies.get("session") else ""
+        for m, path, _ in paths():
+            if m == "POST" and path != "/logout":
+                body = client.post(path, data={"csrf": token}).text
+                assert MARK not in body, path
+        # `/login` ends the login of the session, so the GETs come last.
+        for path in every:
+            body = client.get(path, follow_redirects=False).text
+            assert MARK not in body, path
+            assert "assignment of" not in body, path
+            assert "Bob" not in body, path
+
+    check()
+    log_in(client, github, "mallory")
+    check()
+    # The public view shows the fixed values and the free tags of the config only.
+    body = client.get(f"/pr/{REPO}/1").text
+    assert "crash" in body and "bug (source: model)" in body and "webgpu" in body
+    assert "No public classification." in client.get(f"/pr/{REPO}/2").text
+    # The same pages hold the private text for a maintainer.
+    log_in(client, github, "alice")
+    assert f"{MARK}security" in client.get(f"/pr/{REPO}/1").text
+
+
+def test_public_pr_is_an_allowlist(db, cfg):
+    add_pr(db, 1)
+    add_run(db, 1, text=MARK)
+    pr = db.execute("SELECT * FROM pr").fetchone()
+    from triage_web import views
+
+    run, entry = views.weigh(db, cfg, pr, assigner.settings(db), store.now())
+    view = views.public_pr(pr, run, entry, cfg)
+    assert MARK not in json.dumps(view)
+    assert view["tags"] == ["crash"]
+    assert set(view) == {
+        "repo",
+        "number",
+        "title",
+        "author",
+        "classified",
+        "type",
+        "type_source",
+        "impact",
+        "impact_source",
+        "disagrees",
+        "tags",
+        "weight",
+        "factors",
+        "inputs",
+    }
+
+
+def test_model_text_is_escaped(client, github, db):
+    evil = '<script>alert(1)</script><a href="javascript:alert(2)">x</a>\u202e'
+    add_pr(db, 1, title="<img src=x onerror=alert(3)>", url="javascript:alert(4)")
+    out = output(evil, tags=[{"label": "crash", "reason": evil}])
+    run_id = add_run(db, 1, out=out, text=evil)
+    for login in ("mallory", "alice"):
+        log_in(client, github, login)
+        for path in ["/", f"/pr/{REPO}/1", f"/run/{run_id}", "/security", "/needs-look"]:
+            body = client.get(path).text
+            assert "<script>" not in body and "<img" not in body, path
+            assert 'href="javascript' not in body, path
+            assert "\u202e" not in body, path
+    body = client.get(f"/run/{run_id}").text
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in body
+    assert "\\u{202e}" in body
+    assert f'href="https://github.com/{REPO}/pull/1"' in client.get(f"/pr/{REPO}/1").text
+
+
+def test_headers(client, github, db):
+    add_pr(db, 1)
+    add_run(db, 1)
+    responses = [
+        client.get("/"),
+        client.get("/static/style.css"),
+        client.get("/nope"),
+        client.get("/queue"),
+        client.post("/logout"),
+        client.put("/"),
+        client.get("/login", follow_redirects=False),
+    ]
+    log_in(client, github)
+    responses.append(client.get("/queue"))
+    for r in responses:
+        assert r.headers["content-security-policy"] == (
+            "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self';"
+            " base-uri 'none'; frame-ancestors 'none'"
+        ), r.url
+        assert r.headers["x-content-type-options"] == "nosniff"
+        assert r.headers["referrer-policy"] == "same-origin"
+    assert responses[-1].headers["cache-control"] == "no-store"
+    assert "<script" not in responses[-1].text
+    cookie = client.get("/login", follow_redirects=False).headers["set-cookie"].lower()
+    assert "httponly" in cookie and "secure" in cookie and "samesite=lax" in cookie
+
+
+def test_post_without_csrf_fails(client, github, db):
+    add_pr(db, 1)
+    add_run(db, 1)
+    log_in(client, github)
+    token = csrf(client)
+    assert client.post("/queue/fill").status_code == 403
+    assert client.post("/queue/fill", data={"csrf": "wrong"}).status_code == 403
+    assert client.post("/queue/fill", json={"csrf": token}).status_code == 403
+    assert client.post("/settings", data={"key": "size_half", "value": "5"}).status_code == 403
+    assert client.post("/logout").status_code == 403
+    assert db.execute("SELECT count(*) FROM draw").fetchone()[0] == 0
+    assert assigner.settings(db)["size_half"] == 400
+    r = client.post("/logout", data={"csrf": token}, follow_redirects=False)
+    assert r.status_code == 303
+    assert "Log in with GitHub" in client.get("/").text
+
+
+@pytest.mark.parametrize("method,path", [(m, p) for m, p, who in paths() if who == "maintainer"])
+def test_maintainer_routes_refuse_others(client, github, db, method, path):
+    seed_private(db)
+    assert client.request(method, path).status_code == 404
+    log_in(client, github, "mallory")
+    data = {"csrf": csrf(client)} if method == "POST" else None
+    assert client.request(method, path, data=data).status_code == 404
+    log_in(client, github, "ALICE")
+    data = {"csrf": csrf(client)} if method == "POST" else None
+    assert client.request(method, path, data=data).status_code != 404
+
+
+def test_removed_maintainer_loses_access(client, github, cfg, db):
+    log_in(client, github)
+    assert client.get("/queue").status_code == 200
+    cfg.reviewers = [r for r in cfg.reviewers if r.login != "alice"]
+    assert client.get("/queue").status_code == 404
+    assert 'href="/queue"' not in client.get("/").text
+
+
+def test_oauth_flow(client, github):
+    query = log_in(client, github)
+    assert query["client_id"] == ["client-id"]
+    assert query["redirect_uri"] == ["https://triage.test/auth/callback"]
+    assert query["code_challenge_method"] == ["S256"]
+    assert "scope" not in query
+    (_, url, _, data), (_, user_url, _, _) = github.calls
+    assert url == auth.TOKEN_URL and user_url == auth.USER_URL
+    assert data["client_secret"] == "client-secret"
+    assert auth.challenge(data["code_verifier"]) == query["code_challenge"][0]
+    assert data["redirect_uri"] == "https://triage.test/auth/callback"
+    # The session holds the login and the CSRF token only, never the user token.
+    assert set(session(client)) == {"login", "csrf"}
+    assert TOKEN not in client.cookies["session"]
+    assert TOKEN not in json.dumps(session(client))
+    assert "alice" in client.get("/").text
+
+
+def test_oauth_refusals(client, github):
+    # No login started.
+    assert client.get("/auth/callback", params={"code": "c", "state": "s"}).status_code == 400
+    r = client.get("/login", follow_redirects=False)
+    state = parse_qs(urlparse(r.headers["location"]).query)["state"][0]
+    # A state that does not match ends the login; the state is not usable again.
+    assert client.get("/auth/callback", params={"code": "c", "state": "x"}).status_code == 400
+    assert client.get("/auth/callback", params={"code": "c", "state": state}).status_code == 400
+    assert github.calls == []
+    for login, fail in [("<b>x</b>", False), ("alice", True)]:
+        github.login, github.fail = login, fail
+        r = client.get("/login", follow_redirects=False)
+        state = parse_qs(urlparse(r.headers["location"]).query)["state"][0]
+        r = client.get("/auth/callback", params={"code": "c", "state": state})
+        assert r.status_code == 400
+        assert "<b>" not in r.text
+    assert "Log in with GitHub" in client.get("/").text
+
+
+def test_rate_limits(cfg, db, github):
+    cfg.web.public_per_ip_per_minute = 3
+    cfg.web.login_per_ip_per_minute = 2
+    cfg.web.draws_per_login_per_hour = 1
+    add_pr(db, 1)
+    add_run(db, 1)
+    add_pr(db, 2)
+    add_run(db, 2)
+    app = web.create_app(cfg, store.path(cfg), env=ENV, http=github)
+    with TestClient(app, base_url="https://testserver") as client:
+        assert [client.get("/").status_code for _ in range(4)] == [200, 200, 200, 429]
+        log_in(client, github)
+        assert client.get("/login").status_code == 429
+        # A maintainer has no limit on pages.
+        assert all(client.get("/").status_code == 200 for _ in range(5))
+        token = csrf(client)
+        r = client.post("/queue/one-more", data={"csrf": token}, follow_redirects=False)
+        assert r.status_code == 303
+        assert client.post("/queue/one-more", data={"csrf": token}).status_code == 429
+
+
+def test_settings_validation(client, github, db):
+    log_in(client, github)
+    token = csrf(client)
+    bad = [
+        ("size_half", "abc", "must be a number"),
+        ("size_half", "-1", "must be a number"),
+        ("size_half", "0", "size_half must be above 0"),
+        ("draw_hour", "24", "draw_hour must be an integer 0 to 23"),
+        ("expire_days", "1.5", "expire_days must be an integer at least 0"),
+        ("bogus", "1", "unknown setting bogus"),
+    ]
+    for key, value, message in bad:
+        r = client.post("/settings", data={"csrf": token, "key": key, "value": value})
+        assert r.status_code == 400 and message in r.text, (key, value)
+    r = client.post(
+        "/settings",
+        data={"csrf": token, "key": "tier_native_bug", "value": "0"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert assigner.settings(db)["tier_native_bug"] == 0
+    audit = db.execute("SELECT * FROM audit WHERE actor = 'alice'").fetchone()
+    assert audit["subject"] == "tier_native_bug"
+    assert "tier_native_bug" in client.get("/audit").text
+
+
+def test_me_validation(client, github, db, cfg):
+    log_in(client, github, "bob")
+    token = csrf(client)
+    bad = [
+        ({"queue_limit": "51", "timezone": "UTC"}, "queue_limit must be an integer from 0 to 50"),
+        ({"queue_limit": "x", "timezone": "UTC"}, "queue_limit must be"),
+        ({"queue_limit": "3", "timezone": "Mars/Base"}, "Mars/Base is not an IANA time zone"),
+        ({"queue_limit": "3", "timezone": "UTC", "paused": "yes"}, "paused must be 0 or 1"),
+    ]
+    for form, message in bad:
+        r = client.post("/me", data={"csrf": token} | form)
+        assert r.status_code == 400 and message in r.text, form
+    form = {"csrf": token, "queue_limit": "7", "timezone": "Europe/Berlin", "paused": "1"}
+    assert client.post("/me", data=form, follow_redirects=False).status_code == 303
+    row = db.execute("SELECT * FROM reviewer WHERE login = 'Bob'").fetchone()
+    assert (row["queue_limit"], row["timezone"], row["paused"]) == (7, "Europe/Berlin", 1)
+    assert 'value="Europe/Berlin"' in client.get("/me").text
+    # Each other reviewer stays as it was.
+    alice = db.execute("SELECT * FROM reviewer WHERE login = 'alice'").fetchone()
+    assert (alice["queue_limit"], alice["paused"]) == (3, 0)
+
+
+def test_draw_buttons_draw_for_the_session_login(client, github, db):
+    for n in range(1, 6):
+        add_pr(db, n)
+        add_run(db, n)
+    log_in(client, github, "ALICE")
+    token = csrf(client)
+    form = {"csrf": token, "reviewer": "Bob"}
+    r = client.post("/queue/one-more", data=form, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/draws/1"
+    r = client.post("/queue/fill", data=form, follow_redirects=False)
+    assert r.headers["location"] == "/draws/2"
+    rows = db.execute("SELECT reviewer, actor, kind, wanted FROM draw ORDER BY id").fetchall()
+    assert [tuple(r) for r in rows] == [
+        ("alice", "alice", "one_more", 1),
+        ("alice", "alice", "fill", 2),
+    ]
+    page = client.get("/draws/2").text
+    assert "gives the stored picks and skips" in page
+    assert "PR 1" in client.get("/queue").text or "o/r#" in client.get("/queue").text
+    log_in(client, github, "dan")
+    client.post("/queue/one-more", data={"csrf": csrf(client)}, follow_redirects=False)
+    picks = json.loads(db.execute("SELECT picks FROM draw WHERE id = 3").fetchone()[0])
+    assert picks[0]["co_reviewer"] == "Bob"
+
+
+def test_maintainer_pages(client, github, db):
+    seed_private(db)
+    add_pr(db, 4, labels=[{"name": "type: enhancement", "by": "x", "human": True}])
+    add_run(db, 4)
+    log_in(client, github)
+    page = client.get(f"/pr/{REPO}/1").text
+    for text in ["Run state", "active assignment of Bob", "Priority, all inputs", f"{MARK}audit"]:
+        assert text in page, text
+    page = client.get("/run/2").text
+    for field in ["system prompt", "input", "schema", "raw", "note", "arg", "toolerror"]:
+        assert f"{MARK}{field}" in page, field
+    assert "input_tokens" in page
+    assert f"{MARK}injection" in client.get("/needs-look").text
+    assert "PR 3" in client.get("/needs-look").text
+    assert f"{MARK}security" in client.get("/security").text
+    assert f"{REPO}#4" in client.get("/disagreements").text
+    assert "Bob" in client.get("/queues").text
+    assert client.get("/draws").status_code == 200
+    assert client.get("/run/99").status_code == 404
+    assert client.get(f"/pr/{REPO}/99").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "env,message",
+    [
+        ({"TRIAGE_OAUTH_CLIENT_SECRET": "x"}, "TRIAGE_SESSION_SECRET"),
+        (ENV | {"TRIAGE_SESSION_SECRET": "s" * 31}, "TRIAGE_SESSION_SECRET"),
+        ({"TRIAGE_SESSION_SECRET": "s" * 32}, "TRIAGE_OAUTH_CLIENT_SECRET"),
+        (ENV | {"TRIAGE_OAUTH_CLIENT_SECRET": ""}, "TRIAGE_OAUTH_CLIENT_SECRET"),
+    ],
+)
+def test_startup_refusals(cfg, env, message):
+    with pytest.raises(SystemExit, match=message):
+        web.create_app(cfg, store.path(cfg), env=env)

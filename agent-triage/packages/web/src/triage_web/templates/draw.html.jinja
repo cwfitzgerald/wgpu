@@ -1,0 +1,46 @@
+{% extends "base.html.jinja" %}
+{% from "macros.html.jinja" import pr_link %}
+{% block title %}Draw {{ draw.id }}{% endblock %}
+{% block main %}
+<h1>Draw {{ draw.id }}</h1>
+<dl>
+<dt>Reviewer</dt><dd>{{ draw.reviewer }}</dd>
+<dt>Actor</dt><dd>{{ draw.actor }}</dd>
+<dt>At</dt><dd>{{ draw.at }}</dd>
+<dt>Kind</dt><dd>{{ draw.kind }}</dd>
+<dt>Local date</dt><dd>{{ draw.local_date }}</dd>
+<dt>Seed</dt><dd><code>{{ draw.seed }}</code></dd>
+<dt>Wanted</dt><dd>{{ draw.wanted }}</dd>
+<dt>Replay</dt><dd>{{ "gives the stored picks and skips" if draw.replays else "does NOT give the stored picks and skips" }}</dd>
+</dl>
+<h2>Picks</h2>
+<table>
+<tr><th>PR</th><th>Co-reviewer</th></tr>
+{% for p in draw.picks %}<tr><td>{{ pr_link(p.repo, p.number, "") }}</td><td>{{ p.co_reviewer }}</td></tr>{% endfor %}
+</table>
+<h2>Skips</h2>
+<table>
+<tr><th>PR</th><th>Reason</th></tr>
+{% for s in draw.skips %}<tr><td>{{ pr_link(s.repo, s.number, "") }}</td><td>{{ s.reason }}</td></tr>{% endfor %}
+</table>
+<h2>Free slots of the write reviewers at the start</h2>
+<pre>{{ draw.write_free | pretty }}</pre>
+<h2>Pool</h2>
+<p>In pool order. A higher key is drawn first. <code>key = log(u) / weight</code>, <code>u</code> from the seed.</p>
+<table>
+<tr><th>PR</th><th>Author</th><th>Run</th><th>Key</th><th>Weight</th>{% for name in FACTORS %}<th>{{ name }}</th>{% endfor %}<th>Inputs</th></tr>
+{% for e in draw.pool %}
+<tr>
+<td>{{ pr_link(e.repo, e.number, "") }}</td>
+<td>{{ e.author }}</td>
+<td><a href="/run/{{ e.run_id }}">{{ e.run_id }}</a></td>
+<td>{{ e.key | num }}</td>
+<td>{{ e.weight | num }}</td>
+{% for name in FACTORS %}<td>{{ e.factors[name] | num }}</td>{% endfor %}
+<td><pre>{{ e.inputs | pretty }}</pre></td>
+</tr>
+{% endfor %}
+</table>
+<h2>Settings at the draw</h2>
+<pre>{{ draw.settings | pretty }}</pre>
+{% endblock %}

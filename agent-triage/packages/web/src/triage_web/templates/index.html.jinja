@@ -1,0 +1,22 @@
+{% extends "base.html.jinja" %}
+{% from "macros.html.jinja" import pr_link, formula %}
+{% block main %}
+<h1>Open PRs</h1>
+<p>Open PRs with a classification, highest weight first. A draw gives a PR to a reviewer with a chance in proportion to its weight.</p>
+<table>
+<tr><th>PR</th><th>Author</th><th>Type</th><th>Impact</th><th>Tags</th><th>Weight</th>{% for name in FACTORS %}<th>{{ name }}</th>{% endfor %}</tr>
+{% for p in prs %}
+<tr>
+<td>{{ pr_link(p.repo, p.number, p.title) }}</td>
+<td>{{ p.author }}</td>
+<td>{{ p.type }} ({{ p.type_source }})</td>
+<td>{{ p.impact }} ({{ p.impact_source }})</td>
+<td>{{ p.tags | join(", ") }}</td>
+<td>{{ p.weight | num }}</td>
+{% for name in FACTORS %}<td>{{ p.factors[name] | num }}</td>{% endfor %}
+</tr>
+{% endfor %}
+</table>
+<h2>Formula</h2>
+{{ formula(settings) }}
+{% endblock %}

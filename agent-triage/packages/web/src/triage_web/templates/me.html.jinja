@@ -1,0 +1,13 @@
+{% extends "base.html.jinja" %}
+{% block title %}Me{% endblock %}
+{% block main %}
+<h1>{{ me.login }}</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post" action="/me">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p><label>Queue limit (0 to 50) <input name="queue_limit" value="{{ me.queue_limit }}" inputmode="numeric" required></label></p>
+<p><label>Time zone (an IANA name, such as Europe/Berlin) <input name="timezone" value="{{ me.timezone }}" required></label></p>
+<p><label><input type="checkbox" name="paused" value="1"{% if me.paused %} checked{% endif %}> Paused: no scheduled draws</label></p>
+<p><button type="submit">Save</button></p>
+</form>
+{% endblock %}
