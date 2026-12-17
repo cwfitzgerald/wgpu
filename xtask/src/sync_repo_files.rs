@@ -63,6 +63,13 @@ fn sync_repo_files(
         mode,
         &mut discrepancies,
     )?;
+    sync_file(
+        root,
+        Path::new("agent-triage/AGENTS.md"),
+        Path::new("agent-triage/CLAUDE.md"),
+        mode,
+        &mut discrepancies,
+    )?;
     // Sync .agents/
     sync_directory(
         root,
