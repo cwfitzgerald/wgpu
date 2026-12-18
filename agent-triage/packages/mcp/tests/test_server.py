@@ -256,7 +256,7 @@ def test_search_snippets_are_capped(server):
     client.answers.append({"search": {"issueCount": 10, "edges": edges}})
     out = json.loads(call("search_github", query="w"))
     sizes = [len(r["snippet"]) for r in out["results"]]
-    assert len(sizes) == 10 and max(sizes) == tools.SNIPPET_CHARS
+    assert len(sizes) == 10 and max(sizes) == tools.LINE_CHARS
     assert sum(sizes) == tools.SNIPPETS_CHARS and sizes[-1] == 0
 
 

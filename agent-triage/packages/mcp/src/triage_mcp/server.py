@@ -40,8 +40,7 @@ COMMIT_CHARS = 8000
 BODY_CHARS = 4000
 COMMENT_CHARS = 1000
 SEARCH_RESULTS = 10
-# The most characters of the snippet of one search result, and of all snippets of one search.
-SNIPPET_CHARS = LINE_CHARS
+# The most characters of all snippets of one search. One snippet has at most `LINE_CHARS`.
 SNIPPETS_CHARS = 2000
 COMMITS_LIMIT = 100
 LOG_TAIL_BYTES = 64 * 1024
@@ -102,6 +101,7 @@ def scoped_query(query: str, repos: list[str]) -> str:
 
 def _lines(text: str, start: int, end: int | None) -> str:
     lines = text.splitlines()
+    start = max(start, 1)
     if start > len(lines):
         return f"[the text has {len(lines)} lines]"
     end = len(lines) if end is None else max(end, start)
@@ -112,9 +112,10 @@ def _lines(text: str, start: int, end: int | None) -> str:
     return "\n".join(out)
 
 
-def _capped(lines: list[str], limit: int, more: str) -> str:
-    """Return the first `limit` lines, and the line `more` if there are more."""
-    return "\n".join(lines[:limit] + ([more] if len(lines) > limit else []))
+def _capped(lines: list[str], limit: int, more: str | None = None) -> str:
+    """Return the first `limit` lines, and the line `more` if there are more. Else `[N more]`."""
+    extra = [more or f"[{len(lines) - limit} more]"] if len(lines) > limit else []
+    return "\n".join(lines[:limit] + extra)
 
 
 def log_tail(raw: bytes) -> str:
@@ -139,13 +140,20 @@ def snippet(matches: list[dict]) -> str:
     return " ".join(" | ".join(parts).split())
 
 
+def _kind_state(node: dict) -> tuple[str, str]:
+    """Return the kind, `issue` or `pr`, and the state of an issue or PR of `SEARCH` or `ITEM`."""
+    kind = "pr" if node["__typename"] == "PullRequest" else "issue"
+    return kind, node.get("issueState") or node.get("prState")
+
+
 def item_view(node: dict) -> dict:
     """Return the fields of an issue or PR that the model sees, cut to the limits."""
+    kind, state = _kind_state(node)
     out = {
-        "kind": "pr" if node["__typename"] == "PullRequest" else "issue",
+        "kind": kind,
         "number": node["number"],
         "title": node["title"],
-        "state": node.get("issueState") or node.get("prState"),
+        "state": state,
         "author": github.login(node["author"]),
         "created_at": node["createdAt"],
         "closed_at": node["closedAt"],
@@ -161,7 +169,7 @@ def item_view(node: dict) -> dict:
             for c in node["comments"]["nodes"]
         ],
     }
-    if out["kind"] == "issue":
+    if kind == "issue":
         out["state_reason"] = node["stateReason"]
     else:
         out |= {
@@ -217,7 +225,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
     calls = 0
     # The server runs tools in worker threads.
     lock = threading.Lock()
-    pr = context.trees["head"].git_dir
+    git_dir = context.trees["head"].git_dir
     base, head = context.trees["base"].commit, context.trees["head"].commit
 
     db = doc_store.connect(Path(context.store)) if context.docs else None
@@ -274,7 +282,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
                 raise ValueError(f"no file {path!r} in {tree}")
             if b"\0" in data:
                 return "[binary file]", ()
-            return _lines(data.decode(errors="replace"), max(start_line, 1), end_line), ()
+            return _lines(data.decode(errors="replace"), start_line, end_line), ()
 
         args = {"tree": tree, "path": path, "start_line": start_line, "end_line": end_line}
         return call("read_file", args, body)
@@ -291,8 +299,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
             entries = git.ls_tree(t.git_dir, t.commit, path.strip("/"))
             if entries is None:
                 raise ValueError(f"no directory {path!r} in {tree}")
-            more = f"[{len(entries) - LIST_LIMIT} more]"
-            return _capped(entries, LIST_LIMIT, more), ()
+            return _capped(entries, LIST_LIMIT), ()
 
         return call("list_dir", {"tree": tree, "path": path}, body)
 
@@ -341,7 +348,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
             text = doc_store.read(db, doc_of(doc), file.strip("/"))
             if text is None:
                 raise ValueError(f"no file {file!r} in {doc}")
-            return _lines(text, max(start_line, 1), end_line), ()
+            return _lines(text, start_line, end_line), ()
 
         args = {"doc": doc, "file": file, "start_line": start_line, "end_line": end_line}
         return call("read_doc", args, body)
@@ -354,8 +361,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
             entries = doc_store.list_dir(db, doc_of(doc), path.strip("/"))
             if entries is None:
                 raise ValueError(f"no directory {path!r} in {doc}")
-            more = f"[{len(entries) - LIST_LIMIT} more]"
-            return _capped(entries, LIST_LIMIT, more), ()
+            return _capped(entries, LIST_LIMIT), ()
 
         return call("list_doc", {"doc": doc, "path": path}, body)
 
@@ -385,7 +391,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         """
 
         def body():
-            text = git.commit(pr, sha.lower())
+            text = git.commit(git_dir, sha.lower())
             if text is None:
                 raise ValueError(f"no commit {sha!r}")
             return text[:COMMIT_CHARS], ()
@@ -403,10 +409,10 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         def body():
             if path.strip("/.") == "":
                 raise ValueError("give the path of one file")
-            text = git.diff(pr, base, head, path.strip("/"))
+            text = git.diff(git_dir, base, head, path.strip("/"))
             if not text:
                 raise ValueError(f"the PR does not change {path!r}")
-            return _lines(text, max(start_line, 1), None), ()
+            return _lines(text, start_line, None), ()
 
         return call("diff_file", {"path": path, "start_line": start_line}, body)
 
@@ -415,7 +421,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         """List the commits of the PR, newest first, as `sha date author: subject`. At most 100."""
 
         def body():
-            return "\n".join(git.commits(pr, base, head, COMMITS_LIMIT)) or "[no commits]", ()
+            return "\n".join(git.commits(git_dir, base, head, COMMITS_LIMIT)) or "[no commits]", ()
 
         return call("pr_commits", {}, body)
 
@@ -453,15 +459,16 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
                 n = e and e["node"]
                 if not n or n["repository"]["nameWithOwner"] not in context.readable:
                     continue
-                text = snippet(e["textMatches"] or [])[: min(SNIPPET_CHARS, left)]
+                text = snippet(e["textMatches"] or [])[: min(LINE_CHARS, left)]
                 left -= len(text)
+                item_kind, state = _kind_state(n)
                 results.append(
                     {
                         "repo": n["repository"]["nameWithOwner"],
                         "number": n["number"],
-                        "kind": "pr" if n["__typename"] == "PullRequest" else "issue",
+                        "kind": item_kind,
                         "title": n["title"],
-                        "state": n.get("issueState") or n.get("prState"),
+                        "state": state,
                         "author": github.login(n["author"]),
                         "created_at": n["createdAt"],
                         "snippet": text,
