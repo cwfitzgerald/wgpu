@@ -17,7 +17,6 @@ from .tables import (
     reviewer,
     reviewers,
     set_reviewer,
-    set_setting,
     set_settings,
     settings,
 )
@@ -39,7 +38,6 @@ __all__ = [
     "reviewers",
     "scheduled_draws",
     "set_reviewer",
-    "set_setting",
     "set_settings",
     "settings",
     "sync",

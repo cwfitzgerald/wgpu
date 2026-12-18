@@ -208,7 +208,7 @@ def test_scheduled_draws_once_per_local_date(db, cfg):
 
 def test_scheduled_draws_on_a_dst_day(db, cfg):
     # On 2026-03-08 New York skips 02:00 to 03:00 local time, at 07:00 UTC.
-    assigner.set_setting(db, "draw_hour", 2, "alice")
+    assigner.set_settings(db, {"draw_hour": 2}, "alice")
 
     def dans(at):
         ids = assigner.scheduled_draws(db, cfg, at)

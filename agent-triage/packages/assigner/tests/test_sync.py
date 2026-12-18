@@ -94,7 +94,7 @@ def test_rule_5_expiry_ends_the_partner(db, cfg, add_pr, now):
     done = assign(db, 2, state="reviewed")
     assigner.sync(db, cfg, now)
     assert get(db, main)["state"] == "active"
-    assigner.set_setting(db, "expire_days", 5, "alice")
+    assigner.set_settings(db, {"expire_days": 5}, "alice")
     assigner.sync(db, cfg, now)
     assert [get(db, i)["end_reason"] for i in (main, co, done)] == ["expired", "partner", None]
     assert reason(db, main) == [f"rule 5: active since {SINCE}, over 5 days"]
@@ -118,7 +118,7 @@ def test_rule_5_keeps_human_assignments(db, cfg, add_pr, now):
     cfg.simulate_no_assignments = False
     add_pr(1, assignees=[human("alice")])
     a = assign(db, 1, source="human")
-    assigner.set_setting(db, "expire_days", 1, "alice")
+    assigner.set_settings(db, {"expire_days": 1}, "alice")
     assigner.sync(db, cfg, now)
     assert get(db, a)["state"] == "active"
     assert reason(db, a) == []
