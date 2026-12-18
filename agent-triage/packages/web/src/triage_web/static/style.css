@@ -758,6 +758,26 @@ form.settings fieldset > .muted {
   transform: none;
 }
 
+.mark.saved {
+  animation: saved 2s ease-in forwards;
+}
+
+@keyframes saved {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark.saved {
+    animation-timing-function: step-end;
+  }
+}
+
 /* The live mark of `app.js` after the heading of a page with live regions. */
 
 .live {
@@ -785,26 +805,6 @@ form.settings fieldset > .muted {
 .filter input {
   width: 100%;
   max-width: 20rem;
-}
-
-.mark.saved {
-  animation: saved 2s ease-in forwards;
-}
-
-@keyframes saved {
-  0%,
-  60% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mark.saved {
-    animation-timing-function: step-end;
-  }
 }
 
 @media (max-width: 720px) {
@@ -1026,7 +1026,6 @@ form.settings fieldset > .muted {
     grid-column: 1;
   }
 }
-
 
 /* Priority: the factors as tiles that multiply to the weight. */
 
