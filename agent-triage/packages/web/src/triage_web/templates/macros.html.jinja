@@ -93,7 +93,7 @@ read `errors` of the page. #}
 {# The weight of a list row: a bar against the top weight of the list, and one small bar for each factor. #}
 {% macro weight_mini(ts, value, top) -%}
 <div class="wmini">
-<b>{{ value | num }}</b>
+<b>{{ "%.3g" | format(value) }}</b>
 <svg class="wbar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="6"/><rect class="fill" width="{{ (value / top * 100) | round(1) if top else 0 }}" height="6"/></svg>
 <svg class="factors" viewBox="0 0 54 18" role="img" aria-label="{% for t in ts %}{{ t.name }} {{ t.value | num }}{{ ', ' if not loop.last }}{% endfor %}">
 {% for t in ts %}<g><title>{{ t.name }} {{ t.value | num }}: {{ t.input }}</title><rect class="track" x="{{ loop.index0 * 11 }}" width="10" height="18"/><rect class="fill {{ t.pull }}" x="{{ loop.index0 * 11 }}" y="{{ (18 - t.bar * 18) | round(1) }}" width="10" height="{{ (t.bar * 18) | round(1) }}"/></g>{% endfor %}

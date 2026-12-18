@@ -1170,7 +1170,7 @@ svg .one {
 
 .wmini {
   display: grid;
-  grid-template-columns: 3.2rem 4.5rem 3.4rem;
+  grid-template-columns: 7ch 4.5rem 3.4rem;
   align-items: center;
   gap: 0.5rem;
   font-variant-numeric: tabular-nums;
@@ -1178,6 +1178,7 @@ svg .one {
 
 .wmini b {
   text-align: right;
+  white-space: nowrap;
 }
 
 svg.wbar {
@@ -1202,7 +1203,7 @@ svg.factors {
   }
 
   .wmini {
-    grid-template-columns: 3.2rem minmax(0, 1fr) 3.4rem;
+    grid-template-columns: 7ch minmax(0, 1fr) 3.4rem;
   }
 }
 
