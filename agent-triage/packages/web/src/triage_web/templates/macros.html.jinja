@@ -33,6 +33,16 @@ read `errors` of the page. #}
 <span class="badge{% if value in BADGE %} {{ BADGE[value] }}{% endif %}">{{ value }}</span>
 {%- endmacro %}
 
+{# The headers of the audit `columns` of `audit_columns`. #}
+{% macro audit_heads(columns) -%}
+{% for c in columns %}<th role="columnheader">{{ c | capitalize }}</th>{% endfor %}
+{%- endmacro %}
+
+{# The cells of the audit `columns` of a row. #}
+{% macro audit_cells(a, columns) -%}
+{% for c in columns %}<td role="cell" data-label="{{ c | capitalize }}"{% if c != "reason" %} class="change"{% endif %}>{% if a[c] %}<span class="fields">{{ a[c] if c == "reason" else a[c] | fields }}</span>{% endif %}</td>{% endfor %}
+{%- endmacro %}
+
 {% macro empty() -%}
 <p class="empty">{{ caller() }}</p>
 {%- endmacro %}

@@ -1,13 +1,14 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import json, empty %}
+{% from "macros.html.jinja" import audit_heads, audit_cells, empty %}
 {% block title %}Audit{% endblock %}
 {% block main %}
 <h1>Audit</h1>
 <p class="lead">Each change of a setting, a reviewer or an assignment. Newest first, at most 500 rows.</p>
 {% if rows %}
+{% set columns = audit_columns(rows) %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="rows">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">Id</th><th role="columnheader">At</th><th role="columnheader">Actor</th><th role="columnheader">Kind</th><th role="columnheader">Subject</th><th role="columnheader">Old</th><th role="columnheader">New</th><th role="columnheader">Reason</th></tr></thead>
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Id</th><th role="columnheader">At</th><th role="columnheader">Actor</th><th role="columnheader">Kind</th><th role="columnheader">Subject</th>{{ audit_heads(columns) }}</tr></thead>
 <tbody role="rowgroup">
 {% for a in rows %}
 <tr role="row">
@@ -16,9 +17,7 @@
 <td role="cell" data-label="Actor">{{ a.actor }}</td>
 <td role="cell" data-label="Kind"><span class="badge">{{ a.kind }}</span></td>
 <td role="cell" data-label="Subject">{{ a.subject }}</td>
-<td role="cell" data-label="Old" class="change">{% if a.old %}{{ json(a.old) }}{% endif %}</td>
-<td role="cell" data-label="New" class="change">{% if a.new %}{{ json(a.new) }}{% endif %}</td>
-<td role="cell" data-label="Reason">{{ a.reason }}</td>
+{{ audit_cells(a, columns) }}
 </tr>
 {% endfor %}
 </tbody>

@@ -627,7 +627,7 @@ def test_settings_validation(client, github, db):
     assert (s["tier_native_bug"], s["size_half"], s["wait_cap"]) == (0, 400, 2.5)
     audit = db.execute("SELECT subject FROM audit WHERE actor = 'alice' ORDER BY id").fetchall()
     assert [a["subject"] for a in audit] == ["tier_native_bug", "wait_cap"]
-    assert "tier_native_bug" in client.get("/audit").text
+    assert '<span class="fields">2</span>' in client.get("/audit").text
     assert "Saved: tier_native_bug, wait_cap." in client.get(r.headers["location"]).text
     assert "Saved: bogus" not in client.get("/settings?saved=bogus").text
     page = client.get("/settings").text
@@ -703,6 +703,15 @@ def test_saves_of_the_script(client, github, db, cfg):
     form = {"csrf": token, "queue_limit": "5", "timezone": "Asia/Tokyo"}
     assert client.post("/me", data=form, follow_redirects=False).status_code == 303
     assert db.execute("SELECT paused FROM reviewer WHERE login = 'Bob'").fetchone()[0] == 0
+
+
+def test_audit_values():
+    assert web.fields('{"queue_limit": 3.0, "timezone": "UTC", "paused": false}') == (
+        "queue_limit: 3\ntimezone: UTC\npaused: false"
+    )
+    assert web.fields("400.0") == "400" and web.fields("0.5") == "0.5" and web.fields("x") == "x"
+    rows = [{"old": None, "new": "1", "reason": None}, {"old": "2", "new": "3", "reason": ""}]
+    assert views.audit_columns(rows) == ["old", "new"]
 
 
 def test_setting_groups_hold_each_setting_once(db):

@@ -173,6 +173,25 @@ def as_json(value, **options) -> str:
     return json.dumps(value, ensure_ascii=False, **options)
 
 
+def fields(value) -> str:
+    """JSON text as plain text: an object as a `key: value` line for each key, a whole number with
+    no `.0`, text with no quotes. Text that is not JSON stays as it is.
+    """
+    try:
+        value = json.loads(value)
+    except (TypeError, ValueError):
+        return value
+
+    def one(v) -> str:
+        if isinstance(v, float) and v.is_integer():
+            return str(int(v))
+        return v if isinstance(v, str) else as_json(v, separators=(", ", ": "))
+
+    if isinstance(value, dict):
+        return "\n".join(f"{k}: {one(v)}" for k, v in value.items())
+    return one(value)
+
+
 def number(value) -> str:
     return f"{value:.4g}" if isinstance(value, int | float) else ""
 
@@ -208,12 +227,14 @@ def templates() -> jinja2.Environment:
     )
     env.filters["pretty"] = lambda value: as_json(value, indent=2)
     env.filters["compact"] = lambda value: as_json(value, separators=(", ", ": "))
+    env.filters["fields"] = fields
     env.filters["num"] = number
     env.filters["when"] = when
     env.globals["github_url"] = views.github_url
     env.globals["FACTORS"] = views.FACTORS
     env.globals["tiles"] = views.tiles
     env.globals["public_tiles"] = views.public_tiles
+    env.globals["audit_columns"] = views.audit_columns
     return env
 
 
