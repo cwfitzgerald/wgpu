@@ -1,6 +1,5 @@
 {% extends "base.html.jinja" %}
 {% block title %}Me{% endblock %}
-{% block head %}<script src="/static/app.js" defer></script>{% endblock %}
 {% macro aria(key) -%}
 {% if errors[key] %} aria-invalid="true" aria-describedby="e-{{ key }}"{% endif %}
 {%- endmacro %}

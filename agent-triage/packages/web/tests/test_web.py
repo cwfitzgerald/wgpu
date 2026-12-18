@@ -475,7 +475,8 @@ def test_headers(client, github, db):
         assert r.headers["x-content-type-options"] == "nosniff"
         assert r.headers["referrer-policy"] == "same-origin"
     assert responses[-1].headers["cache-control"] == "no-store"
-    assert "<script" not in responses[-1].text
+    scripts = re.findall(r"<script.*?</script>", responses[-1].text)
+    assert scripts == ['<script src="/static/app.js" defer></script>']
     cookie = client.get("/login", follow_redirects=False).headers["set-cookie"].lower()
     assert "httponly" in cookie and "secure" in cookie and "samesite=lax" in cookie
 
@@ -997,13 +998,13 @@ def test_error_pages(client, github):
         assert r.headers["cache-control"] == "no-store"
 
 
-def test_times_are_in_the_zone_of_the_viewer(client, github, db):
+def test_times(client, github, db):
     seed_private(db)
     when = web.templates().from_string("{{ t | when }}|{{ t | when('Asia/Tokyo', short=True) }}")
     assert when.render(zone="UTC", t="2026-12-17T00:00:00Z") == (
-        "2026-12-17 00:00 UTC|Thu 09:00 JST"
+        '<time datetime="2026-12-17T00:00:00Z">2026-12-17 00:00 UTC</time>|Thu 09:00 JST'
     )
-    assert when.render(zone="UTC", t="x") == "x|x"
+    assert when.render(zone="UTC", t="<b>x") == "&lt;b&gt;x|&lt;b&gt;x"
     log_in(client, github, "alice")
     assert "2026-12-17 00:00 UTC" in client.get("/draws").text
     log_in(client, github, "bob")

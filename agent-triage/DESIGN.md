@@ -937,11 +937,11 @@ that names the rule and the fact, for example `rule 3: review at 2026-12-17T10:0
 
 ## Web
 
-A Starlette app, with Jinja2 templates (autoescape on), one CSS file and one small script,
+A Starlette app, with Jinja2 templates (autoescape on), one CSS file and one script,
 `static/app.js`, with no library and no build step. Each button is a form with a POST. Each page
-works without the script; only `/settings` and `/me` load it. `triage-web --port N` serves the app
-with uvicorn on `127.0.0.1`, and trusts the proxy headers only from `127.0.0.1` (none with dev
-login). No option changes the address. Deployment is not set up.
+loads the script and works without it. `triage-web --port N` serves the app with uvicorn on
+`127.0.0.1`, and trusts the proxy headers only from `127.0.0.1` (none with dev login). No option
+changes the address. Deployment is not set up.
 
 ### Access
 
@@ -1007,7 +1007,7 @@ security field, no run, no queue and no draw. Free text can reveal a security pr
 | `GET /login`, `GET /auth/callback` | all        | The OAuth flow.                                                                                                                                                                                     |
 | `POST /logout`                     | all        | Clears the session.                                                                                                                                                                                 |
 | `GET /static/style.css`            | all        | The CSS.                                                                                                                                                                                            |
-| `GET /static/app.js`               | all        | The script of `/settings` and `/me`.                                                                                                                                                                |
+| `GET /static/app.js`               | all        | The script of each page.                                                                                                                                                                            |
 
 A maintainer also sees each label of the run (`by_path` and `by_model`) with its origin, the model's
 reason of each free tag, the `new`, `virtual` and `skipped` marks, and the labels of the PR on
@@ -1026,12 +1026,13 @@ rule 4 makes that change. `reviewed` assignments use no slot and show on a separ
 follows `scheduled_draws`: none if paused, due now if the local time is at or after `draw_hour` and
 the reviewer has no scheduled draw for the local date, else at `draw_hour` of today or tomorrow.
 
-Each time on a maintainer page is in the time zone of the logged-in maintainer
-(`reviewer.timezone`, set on `/me`), as `YYYY-MM-DD HH:MM` and the zone abbreviation. The clock and
-the next scheduled draw of a reviewer on `/queues` and `/queue` are in the time zone of that
-reviewer, with its abbreviation. A user that is not a maintainer has no zone: its pages show UTC.
-Values shown raw, such as the facts of a PR, the inputs of a priority entry and JSON, stay as
-stored, in UTC. The Jinja filter `when` makes each time.
+The Jinja filter `when` makes each time: a `<time>` element with the UTC time in `datetime`. Its
+text is `YYYY-MM-DD HH:MM` and the zone abbreviation, in the time zone of the logged-in maintainer
+(`reviewer.timezone`, set on `/me`), or in UTC for each other user. The script then shows each
+`<time>` in the time zone of the browser, with the short zone name of the browser, such as EST or
+GMT+9. The clock and the next scheduled draw of a reviewer on `/queues` and `/queue` are plain text
+in the time zone of that reviewer, with its name and abbreviation. Values shown raw, such as the
+facts of a PR, the inputs of a priority entry and JSON, stay as stored, in UTC.
 
 A setting change is valid only if the value is a finite number, each tier weight is at least 0,
 `queue_limit` is an integer from 0 to 50, `draw_hour` is an integer from 0 to 23, `expire_days` is

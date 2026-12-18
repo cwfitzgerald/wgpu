@@ -186,10 +186,13 @@ def number(value) -> str:
 
 
 @jinja2.pass_context
-def when(context, value, zone: str | None = None, short: bool = False) -> str:
-    """A time, or a text of the form of `store.ts`, as `YYYY-MM-DD HH:MM` and the zone abbreviation,
-    in `zone` or else the `zone` of the page. `short` gives the weekday instead of the date. Other
-    text stays as it is.
+def when(context, value, zone: str | None = None, short: bool = False):
+    """A time, or a text of the form of `store.ts`, as `YYYY-MM-DD HH:MM` and the zone abbreviation.
+    Other text stays as it is.
+
+    With `zone`, the result is plain text in that zone; `short` gives the weekday instead of the
+    date. With no `zone`, it is a `<time>` element whose text is in the time zone of the page,
+    and `app.js` shows it in the time zone of the browser.
     """
     if not isinstance(value, datetime):
         try:
@@ -197,7 +200,11 @@ def when(context, value, zone: str | None = None, short: bool = False) -> str:
         except (TypeError, ValueError):
             return "" if value is None else str(value)
     local = value.astimezone(zoneinfo.ZoneInfo(zone or context["zone"]))
-    return local.strftime("%a %H:%M %Z" if short else "%Y-%m-%d %H:%M %Z")
+    text = local.strftime("%a %H:%M %Z" if short else "%Y-%m-%d %H:%M %Z")
+    if zone:
+        return text
+    # `format` escapes each part: a time in a fixed format and a zone abbreviation.
+    return Markup('<time datetime="{}">{}</time>').format(store.ts(value), text)
 
 
 def templates() -> jinja2.Environment:

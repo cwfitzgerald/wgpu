@@ -50,7 +50,7 @@ database: maintainers change them in the web UI, and the audit log keeps each ch
 | Top-level keys                         | The run budget, the runs at one time, retries, model and effort.                       |
 | `[defaults]`                           | The start values of the settings.                                                      |
 | Web UI, `/settings`                    | The settings: the weights of the formula, `queue_limit`, the draw hour, the expiry.    |
-| Web UI, `/me`                          | Your own queue limit, time zone (also of the times on the pages) and pause.            |
+| Web UI, `/me`                          | Your own queue limit, time zone and pause.                                             |
 
 ## Why the tools are safe
 
