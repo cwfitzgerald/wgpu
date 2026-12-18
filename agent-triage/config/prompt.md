@@ -96,10 +96,8 @@ repository defines it (read it in the `base` tree if you need it). Decide it fro
 read, not from the PR text. The threat model is web content that uses WebGPU in a browser built on
 wgpu. A problem is web content that escapes to the GPU or the host (undefined behavior, memory
 safety, a sandbox escape), that reads data of other origins or applications, or that uses resources
-until the system is hard to recover. A denial of service is not a security problem: a panic, a
-hang, a long compile time or high memory use that stops when the user closes the page. Undefined
-behavior that safe API can reach counts also in a native-only feature. reason: at most 160
-characters when true: the problem; empty when false.
+until the system is hard to recover. Undefined behavior that safe API can reach counts also in a
+native-only feature. reason: at most 160 characters when true: the problem; empty when false.
 
 related: issues and PRs that bear on this PR, at most 5. Only items that a tool returned or that
 `pr.closes`, `overlapping_prs` or `referenced` lists; the overseer drops other items. Shared files
