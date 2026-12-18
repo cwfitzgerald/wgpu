@@ -12,7 +12,7 @@ from starlette.testclient import TestClient
 
 import triage_assigner as assigner
 from triage_overseer import store
-from triage_overseer.config import Config, Repo, Reviewer, Tag, Web
+from triage_overseer.config import Config, PathLabel, Repo, Reviewer, Tag, Web
 from triage_web import app as web
 from triage_web import auth, views
 
@@ -80,7 +80,7 @@ def cfg(tmp_path) -> Config:
     ]
     return Config(
         root=tmp_path,
-        repos=[Repo(REPO, tags=tags)],
+        repos=[Repo(REPO, tags=tags, path_labels=[PathLabel("area: core", ["core/**"])])],
         readable=[REPO],
         defaults=dict(DEFAULTS),
         web=Web("https://triage.test", "client-id"),
@@ -166,7 +166,7 @@ def output(text: str = "", **over) -> dict:
     } | over
 
 
-def add_run(db, number, *, status="ok", out=None, text="", head="h", repo=REPO) -> int:
+def add_run(db, number, *, status="ok", out=None, text="", head="h", repo=REPO, labels=None) -> int:
     """Insert a run whose each text column holds `text`, and two attempts."""
     run_id = db.execute(
         "INSERT INTO run (repo, number, head_sha, base_sha, trigger, status, started_at,"
@@ -186,7 +186,7 @@ def add_run(db, number, *, status="ok", out=None, text="", head="h", repo=REPO) 
             json.dumps({"doc": f"{text}docver"}),
             json.dumps(out if out is not None else output(text)) if status == "ok" else None,
             json.dumps([f"{text}cut"]),
-            json.dumps({"by_model": [f"{text}label"], "new": []}),
+            json.dumps(labels or {"by_model": [f"{text}label"], "new": []}),
             f"{text}error" if status == "failed" else None,
         ),
     ).lastrowid
@@ -320,13 +320,27 @@ def test_public_pages_hold_no_model_text(client, github, db, cfg):
 
 def test_public_pr_is_an_allowlist(db, cfg):
     add_pr(db, 1)
-    add_run(db, 1, text=MARK)
+    # Path labels come from the config; a path label that is not in it, and model text, stay out.
+    labels = {
+        "by_path": ["area: core", "crash", f"{MARK}path"],
+        "by_model": ["crash", f"{MARK}label", "type: bug"],
+        "new": [],
+    }
+    add_run(db, 1, text=MARK, labels=labels)
     pr = db.execute("SELECT * FROM pr").fetchone()
     run = views.classification(db, REPO, 1)
     entry = views.weigh(db, cfg, pr, run, assigner.settings(db), store.now())
     view = views.public_pr(pr, run, entry, cfg)
     assert MARK not in json.dumps(view)
-    assert view["tags"] == ["crash"]
+    assert view["labels"] == [
+        {"label": "area: core", "origin": "path"},
+        {"label": "crash", "origin": "model"},
+    ]
+    cfg.repos[0].path_labels.append(PathLabel("crash", ["x/**"]))
+    view = views.public_pr(pr, run, entry, cfg)
+    assert view["labels"][1] == {"label": "crash", "origin": "both"}
+    assert {k for x in view["labels"] for k in x} == {"label", "origin"}
+    assert {x["origin"] for x in view["labels"]} <= {"path", "model", "both"}
     assert set(view) == {
         "repo",
         "number",
@@ -338,11 +352,39 @@ def test_public_pr_is_an_allowlist(db, cfg):
         "impact",
         "impact_source",
         "disagrees",
-        "tags",
+        "labels",
         "weight",
         "factors",
         "inputs",
     }
+
+
+def test_label_origins_on_the_maintainer_page(client, github, db):
+    human = [
+        {"name": "type: bug", "by": "x", "human": True},
+        {"name": "ci", "by": "b", "human": False},
+    ]
+    add_pr(db, 1, labels=human)
+    labels = {
+        "by_path": ["area: core"],
+        "by_model": ["crash", "type: bug"],
+        "skipped": ["type: bug"],
+        "virtual": [],
+        "new": ["area: core", "crash"],
+    }
+    add_run(db, 1, text=MARK, labels=labels)
+    public = client.get(f"/pr/{REPO}/1").text
+    assert '<span class="o">path</span><span class="l">area: core</span>' in public
+    assert '<span class="o">model</span><span class="l">crash</span>' in public
+    assert f"{MARK}tag" not in public and "type: bug" not in public
+    assert '<span class="o">human' not in public and '"l">ci<' not in public
+    log_in(client, github)
+    page = client.get(f"/pr/{REPO}/1").text
+    crash = '<span class="l">crash</span><span class="m">new</span></span>'
+    assert f'{crash} <span class="muted">{MARK}tag' in page
+    assert '<span class="l">type: bug</span><span class="m">skipped</span>' in page
+    assert '<span class="o">human</span><span class="l">type: bug</span>' in page
+    assert '<span class="o">not human</span><span class="l">ci</span>' in page
 
 
 def test_native_repository_pages(client, github, cfg, db):

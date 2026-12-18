@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import factor_tiles, json, run_link, empty %}
+{% from "macros.html.jinja" import factor_tiles, json, run_link, empty, chip, chips %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block main %}
 <p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
@@ -13,7 +13,7 @@
 <dl class="kv">
 <dt>Type</dt><dd>{{ pr.type }} (source: {{ pr.type_source }})</dd>
 <dt>Impact</dt><dd>{{ pr.impact }} (source: {{ pr.impact_source }})</dd>
-<dt>Tags</dt><dd>{{ pr.tags | join(", ") }}</dd>
+<dt>Labels</dt><dd>{% if pr.labels %}{{ chips(pr.labels) }}{% else %}<span class="muted">none</span>{% endif %}</dd>
 </dl>
 </div>
 {% if not (private and private.entry) %}
@@ -25,6 +25,32 @@
 {% endif %}
 
 {% if private %}
+<h2>Labels</h2>
+<div class="card">
+{% set rl = private.labels %}
+{% if rl %}
+<p class="muted">From {{ run_link(rl.run_id) }}.{% if rl.withheld %} <span class="badge bad">withheld</span> The run has an injection verdict: no model label goes on.{% endif %}</p>
+{% if rl.labels %}
+<ul class="labels">
+{% for x in rl.labels %}
+<li>{{ chip(x.label, x.origin, (["virtual"] if x.virtual else []) + (["skipped"] if x.skipped else []) + (["new"] if x.new else [])) }}{% if x.reason %} <span class="muted">{{ x.reason }}</span>{% endif %}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="muted">The run gave no label.</p>
+{% endif %}
+{% else %}
+<p class="muted">No ok run.</p>
+{% endif %}
+<h3>On GitHub</h3>
+{% if private.github_labels %}
+<p class="chips">{% for x in private.github_labels %}<span class="chip o-{{ 'human' if x.human else 'bot' }}"><span class="o">{{ "human" if x.human else "not human" }}</span><span class="l">{{ x.name }}</span></span>{% endfor %}</p>
+{% else %}
+<p class="muted">No label.</p>
+{% endif %}
+<p class="legend"><span><b>path</b>: a changed file matches a path label of the config.</span><span><b>model</b>: the model chose it, or its type or impact field selects it.</span><span><b>new</b>: the run would add it.</span><span><b>virtual</b>: never goes to GitHub.</span><span><b>skipped</b>: the PR has a label of the same field.</span></p>
+</div>
+
 <h2>Run state</h2>
 <div class="card">
 <dl class="kv">
