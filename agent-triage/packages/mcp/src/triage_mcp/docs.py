@@ -57,6 +57,7 @@ def grep(
     options.max_mem = PATTERN_MEMORY
     options.log_errors = False
     try:
+        # Check the pattern alone, so that it cannot close the group around it.
         re2.compile(pattern, options)
         # One search of each file, faster than one of each line. A match cannot cross a line
         # break, and `^` and `$` match at each line.
