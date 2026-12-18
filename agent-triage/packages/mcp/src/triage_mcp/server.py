@@ -242,7 +242,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
     @app.tool()
     def read_file(tree: str, path: str, start_line: int = 1, end_line: int | None = None) -> str:
-        """Read lines of a file of a tree. The input document lists the trees.
+        """Read lines of a file of a tree. The facts of the user message list the trees.
 
         At most 400 lines per call. Lines are numbered. A file over 4 MiB is an error.
         """
@@ -304,7 +304,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
     @app.tool()
     def read_doc(doc: str, file: str, start_line: int = 1, end_line: int | None = None) -> str:
-        """Read lines of a file of a doc. The input document lists the docs.
+        """Read lines of a file of a doc. The facts of the user message list the docs.
 
         At most 400 lines per call. Lines are numbered.
         """

@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS run (
   effort TEXT NOT NULL,
   prompt_sha TEXT,                 -- first 12 hex digits of the SHA-256 of system_prompt
   system_prompt TEXT,              -- exact text; NULL if the run failed before step 4
-  input TEXT,                      -- exact user message (JSON text)
+  input TEXT,                      -- exact user message: sections, see "Input"
   schema TEXT,                     -- exact --json-schema value
   trees TEXT,                      -- {"name": "commit"}
   docs TEXT,                       -- {"doc": "version"}

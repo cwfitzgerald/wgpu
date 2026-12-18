@@ -127,11 +127,6 @@ def _trace(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
-def message(doc: dict) -> str:
-    """Return the user message and `run.input` text: the JSON of `doc`, a lone surrogate as `?`."""
-    return store.json_text(doc)
-
-
 def run(
     db: sqlite3.Connection,
     cfg: Config,
@@ -329,7 +324,7 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, open_prs, state) -
     state["head_sha"] = pr["headRefOid"]
     system = system_prompt(cfg, repo)
     schema = output.schema(repo, cfg.readable)
-    text = message(doc)
+    text = document.message(doc)
     state["run_id"] = run_id = _insert(
         db,
         cfg,

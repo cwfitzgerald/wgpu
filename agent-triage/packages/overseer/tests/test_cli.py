@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from conftest import SLUG, add_pr, add_run, output_value
-from triage_overseer import cli, config, daemon, docs, facts, github, store, triage
+from conftest import SLUG, add_pr, add_run, make_repo, output_value, pr_node
+from triage_overseer import cli, config, daemon, docs, document, facts, github, store, triage
 
 
 @pytest.fixture
@@ -106,7 +106,8 @@ def test_triage(db, calls, monkeypatch, capsys):
 
 
 def test_dry_run_prints_the_exact_prompt_and_message(cfg, db, calls, monkeypatch, capsys):
-    doc = {"pr": {"title": "a\ud800 é"}}
+    diff = {"complete": True, "files": [], "omitted": [], "loc": {}}
+    doc = document.build(cfg, make_repo(), pr_node(), diff, {}, [], {}, {})
     monkeypatch.setattr(triage, "prepare", lambda cfg, client, slug, n, open_prs: {"doc": doc})
     monkeypatch.setattr(github, "viewer", lambda client: "eve")
     add_pr(db)
@@ -116,7 +117,7 @@ def test_dry_run_prints_the_exact_prompt_and_message(cfg, db, calls, monkeypatch
         cli.main(["triage", SLUG, "1", "--dry-run"])
     assert [r["status"] for r in store.runs(db, SLUG, 1)] == ["running"]
     system = triage.system_prompt(cfg, cfg.repo(SLUG))
-    expected = f"# System prompt\n\n{system}\n\n# User message\n\n{triage.message(doc)}\n"
+    expected = f"# System prompt\n\n{system}\n\n# User message\n\n{document.message(doc)}\n"
     assert capsys.readouterr().out == expected
 
 
