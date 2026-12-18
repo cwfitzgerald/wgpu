@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, empty, board, slot_legend, KIND with context %}
+{% from "macros.html.jinja" import pr_link, draw_link, status_badge, empty, board, slot_legend, KIND with context %}
 {% block title %}My queue{% endblock %}
 {% block main %}
 <h1>My queue</h1>
@@ -29,9 +29,9 @@
 {% for a in me.queue %}
 <tr>
 <td class="head title">{{ pr_link(a.repo, a.number, a.title) }}</td>
-<td data-label="State"><span class="badge{{ ' info' if a.state == 'active' else ' ok' }}">{{ a.state }}</span></td>
+<td data-label="State">{{ status_badge(a.state) }}</td>
 <td data-label="Kind">{{ KIND[a.kind][1] }}</td>
-<td data-label="Draw" class="nowrap">{% if a.draw_id %}<a href="/draws/{{ a.draw_id }}">draw {{ a.draw_id }}</a>{% endif %}</td>
+<td data-label="Draw">{% if a.draw_id %}{{ draw_link(a.draw_id) }}{% endif %}</td>
 <td data-label="Active since" class="nowrap">{{ a.active_since | when }}</td>
 <td data-label="Weight" class="num">{{ a.weight | num }}</td>
 </tr>
