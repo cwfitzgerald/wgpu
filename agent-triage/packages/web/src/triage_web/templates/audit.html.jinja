@@ -1,12 +1,30 @@
 {% extends "base.html.jinja" %}
+{% from "macros.html.jinja" import json, empty %}
 {% block title %}Audit{% endblock %}
 {% block main %}
 <h1>Audit</h1>
-<p>Newest first, at most 500 rows.</p>
-<table>
-<tr><th>Id</th><th>At</th><th>Actor</th><th>Kind</th><th>Subject</th><th>Old</th><th>New</th><th>Reason</th></tr>
+<p class="lead">Each change of a setting, a reviewer or an assignment. Newest first, at most 500 rows.</p>
+{% if rows %}
+<div class="scroll">
+<table class="cards">
+<thead><tr><th>Id</th><th>At</th><th>Actor</th><th>Kind</th><th>Subject</th><th>Old</th><th>New</th><th>Reason</th></tr></thead>
+<tbody>
 {% for a in rows %}
-<tr><td>{{ a.id }}</td><td>{{ a.at }}</td><td>{{ a.actor }}</td><td>{{ a.kind }}</td><td>{{ a.subject }}</td><td><pre>{{ a.old | pretty }}</pre></td><td><pre>{{ a.new | pretty }}</pre></td><td>{{ a.reason }}</td></tr>
+<tr>
+<td class="head">{{ a.id }}</td>
+<td data-label="At" class="nowrap">{{ a.at | when }}</td>
+<td data-label="Actor">{{ a.actor }}</td>
+<td data-label="Kind"><span class="badge">{{ a.kind }}</span></td>
+<td data-label="Subject">{{ a.subject }}</td>
+<td data-label="Old">{% if a.old %}{{ json(a.old) }}{% endif %}</td>
+<td data-label="New">{% if a.new %}{{ json(a.new) }}{% endif %}</td>
+<td data-label="Reason">{{ a.reason }}</td>
+</tr>
 {% endfor %}
+</tbody>
 </table>
+</div>
+{% else %}
+{% call empty() %}No audit row yet. The web process writes the first rows at start.{% endcall %}
+{% endif %}
 {% endblock %}

@@ -26,6 +26,7 @@ import uvicorn
 from markupsafe import Markup
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import Request
@@ -82,19 +83,42 @@ class Page:
     form: dict[str, str]
 
     def render(self, template: str, status: int = 200, **data) -> HTMLResponse:
-        state = self.request.app.state
-        html = state.templates.get_template(template).render(
-            login=self.login,
-            maintainer=self.maintainer,
-            csrf=self.request.session.get("csrf", ""),
-            dev_login=state.dev_login,
-            **data,
-        )
-        return HTMLResponse(html, status_code=status)
+        return render(self.request, template, status, self.login, self.maintainer, **data)
+
+    def error(self, status: int, message: str) -> HTMLResponse:
+        return error(self.request, status, message, self.login, self.maintainer)
+
+
+def render(
+    request: Request, template: str, status: int, login: str | None, maintainer: str | None, **data
+) -> HTMLResponse:
+    state = request.app.state
+    html = state.templates.get_template(template).render(
+        login=login,
+        maintainer=maintainer,
+        csrf=request.session.get("csrf", ""),
+        dev_login=state.dev_login,
+        path=request.url.path,
+        **data,
+    )
+    return HTMLResponse(html, status_code=status)
 
 
 def text(status: int, message: str) -> PlainTextResponse:
     return PlainTextResponse(message, status_code=status)
+
+
+def error(
+    request: Request,
+    status: int,
+    message: str,
+    login: str | None = None,
+    maintainer: str | None = None,
+) -> HTMLResponse:
+    """The error page. `message` is a fixed text, never data."""
+    return render(
+        request, "error.html.jinja", status, login, maintainer, code=status, message=message
+    )
 
 
 def plain(value):
@@ -123,7 +147,15 @@ def pretty(value) -> str:
 
 
 def number(value) -> str:
-    return "" if value is None else f"{value:.4g}"
+    return f"{value:.4g}" if isinstance(value, int | float) else ""
+
+
+def when(value) -> str:
+    """A time of the form of `store.ts` as `YYYY-MM-DD HH:MM`. Other text stays as it is."""
+    try:
+        return store.parse(value).strftime("%Y-%m-%d %H:%M")
+    except (TypeError, ValueError):
+        return "" if value is None else str(value)
 
 
 def templates() -> jinja2.Environment:
@@ -135,6 +167,7 @@ def templates() -> jinja2.Environment:
     )
     env.filters["pretty"] = pretty
     env.filters["num"] = number
+    env.filters["when"] = when
     env.globals["github_url"] = views.github_url
     env.globals["FACTORS"] = views.FACTORS
     return env
@@ -215,16 +248,17 @@ def guard(handler, who: str):
         else:
             allowed = maintainer is not None or state.public_limit.hit(ip)
         if not allowed:
-            return text(429, "Too many requests.")
+            return error(request, 429, "Too many requests.", login, maintainer)
         if who == MAINTAINER and maintainer is None:
-            return text(404, "Not found.")
+            return error(request, 404, "Not found.", login, maintainer)
         if any(isinstance(v, int) and v > MAX_ID for v in request.path_params.values()):
-            return text(404, "Not found.")
+            return error(request, 404, "Not found.", login, maintainer)
         form = {}
         if request.method == "POST":
             form = await read_form(request)
             if form is None or not auth.csrf_ok(request.session, form):
-                return text(403, "The form is not valid. Load the page again.")
+                message = "The form is not valid. Load the page again."
+                return error(request, 403, message, login, maintainer)
 
         def call() -> Response:
             db = store.connect(state.db_path)
@@ -250,7 +284,7 @@ def pr(page: Page) -> Response:
     p = page.request.path_params
     row = views.find_pr(page.db, f"{p['owner']}/{p['name']}", p["number"])
     if row is None:
-        return text(404, "Not found.")
+        return page.error(404, "Not found.")
     now = store.now()
     settings = assigner.settings(page.db)
     run = views.classification(page.db, row["repo"], row["number"])
@@ -265,7 +299,7 @@ def pr(page: Page) -> Response:
 def run(page: Page) -> Response:
     data = views.run_page(page.db, page.request.path_params["id"])
     if data is None:
-        return text(404, "Not found.")
+        return page.error(404, "Not found.")
     return page.render("run.html.jinja", **data)
 
 
@@ -350,7 +384,7 @@ def draws(page: Page) -> Response:
 def draw(page: Page) -> Response:
     data = views.draw_page(page.db, page.request.path_params["id"])
     if data is None:
-        return text(404, "Not found.")
+        return page.error(404, "Not found.")
     return page.render("draw.html.jinja", draw=data)
 
 
@@ -386,13 +420,19 @@ def callback(page: Page) -> Response:
             state.http,
         )
     except auth.LoginError as e:
-        return text(400, str(e))
+        return page.error(400, str(e))
     return RedirectResponse("/", status_code=303)
 
 
 def logout(page: Page) -> Response:
     page.request.session.clear()
     return RedirectResponse("/", status_code=303)
+
+
+async def http_error(request: Request, exc: HTTPException) -> Response:
+    """The error page of an unknown path or method. It shows no login."""
+    message = "Not found." if exc.status_code == 404 else "The request is not valid."
+    return error(request, exc.status_code, message)
 
 
 def redirect_uri(base_url: str) -> str:
@@ -484,7 +524,9 @@ def create_app(
         # Safari drops a `Secure` cookie over http, also on loopback.
         https_only=dev_login is None,
     )
-    app = Starlette(routes=routes, middleware=[session])
+    app = Starlette(
+        routes=routes, middleware=[session], exception_handlers={HTTPException: http_error}
+    )
     # A redirect to the path with or without a slash takes its host from the `Host` header.
     app.router.redirect_slashes = False
     web = cfg.web
