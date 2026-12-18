@@ -899,3 +899,13 @@ def test_priority_tiles(client, db, cfg):
     assert page.count('<div class="tile ') == 6 and "400 changed lines" in page
     assert '<rect class="fill down" width="50.0" height="10"/>' in page
     assert 'class="wmini"' in client.get("/").text
+
+
+def test_error_pages(client, github):
+    for r in [client.get("/nope"), client.put("/"), client.get("/queue")]:
+        assert r.headers["content-type"].startswith("text/html"), r.url
+        assert '<link rel="stylesheet" href="/static/style.css">' in r.text
+    assert "Not found." in client.get("/nope").text
+    log_in(client, github)
+    # A maintainer route that is not found shows the login of the session.
+    assert "alice" in client.get("/draws/9").text

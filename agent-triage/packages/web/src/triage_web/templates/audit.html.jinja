@@ -16,8 +16,8 @@
 <td data-label="Actor">{{ a.actor }}</td>
 <td data-label="Kind"><span class="badge">{{ a.kind }}</span></td>
 <td data-label="Subject">{{ a.subject }}</td>
-<td data-label="Old">{% if a.old %}{{ json(a.old) }}{% endif %}</td>
-<td data-label="New">{% if a.new %}{{ json(a.new) }}{% endif %}</td>
+<td data-label="Old" class="change">{% if a.old %}{{ json(a.old) }}{% endif %}</td>
+<td data-label="New" class="change">{% if a.new %}{{ json(a.new) }}{% endif %}</td>
 <td data-label="Reason">{{ a.reason }}</td>
 </tr>
 {% endfor %}
