@@ -1,5 +1,6 @@
 model = "claude-sonnet-5-5"
-effort = "medium"
+# At lower levels the model reads little code: a run ends after 0 to 8 tool calls.
+effort = "xhigh"
 # The repositories that the GitHub tools of the model can read.
 readable = ["gfx-rs/wgpu", "gfx-rs/wgpu-native"]
 poll_minutes = 10
