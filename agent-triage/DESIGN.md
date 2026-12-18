@@ -25,7 +25,7 @@ The folder `agent-triage/` of the wgpu repository is a uv workspace.
 | `config/guidance/*.md`    | Per-repository text in the system prompt.                                                                                                                                                                                                                                                                                                                                  |
 | `packages/mcp`            | `triage_mcp`: the MCP stdio server of the model's tools (`server.py`) and the reads that it needs: git object reads (`git.py`), `ReadClient` and the fixed GraphQL reads (`github.py`), doc store reads (`docs.py`). No `triage.sqlite`, no write, no fetch. Depends on no other package.                                                                                  |
 | `packages/overseer`       | `triage_overseer`: everything that talks to GitHub or to the model. Config, poll, PR facts, git fetch (`git.py`), doc store build, the user message, the `claude` process, output validation, the store of PRs and runs, the CLI and the daemon. Holds `add_labels`, the one GitHub write. Depends on `triage_mcp`, and on `triage_assigner`, which only the daemon loads. |
-| `packages/assigner`       | `triage_assigner`: priority, pool, draws and assignments. Database only: no network, no GitHub token, no model. Uses `triage_overseer.store` and the `Config` that the caller gives.                                                                                                                                                                                       |
+| `packages/assigner`       | `triage_assigner`: priority, pool, draws and assignments. Database only: no network, no GitHub token, no model. Uses `triage_overseer.store`, `triage_overseer.config.label_key` and the `Config` that the caller gives.                                                                                                                                                   |
 | `packages/web`            | `triage_web`: the web UI. Uses `triage_assigner`, `triage_overseer.store` and `triage_overseer.config`. No GitHub token, no model.                                                                                                                                                                                                                                         |
 | `packages/*/tests`        | Tests with fakes. No network, GitHub or model.                                                                                                                                                                                                                                                                                                                             |
 | `var/`                    | Not in git: `triage.sqlite`, `docs.sqlite`, `git/` (mirrors), `lock`.                                                                                                                                                                                                                                                                                                      |
@@ -196,8 +196,8 @@ parentheses.
 - Dev login trusts the machine: each local user and process gets maintainer access. A reverse proxy
   on the machine that sends none of the refused proxy headers and sets `Host` to a loopback name
   (the nginx default for `proxy_pass http://127.0.0.1:8000`) exposes it to remote users.
-- Not tested: whether the CLI expands an `@path` mention in the input. An absolute path does not
-  need the working directory.
+- Not tested: whether the CLI reads a file that PR text names as `@/abs/path`. The empty working
+  directory does not stop an absolute path.
 
 ## Processes
 
@@ -205,15 +205,15 @@ parentheses.
 `var/lock`; if another process holds it, the command exits. Then each sets each `running` run to
 `failed` with the error `interrupted`. `triage --dry-run` takes no lock and opens `triage.sqlite`
 read-only (SQLite `mode=ro`) for the overlapping PRs, so it can run beside the daemon; with no
-file, it has no overlapping PRs. It can fetch into the mirror. Without `--apply`,
-nothing writes to GitHub; each run stores the labels that it would add. `--apply` refuses a token
-whose login is in `[[reviewer]]`: the PR facts count the labels of a reviewer as human, so a write
-needs a bot account.
+file, it has no overlapping PRs. It can fetch into the mirror. Without `--apply`, nothing writes to
+GitHub; each run stores the labels that it would add. `--apply` refuses a token whose login is in
+`[[reviewer]]`: the PR facts count the labels of a reviewer as human, so a write needs a bot
+account.
 
 Ctrl-C stops `daemon`, `poll` and `triage` at once. The `claude` processes are in their own session,
 so SIGINT does not get to them: the overseer sets `claude.STOP`, and each run in flight stops its
 process group within a few seconds and leaves its row `running`, as does a run whose git fetch
-SIGINT stopped; the next start sets these rows to `interrupted`.
+SIGINT stopped; the next start sets these rows to `failed` with the error `interrupted`.
 
 | Command                                          | Function                                                                                                                                                                                                                           |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -306,8 +306,8 @@ less the failed runs with the error `interrupted` or `cli: `, plus the `retry` a
 this poll handed out and that have no row yet. If either count is at its limit, the poll makes no
 more runs (each later due run is `retry` or `head` too) and logs the counts. `first` runs have no
 budget and do not count. Their bound is one per PR: a failed first run makes the next run of the PR
-a `retry`. So the first poll makes one run for each open PR (about 150), and later polls one for
-each new PR. `triage` runs (`trigger = 'manual'`) have no budget and do not count.
+a `retry`. So the first poll makes one run for each open PR, and later polls one for each new
+PR. `triage` runs (`trigger = 'manual'`) have no budget and do not count.
 
 `triage_overseer.store.run_state(pr, runs, cfg, now)` gives the reason a PR has or has no run due.
 The web PR page shows it.
@@ -385,12 +385,12 @@ facts keeps (U+2028, U+2029, U+0085). Each part:
 - `docs`: the name and the description of each doc that the doc tools can read: the docs of the
   config that the store has.
 - `body`: the description with no HTML comments, at most 6,000 characters.
-- `conversation`: the last 100 comments and review bodies (2,000 characters each, 300 for a bot),
-  with no minimized comment and no empty `COMMENTED` review; the last 100 review threads, with up to
-  30 comments of each open thread (1,000 characters each) and one header for each resolved or
-  outdated thread. The path of a thread is cut at 300 characters. If its JSON text is over 30,000
-  characters, the oldest comments and reviews go first, then the oldest comments of open threads.
-  Each item has its author and `author_class`.
+- `conversation`: the last 100 comments and the last 100 reviews (2,000 characters each, 300 for a
+  bot), with no minimized comment and no empty `COMMENTED` review; the last 100 review threads,
+  with up to 30 comments of each open thread (1,000 characters each) and one header for each
+  resolved or outdated thread. The path of a thread is cut at 300 characters. If its JSON text is
+  over 30,000 characters, the oldest comments and reviews go first, then the oldest comments of
+  open threads. Each item has its author and `author_class`.
 - `diff`: `git diff BASE...HEAD` with the 3 lines of context of git, split into files and classed
   by `test_paths` and `generated_paths`. The model reads the code around a hunk with the tools.
   The patches of all files share a budget of 200,000 characters: source files first, then test,
@@ -444,10 +444,10 @@ The environment holds only `HOME`, `USER`, `LOGNAME`, `PATH`, `LANG`, `LC_ALL`, 
 | `pr_commits()`                                | At most 100 commits of the PR.                                                                                                                                                                                                                                          |
 | `ci_log(check)`                               | The last 300 lines of the last 64 KiB of the log of a GitHub Actions check of the head, with no timestamps or color codes, to 3 lines after the last `##[error]` line.                                                                                                  |
 | `search_github(query, kind)`                  | At most 10 issues or PRs of the readable repositories, each with a snippet of the text around the hits in its body and comments: one line, at most 300 characters, at most 2,000 in total. Not the PR under triage. With no results, a hint to search with fewer words. |
-| `get_issue_or_pr(repo, number)`               | One issue or PR: body, labels, the last 10 comments, and the files of a PR. The PR under triage is an error.                                                                                                                                                            |
+| `get_issue_or_pr(repo, number)`               | One issue or PR: the body (at most 4,000 characters), at most 20 labels, the last 10 comments (at most 1,000 characters each), and at most 100 files of a PR. The PR under triage is an error.                                                                          |
 
-Each line of a text result is cut at 300 characters; a JSON result has the caps of the table. The
-trees are:
+`read_file`, `grep`, `read_doc`, `search_docs`, `diff_file` and `ci_log` cut each line of their
+result at 300 characters. A JSON result has the caps of the table. The trees are:
 
 - `base`: the tip of the base branch at the fetch of step 2, and `head`: the PR head at the read
   of step 1.
@@ -462,10 +462,10 @@ Each tree name is unique: the config rejects a pin named `base`, `head` or the n
 line break, `^` and `$` match at each line, and `\A` and `\z` match at the start and the end of the
 file. `\C` is not allowed. RE2 has no back references or look-around; a pattern that needs more
 than 8 MiB of RE2 memory is an error. A search that runs over about 20 s stops with an error; the
-check runs between files. The tools read the store that exists when the model starts; the run has
-the versions of the store that exists when the input is built.
+check runs between files. `run.docs` holds the doc versions at step 3. If `triage-overseer docs`
+replaces the store before the model starts, the tools read the new store.
 
-An error, such as a missing file or a spent budget, goes to the model as the text of the tool
+An error, such as a missing file or the tool call limit, goes to the model as the text of the tool
 error. Each call is a line of the trace: the tool, the arguments, the size of the result, the
 issues and PRs that it returned, and an error.
 
@@ -619,14 +619,15 @@ Definitions:
   is not the login of the overseer's token (GraphQL `viewer`), or if there is no such event. If the
   viewer is in `[[reviewer]]`, its events count as human too.
 - Login comparisons ignore case everywhere.
-- Each text has a lone surrogate as `?`, so that SQLite can store it.
+- In each text, a lone surrogate becomes `?`, so that SQLite can store it.
 
 ## Storage
 
 One file, `var/triage.sqlite`. Times are UTC text, `YYYY-MM-DDTHH:MM:SSZ`. A JSON column holds the
-JSON text of its comment, with each lone surrogate as `?`. A `run`, `attempt`, `draw` or `audit` row
-does not change after it ends, and nothing deletes it. The one exception: `labels.applied` and
-`labels.missing` of an `ok` run change once, when step 2 of a poll adds its labels.
+JSON text in the form that its SQL comment shows, with each lone surrogate as `?`. A `run`,
+`attempt`, `draw` or `audit` row does not change after it ends, and nothing deletes it. The one
+exception: `labels.applied` and `labels.missing` of an `ok` run change once, when step 2 of a poll
+adds its labels.
 
 ### Overseer tables
 
@@ -768,7 +769,7 @@ CREATE TABLE IF NOT EXISTS audit (
 `triage_assigner.init` inserts each missing setting and each missing reviewer from
 `config/triage.toml`, with an `audit` row (actor `config`). It never overwrites a database value. A
 new reviewer row gets the `queue_limit` setting as its limit and the `timezone` of the config. It
-refuses a `[defaults]` value that `set_setting` refuses. A reviewer that is not in the config gets
+refuses a `[defaults]` value that `check_setting` refuses. A reviewer that is not in the config gets
 no draw, is not a co-reviewer and is not a maintainer; its row stays, and `sync` ends its
 assignments (`removed`).
 
@@ -1034,11 +1035,11 @@ bar and a small bar for each factor.
 Each reviewer shows its marks (paused, no write access, time zone), its last draw, its next
 scheduled draw, and its slots. The slots show each `active` assignment by kind (`draw`, `co`,
 `human`, or re-review), the free slots, and, after the limit mark, the `active` assignments over the
-limit. A
-re-review is an `active` assignment with an audit row from state `reviewed` to `active`: only sync
-rule 4 makes that change. `reviewed` assignments use no slot and show on a separate line. The next scheduled draw
-follows `scheduled_draws`: none if paused, due now if the local time is at or after `draw_hour` and
-the reviewer has no scheduled draw for the local date, else at `draw_hour` of today or tomorrow.
+limit. A re-review is an `active` assignment with an audit row from state `reviewed` to `active`:
+only sync rule 4 makes that change. `reviewed` assignments use no slot and show on a separate line.
+The next scheduled draw follows `scheduled_draws`: none if paused, due now if the local time is at
+or after `draw_hour` and the reviewer has no scheduled draw for the local date, else at `draw_hour`
+of today or tomorrow.
 
 The Jinja filter `when` makes each time: a `<time>` element with the UTC time in `datetime`. Its
 text is `YYYY-MM-DD HH:MM` and the zone abbreviation, in the time zone of the logged-in maintainer
@@ -1181,19 +1182,23 @@ impact = "native" # each PR is native; no `webgpu` field. Default: the model dec
 ```
 
 The config also refuses: a `max_concurrent_runs` that is not an integer from 1 to 8, an `impact`
-other than `native`, two reviewers with one login, an unknown
-time zone, a PDF URL that is not https, two docs with one name, and the label clashes of "Labels".
+other than `native`, a field of the repository that is not on exactly one tag, a tag with a field
+that the repository does not have, a pin named `base`, `head` or like another pin, two reviewers
+with one login, an unknown time zone, a doc that does not have exactly one source (`repo` with
+`ref`, or `pdfs`), a doc `repo` that is not `owner/name`, a PDF URL that is not https, two PDFs of
+a doc with the same file name, two docs with one name, a `[defaults]` that does not have exactly
+the keys of `config.SETTINGS`, a config with no `[web]`, and the label clashes of "Labels".
 
 The environment:
 
-| Variable                                           | Process  | Content                                                        |
-| -------------------------------------------------- | -------- | -------------------------------------------------------------- |
-| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of `add_labels`.                    |
-| `GH_READ_TOKEN`                                    | overseer | The token of the MCP server. Public read access only.          |
-| `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the OAuth App. Needed.                           |
-| `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, at least 32 characters. Needed. |
-| `TRIAGE_BASE_URL`                                  | web      | Replaces `web.base_url`, for example for a local web UI.       |
-| `TRIAGE_OAUTH_CLIENT_ID`                           | web      | Replaces `web.github_client_id`.                               |
+| Variable                                           | Process  | Content                                                                                                     |
+| -------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of `add_labels`.                                                                 |
+| `GH_READ_TOKEN`                                    | overseer | The token of the MCP server, with public read access only. Without it, the MCP server gets the write token. |
+| `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the OAuth App. Needed.                                                                        |
+| `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, at least 32 characters. Needed.                                              |
+| `TRIAGE_BASE_URL`                                  | web      | Replaces `web.base_url`, for example for a local web UI.                                                    |
+| `TRIAGE_OAUTH_CLIENT_ID`                           | web      | Replaces `web.github_client_id`.                                                                            |
 
 ## Tuning
 
