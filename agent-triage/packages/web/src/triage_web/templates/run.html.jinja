@@ -55,17 +55,17 @@
 <h3>Tool calls</h3>
 {% if a.tool_calls %}
 <div class="scroll">
-<table class="cards">
-<thead><tr><th>#</th><th>Tool</th><th>Arguments</th><th class="num">Characters</th><th>Items</th><th>Error</th></tr></thead>
-<tbody>
+<table class="cards" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">#</th><th role="columnheader">Tool</th><th role="columnheader">Arguments</th><th role="columnheader" class="num">Characters</th><th role="columnheader">Items</th><th role="columnheader">Error</th></tr></thead>
+<tbody role="rowgroup">
 {% for c in a.tool_calls %}
-<tr>
-<td class="head">{{ loop.index }}</td>
-<td data-label="Tool">{{ c.tool }}</td>
-<td data-label="Arguments">{{ json(c.args) }}</td>
-<td data-label="Characters" class="num">{{ c.chars }}</td>
-<td data-label="Items">{% if c.get("items") is not none %}{{ json(c.get("items")) }}{% endif %}</td>
-<td data-label="Error">{% if c.get("error") %}<pre class="inline">{{ c.get("error") }}</pre>{% endif %}</td>
+<tr role="row">
+<td role="cell" class="head">{{ loop.index }}</td>
+<td role="cell" data-label="Tool">{{ c.tool }}</td>
+<td role="cell" data-label="Arguments">{{ json(c.args) }}</td>
+<td role="cell" data-label="Characters" class="num">{{ c.chars }}</td>
+<td role="cell" data-label="Items">{% if c.get("items") is not none %}{{ json(c.get("items")) }}{% endif %}</td>
+<td role="cell" data-label="Error">{% if c.get("error") %}<pre class="inline">{{ c.get("error") }}</pre>{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody>

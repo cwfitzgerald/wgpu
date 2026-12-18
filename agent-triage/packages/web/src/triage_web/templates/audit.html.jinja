@@ -6,19 +6,19 @@
 <p class="lead">Each change of a setting, a reviewer or an assignment. Newest first, at most 500 rows.</p>
 {% if rows %}
 <div class="scroll">
-<table class="cards" data-filter="rows">
-<thead><tr><th>Id</th><th>At</th><th>Actor</th><th>Kind</th><th>Subject</th><th>Old</th><th>New</th><th>Reason</th></tr></thead>
-<tbody>
+<table class="cards" role="table" data-filter="rows">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Id</th><th role="columnheader">At</th><th role="columnheader">Actor</th><th role="columnheader">Kind</th><th role="columnheader">Subject</th><th role="columnheader">Old</th><th role="columnheader">New</th><th role="columnheader">Reason</th></tr></thead>
+<tbody role="rowgroup">
 {% for a in rows %}
-<tr>
-<td class="head">{{ a.id }}</td>
-<td data-label="At" class="nowrap">{{ a.at | when }}</td>
-<td data-label="Actor">{{ a.actor }}</td>
-<td data-label="Kind"><span class="badge">{{ a.kind }}</span></td>
-<td data-label="Subject">{{ a.subject }}</td>
-<td data-label="Old" class="change">{% if a.old %}{{ json(a.old) }}{% endif %}</td>
-<td data-label="New" class="change">{% if a.new %}{{ json(a.new) }}{% endif %}</td>
-<td data-label="Reason">{{ a.reason }}</td>
+<tr role="row">
+<td role="cell" class="head">{{ a.id }}</td>
+<td role="cell" data-label="At" class="nowrap">{{ a.at | when }}</td>
+<td role="cell" data-label="Actor">{{ a.actor }}</td>
+<td role="cell" data-label="Kind"><span class="badge">{{ a.kind }}</span></td>
+<td role="cell" data-label="Subject">{{ a.subject }}</td>
+<td role="cell" data-label="Old" class="change">{% if a.old %}{{ json(a.old) }}{% endif %}</td>
+<td role="cell" data-label="New" class="change">{% if a.new %}{{ json(a.new) }}{% endif %}</td>
+<td role="cell" data-label="Reason">{{ a.reason }}</td>
 </tr>
 {% endfor %}
 </tbody>

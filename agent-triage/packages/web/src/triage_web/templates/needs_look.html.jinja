@@ -6,15 +6,15 @@
 <p class="lead">Open PRs whose classification has an injection verdict, and open PRs whose runs failed too often on the current head. None of them is in the pool.</p>
 {% if items %}
 <div class="scroll">
-<table class="cards" data-filter="PRs">
-<thead><tr><th>PR</th><th>Kind</th><th>Run</th><th>Quote or error</th></tr></thead>
-<tbody>
+<table class="cards" role="table" data-filter="PRs">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Kind</th><th role="columnheader">Run</th><th role="columnheader">Quote or error</th></tr></thead>
+<tbody role="rowgroup">
 {% for i in items %}
-<tr>
-<td class="head title">{{ pr_link(i.repo, i.number, i.title) }}</td>
-<td data-label="Kind"><span class="badge{{ ' bad' if i.kind == 'injection' else ' warn' }}">{{ i.kind }}</span></td>
-<td data-label="Run">{{ run_link(i.run_id) }}</td>
-<td data-label="Quote or error"><pre class="inline">{{ i.text }}</pre></td>
+<tr role="row">
+<td role="cell" class="head title">{{ pr_link(i.repo, i.number, i.title) }}</td>
+<td role="cell" data-label="Kind"><span class="badge{{ ' bad' if i.kind == 'injection' else ' warn' }}">{{ i.kind }}</span></td>
+<td role="cell" data-label="Run">{{ run_link(i.run_id) }}</td>
+<td role="cell" data-label="Quote or error"><pre class="inline">{{ i.text }}</pre></td>
 </tr>
 {% endfor %}
 </tbody>

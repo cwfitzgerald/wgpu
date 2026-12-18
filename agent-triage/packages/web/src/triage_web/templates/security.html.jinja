@@ -6,14 +6,14 @@
 <p class="lead">Open PRs whose classification says that the PR fixes, reveals or creates a security problem. This is the model's judgment: a hint, not a review. Only maintainers see this page.</p>
 {% if items %}
 <div class="scroll">
-<table class="cards" data-filter="PRs">
-<thead><tr><th>PR</th><th>Run</th><th>Reason</th></tr></thead>
-<tbody>
+<table class="cards" role="table" data-filter="PRs">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Run</th><th role="columnheader">Reason</th></tr></thead>
+<tbody role="rowgroup">
 {% for i in items %}
-<tr>
-<td class="head title">{{ pr_link(i.repo, i.number, i.title) }}</td>
-<td data-label="Run">{{ run_link(i.run_id) }}</td>
-<td data-label="Reason"><pre class="inline">{{ i.reason }}</pre></td>
+<tr role="row">
+<td role="cell" class="head title">{{ pr_link(i.repo, i.number, i.title) }}</td>
+<td role="cell" data-label="Run">{{ run_link(i.run_id) }}</td>
+<td role="cell" data-label="Reason"><pre class="inline">{{ i.reason }}</pre></td>
 </tr>
 {% endfor %}
 </tbody>

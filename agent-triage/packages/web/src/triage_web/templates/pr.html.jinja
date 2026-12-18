@@ -75,21 +75,21 @@
 <h2>Assignments</h2>
 {% if private.assignments %}
 <div class="scroll">
-<table class="cards">
-<thead><tr><th>Id</th><th>Reviewer</th><th>Source</th><th>Draw</th><th>Partner</th><th>State</th><th>Created</th><th>Active since</th><th>Ended</th><th class="num">Weight</th></tr></thead>
-<tbody>
+<table class="cards" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Id</th><th role="columnheader">Reviewer</th><th role="columnheader">Source</th><th role="columnheader">Draw</th><th role="columnheader">Partner</th><th role="columnheader">State</th><th role="columnheader">Created</th><th role="columnheader">Active since</th><th role="columnheader">Ended</th><th role="columnheader" class="num">Weight</th></tr></thead>
+<tbody role="rowgroup">
 {% for a in private.assignments %}
-<tr>
-<td class="head">Assignment {{ a.id }}</td>
-<td data-label="Reviewer">{{ a.reviewer }}</td>
-<td data-label="Source">{{ a.source }}</td>
-<td data-label="Draw">{% if a.draw_id %}{{ draw_link(a.draw_id) }}{% endif %}</td>
-<td data-label="Partner">{{ a.partner_id }}</td>
-<td data-label="State">{{ status_badge(a.state) }}</td>
-<td data-label="Created" class="nowrap">{{ a.created_at | when }}</td>
-<td data-label="Active since" class="nowrap">{{ a.active_since | when }}</td>
-<td data-label="Ended">{% if a.ended_at %}{{ a.ended_at | when }} ({{ a.end_reason }}){% endif %}</td>
-<td data-label="Weight" class="num">{{ a.weight | num }}</td>
+<tr role="row">
+<td role="cell" class="head">Assignment {{ a.id }}</td>
+<td role="cell" data-label="Reviewer">{{ a.reviewer }}</td>
+<td role="cell" data-label="Source">{{ a.source }}</td>
+<td role="cell" data-label="Draw">{% if a.draw_id %}{{ draw_link(a.draw_id) }}{% endif %}</td>
+<td role="cell" data-label="Partner">{{ a.partner_id }}</td>
+<td role="cell" data-label="State">{{ status_badge(a.state) }}</td>
+<td role="cell" data-label="Created" class="nowrap">{{ a.created_at | when }}</td>
+<td role="cell" data-label="Active since" class="nowrap">{{ a.active_since | when }}</td>
+<td role="cell" data-label="Ended">{% if a.ended_at %}{{ a.ended_at | when }} ({{ a.end_reason }}){% endif %}</td>
+<td role="cell" data-label="Weight" class="num">{{ a.weight | num }}</td>
 </tr>
 {% endfor %}
 </tbody>
@@ -102,17 +102,17 @@
 <h2>Audit</h2>
 {% if private.audit %}
 <div class="scroll">
-<table class="cards">
-<thead><tr><th>At</th><th>Actor</th><th>Assignment</th><th>Old</th><th>New</th><th>Reason</th></tr></thead>
-<tbody>
+<table class="cards" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">At</th><th role="columnheader">Actor</th><th role="columnheader">Assignment</th><th role="columnheader">Old</th><th role="columnheader">New</th><th role="columnheader">Reason</th></tr></thead>
+<tbody role="rowgroup">
 {% for a in private.audit %}
-<tr>
-<td class="head nowrap">{{ a.at | when }}</td>
-<td data-label="Actor">{{ a.actor }}</td>
-<td data-label="Assignment">{{ a.subject }}</td>
-<td data-label="Old" class="change">{% if a.old %}{{ json(a.old) }}{% endif %}</td>
-<td data-label="New" class="change">{% if a.new %}{{ json(a.new) }}{% endif %}</td>
-<td data-label="Reason">{{ a.reason }}</td>
+<tr role="row">
+<td role="cell" class="head nowrap">{{ a.at | when }}</td>
+<td role="cell" data-label="Actor">{{ a.actor }}</td>
+<td role="cell" data-label="Assignment">{{ a.subject }}</td>
+<td role="cell" data-label="Old" class="change">{% if a.old %}{{ json(a.old) }}{% endif %}</td>
+<td role="cell" data-label="New" class="change">{% if a.new %}{{ json(a.new) }}{% endif %}</td>
+<td role="cell" data-label="Reason">{{ a.reason }}</td>
 </tr>
 {% endfor %}
 </tbody>

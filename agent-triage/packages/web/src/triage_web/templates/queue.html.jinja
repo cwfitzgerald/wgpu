@@ -23,17 +23,17 @@
 <div{% if not error %} data-live="assignments"{% endif %}>
 {% if me.queue %}
 <div class="scroll">
-<table class="cards">
-<thead><tr><th>PR</th><th>State</th><th>Kind</th><th>Draw</th><th>Active since</th><th class="num">Weight</th></tr></thead>
-<tbody>
+<table class="cards" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">State</th><th role="columnheader">Kind</th><th role="columnheader">Draw</th><th role="columnheader">Active since</th><th role="columnheader" class="num">Weight</th></tr></thead>
+<tbody role="rowgroup">
 {% for a in me.queue %}
-<tr>
-<td class="head title">{{ pr_link(a.repo, a.number, a.title) }}</td>
-<td data-label="State">{{ status_badge(a.state) }}</td>
-<td data-label="Kind">{{ KIND[a.kind][1] }}</td>
-<td data-label="Draw">{% if a.draw_id %}{{ draw_link(a.draw_id) }}{% endif %}</td>
-<td data-label="Active since" class="nowrap">{{ a.active_since | when }}</td>
-<td data-label="Weight" class="num">{{ a.weight | num }}</td>
+<tr role="row">
+<td role="cell" class="head title">{{ pr_link(a.repo, a.number, a.title) }}</td>
+<td role="cell" data-label="State">{{ status_badge(a.state) }}</td>
+<td role="cell" data-label="Kind">{{ KIND[a.kind][1] }}</td>
+<td role="cell" data-label="Draw">{% if a.draw_id %}{{ draw_link(a.draw_id) }}{% endif %}</td>
+<td role="cell" data-label="Active since" class="nowrap">{{ a.active_since | when }}</td>
+<td role="cell" data-label="Weight" class="num">{{ a.weight | num }}</td>
 </tr>
 {% endfor %}
 </tbody>
