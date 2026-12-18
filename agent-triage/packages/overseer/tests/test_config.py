@@ -35,15 +35,14 @@ def test_defaults_and_reviewers(tmp_path):
     assert cfg.max_concurrent_runs == 2
 
 
-@pytest.mark.parametrize("value", ["0", "9", "true", "1.5"])
+@pytest.mark.parametrize("value", ["0", "9", "true", "1.5", "1", "8"])
 def test_max_concurrent_runs_is_1_to_8(tmp_path, value):
-    with pytest.raises(SystemExit, match="max_concurrent_runs"):
-        load(tmp_path, f"max_concurrent_runs = {value}\n")
-
-
-@pytest.mark.parametrize("value", [1, 8])
-def test_max_concurrent_runs_takes_1_and_8(tmp_path, value):
-    assert load(tmp_path, f"max_concurrent_runs = {value}\n").max_concurrent_runs == value
+    text = f"max_concurrent_runs = {value}\n"
+    if value in ("1", "8"):
+        assert load(tmp_path, text).max_concurrent_runs == int(value)
+    else:
+        with pytest.raises(SystemExit, match="max_concurrent_runs"):
+            load(tmp_path, text)
 
 
 @pytest.mark.parametrize(
