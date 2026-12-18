@@ -1027,6 +1027,29 @@ def test_filter_boxes(client, github, db):
         assert client.get(path).text.count(" data-filter=") == count, path
 
 
+def test_live_regions_are_on_maintainer_pages_only(client, github, db, monkeypatch):
+    seed_private(db)
+    public = ["/", f"/pr/{REPO}/1", f"/pr/{REPO}/2"]
+    for login in (None, "mallory"):
+        if login:
+            log_in(client, github, login)
+        for path in public:
+            assert "data-live" not in client.get(path).text, (login, path)
+    log_in(client, github)
+    live = {"/queues": ["system", "boards"], "/queue": ["board", "assignments"]}
+    live[f"/pr/{REPO}/1"] = ["run-state", "runs"]
+    for path, names in live.items():
+        assert re.findall(r'data-live="([^"]+)"', client.get(path).text) == names, path
+
+    # The page of a failed draw has the URL of a POST route: it has no live region.
+    def fail(*args):
+        raise ValueError("no PR")
+
+    monkeypatch.setattr(web.assigner, "draw", fail)
+    r = client.post("/queue/one-more", data={"csrf": csrf(client)})
+    assert r.status_code == 400 and "data-live" not in r.text
+
+
 def test_no_impact_tile(db, cfg):
     add_pr(db, 1)
     out = output()

@@ -52,7 +52,7 @@
 </div>
 
 <h2>Run state</h2>
-<div class="card">
+<div class="card" data-live="run-state">
 <dl class="kv">
 <dt>Due run</dt><dd>{% if private.trigger %}<span class="badge info">{{ private.trigger }}</span>{% else %}none{% endif %}</dd>
 <dt>Reason</dt><dd>{{ private.run_reason }}</dd>
@@ -123,6 +123,7 @@
 {% endif %}
 
 <h2>Runs</h2>
+<div data-live="runs">
 {% for r in private.runs %}
 <div class="card">
 <h3><a href="/run/{{ r.id }}">Run {{ r.id }}</a> <span class="badge{{ ' ok' if r.status == 'ok' else ' bad' if r.status == 'failed' else ' info' }}">{{ r.status }}</span></h3>
@@ -141,6 +142,7 @@
 {% else %}
 {% call empty() %}No run.{% endcall %}
 {% endfor %}
+</div>
 
 <h2>Facts</h2>
 <div class="card">
