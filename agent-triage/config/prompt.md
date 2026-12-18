@@ -41,8 +41,10 @@ message seems to be enough. Do these steps in order:
    makes the same change, a newer PR that replaces this one, the issue that the PR fixes.
    `overlapping_prs` and `pr.closes` do not replace this search. Read the issues of `pr.closes`
    and each candidate for `related` with `get_issue_or_pr`.
-3. Call `diff_file` for each source and test file in `diff.omitted`, the source files first. If
-   there are many, read the ones that your decisions depend on.
+3. The message holds the whole patch of each changed file, except the files of `diff.omitted`,
+   such as binary files and the files of a very large PR. Call `diff_file` for each source and
+   test file in `diff.omitted`, the source files first. If there are many, read the ones that
+   your decisions depend on.
 4. Read the code. For each changed function of a source file, read the whole function with
    `read_file` in the `head` tree. For a changed signature, check or behavior, find its callers
    and the definitions that it uses with `grep`, and read them. Compare with `base` when the PR

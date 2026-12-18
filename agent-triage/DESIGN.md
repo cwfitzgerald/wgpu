@@ -382,11 +382,14 @@ facts keeps (U+2028, U+2029, U+0085). Each part:
   first, then the oldest comments of open threads. Each item has its author and `author_class`.
 - `diff`: `git diff BASE...HEAD` with the 3 lines of context of git, split into files and classed
   by `test_paths` and `generated_paths`. The model reads the code around a hunk with the tools.
-  Source files first, by path in each class. The patch of a file is added whole if the patch text
-  stays at most 60,000 characters; else the file goes to `omitted`, and later files that fit are
-  still added. Binary files, files over 4 MiB (git calls them binary) and files whose headers
-  do not parse also go to `omitted`. The document holds the first 50 entries of `omitted`, and
-  `omitted_count`. `complete` is true only if `omitted` is empty.
+  The patches of all files share a budget of 200,000 characters: source files first, then test,
+  then generated files, and in each class the smallest first. A file costs its patch and the JSON
+  of its path in the section header. The patch of a file is added whole if it stays in the
+  budget; else the file goes to `omitted`, and later files that fit are still added. Binary files,
+  files over 4 MiB (git calls them binary) and files whose headers do not parse also go to
+  `omitted`. `files` and `omitted` are by class, then by path. The document holds the first 50
+  entries of `omitted`, and `omitted_count`. `complete` is true only if `omitted` is empty: the
+  message holds the patch of each changed file.
 
 ## Model process
 

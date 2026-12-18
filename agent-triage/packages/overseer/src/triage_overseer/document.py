@@ -20,7 +20,7 @@ HUMAN_LIMIT = 2000
 BOT_LIMIT = 300
 OPEN_THREAD_LIMIT = 1000
 CONVERSATION_LIMIT = 30000
-DIFF_BUDGET = 60000
+DIFF_BUDGET = 200000
 # The entries of `diff.omitted` in the document. A count gives all.
 PATH_LIMIT = 50
 CHECK_LIMIT = 30
@@ -239,24 +239,28 @@ def split_diff(text: str) -> list[dict]:
 def build_diff(repo: Repo, git_dir: Path, base: str, head: str) -> dict:
     """Return the diff of the PR from the merge base, as whole files in `DIFF_BUDGET`.
 
-    Source files come first, then test and generated files. A file that does not fit, a binary
-    file and a file with headers that do not parse go to `omitted`. `changed` lists the path of
+    Source files get the budget first, then test and generated files; in each class the smallest
+    patch first, so that the most files fit. A file costs its patch and the JSON of its path in
+    the section header. A file that does not fit, a binary file and a file with headers that do
+    not parse go to `omitted`. Both lists are by class, then by path. `changed` lists the path of
     each file, and the old path of each renamed file.
     """
     files = split_diff(git.diff(git_dir, base, head))
     for f in files:
         f["class"] = file_class(repo, f["path"])
+        f["cost"] = len(f["patch"]) + len(json.dumps(f["path"]))
     files.sort(key=lambda f: (CLASS_ORDER[f["class"]], f["path"]))
-    kept, omitted, used = [], [], 0
+    used = 0
+    for f in sorted(files, key=lambda f: (CLASS_ORDER[f["class"]], f["cost"])):
+        f["fits"] = not f["why"] and used + f["cost"] <= DIFF_BUDGET
+        used += f["cost"] if f["fits"] else 0
+    kept, omitted = [], []
     for f in files:
         counts = {"path": f["path"], "class": f["class"], "add": f["add"], "del": f["del"]}
-        if f["why"]:
-            omitted.append(counts | {"why": f["why"]})
-        elif used + len(f["patch"]) <= DIFF_BUDGET:
-            used += len(f["patch"])
+        if f["fits"]:
             kept.append({"path": f["path"], "class": f["class"], "patch": f["patch"]})
         else:
-            omitted.append(counts | {"why": "budget"})
+            omitted.append(counts | {"why": f["why"] or "budget"})
     loc = {c: {"add": 0, "del": 0} for c in CLASS_ORDER}
     for f in files:
         loc[f["class"]]["add"] += f["add"]

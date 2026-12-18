@@ -66,12 +66,22 @@ def test_build_diff_order_budget_and_binary(work, monkeypatch):
     (work / "tests").mkdir()
     (work / "tests" / "t.rs").write_text("test\n")
     (work / "big.rs").write_text("x\n" * 400)
+    (work / "mid.rs").write_text("m\n" * 100)
     (work / "small.rs").write_text("y\n")
     (work / "a b.rs").write_text("z\n")
     (work / "Cargo.lock").write_text("lock\n")
     (work / "img.png").write_bytes(b"\0\1\2")
     head = commit(work, "pr")
-    monkeypatch.setattr(document, "DIFF_BUDGET", 600)
+    # The cost of a file: its patch and the JSON of its path.
+    size = {
+        f["path"]: len(f["patch"]) + len(json.dumps(f["path"]))
+        for f in document.split_diff(mcp_git.diff(work / ".git", base, head))
+    }
+    # In path order, `mid.rs` would fill the budget. Smallest first, the files of `rest` fit.
+    budget = size["a b.rs"] + size["mid.rs"]
+    rest = ["small.rs", "tests/t.rs", "Cargo.lock"]
+    assert sum(size[p] for p in rest) <= size["mid.rs"]
+    monkeypatch.setattr(document, "DIFF_BUDGET", budget)
     diff = document.build_diff(make_repo(), work / ".git", base, head)
     assert [(f["path"], f["class"]) for f in diff["files"]] == [
         ("a b.rs", "source"),
@@ -82,17 +92,28 @@ def test_build_diff_order_budget_and_binary(work, monkeypatch):
     assert diff["omitted"] == [
         {"path": "big.rs", "class": "source", "add": 400, "del": 0, "why": "budget"},
         {"path": "img.png", "class": "source", "add": 0, "del": 0, "why": "binary"},
+        {"path": "mid.rs", "class": "source", "add": 100, "del": 0, "why": "budget"},
     ]
     assert diff["complete"] is False
     # The counts include the omitted files.
     assert diff["loc"] == {
-        "source": {"add": 402, "del": 0},
+        "source": {"add": 502, "del": 0},
         "test": {"add": 1, "del": 0},
         "generated": {"add": 1, "del": 0},
     }
     assert sorted(diff["changed"]) == sorted(
-        ["a b.rs", "small.rs", "big.rs", "img.png", "tests/t.rs", "Cargo.lock"]
+        ["a b.rs", "small.rs", "big.rs", "mid.rs", "img.png", "tests/t.rs", "Cargo.lock"]
     )
+    # Each source file that fits comes before a smaller test or generated file.
+    monkeypatch.setattr(document, "DIFF_BUDGET", budget + size["small.rs"])
+    diff = document.build_diff(make_repo(), work / ".git", base, head)
+    assert [f["path"] for f in diff["files"]] == ["a b.rs", "mid.rs", "small.rs"]
+    assert [(f["path"], f["why"]) for f in diff["omitted"]] == [
+        ("big.rs", "budget"),
+        ("img.png", "binary"),
+        ("tests/t.rs", "budget"),
+        ("Cargo.lock", "budget"),
+    ]
 
 
 def test_build_diff_has_3_lines_of_context(work):
