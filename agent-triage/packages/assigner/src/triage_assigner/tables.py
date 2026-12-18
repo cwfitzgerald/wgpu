@@ -262,28 +262,34 @@ def set_reviewer(
     cfg,
     login: str,
     *,
-    queue_limit: int,
-    timezone: str,
-    paused: bool,
     actor: str,
+    queue_limit: int | None = None,
+    timezone: str | None = None,
+    paused: bool | None = None,
 ) -> None:
-    """Change the database row of a reviewer. Raises `ValueError` for a value that is not valid."""
+    """Change the fields of the database row of a reviewer that are not None.
+
+    The read, the change and the audit row are in one transaction, so two changes of different
+    fields at the same time both hold. Raises `ValueError` for a value that is not valid.
+    """
     if config_reviewer(cfg, login) is None:
         raise ValueError(f"{login} is not a reviewer of the config")
-    if not valid_limit(queue_limit):
+    if queue_limit is not None and not valid_limit(queue_limit):
         raise ValueError(LIMIT_ERROR)
-    if timezone not in zoneinfo.available_timezones():
+    if timezone is not None and timezone not in zoneinfo.available_timezones():
         raise ValueError(f"{timezone} is not an IANA time zone")
+    changes = {"queue_limit": queue_limit, "timezone": timezone, "paused": paused}
     with store.write(db):
         row = find_reviewer_row(db, login)
         old = {"queue_limit": row["queue_limit"], "timezone": row["timezone"]}
         old["paused"] = bool(row["paused"])
-        new = {"queue_limit": queue_limit, "timezone": timezone, "paused": bool(paused)}
+        new = old | {k: v for k, v in changes.items() if v is not None}
+        new["paused"] = bool(new["paused"])
         if old == new:
             return
         db.execute(
             "UPDATE reviewer SET queue_limit = ?, timezone = ?, paused = ? WHERE login = ?",
-            (queue_limit, timezone, int(paused), row["login"]),
+            (new["queue_limit"], new["timezone"], int(new["paused"]), row["login"]),
         )
         audit(db, _now(), actor, "reviewer", row["login"], old, new)
 

@@ -16,7 +16,6 @@ import os
 import re
 import secrets
 import sqlite3
-import threading
 import unicodedata
 import zoneinfo
 from dataclasses import dataclass
@@ -69,10 +68,6 @@ MAX_ID = 10**18 - 1
 HIDDEN = {"Cc", "Cf", "Co", "Cs", "Zl", "Zp"}
 # A setting value of the form: at most 9 digits before and after the point.
 NUMBER = re.compile(r"\d{1,9}(\.\d{1,9})?")
-
-# Serializes the saves of `/me`: each reads the `reviewer` row and then writes all of it. Only the
-# web process changes `reviewer` rows.
-ME_LOCK = threading.Lock()
 
 ALL = "all"
 MAINTAINER = "maintainer"
@@ -401,11 +396,11 @@ def queues(page: Page) -> Response:
 def me(page: Page, form: dict | None = None, errors: dict | None = None) -> Response:
     """The `/me` page. `form` and `errors` are the values and the field errors of a failed save."""
     data = assigner.reviewer(page.db, page.cfg, page.maintainer)
-    values = form or {
+    values = {
         "queue_limit": str(data["queue_limit"]),
         "timezone": data["timezone"],
         "paused": "1" if data["paused"] else "0",
-    }
+    } | (form or {})
     return page.render(
         "me.html.jinja",
         422 if errors else 200,
@@ -418,46 +413,31 @@ def me(page: Page, form: dict | None = None, errors: dict | None = None) -> Resp
     )
 
 
-def save_me(page: Page) -> tuple[dict, dict]:
-    """Save the fields of the `/me` form, and return the values and the field errors.
-
-    A field that is not in the form keeps its value, but for the form of the page a missing
-    `paused` is 0: an unchecked box sends nothing.
+def me_post(page: Page) -> Response:
+    """Save the fields of the form. A field that is not in the form keeps its value, but for the
+    form of the page a missing `paused` is 0: an unchecked box sends nothing.
     """
-    row = assigner.reviewer(page.db, page.cfg, page.maintainer)
-    form = {
-        "queue_limit": str(row["queue_limit"]),
-        "timezone": row["timezone"],
-        "paused": "1" if row["paused"] and wants_text(page) else "0",
-    }
-    form |= {k: v for k, v in page.form.items() if k in form}
+    form = {k: v for k, v in page.form.items() if k in ("queue_limit", "timezone", "paused")}
+    if not wants_text(page):
+        form.setdefault("paused", "0")
     errors = {}
     low, high = assigner.limit("queue_limit").low, assigner.limit("queue_limit").high
-    if not re.fullmatch(r"\d{1,9}", form["queue_limit"]) or int(form["queue_limit"]) > high:
+    value = form.get("queue_limit")
+    if value is not None and (not re.fullmatch(r"\d{1,9}", value) or int(value) > high):
         errors["queue_limit"] = f"queue_limit must be an integer from {low} to {high}"
-    if form["timezone"] not in zoneinfo.available_timezones():
+    if "timezone" in form and form["timezone"] not in zoneinfo.available_timezones():
         errors["timezone"] = f"{form['timezone']} is not an IANA time zone"
-    if form["paused"] not in ("0", "1"):
+    if form.get("paused", "0") not in ("0", "1"):
         errors["paused"] = "paused must be 0 or 1"
     if not errors:
+        convert = {"queue_limit": int, "timezone": str, "paused": lambda v: v == "1"}
+        changes = {k: convert[k](v) for k, v in form.items()}
         try:
             assigner.set_reviewer(
-                page.db,
-                page.cfg,
-                page.maintainer,
-                queue_limit=int(form["queue_limit"]),
-                timezone=form["timezone"],
-                paused=form["paused"] == "1",
-                actor=page.maintainer,
+                page.db, page.cfg, page.maintainer, actor=page.maintainer, **changes
             )
         except ValueError as e:
             errors["form"] = str(e)
-    return form, errors
-
-
-def me_post(page: Page) -> Response:
-    with ME_LOCK:
-        form, errors = save_me(page)
     if wants_text(page):
         return save_answer(errors)
     if errors:
