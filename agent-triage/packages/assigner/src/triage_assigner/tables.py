@@ -160,7 +160,7 @@ def check_setting(key: str, value) -> float:
     """The value of a setting as a number. Raises `ValueError` if it is not valid for `key`."""
     try:
         number = math.nan if isinstance(value, bool) else float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         number = math.nan
     if not math.isfinite(number):
         raise ValueError(f"{key} must be a finite number")

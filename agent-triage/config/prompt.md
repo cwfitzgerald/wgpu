@@ -88,8 +88,8 @@ The tools, and how to use them. Call each tool with the prefix `mcp__harness__`,
 - `pr_commits`, `show_commit`: the commits of the PR, and any commit of the repository, for the
   reason of code that the PR changes.
 
-After a tool error, correct the call. Repeat a call only after an error of GitHub itself, and only
-once.
+After a tool error, correct the call. Repeat a call only after a server error of GitHub, such as
+a timeout, and only once.
 
 ## Output
 
