@@ -1,7 +1,8 @@
 // The script of each page. Each page works without it; it adds:
 //
 // - `localTimes`: each `<time>` element in the time zone of the browser.
-// - `autosave`: each field of a settings form saves by itself, with a check mark or the error.
+// - `showPage`: the nav scrolls to the item of the page.
+// - `autosave`: each field of a settings form saves by itself, with its state or the error.
 // - `filter`: a filter box before each `[data-filter]` table or select.
 // - `live`: each `[data-live]` region is fetched again every `LIVE_EVERY` ms.
 //
@@ -24,6 +25,7 @@ const TIME = new Intl.DateTimeFormat("en-US", {
 });
 
 localTimes(document);
+showPage();
 live();
 autosave(document.querySelector("form.settings"));
 document.querySelectorAll("[data-filter]").forEach(filter);
@@ -38,9 +40,20 @@ function localTimes(root) {
   }
 }
 
+/** Scrolls the nav, a row that scrolls on a phone, so that the item of the page is in the middle. */
+function showPage() {
+  const nav = document.querySelector("nav");
+  const item = nav?.querySelector("[aria-current]");
+  if (!item) return;
+  const left = item.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+  nav.scrollLeft += left - (nav.clientWidth - item.offsetWidth) / 2;
+}
+
 /**
  * Adds a box before `target`, a table or a select, that hides each row or option whose text does
  * not hold the text of the box, and shows the count of the rows shown. `data-filter` names the rows.
+ * A table with no row shown gets one row that says so, and keeps the widths of its columns. A select
+ * selects its first option shown; the select gets a `change` event when the box loses the focus.
  */
 function filter(target) {
   const select = target.tagName === "SELECT";
@@ -56,35 +69,57 @@ function filter(target) {
   count.setAttribute("aria-live", "polite");
   box.append(input, count);
   (target.closest(".scroll") || target).before(box);
+  let none = null;
+  const heads = select ? [] : [...target.tHead.rows[0].cells];
+  if (!select) {
+    none = target.tBodies[0].insertRow(0);
+    none.setAttribute("role", "row");
+    const cell = none.insertCell();
+    cell.setAttribute("role", "cell");
+    cell.className = "head muted";
+    cell.colSpan = heads.length;
+    none.hidden = true;
+  }
   const update = () => {
     const text = input.value.trim().toLowerCase();
-    let shown = 0;
-    for (const item of items) {
-      item.hidden = !item.textContent.toLowerCase().includes(text);
-      if (!item.hidden) shown++;
+    const match = items.map((item) => item.textContent.toLowerCase().includes(text));
+    const shown = match.filter(Boolean).length;
+    if (none) {
+      // Measure the columns before the rows go.
+      if (shown > 0) {
+        for (const th of heads) th.style.minWidth = "";
+      } else if (none.hidden) {
+        for (const th of heads) th.style.minWidth = `${th.offsetWidth}px`;
+      }
+      none.hidden = shown > 0;
+      none.cells[0].textContent = `Nothing matches "${input.value.trim()}".`;
     }
+    items.forEach((item, i) => (item.hidden = !match[i]));
     if (select) {
       for (const group of target.querySelectorAll("optgroup")) {
         group.hidden = ![...group.children].some((option) => !option.hidden);
       }
+      const first = items.find((option) => !option.hidden);
+      if (first && target.selectedOptions[0]?.hidden) target.value = first.value;
     }
     count.textContent = `${shown} of ${items.length} shown`;
   };
   input.addEventListener("input", update);
+  if (select) input.addEventListener("change", () => target.dispatchEvent(new Event("change")));
   update();
 }
 
 /**
  * Fetches the page again every `LIVE_EVERY` ms while the tab is visible, and puts each
- * `[data-live]` region of the new page in place of the region of the same name. A mark after the
+ * `[data-live]` region of the new page in place of the region of the same name. A line after the
  * `<h1>` shows the time of the last update. An error, or a new page that lacks a region (for
  * example a PR page after the session ended), stops the updates and the mark says "not live".
  */
 function live() {
   if (!document.querySelector("[data-live]")) return;
-  const mark = document.createElement("span");
+  const mark = document.createElement("p");
   mark.className = "live";
-  document.querySelector("h1")?.append(" ", mark);
+  document.querySelector("h1")?.after(mark);
   const stamp = () => (mark.textContent = `updated ${new Date().toTimeString().slice(0, 8)}`);
   let timer = 0;
   let busy = false;
@@ -155,10 +190,14 @@ function inUse(region) {
   );
 }
 
-/** Makes each field of `form` save by itself. The Save button is hidden. */
+/** Makes each field of `form` save by itself. The Save button is hidden; a line says why. */
 function autosave(form) {
   if (!form) return;
   form.classList.add("autosave");
+  const note = document.createElement("p");
+  note.className = "muted";
+  note.textContent = "Changes save automatically.";
+  form.before(note);
   // Enter on a checkbox must not post the whole form.
   form.addEventListener("submit", (event) => event.preventDefault());
   for (const field of form.querySelectorAll("[name]:not([type=hidden])")) {
@@ -174,11 +213,10 @@ function read(field) {
 /** Saves `field` of `form` on Enter, on change, or `DELAY` ms after the last key. */
 function watch(form, field) {
   const row = field.closest(".field");
+  // The state of the last save: "Saving…", then "Saved", which fades; empty after an error.
   const mark = document.createElement("span");
   mark.className = "mark";
   mark.setAttribute("role", "status");
-  mark.title = "Saved";
-  mark.setAttribute("aria-label", "Saved");
   field.parentElement.append(mark);
   // The last value sent. A value that the server refused waits for an edit; after a failure of
   // the network or the session, the same value can be sent again.
@@ -197,6 +235,8 @@ function watch(form, field) {
     if (value === sent) return;
     busy = true;
     sent = value;
+    mark.classList.remove("saved");
+    mark.textContent = "Saving…";
     const body = new URLSearchParams({ csrf: form.elements.csrf.value, [field.name]: value });
     let error = "";
     try {
@@ -233,6 +273,7 @@ function watch(form, field) {
       if (!message) {
         message = document.createElement("p");
         message.className = "field-error";
+        message.setAttribute("role", "alert");
         message.id = id;
         row.append(message);
       }
@@ -245,7 +286,7 @@ function watch(form, field) {
     message?.remove();
     field.removeAttribute("aria-invalid");
     field.removeAttribute("aria-describedby");
-    mark.textContent = "✓";
+    mark.textContent = "Saved";
     // Read the layout so that the animation starts again.
     void mark.offsetWidth;
     mark.classList.add("saved");

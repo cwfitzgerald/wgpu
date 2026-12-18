@@ -220,6 +220,17 @@ nav a {
   color: var(--muted);
   font-size: 0.92rem;
   white-space: nowrap;
+  text-align: center;
+}
+
+/* A hidden bold copy of the name holds the width of the bold item of the page. */
+nav a::after {
+  content: attr(data-text);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
 }
 
 nav a:hover {
@@ -261,8 +272,10 @@ nav a[aria-current="page"] {
     flex-basis: 100%;
     flex-wrap: nowrap;
     overflow-x: auto;
-    padding: 0.25rem 0 0.5rem;
+    padding: 0.25rem 2rem 0.5rem 0;
     scrollbar-width: thin;
+    /* The right edge fades: more items are there. */
+    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
   }
 
   .wrap {
@@ -658,8 +671,7 @@ form.settings fieldset > .muted {
 
 .field {
   display: grid;
-  grid-template-columns: 14rem 9rem minmax(0, 1fr);
-  /* The column gap holds the saved mark right of a number field. */
+  grid-template-columns: 14rem max-content minmax(0, 1fr);
   gap: 0.25rem 1.5rem;
   align-items: baseline;
   padding: 0.5rem 0;
@@ -693,18 +705,25 @@ form.settings fieldset > .muted {
 }
 
 .field .control {
-  position: relative;
-  justify-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
 }
 
 .field .wide {
   grid-column: 2 / 4;
-  justify-self: stretch;
-  max-width: 20rem;
+  max-width: 25rem;
 }
 
 .field select {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+}
+
+.wide .filter {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .field .help {
@@ -750,32 +769,18 @@ form.settings fieldset > .muted {
   box-shadow: 0 0 0 1px var(--bad);
 }
 
-/* The saved mark of `app.js`: right of a number field, in a select, after a checkbox label. */
+/* The save state of `app.js` after each field, in a fixed width so that nothing moves. */
 
 .autosave .actions {
   display: none;
 }
 
 .mark {
+  width: 4rem;
   color: var(--ok);
-  font-weight: 700;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.control .mark {
-  position: absolute;
-  top: 50%;
-  left: calc(100% + 0.3rem);
-  transform: translateY(-50%);
-}
-
-.wide .mark {
-  top: auto;
-  bottom: 0.55rem;
-  left: auto;
-  right: 2rem;
-  transform: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .mark.saved {
@@ -798,13 +803,12 @@ form.settings fieldset > .muted {
   }
 }
 
-/* The live mark of `app.js` after the heading of a page with live regions. */
+/* The live line of `app.js` after the heading of a page with live regions. */
 
 .live {
+  margin: 0 0 0.75rem;
   font-size: 0.8rem;
-  font-weight: 400;
   color: var(--muted);
-  white-space: nowrap;
 }
 
 .live.off {
@@ -829,7 +833,8 @@ form.settings fieldset > .muted {
 
 @media (max-width: 720px) {
   .field {
-    grid-template-columns: minmax(0, 1fr) 8rem;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    column-gap: 0.75rem;
   }
 
   .field input[type="number"] {
@@ -845,16 +850,6 @@ form.settings fieldset > .muted {
 
   .field .wide {
     max-width: none;
-  }
-
-  /* The number field is in the last column: the mark goes left of it. */
-  .control .mark {
-    left: auto;
-    right: calc(100% + 0.3rem);
-  }
-
-  .wide .mark {
-    right: 2rem;
   }
 }
 

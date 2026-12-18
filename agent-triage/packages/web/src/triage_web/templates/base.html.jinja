@@ -13,7 +13,7 @@
 <p class="dev">Dev login as {{ dev_login }}. No authentication. Loopback only.</p>
 {% endif %}
 {% macro item(href, name) -%}
-<a href="{{ href }}"{% if path == href %} aria-current="page"{% endif %}>{{ name }}</a>
+<a href="{{ href }}" data-text="{{ name }}"{% if path == href %} aria-current="page"{% endif %}>{{ name }}</a>
 {%- endmacro %}
 <header class="top">
 <div class="bar">
