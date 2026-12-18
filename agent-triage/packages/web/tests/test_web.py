@@ -921,6 +921,7 @@ def test_queue_slots(client, github, db):
         ("rereview", " over"),
     ]
     assert 'class="limit"' in alice and 'class="slot free"' not in alice
+    assert f'aria-label="re-review, over the limit: {REPO}#5 PR 5"' in alice
     assert "Reviewed, no slot:" in alice and "#6" in alice
     assert bob.count('class="slot free"') == 3 and "#7" in bob and 'class="limit"' not in bob
     assert "no write access" in dan and "no write access" not in alice

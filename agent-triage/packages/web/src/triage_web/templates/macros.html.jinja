@@ -105,7 +105,8 @@ read `errors` of the page. #}
 {% set KIND = {"draw": ("D", "draw"), "co": ("C", "co-review"), "human": ("H", "human"), "rereview": ("R", "re-review")} %}
 
 {% macro slot(a, extra="") -%}
-<a class="slot k-{{ a.kind }}{{ extra }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ KIND[a.kind][1] }}: {{ a.repo }}#{{ a.number }} {{ a.title }}"><span class="k">{{ KIND[a.kind][0] }}</span><span class="n">{{ a.number }}</span></a>
+{% set name %}{{ KIND[a.kind][1] }}{{ ", over the limit" if extra }}: {{ a.repo }}#{{ a.number }} {{ a.title }}{% endset -%}
+<a class="slot k-{{ a.kind }}{{ extra }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ name }}" aria-label="{{ name }}"><span class="k">{{ KIND[a.kind][0] }}</span><span class="n">{{ a.number }}</span></a>
 {%- endmacro %}
 
 {% macro slot_legend() %}
