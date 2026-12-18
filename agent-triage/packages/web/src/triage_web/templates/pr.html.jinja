@@ -11,8 +11,8 @@
 <h2>Classification</h2>
 <div class="card">
 <dl class="kv">
-<dt>Type</dt><dd>{{ pr.type }} (source: {{ pr.type_source }})</dd>
-<dt>Impact</dt><dd>{{ pr.impact }} (source: {{ pr.impact_source }})</dd>
+<dt>Type</dt><dd>{{ pr.type }} <span class="muted">({{ pr.type_source }})</span></dd>
+<dt>Impact</dt><dd>{{ pr.impact }} <span class="muted">({{ pr.impact_source }})</span></dd>
 <dt>Labels</dt><dd>{% if pr.labels %}{{ chips(pr.labels) }}{% else %}<span class="muted">none</span>{% endif %}</dd>
 </dl>
 </div>
