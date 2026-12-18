@@ -121,3 +121,46 @@ def test_refuses_label_clashes(tmp_path, text, match):
     tags = FIELD_TAGS.replace('field = "webgpu.true"', 'field = "webgpu.true"\nvirtual = true')
     with pytest.raises(SystemExit, match=match):
         load(tmp_path, REPO + tags + text)
+
+
+@pytest.mark.parametrize("name", ["base", "head", "other"])
+def test_tree_names_are_unique(tmp_path, name):
+    path = write_config(
+        tmp_path,
+        f"""
+[[repo]]
+slug = "o/r"
+{FIELD_TAGS}
+[[repo.pin]]
+name = "other"
+slug = "o/p"
+package = "p"
+tag = "v{{version}}"
+[[repo.pin]]
+name = "{name}"
+slug = "o/p"
+package = "p"
+tag = "v{{version}}"
+""",
+    )
+    with pytest.raises(SystemExit, match="a pin is named"):
+        config.load(path)
+
+
+@pytest.mark.parametrize(
+    "doc",
+    [
+        'repo = "o/r"',
+        'pdfs = ["p"]\nrepo = "o/r"\nref = "main"',
+        'repo = "o/r/x"\nref = "main"',
+        "pdfs = []",
+        'pdfs = ["p"]\nref = "main"',
+        'pdfs = ["http://a.example/s.pdf"]',
+        'pdfs = ["https://a.example/s.pdf", "https://b.example/s.pdf"]',
+        'pdfs = ["https://a.example/"]',
+    ],
+)
+def test_a_doc_needs_repo_and_ref_or_pdfs(tmp_path, doc):
+    path = write_config(tmp_path, f'[[doc]]\nname = "d"\ndescription = "D"\n{doc}\n')
+    with pytest.raises(SystemExit, match="doc d|same name"):
+        config.load(path)
