@@ -98,25 +98,6 @@ a mutation; the token of the server should be a read-only token. The server has 
 `triage.sqlite`, no write and no shell. `triage_mcp` imports nothing from the other packages. Each
 call is a line of the trace, which the run stores.
 
-Not in the table:
-
-- The model cannot choose the host or URL of a request. Doc URLs come from the config, and only
-  `triage-overseer docs` fetches them. The model never makes the overseer download or parse
-  anything. A PDF URL must be a source that the operator trusts: pdfplumber parses it in the
-  overseer process.
-- A pin comes from `Cargo.lock` of the base branch, not of the PR head, so only a user with push
-  access to the upstream repository can change it. Its source must be crates.io or the git
-  repository of the pin, and its version or commit id must match a strict pattern.
-- `ci_log` reads only the jobs of the checks that the overseer read for the PR head, by check name.
-  GitHub answers with a redirect to a signed URL on another host; that request gets no token and
-  follows no redirect.
-- The doc tools read the doc store, where a file name is a key and never a path on disk. Search
-  patterns are RE2, so a search takes time linear in the size of the text.
-- git gets only the locale, `PATH`, `TMPDIR`, the proxy and CA variables (`git.ENV`) and its own
-  `GIT_*` settings: no `HOME`, so no credential helper or user config.
-- `show_commit` is the one tool that names a commit: a hex id in the mirror of the PR, so public
-  history only.
-
 ## Safety moats
 
 Each row has a test. When two packages have a test file of the same name, the package is in
@@ -149,6 +130,25 @@ parentheses.
 | Each POST needs the CSRF token of the session                                                                                                                                                                                                                                                                                                                                                                                              | `triage_web.app`                                               | `test_web::test_post_without_csrf_fails`                                                                                                                                                                                                                                                                                |
 | Dev login: only the `--dev-login` flag turns it on; each request needs a loopback peer, a loopback `Host` and no proxy header; uvicorn trusts no proxy header                                                                                                                                                                                                                                                                              | `triage_web.app.guard`, `main`                                 | (web) `test_moats::test_dev_login_is_loopback_only`, (web) `test_moats::test_no_variable_turns_dev_login_on`                                                                                                                                                                                                            |
 | Draws are replayable: the seed, the pool with each weight, and the free slots are stored; `replay(draw)` gives the stored picks                                                                                                                                                                                                                                                                                                            | `triage_assigner.draw`                                         | `test_draw::test_replay_gives_the_same_picks`                                                                                                                                                                                                                                                                           |
+
+### Not in the table
+
+- The model cannot choose the host or URL of a request. Doc URLs come from the config, and only
+  `triage-overseer docs` fetches them. The model never makes the overseer download or parse
+  anything. A PDF URL must be a source that the operator trusts: pdfplumber parses it in the
+  overseer process.
+- A pin comes from `Cargo.lock` of the base branch, not of the PR head, so only a user with push
+  access to the upstream repository can change it. Its source must be crates.io or the git
+  repository of the pin, and its version or commit id must match a strict pattern.
+- `ci_log` reads only the jobs of the checks that the overseer read for the PR head, by check name.
+  GitHub answers with a redirect to a signed URL on another host; that request gets no token and
+  follows no redirect.
+- The doc tools read the doc store, where a file name is a key and never a path on disk. Search
+  patterns are RE2, so a search takes time linear in the size of the text.
+- git gets only the locale, `PATH`, `TMPDIR`, the proxy and CA variables (`git.ENV`) and its own
+  `GIT_*` settings: no `HOME`, so no credential helper or user config.
+- `show_commit` is the one tool that names a commit: a hex id in the mirror of the PR, so public
+  history only.
 
 ### Known gaps
 
