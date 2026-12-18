@@ -25,7 +25,7 @@
 </optgroup>
 {% endfor %}
 </select></span>
-<p class="help">The scheduled draw comes at <code>draw_hour</code> in this time zone.</p>
+<p class="help">The scheduled draw comes each day at {{ "%02d:00" | format(hour) }} in this time zone.</p>
 {{ field_error("timezone") }}
 </div>
 <div class="field check{% if errors.paused %} invalid{% endif %}">

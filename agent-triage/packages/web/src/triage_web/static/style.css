@@ -673,6 +673,16 @@ form.settings fieldset > .muted {
 .field label {
   font-weight: 600;
   min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.field .key {
+  display: block;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 

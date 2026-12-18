@@ -408,6 +408,7 @@ def me(page: Page, form: dict | None = None, errors: dict | None = None) -> Resp
         errors=errors or {},
         saved="saved" in page.request.query_params,
         limit=assigner.limit("queue_limit"),
+        hour=int(assigner.settings(page.db)["draw_hour"]),
         timezones=views.timezones(),
     )
 
@@ -438,6 +439,7 @@ def me_post(page: Page) -> Response:
             )
         except ValueError as e:
             errors["form"] = str(e)
+    errors = views.field_errors(errors)
     if wants_text(page):
         return save_answer(errors)
     if errors:
@@ -487,6 +489,7 @@ def settings_post(page: Page) -> Response:
             changed = assigner.set_settings(page.db, form, page.maintainer)
         except ValueError as e:
             errors["form"] = str(e)
+    errors = views.field_errors(errors)
     if wants_text(page):
         return save_answer(errors)
     if errors:
@@ -499,7 +502,8 @@ def audit(page: Page) -> Response:
 
 
 def draws(page: Page) -> Response:
-    return page.render("draws.html.jinja", draws=views.draws(page.db))
+    hour = int(assigner.settings(page.db)["draw_hour"])
+    return page.render("draws.html.jinja", draws=views.draws(page.db), hour=hour)
 
 
 def draw(page: Page) -> Response:
