@@ -175,12 +175,7 @@ def _insert(db, cfg, slug, number, trigger, state, values: dict) -> int:
         "model": cfg.model,
         "effort": cfg.effort,
     } | values
-    with store.write(db):
-        cursor = db.execute(
-            f"INSERT INTO run ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
-            list(row.values()),
-        )
-    return cursor.lastrowid
+    return store.insert(db, "run", row)
 
 
 def _finish(db, run_id: int, values: dict) -> None:
@@ -196,11 +191,7 @@ def _finish(db, run_id: int, values: dict) -> None:
 
 def _attempt(db, run_id: int, n: int, trace: list[dict], **values) -> None:
     row = {"run_id": run_id, "n": n, "tool_calls": store.json_text(trace), "notes": "[]"} | values
-    with store.write(db):
-        db.execute(
-            f"INSERT INTO attempt ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
-            list(row.values()),
-        )
+    store.insert(db, "attempt", row)
 
 
 def pins(cfg: Config, repo: Repo, git_dir: Path, base: str) -> dict[str, tuple[Tree, str]]:
