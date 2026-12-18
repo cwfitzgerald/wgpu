@@ -50,11 +50,11 @@ def _env(git_dir: Path) -> dict[str, str]:
 def diff(git_dir: Path, base: str, head: str, path: str | None = None) -> str:
     """Return `git diff base...head` with `DIFF_ARGS`.
 
-    With no `path`, each hunk holds its whole function. With `path`, only that file, with 10
-    lines of context.
+    With no `path`, all files, with the 3 lines of context of git. With `path`, only that file,
+    with 10 lines of context.
     """
     if path is None:
-        args = ["--function-context", f"{base}...{head}"]
+        args = [f"{base}...{head}"]
     else:
         args = ["-U10", f"{base}...{head}", "--", f":(literal){path}"]
     return run(git_dir, "diff", *DIFF_ARGS, *args).stdout.decode(errors="replace")

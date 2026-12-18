@@ -95,6 +95,19 @@ def test_build_diff_order_budget_and_binary(work, monkeypatch):
     )
 
 
+def test_build_diff_has_3_lines_of_context(work):
+    body = "".join(f"    let x{n} = {n};\n" for n in range(20))
+    (work / "a.rs").write_text(f"fn f() {{\n{body}}}\n")
+    base = commit(work, "base")
+    (work / "a.rs").write_text(f"fn f() {{\n{body.replace('x10 = 10', 'x10 = 0')}}}\n")
+    head = commit(work, "head")
+    [f] = document.build_diff(make_repo(), work / ".git", base, head)["files"]
+    lines = f["patch"].splitlines()
+    assert "-    let x10 = 10;" in lines and "+    let x10 = 0;" in lines
+    assert " fn f() {" not in lines and "    let x6 = 6;" not in f["patch"]
+    assert "     let x7 = 7;" in lines and "     let x13 = 13;" in lines
+
+
 def test_build_diff_is_from_the_merge_base(work):
     (work / "a.rs").write_text("a\n")
     root = commit(work, "root")
