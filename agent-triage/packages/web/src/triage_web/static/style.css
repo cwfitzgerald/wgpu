@@ -310,9 +310,9 @@ dl.kv dd {
 
 /* Small stat tiles: a big number and a label. */
 .stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.6rem;
   margin: 0.75rem 0;
 }
 
@@ -321,7 +321,6 @@ dl.kv dd {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 0.6rem 0.9rem;
-  min-width: 8rem;
 }
 
 .stat b {
@@ -721,5 +720,212 @@ form.settings fieldset > .muted {
 
   .field select {
     max-width: none;
+  }
+}
+
+/* Queue boards: one row of slots for each reviewer, like the panel of a machine. */
+
+.boards {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 0.3rem 1rem;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.9rem;
+}
+
+.board .who {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.board .marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.4rem;
+  font-size: 0.8rem;
+  align-items: center;
+}
+
+.board .row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.board .count {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.board .count b {
+  color: var(--text);
+  font-size: 1.1rem;
+}
+
+.board .count.over b {
+  color: var(--bad);
+}
+
+.board .reviewed,
+.board .draws {
+  grid-column: 2;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.board.paused .slots {
+  opacity: 0.75;
+}
+
+.slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.slot {
+  --kind: var(--border-strong);
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 3.9rem;
+  height: 2.5rem;
+  padding: 0 0.35rem 0 0.55rem;
+  border-radius: 5px;
+  border: 1px solid var(--kind);
+  border-left-width: 0.3rem;
+  background: var(--surface-2);
+  color: var(--text);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.slot:hover {
+  text-decoration: none;
+  filter: brightness(0.95);
+}
+
+.slot .k {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--kind);
+  letter-spacing: 0.04em;
+}
+
+.slot .n {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.slot.k-draw {
+  --kind: #2f6fdb;
+}
+
+.slot.k-co {
+  --kind: #8a4fd0;
+}
+
+.slot.k-human {
+  --kind: #1f8a50;
+}
+
+.slot.k-rereview {
+  --kind: #c27400;
+}
+
+.slot.free {
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+}
+
+.slot.over {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--bad-soft) 0 6px,
+    var(--surface-2) 6px 12px
+  );
+  outline: 2px solid var(--bad);
+  outline-offset: 1px;
+}
+
+.limit {
+  align-self: stretch;
+  width: 3px;
+  margin: 0 0.2rem;
+  border-radius: 2px;
+  background: var(--bad);
+}
+
+.slot.mini {
+  width: 1.4rem;
+  height: 1.1rem;
+  padding: 0;
+  align-items: center;
+  vertical-align: -0.2rem;
+  border-left-width: 1px;
+}
+
+.slot.mini.over {
+  outline-width: 1px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 0.75rem 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .slot.k-draw {
+    --kind: #6f9bff;
+  }
+
+  .slot.k-co {
+    --kind: #b58cff;
+  }
+
+  .slot.k-human {
+    --kind: #55c98f;
+  }
+
+  .slot.k-rereview {
+    --kind: #efb45c;
+  }
+}
+
+@media (max-width: 720px) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .board .who {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.6rem;
+  }
+
+  .board .reviewed,
+  .board .draws {
+    grid-column: 1;
   }
 }

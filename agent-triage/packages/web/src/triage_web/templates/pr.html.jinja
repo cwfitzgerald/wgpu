@@ -49,7 +49,7 @@
 <td class="head">Assignment {{ a.id }}</td>
 <td data-label="Reviewer">{{ a.reviewer }}</td>
 <td data-label="Source">{{ a.source }}</td>
-<td data-label="Draw">{% if a.draw_id %}<a href="/draws/{{ a.draw_id }}">draw {{ a.draw_id }}</a>{% endif %}</td>
+<td data-label="Draw" class="nowrap">{% if a.draw_id %}<a href="/draws/{{ a.draw_id }}">draw {{ a.draw_id }}</a>{% endif %}</td>
 <td data-label="Partner">{{ a.partner_id }}</td>
 <td data-label="State"><span class="badge{{ ' info' if a.state == 'active' else ' ok' if a.state == 'reviewed' else '' }}">{{ a.state }}</span></td>
 <td data-label="Created" class="nowrap">{{ a.created_at | when }}</td>

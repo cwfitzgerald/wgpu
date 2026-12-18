@@ -44,7 +44,7 @@ def test_dev_login_is_loopback_only(tmp_path, monkeypatch):
         root=tmp_path,
         repos=[],
         readable=[],
-        defaults={"queue_limit": 3},
+        defaults={"queue_limit": 3, "draw_hour": 3},
         web=Web("https://t", "c"),
         reviewers=[Reviewer("alice")],
     )

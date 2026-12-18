@@ -308,8 +308,8 @@ def run(page: Page) -> Response:
 
 def queue(page: Page, error: str | None = None, status: int = 200) -> Response:
     me = assigner.reviewer(page.db, page.cfg, page.maintainer)
-    items = views.queue(page.db, page.maintainer)
-    return page.render("queue.html.jinja", status, me=me, items=items, error=error)
+    board = views.board(page.db, me, store.now(), views.rereviews(page.db))
+    return page.render("queue.html.jinja", status, me=board, error=error)
 
 
 def draw_button(kind: str):
@@ -328,7 +328,12 @@ def draw_button(kind: str):
 
 
 def queues(page: Page) -> Response:
-    return page.render("queues.html.jinja", reviewers=views.queues(page.db, page.cfg))
+    now = store.now()
+    return page.render(
+        "queues.html.jinja",
+        reviewers=views.boards(page.db, page.cfg, now),
+        system=views.system(page.db, page.cfg, now),
+    )
 
 
 def me(page: Page, form: dict | None = None, errors: dict | None = None) -> Response:

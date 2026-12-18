@@ -1,22 +1,21 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link %}
+{% from "macros.html.jinja" import board, slot_legend, run_link, pr_link %}
 {% block title %}Queues{% endblock %}
 {% block main %}
 <h1>Queues</h1>
-<div class="grid">
-{% for r in reviewers %}
-<div class="card">
-<h3>{{ r.login }}</h3>
-<dl class="kv">
-<dt>Active</dt><dd>{{ r.active }} of {{ r.queue_limit }} ({{ r.free }} free)</dd>
-<dt>Paused</dt><dd>{{ "yes" if r.paused else "no" }}</dd>
-<dt>Time zone</dt><dd>{{ r.timezone }}</dd>
-<dt>Write access</dt><dd>{{ "yes" if r.write else "no" }}</dd>
-</dl>
-{% for a in r.queue %}
-<p>{{ pr_link(a.repo, a.number, a.title) }} <span class="badge">{{ a.state }}</span> <span class="muted">{{ a.source }}</span></p>
-{% endfor %}
+<p class="lead">Each slot is one active assignment. A draw fills the free slots; a reviewed PR uses no slot until a new review request.</p>
+<div class="stats">
+<div class="stat"><b>{{ system.pool }}</b><span>PRs in the pool</span></div>
+<div class="stat"><b>{{ system.waiting.first }}</b><span>wait for a first run</span></div>
+<div class="stat"><b>{{ system.waiting.retry }}</b><span>wait for a retry</span></div>
+<div class="stat"><b>{{ system.waiting.head }}</b><span>wait for a run of a new head</span></div>
+<div class="stat"><b>{{ system.running | length }}</b><span>runs in progress</span></div>
 </div>
-{% endfor %}
+{% if system.running %}
+<p class="muted">Running: {% for r in system.running %}{{ run_link(r.id) }} ({{ pr_link(r.repo, r.number) }}, {{ r.trigger }}, since {{ r.started_at | when }}){{ ", " if not loop.last }}{% endfor %}</p>
+{% endif %}
+{{ slot_legend() }}
+<div class="boards">
+{% for r in reviewers %}{{ board(r) }}{% endfor %}
 </div>
 {% endblock %}
