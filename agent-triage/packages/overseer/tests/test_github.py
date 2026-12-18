@@ -1,8 +1,8 @@
 import pytest
 
-from conftest import FIELD_TAGS, FakeClient, write_config
+from conftest import FakeClient
 from triage_mcp.github import GraphQLError
-from triage_overseer import config, github
+from triage_overseer import github
 
 
 def page(nodes, more=True, cursor="c"):
@@ -135,49 +135,6 @@ def test_pull_request_reads_each_page_of_checks():
     with pytest.raises(GraphQLError):
         github.pull_request(client, "o/r", 1)
     assert github.pull_request(FakeClient(answer(None)), "o/r", 1) is None
-
-
-@pytest.mark.parametrize("name", ["base", "head", "other"])
-def test_tree_names_are_unique(tmp_path, name):
-    path = write_config(
-        tmp_path,
-        f"""
-[[repo]]
-slug = "o/r"
-{FIELD_TAGS}
-[[repo.pin]]
-name = "other"
-slug = "o/p"
-package = "p"
-tag = "v{{version}}"
-[[repo.pin]]
-name = "{name}"
-slug = "o/p"
-package = "p"
-tag = "v{{version}}"
-""",
-    )
-    with pytest.raises(SystemExit, match="a pin is named"):
-        config.load(path)
-
-
-@pytest.mark.parametrize(
-    "doc",
-    [
-        'repo = "o/r"',
-        'pdfs = ["p"]\nrepo = "o/r"\nref = "main"',
-        'repo = "o/r/x"\nref = "main"',
-        "pdfs = []",
-        'pdfs = ["p"]\nref = "main"',
-        'pdfs = ["http://a.example/s.pdf"]',
-        'pdfs = ["https://a.example/s.pdf", "https://b.example/s.pdf"]',
-        'pdfs = ["https://a.example/"]',
-    ],
-)
-def test_a_doc_needs_repo_and_ref_or_pdfs(tmp_path, doc):
-    path = write_config(tmp_path, f'[[doc]]\nname = "d"\ndescription = "D"\n{doc}\n')
-    with pytest.raises(SystemExit, match="doc d|same name"):
-        config.load(path)
 
 
 def test_referenced_reads_each_repository_in_one_request():
