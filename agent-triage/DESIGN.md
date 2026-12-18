@@ -998,24 +998,29 @@ bar and a small bar for each factor.
 
 Each reviewer shows its marks (paused, no write access, time zone), its last draw, its next
 scheduled draw, and its slots. The slots show each `active` assignment by kind (`draw`, `co`,
-`human`, or re-review), the free slots, and the `active` assignments over the limit after a mark. A
+`human`, or re-review), the free slots, and, after the limit mark, the `active` assignments over the
+limit. A
 re-review is an `active` assignment with an audit row from state `reviewed` to `active`: only sync
-rule 4 makes that change. `reviewed` assignments use no slot and show apart. The next scheduled draw
+rule 4 makes that change. `reviewed` assignments use no slot and show on a separate line. The next scheduled draw
 follows `scheduled_draws`: none if paused, due now if the local time is at or after `draw_hour` and
 the reviewer has no scheduled draw for the local date, else at `draw_hour` of today or tomorrow.
 
 A setting change is valid only if the value is a finite number, each tier weight is at least 0,
 `queue_limit` is an integer from 0 to 50, `draw_hour` is an integer from 0 to 23, `expire_days` is
 an integer of at least 0, each other setting is above 0, and `author_floor` is at most 1.
-`triage_assigner.limit` holds these limits, and the fields of the form take their `min`, `max` and
+`triage_assigner.limit` gives these limits, and the fields of the form take their `min`, `max` and
 `step` from it. A change of `queue_limit` does not change the limit of a reviewer who has a row.
-The form takes a number of at most 9 digits before and after the point.
+The form takes a number of at most 9 digits before and after the point. A field that keeps the
+value the page showed is not part of the save.
 
 `/settings` is one form with one Save for all settings. A save changes all of them in one
 transaction (`triage_assigner.set_settings`), or none if one is not valid: then the page comes back
 with status 422, the entered values and the error next to the field. After a good save, the page
 names the changed keys. Each changed setting writes an `audit` row; an unchanged one writes none.
 `/me` works the same way: its time zone is a list of the IANA names, grouped by region.
+
+Each page is HTML with `Cache-Control: no-store`, also the error pages. The one exception is the
+dev login 403 for a request that is not loopback: it is plain text.
 
 ### Rate limits
 

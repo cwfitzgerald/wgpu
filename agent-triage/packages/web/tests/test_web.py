@@ -636,6 +636,25 @@ def test_settings_validation(client, github, db):
     assert page.count('type="submit">Save</button>') == 1
 
 
+def test_settings_form_keeps_values_it_cannot_show(client, github, db):
+    # The form shows 0.1 + 0.2 exactly, so a save that does not touch it changes nothing.
+    assigner.set_settings(db, {"wait_cap": 0.1 + 0.2}, "test")
+    log_in(client, github)
+    page = client.get("/settings").text
+    form = dict(re.findall(r'name="(\w+)" type="number" value="([^"]*)"', page))
+    assert form["wait_cap"] == "0.30000000000000004" and set(form) == set(assigner.settings(db))
+    rows = db.execute("SELECT count(*) FROM audit").fetchone()[0]
+    r = client.post("/settings", data={"csrf": csrf(client)} | form, follow_redirects=False)
+    assert r.headers["location"] == "/settings?saved="
+    assert assigner.settings(db)["wait_cap"] == 0.1 + 0.2
+    assert db.execute("SELECT count(*) FROM audit").fetchone()[0] == rows
+
+
+def test_setting_groups_hold_each_setting_once(db):
+    keys = [key for _, _, fields in views.SETTING_GROUPS for key, _ in fields]
+    assert sorted(keys) == sorted(assigner.settings(db))
+
+
 def test_me_validation(client, github, db, cfg):
     log_in(client, github, "bob")
     token = csrf(client)
@@ -875,6 +894,17 @@ def test_next_draw(db, cfg, now):
     tomorrow = views.next_draw(db, alice, 3, now)
     assert (tomorrow["at"].day, tomorrow["hours"]) == (18, 15)
     assert views.next_draw(db, alice | {"paused": True}, 3, now) is None
+    # 12:00 UTC is 21:00 in Tokyo: the next draw at 3 is 6 hours later, local time.
+    tokyo = views.next_draw(db, alice | {"timezone": "Asia/Tokyo"}, 3, now)
+    assert (tokyo["at"].day, tokyo["at"].hour, tokyo["hours"]) == (18, 3, 6)
+
+
+def test_board_with_limit_0(db, cfg, now):
+    add_pr(db, 1)
+    add_assignment(db, 1, "alice")
+    alice = assigner.reviewer(db, cfg, "alice") | {"queue_limit": 0}
+    b = views.board(db, alice, now, set(), 3)
+    assert (len(b["filled"]), b["empty"], len(b["over"])) == (0, 0, 1)
 
 
 def test_priority_tiles(client, db, cfg):
@@ -907,5 +937,22 @@ def test_error_pages(client, github):
         assert '<link rel="stylesheet" href="/static/style.css">' in r.text
     assert "Not found." in client.get("/nope").text
     log_in(client, github)
-    # A maintainer route that is not found shows the login of the session.
-    assert "alice" in client.get("/draws/9").text
+    # A page that is not found shows the login of the session.
+    for path in ("/draws/9", "/nope"):
+        r = client.get(path)
+        assert r.status_code == 404 and "alice" in r.text, path
+        assert r.headers["cache-control"] == "no-store"
+
+
+def test_no_impact_tile(db, cfg):
+    add_pr(db, 1)
+    out = output()
+    del out["webgpu"]
+    add_run(db, 1, out=out)
+    pr = views.find_pr(db, REPO, 1)
+    run = views.classification(db, REPO, 1)
+    settings = assigner.settings(db)
+    entry = views.weigh(db, cfg, pr, run, settings, store.now())
+    tiles = views.tiles(entry["factors"], entry["inputs"], settings)
+    assert tiles[0]["input"] == "bug, no impact; type from the model, nothing sets the impact"
+    assert views.public_tiles(views.public_pr(pr, run, entry, cfg), settings) == tiles
