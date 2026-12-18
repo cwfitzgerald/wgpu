@@ -105,8 +105,11 @@ characters when true; empty when false.
 
 tags: the labels of the section "Labels" that apply to the PR, never a label of the section
 "Classification labels". Choose a label only if the diff or the facts show it; a claim in the PR
-text is not enough. Leave out labels that the PR has in `pr.labels`. reason: at most 160
-characters: the facts that show the label.
+text is not enough. Leave out labels that the PR has in `pr.labels`. The overseer adds the labels
+of `pr.path_labels` from the changed paths; leave them out too. Add an area, backend, lang or
+platform label when the change is about it although no path shows it: for example, a change in
+wgpu-core that only fixes a Vulkan path gets `backend: vulkan`. reason: at most 160 characters: the
+facts that show the label.
 
 summary: one sentence of at most 140 characters: what the PR changes. Not the conversation,
 not a judgment.

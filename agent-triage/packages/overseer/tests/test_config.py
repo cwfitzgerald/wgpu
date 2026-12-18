@@ -99,10 +99,14 @@ def test_impact_native_has_no_webgpu_field_tags(tmp_path):
         '[[repo.tag]]\nlabel = "Firefox: Triaged"\ndescription = "D"\n',
         '[[repo.path_label]]\nlabel = "firefox: triaged"\npaths = ["**"]\n',
         '[[repo.path_label]]\nlabel = " Firefox:  triaged"\npaths = ["**"]\n',
+        '[[repo.tag]]\nlabel = "Merge:  Rebase"\ndescription = "D"\n',
+        '[[repo.tag]]\nlabel = "queue: queued"\ndescription = "D"\n',
+        '[[repo.path_label]]\nlabel = "queue: dequeued"\npaths = ["**"]\n',
+        '[[repo.path_label]]\nlabel = "changelog: released entry changed"\npaths = ["**"]\n',
     ],
 )
-def test_refuses_firefox_triaged(tmp_path, text):
-    with pytest.raises(SystemExit, match="firefox: triaged"):
+def test_refuses_forbidden_labels(tmp_path, text):
+    with pytest.raises(SystemExit, match="is not allowed"):
         load(tmp_path, REPO + FIELD_TAGS + text)
 
 

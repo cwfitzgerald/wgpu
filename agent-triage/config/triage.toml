@@ -164,22 +164,236 @@ field = "webgpu.false"
 virtual = true
 description = "The PR affects only native users of wgpu, not WebGPU implementations."
 
-# Free tags: labels that the model can choose.
+# Free tags: labels that the model can choose, by family. A tag can also be a path label.
 [[repo.tag]]
-label = "kind: refactor"
-description = "The PR changes the structure of code and not its behavior."
+label = "area: api"
+description = """\
+The PR changes the public API of `wgpu` or `wgpu-types`: a type, a function, a signature or its \
+documented behavior."""
 
 [[repo.tag]]
-label = "area: validation"
-description = "The PR changes validation, diagnostics or error handling."
+label = "area: core"
+description = "The PR changes `wgpu-core`, which validates the calls and tracks the resources."
+
+[[repo.tag]]
+label = "area: correctness"
+description = """\
+The PR fixes behavior that disagrees with the WebGPU or WGSL spec or with the docs of wgpu, such \
+as a wrong result or a valid input that is refused. Not for a crash."""
+
+[[repo.tag]]
+label = "area: cts"
+description = """\
+The PR changes the WebGPU CTS runner or its test lists (`cts_runner/`), or fixes a failure that \
+the CTS found."""
+
+[[repo.tag]]
+label = "area: deno"
+description = "The PR changes the Deno bindings (`deno_webgpu/`)."
+
+[[repo.tag]]
+label = "area: documentation"
+description = "The PR changes only docs or doc comments."
+
+[[repo.tag]]
+label = "area: ecosystem"
+description = """\
+The PR is for the projects around wgpu, not for wgpu itself: for example a link to them or an \
+integration with them."""
+
+[[repo.tag]]
+label = "area: examples"
+description = "The PR changes the examples (`examples/`)."
+
+[[repo.tag]]
+label = "area: extensions"
+description = """\
+The PR changes a feature that WebGPU does not specify or makes optional: a native-only feature, a \
+native limit or an extension API."""
+
+[[repo.tag]]
+label = "area: infrastructure"
+description = """\
+The PR changes CI, the build, `xtask`, the release process or other tooling of the repository."""
+
+[[repo.tag]]
+label = "area: naga back-end"
+description = """\
+The PR changes a naga back-end, which writes a shader language from naga IR (`naga/src/back/`)."""
+
+[[repo.tag]]
+label = "area: naga front-end"
+description = """\
+The PR changes a naga front-end, which reads a shader language into naga IR (`naga/src/front/`)."""
+
+[[repo.tag]]
+label = "area: naga middle-end"
+description = """\
+The PR changes the naga IR itself: its types, expressions or statements (`naga/src/ir/`)."""
+
+[[repo.tag]]
+label = "area: naga processing"
+description = """\
+The PR changes a pass over naga IR between the front-ends and the back-ends: validation, constant \
+evaluation, typification, layout or compaction."""
 
 [[repo.tag]]
 label = "area: performance"
 description = "The main goal of the PR is speed or memory use."
 
 [[repo.tag]]
-label = "area: documentation"
-description = "The PR changes only docs or doc comments."
+label = "area: presentation"
+description = "The PR changes presentation: surfaces, swapchains, present modes or frame timing."
+
+[[repo.tag]]
+label = "area: robustness"
+description = """\
+The PR makes wgpu recover from or report a failure, such as device loss, out of memory or a driver \
+error, in place of a crash or a hang."""
+
+[[repo.tag]]
+label = "area: tests"
+description = """\
+The PR changes the test suite or its tools: a test harness, test helpers or test expectations. Not \
+for a PR that only adds a test of its own change."""
+
+[[repo.tag]]
+label = "area: validation"
+description = "The PR changes validation, diagnostics or error handling."
+
+[[repo.tag]]
+label = "area: wsi"
+description = """\
+The PR changes window system integration: how wgpu makes a surface from a window or display \
+handle, or swapchain management on a window system."""
+
+[[repo.tag]]
+label = "backend: dx12"
+description = """\
+The PR changes the DirectX 12 backend or its use of DXGI, or fixes a problem that only DX12 has."""
+
+[[repo.tag]]
+label = "backend: gles"
+description = """\
+The PR changes the OpenGL ES, OpenGL or WebGL backend, or fixes a problem that only it has."""
+
+[[repo.tag]]
+label = "backend: metal"
+description = "The PR changes the Metal backend, or fixes a problem that only Metal has."
+
+[[repo.tag]]
+label = "backend: vulkan"
+description = "The PR changes the Vulkan backend, or fixes a problem that only Vulkan has."
+
+[[repo.tag]]
+label = "backend: webgpu"
+description = """\
+The PR changes the backend of `wgpu` that calls the WebGPU API of a browser \
+(`wgpu/src/backend/webgpu*`). Not the WebGPU implementation in `wgpu-core`."""
+
+[[repo.tag]]
+label = "feature: 64-bit types"
+description = "The PR changes the 64-bit data types native feature (i64, u64, f64)."
+
+[[repo.tag]]
+label = "feature: api interop"
+description = """\
+The PR changes interop with the API under a backend: the `as_hal` and `from_hal` functions, or the \
+import or export of native objects."""
+
+[[repo.tag]]
+label = "feature: bindless"
+description = "The PR changes the bindless native feature."
+
+[[repo.tag]]
+label = "feature: mesh shaders"
+description = "The PR changes the mesh shading native feature."
+
+[[repo.tag]]
+label = "feature: raytracing"
+description = "The PR changes the ray tracing native feature."
+
+[[repo.tag]]
+label = "kind: diagnostics"
+description = """\
+The PR makes an error message, a warning or another diagnostic clearer, and does not change what \
+is an error."""
+
+[[repo.tag]]
+label = "kind: refactor"
+description = "The PR changes the structure of code and not its behavior."
+
+[[repo.tag]]
+label = "lang: GLSL"
+description = "The PR changes the GLSL front-end or back-end of naga, or how wgpu uses GLSL."
+
+[[repo.tag]]
+label = "lang: HLSL"
+description = """\
+The PR changes the HLSL back-end of naga, or how wgpu uses HLSL or its compilers (FXC, DXC)."""
+
+[[repo.tag]]
+label = "lang: Metal"
+description = """\
+The PR changes the MSL back-end of naga, or how wgpu uses the Metal Shading Language."""
+
+[[repo.tag]]
+label = "lang: SPIR-V"
+description = "The PR changes the SPIR-V front-end or back-end of naga, or how wgpu uses SPIR-V."
+
+[[repo.tag]]
+label = "lang: WGSL"
+description = """\
+The PR changes the WGSL front-end or back-end of naga, or a rule of WGSL that naga applies, such \
+as a built-in function or an error of WGSL."""
+
+[[repo.tag]]
+label = "naga"
+description = "The PR changes naga, the shader translator (`naga/` or a `naga-*` crate)."
+
+[[repo.tag]]
+label = "platform: android"
+description = "The PR changes or fixes behavior on Android only."
+
+[[repo.tag]]
+label = "platform: hybrid graphics"
+description = """\
+The PR changes or fixes behavior on machines with an integrated and a dedicated GPU, such as the \
+choice of adapter."""
+
+[[repo.tag]]
+label = "platform: ios"
+description = "The PR changes or fixes behavior on iOS, iPadOS, tvOS or visionOS only."
+
+[[repo.tag]]
+label = "platform: linux"
+description = """\
+The PR changes or fixes behavior on Linux only. For Wayland only or X11 only, use that label."""
+
+[[repo.tag]]
+label = "platform: macos"
+description = "The PR changes or fixes behavior on macOS only."
+
+[[repo.tag]]
+label = "platform: ohos"
+description = "The PR changes or fixes behavior on OpenHarmony only."
+
+[[repo.tag]]
+label = "platform: wasm"
+description = """\
+The PR changes or fixes behavior when wgpu is compiled to WebAssembly only, such as in a browser."""
+
+[[repo.tag]]
+label = "platform: wayland"
+description = "The PR changes or fixes behavior on Wayland only."
+
+[[repo.tag]]
+label = "platform: windows"
+description = "The PR changes or fixes behavior on Windows only."
+
+[[repo.tag]]
+label = "platform: x11"
+description = "The PR changes or fixes behavior on X11 only."
 
 [[repo.tag]]
 label = "tag: crash"
@@ -190,20 +404,18 @@ label = "tag: data corruption"
 description = "The PR fixes data that is wrong and that no error reports."
 
 [[repo.tag]]
-label = "feature: raytracing"
-description = "The PR changes the ray tracing native feature."
+label = "external: driver-bug"
+description = "The PR works around a bug of a GPU driver."
 
 [[repo.tag]]
-label = "feature: mesh shaders"
-description = "The PR changes the mesh shading native feature."
+label = "external: fxc issue"
+description = "The PR works around a problem of FXC, the old HLSL compiler of D3D."
 
 [[repo.tag]]
-label = "feature: bindless"
-description = "The PR changes the bindless native feature."
-
-[[repo.tag]]
-label = "feature: 64-bit types"
-description = "The PR changes the 64-bit data types native feature (i64, u64, f64)."
+label = "external: upstream"
+description = """\
+The PR works around a problem of a platform, an OS, a browser or a dependency, not of a GPU \
+driver."""
 
 # Labels that the overseer adds if a changed file matches.
 [[repo.path_label]]
@@ -219,6 +431,34 @@ label = "area: naga back-end"
 paths = ["naga/src/back/**"]
 
 [[repo.path_label]]
+label = "area: naga middle-end"
+paths = ["naga/src/ir/**"]
+
+[[repo.path_label]]
+label = "area: naga processing"
+paths = ["naga/src/proc/**", "naga/src/compact/**"]
+
+[[repo.path_label]]
+label = "lang: GLSL"
+paths = ["naga/src/front/glsl/**", "naga/src/back/glsl/**"]
+
+[[repo.path_label]]
+label = "lang: HLSL"
+paths = ["naga/src/back/hlsl/**"]
+
+[[repo.path_label]]
+label = "lang: Metal"
+paths = ["naga/src/back/msl/**"]
+
+[[repo.path_label]]
+label = "lang: SPIR-V"
+paths = ["naga/src/front/spv/**", "naga/src/back/spv/**"]
+
+[[repo.path_label]]
+label = "lang: WGSL"
+paths = ["naga/src/front/wgsl/**", "naga/src/back/wgsl/**"]
+
+[[repo.path_label]]
 label = "area: core"
 paths = ["wgpu-core/**", "wgpu-core-*/**"]
 
@@ -232,7 +472,7 @@ paths = ["wgpu-hal/src/metal/**"]
 
 [[repo.path_label]]
 label = "backend: dx12"
-paths = ["wgpu-hal/src/dx12/**"]
+paths = ["wgpu-hal/src/dx12/**", "wgpu-hal/src/auxil/dxgi/**"]
 
 [[repo.path_label]]
 label = "backend: gles"
@@ -241,6 +481,14 @@ paths = ["wgpu-hal/src/gles/**"]
 [[repo.path_label]]
 label = "backend: webgpu"
 paths = ["wgpu/src/backend/webgpu.rs", "wgpu/src/backend/webgpu/**"]
+
+[[repo.path_label]]
+label = "platform: wasm"
+paths = ["wgpu-hal/src/gles/web.rs", "wgpu-hal/src/gles/emscripten.rs"]
+
+[[repo.path_label]]
+label = "platform: windows"
+paths = ["wgpu-hal/src/gles/wgl.rs"]
 
 [[repo.path_label]]
 label = "area: deno"

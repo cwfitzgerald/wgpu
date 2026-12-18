@@ -353,6 +353,7 @@ def build(
             "base_ref": pr["baseRefName"],
             "created_at": pr["createdAt"],
             "labels": [label["name"] for label in pr["labels"]["nodes"]],
+            "path_labels": path_labels(repo, diff["changed"]),
             "closes": [
                 {"repo": i["repository"]["nameWithOwner"], "number": i["number"]}
                 for i in pr["closingIssuesReferences"]["nodes"]

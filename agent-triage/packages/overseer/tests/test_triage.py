@@ -263,6 +263,13 @@ def test_add_labels_sends_only_labels_of_the_config(cfg, setup, caplog):
     # A person added a label of the `type` field after the run: the person wins.
     triage.add_labels(cfg, None, SLUG, "PR_1", new, ["Type:  Enhancement", "BUG"])
     assert labels[-1] == (SLUG, "PR_1", ["area: core"])
+    # A forbidden label never goes, also in a config that `config.load` did not check.
+    repo = cfg.repo(SLUG)
+    repo.tags += [config.Tag(label, "D") for label in config.FORBIDDEN_LABELS[:3]]
+    repo.path_labels += [config.PathLabel(label, ["**"]) for label in config.FORBIDDEN_LABELS[3:]]
+    forbidden = [label.upper() for label in config.FORBIDDEN_LABELS]
+    triage.add_labels(cfg, None, SLUG, "PR_1", [*forbidden, "bug"], [])
+    assert labels[-1] == (SLUG, "PR_1", ["bug"])
 
 
 def test_the_run_stores_the_exact_prompt_and_message(cfg, db, setup, monkeypatch):

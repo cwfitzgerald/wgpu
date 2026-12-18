@@ -39,6 +39,9 @@ Every input to the model that a maintainer can change is in `config/`:
   gets it.
 - `config/triage.toml`, `[[repo.tag]]`: each label and its description. The description goes into
   the system prompt word for word.
+- `config/triage.toml`, `[[repo.path_label]]`: the labels that a changed path adds. The model sees
+  them in `pr.path_labels`. A path label can also be a tag, which the model adds when no path
+  shows it.
 - `config/guidance/<file>.md`: what to look for in a PR of that repository, and what a serious fix
   is.
 
@@ -132,8 +135,8 @@ parentheses.
 | Section headers: in the user message, only a section header starts with `===== triage:`; each text and JSON value of the PR has the marker replaced                                                                                                                                                                                                                                                                                        | `triage_overseer.document.message`                             | `test_document::test_only_section_headers_start_with_the_marker`                                                                                                                                                                                                                                                        |
 | Labels only from the config enum; an injection verdict withholds the model labels                                                                                                                                                                                                                                                                                                                                                          | `triage_overseer.output`, `triage_overseer.triage`             | `test_output::test_schema_enums`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`                                                                                                                                                                                                      |
 | Virtual labels never reach GitHub, even with `--apply`                                                                                                                                                                                                                                                                                                                                                                                     | `triage_overseer.triage`                                       | `test_triage::test_virtual_labels_are_never_applied`                                                                                                                                                                                                                                                                    |
-| Write allowlist: `add_labels` sends only labels of the config (tags that are not virtual, and path labels), never `firefox: triaged`, case and spaces ignored; it checks the field skip again against the current labels of the PR                                                                                                                                                                                                         | `triage_overseer.triage.add_labels`                            | `test_triage::test_add_labels_sends_only_labels_of_the_config`                                                                                                                                                                                                                                                          |
-| The config refuses `firefox: triaged`, two tags with one label, and a path label that is the label of a virtual tag, case and spaces ignored                                                                                                                                                                                                                                                                                               | `triage_overseer.config`                                       | `test_config::test_refuses_firefox_triaged`, `test_config::test_refuses_label_clashes`                                                                                                                                                                                                                                  |
+| Write allowlist: `add_labels` sends only labels of the config (tags that are not virtual, and path labels), never a label of `FORBIDDEN_LABELS` (`firefox: triaged`, `changelog: released entry changed`, `merge: rebase`, `queue: queued`, `queue: dequeued`), case and spaces ignored; it checks the field skip again against the current labels of the PR                                                                               | `triage_overseer.triage.add_labels`                            | `test_triage::test_add_labels_sends_only_labels_of_the_config`                                                                                                                                                                                                                                                          |
+| The config refuses a label of `FORBIDDEN_LABELS`, two tags with one label, and a path label that is the label of a virtual tag, case and spaces ignored                                                                                                                                                                                                                                                                                    | `triage_overseer.config`                                       | `test_config::test_refuses_forbidden_labels`, `test_config::test_refuses_label_clashes`                                                                                                                                                                                                                                 |
 | One write: `add_labels`, only with `--apply`. No label removal, comment, close, approval or assignee change                                                                                                                                                                                                                                                                                                                                | `triage_overseer.github`, `triage_overseer.triage`             | (overseer) `test_github::test_add_labels`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`                                                                                                                                                                                             |
 | `--apply` refuses a token whose login is a reviewer, so a label of the overseer never counts as human                                                                                                                                                                                                                                                                                                                                      | `triage_overseer.cli`                                          | `test_cli::test_apply_refuses_the_token_of_a_reviewer`                                                                                                                                                                                                                                                                  |
 | Run budget: no `retry` or `head` run over `max_runs_per_hour` or `max_runs_per_day`, counted from the `retry` and `head` runs of the `run` table less the `interrupted` and `cli: ` runs, which `max_failures` caps per PR in `retriage_hours`. `first` and `manual` runs have no budget and do not count; the bound of `first` runs is one per PR. Runs in flight count. At most `max_concurrent_runs` `claude` processes run at one time | `triage_overseer.daemon`                                       | `test_daemon::test_budget_stops_retry_and_head_runs`, `test_daemon::test_first_runs_have_no_budget_and_max_runs_stops`, `test_daemon::test_a_pr_that_breaks_the_cli_waits_after_max_failures`, `test_daemon::test_the_budget_counts_runs_in_flight`, `test_daemon::test_runs_are_made_with_max_concurrent_runs_at_once` |
@@ -160,6 +163,9 @@ parentheses.
   run for each. First runs sort before `retry` and `head` runs, so many new PRs delay the re-runs.
   The daemon does not sleep while first runs are due, so the only bound on their rate is
   `max_concurrent_runs`. A failed first run is a `retry`, which the budget limits.
+- A steered model can add each free tag, which is each descriptive label of `gfx-rs/wgpu`. A
+  future rule that routes PRs by label must look at the origin of the label in `run.labels`:
+  `by_path` or `by_model`.
 - Priority can be gamed. Text of the PR can steer `type` and `webgpu`. The injection verdict is the
   model's own judgment, and it can miss.
 - The security verdict is the model's judgment. It can miss a problem. It is a hint for
@@ -352,7 +358,8 @@ it. So no line starts with the marker but a header, also with a line break that 
 (U+2028, U+2029, U+0085). Each part:
 
 - `pr`: repository, number, title, author and `author_class` (see "PR facts"), base branch,
-  creation time, labels, at most 10 issues that GitHub links as closed by the PR, the changed lines
+  creation time, labels, `path_labels` (the labels of `[[repo.path_label]]` that a changed path
+  matches; see "Labels"), at most 10 issues that GitHub links as closed by the PR, the changed lines
   by class, and `ci`: the state of the checks of the head, the names of at most 30 failed checks,
   and the counts of failed, passed, pending and other checks. The overseer reads all checks, in
   pages of 100. If GitHub gives the checks of a commit that is not the head, there are no checks.
@@ -510,7 +517,12 @@ Validation:
 
 Each `[[repo.tag]]` has `label` and `description`, and can have `field` and `virtual = true`.
 
-- A tag with no `field` is a free tag: the model may choose it in `tags`.
+- A tag with no `field` is a free tag: the model may choose it in `tags`. A free tag can also be
+  the label of a `[[repo.path_label]]`. The model gets the path labels of the PR in
+  `pr.path_labels`, and adds such a label only when no path shows it, such as `backend: vulkan`
+  for a change in `wgpu-core` that only fixes Vulkan. Each descriptive label of `gfx-rs/wgpu` (the
+  families `area:`, `backend:`, `external:`, `feature:`, `kind:`, `lang:`, `platform:`, `tag:`,
+  and `naga`) is a free tag.
 - A tag with `field` is a field tag. `field` is `type.bug`, `type.enhancement`, `webgpu.true` or
   `webgpu.false`, and each of the four is on exactly one tag of the repository. A repository with
   `impact` has only the two `type` fields, and the config refuses a `webgpu` field. The model does
@@ -535,12 +547,14 @@ The labels of a run (`run.labels`):
 (`config.label_key`).
 
 `triage_overseer.triage.add_labels` sends only labels of the config: the tags that are not virtual
-and the path labels, never `firefox: triaged`. Labels compare with case and runs of spaces ignored.
+and the path labels, never a label of `config.FORBIDDEN_LABELS`: `firefox: triaged`,
+`changelog: released entry changed`, `merge: rebase`, `queue: queued` and `queue: dequeued`. These
+change a CI guard or the merge. Labels compare with case and runs of spaces ignored.
 It reads the current labels of the PR again: it drops a field tag if the PR has a label of the same
 field, and each label that the PR has. The overseer never removes a label.
 
-The config refuses `firefox: triaged` in a tag or path label, two tags with the same label, and a
-path label that is the label of a virtual tag, case and spaces ignored.
+The config refuses a label of `config.FORBIDDEN_LABELS` in a tag or path label, two tags with the
+same label, and a path label that is the label of a virtual tag, case and spaces ignored.
 
 ## PR facts
 
