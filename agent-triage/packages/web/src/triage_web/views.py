@@ -124,6 +124,12 @@ def timezones() -> list[tuple[str, list[str]]]:
     return [*groups.items(), *([("Other", other)] if other else [])]
 
 
+def timezone(db, login: str) -> str:
+    """The time zone of a reviewer, or UTC if it has no row."""
+    row = db.execute("SELECT timezone FROM reviewer WHERE login = ?", (login,)).fetchone()
+    return row["timezone"] if row else "UTC"
+
+
 def github_url(repo: str, number: int) -> str | None:
     """The GitHub page of a PR, made from the slug and the number only."""
     if not SLUG.fullmatch(repo):

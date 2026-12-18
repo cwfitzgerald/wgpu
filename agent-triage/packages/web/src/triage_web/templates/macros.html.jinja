@@ -91,7 +91,8 @@
 </p>
 {% endmacro %}
 
-{# A reviewer's slots against the limit, its state marks and its draws. #}
+{# A reviewer's slots against the limit, its state marks and its draws. The clock and the next draw
+are in the time zone of the reviewer. Import it `with context`: `when` reads the zone of the page. #}
 {% macro board(r) %}
 <div class="board{% if r.paused %} paused{% endif %}">
 <div class="who">
@@ -99,7 +100,7 @@
 <span class="marks">
 {% if r.paused %}<span class="badge warn">paused</span>{% endif %}
 {% if not r.write %}<span class="badge">no write access</span>{% endif %}
-<span class="muted" title="{{ r.timezone }}">{{ r.timezone }}, {{ r.local.strftime("%H:%M") }}</span>
+<span class="muted">{{ r.timezone }}, {{ r.local | when(r.timezone, short=True) }}</span>
 </span>
 </div>
 <div class="row">
@@ -116,7 +117,7 @@
 {% endif %}
 <p class="draws muted">
 Last draw: {% if r.last_draw %}<a href="/draws/{{ r.last_draw.id }}">{{ r.last_draw.at | when }}</a>, {{ r.last_draw.kind }}, {{ r.last_draw.picks }} {{ "pick" if r.last_draw.picks == 1 else "picks" }}{% else %}none{% endif %}.
-Next: {% if r.next_draw is none %}none, paused{% elif r.next_draw.due %}due now, at the next daemon pass{% else %}{{ r.next_draw.at.strftime("%a %H:%M") }} local, in {% if r.next_draw.hours < 1 %}{{ (r.next_draw.hours * 60) | round | int }} min{% else %}{{ r.next_draw.hours | round | int }} h{% endif %}{% endif %}.
+Next: {% if r.next_draw is none %}none, paused{% elif r.next_draw.due %}due now, at the next daemon pass{% else %}{{ r.next_draw.at | when(r.timezone, short=True) }}, in {% if r.next_draw.hours < 1 %}{{ (r.next_draw.hours * 60) | round | int }} min{% else %}{{ r.next_draw.hours | round | int }} h{% endif %}{% endif %}.
 </p>
 </div>
 {% endmacro %}
