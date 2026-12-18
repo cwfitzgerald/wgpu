@@ -106,7 +106,7 @@ def test_triage(db, calls, monkeypatch, capsys):
 
 
 def test_dry_run_prints_the_exact_prompt_and_message(cfg, db, calls, monkeypatch, capsys):
-    diff = {"complete": True, "files": [], "omitted": [], "loc": {}}
+    diff = {"complete": True, "files": [], "omitted": [], "loc": {}, "changed": []}
     doc = document.build(cfg, make_repo(), pr_node(), diff, {}, [], {}, {})
     monkeypatch.setattr(triage, "prepare", lambda cfg, client, slug, n, open_prs: {"doc": doc})
     monkeypatch.setattr(github, "viewer", lambda client: "eve")

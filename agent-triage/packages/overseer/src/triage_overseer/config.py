@@ -32,8 +32,14 @@ SETTINGS = (
 )
 # The highest value of `Config.max_concurrent_runs`.
 MAX_CONCURRENT_RUNS = 8
-# A label that another tool owns. The overseer never adds it.
-FORBIDDEN_LABEL = "firefox: triaged"
+# Labels that change a CI guard or the merge. The overseer never adds them.
+FORBIDDEN_LABELS = (
+    "firefox: triaged",
+    "changelog: released entry changed",
+    "merge: rebase",
+    "queue: queued",
+    "queue: dequeued",
+)
 
 
 def label_key(label: str) -> str:
@@ -197,8 +203,8 @@ def _check_repo(repo: Repo) -> None:
         raise SystemExit(f"{repo.slug}: a pin is named base, head or another pin")
     tags = [label_key(t.label) for t in repo.tags]
     paths = [label_key(p.label) for p in repo.path_labels]
-    if label_key(FORBIDDEN_LABEL) in tags + paths:
-        raise SystemExit(f"{repo.slug}: the label {FORBIDDEN_LABEL!r} is not allowed")
+    if forbidden := [x for x in FORBIDDEN_LABELS if label_key(x) in tags + paths]:
+        raise SystemExit(f"{repo.slug}: the label {forbidden[0]!r} is not allowed")
     if len(set(tags)) != len(tags):
         raise SystemExit(f"{repo.slug}: two tags have the same label")
     if {label_key(t.label) for t in repo.tags if t.virtual} & set(paths):

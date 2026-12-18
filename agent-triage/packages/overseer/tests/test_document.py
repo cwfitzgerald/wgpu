@@ -219,6 +219,7 @@ def test_build_shape(cfg):
         for i in range(60)
     ]
     diff = {"complete": False, "files": [], "omitted": omitted, "loc": {"x": 1}}
+    diff["changed"] = ["core/a.rs", "README.md"]
     ci, overlap, trees = {"state": None}, [{"number": 2}], {"base": "o/r at the tip of trunk"}
     pr = pr_node(body="x" * 7000 + "<!-- help -->")
     docs = {"spec": "The spec."}
@@ -232,6 +233,7 @@ def test_build_shape(cfg):
         "base_ref": "trunk",
         "created_at": "2026-12-16T01:00:00Z",
         "labels": ["docs"],
+        "path_labels": ["area: core"],
         "closes": [{"repo": "o/r", "number": 7}],
         "loc": {"x": 1},
         "ci": ci,
@@ -385,6 +387,7 @@ def message_doc(cfg, text="t", path="core/a.rs", pr=None) -> dict:
         "files": [{"path": path, "class": "source", "patch": patch}],
         "omitted": [],
         "loc": {},
+        "changed": [path],
     }
     return document.build(cfg, make_repo(), pr, diff, {"state": None}, [], {}, {})
 

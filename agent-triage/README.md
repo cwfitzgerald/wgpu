@@ -43,7 +43,7 @@ database: maintainers change them in the web UI, and the audit log keeps each ch
 | `config/prompt-webgpu.md`              | The meaning of the `webgpu` field. A repository with `impact` does not get it.         |
 | `config/guidance/*.md`                 | What to look for in a PR of a repository, and what a serious fix is.                   |
 | `[[repo.tag]]` in `config/triage.toml` | Each label and its description. The description goes in word for word.                 |
-| `[[repo.path_label]]`                  | Labels that a changed path adds. The model has no part in these.                       |
+| `[[repo.path_label]]`                  | Labels that a changed path adds. The model can add a tag that no path shows.           |
 | `impact` in `[[repo]]`                 | `"native"`: each PR of the repository is native, and the model gets no `webgpu` field. |
 | `[[reviewer]]`                         | The maintainers, write access and start time zone.                                     |
 | Top-level keys                         | The run budget, the runs at one time, retries, model and effort.                       |
@@ -65,7 +65,8 @@ The design assumes that a PR author steers the model. These hold even then:
 - Token split: only the MCP server gets the read token (`GH_READ_TOKEN`), through a 0600 file. The
   `claude` process gets no token, no built-in tools and no settings.
 - The one GitHub write is `add_labels`, only with `--apply`. It sends only labels of the config,
-  never a virtual label, never `firefox: triaged`, and nothing when the model saw an injection.
+  never a virtual label, never a label that changes a CI guard or the merge
+  (`config.FORBIDDEN_LABELS`), and nothing when the model saw an injection.
 - The web process has no GitHub token and starts no model run. It refuses to start if a token is
   in its environment.
 - Private fields stay private: the security flag, the reasons and all model text are on maintainer

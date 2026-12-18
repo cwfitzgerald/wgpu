@@ -18,7 +18,7 @@ from triage_mcp import git as mcp_git
 from triage_mcp.server import Context, Tree
 
 from . import claude, docs, document, git, github, output, store
-from .config import FORBIDDEN_LABEL, Config, Repo, label_key
+from .config import FORBIDDEN_LABELS, Config, Repo, label_key
 
 log = logging.getLogger(__name__)
 
@@ -100,13 +100,14 @@ def add_labels(
     """Add the labels of `new` that the config allows and the PR does not have. Return the missing.
 
     `pr_labels` are the current labels of the PR. The config allows the tags that are not virtual
-    and the path labels, never `FORBIDDEN_LABEL`. A field tag does not go on if the PR has a label
-    of the same field. Labels compare by `config.label_key`.
+    and the path labels, never one of `FORBIDDEN_LABELS`. A field tag does not go on if the PR has
+    a label of the same field. Labels compare by `config.label_key`.
     """
     repo = cfg.repo(slug)
     allowed = {label_key(t.label): t.label for t in repo.tags if not t.virtual}
     allowed |= {label_key(p.label): p.label for p in repo.path_labels}
-    allowed.pop(label_key(FORBIDDEN_LABEL), None)
+    for label in FORBIDDEN_LABELS:
+        allowed.pop(label_key(label), None)
     have = {label_key(label) for label in pr_labels}
     fields = [(t.field.partition(".")[0], label_key(t.label)) for t in repo.tags if t.field]
     on_pr = {field for field, key in fields if key in have}
