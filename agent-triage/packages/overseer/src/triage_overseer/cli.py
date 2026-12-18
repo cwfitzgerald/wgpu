@@ -95,7 +95,8 @@ def main(argv: list[str] | None = None) -> None:
     cfg = config.load(config.find())
     if args.command == "docs":
         return docs.build(cfg)
-    client = github.Client(github.token())
+    token = github.token()
+    client = github.Client(token)
     if args.command == "triage" and args.dry_run:
         # No lock and a read-only database, so that it can run beside the daemon.
         return _dry_run(cfg, client, args)
@@ -110,7 +111,7 @@ def main(argv: list[str] | None = None) -> None:
             logging.warning(
                 "GH_READ_TOKEN is not set, so the tools of the model get the write token"
             )
-            read_token = github.token()
+            read_token = token
         if args.command == "triage":
             _triage(db, cfg, client, read_token, args)
         elif args.command == "poll":
