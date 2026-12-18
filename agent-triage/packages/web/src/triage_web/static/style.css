@@ -894,7 +894,6 @@ form.settings fieldset > .muted {
 }
 
 .board .count {
-  margin-left: auto;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -979,8 +978,9 @@ form.settings fieldset > .muted {
   --kind: var(--amber);
 }
 
+/* `--flat` has 3:1 contrast with the board in both themes; `--border-strong` has not. */
 .slot.free {
-  border: 1px dashed var(--border-strong);
+  border: 1px dashed var(--flat);
   background: transparent;
 }
 

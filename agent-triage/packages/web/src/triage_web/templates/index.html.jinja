@@ -14,7 +14,7 @@
 <td role="cell" data-label="Author">{{ p.author }}</td>
 <td role="cell" data-label="Type">{{ p.type }} <span class="muted">({{ p.type_source }})</span></td>
 <td role="cell" data-label="Impact">{{ p.impact }} <span class="muted">({{ p.impact_source }})</span></td>
-<td role="cell" data-label="Labels">{{ chips(p.labels) }}</td>
+<td role="cell" data-label="Labels">{% if p.labels %}{{ chips(p.labels) }}{% endif %}</td>
 <td role="cell" data-label="Weight">{{ weight_mini(public_tiles(p, settings), p.weight, prs[0].weight) }}</td>
 </tr>
 {% endfor %}
