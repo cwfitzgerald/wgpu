@@ -74,7 +74,7 @@ def labels(repo: Repo, value: dict, changed: list[str], pr_labels: list[str]) ->
     withheld = value["injection"]["verdict"]
     have = {label_key(label) for label in pr_labels}
     # The fields that a label of the PR sets.
-    on_pr = {t.field.partition(".")[0] for t in repo.tags if t.field and label_key(t.label) in have}
+    on_pr = repo.fields_on(pr_labels)
     skipped = [t.label for t in selected if t.field.partition(".")[0] in on_pr]
     virtual_tags = {t.label for t in repo.tags if t.virtual}
     virtual = [label for label in by_model if label in virtual_tags]
@@ -109,9 +109,10 @@ def add_labels(
     for label in FORBIDDEN_LABELS:
         allowed.pop(label_key(label), None)
     have = {label_key(label) for label in pr_labels}
-    fields = [(t.field.partition(".")[0], label_key(t.label)) for t in repo.tags if t.field]
-    on_pr = {field for field, key in fields if key in have}
-    have |= {key for field, key in fields if field in on_pr}
+    on_pr = repo.fields_on(pr_labels)
+    have |= {
+        label_key(t.label) for t in repo.tags if t.field and t.field.partition(".")[0] in on_pr
+    }
     keys = [label_key(label) for label in new]
     if refused := [label for label, key in zip(new, keys, strict=True) if key not in allowed]:
         log.warning("%s: labels that the config does not allow: %r", slug, refused)
