@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import factor_tiles, json, run_link, empty, chip, chips %}
+{% from "macros.html.jinja" import factor_tiles, json, run_link, draw_link, usd, status_badge, empty, chip, chips %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block main %}
 <p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
@@ -44,7 +44,7 @@
 {% endif %}
 <h3>On GitHub</h3>
 {% if private.github_labels %}
-<p class="chips">{% for x in private.github_labels %}<span class="chip o-{{ 'human' if x.human else 'bot' }}"><span class="o">{{ "human" if x.human else "not human" }}</span><span class="l">{{ x.name }}</span></span>{% endfor %}</p>
+<p class="chips">{% for x in private.github_labels %}{{ chip(x.name, "human" if x.human else "bot") }}{% endfor %}</p>
 {% else %}
 <p class="muted">No label.</p>
 {% endif %}
@@ -83,9 +83,9 @@
 <td class="head">Assignment {{ a.id }}</td>
 <td data-label="Reviewer">{{ a.reviewer }}</td>
 <td data-label="Source">{{ a.source }}</td>
-<td data-label="Draw" class="nowrap">{% if a.draw_id %}<a href="/draws/{{ a.draw_id }}">draw {{ a.draw_id }}</a>{% endif %}</td>
+<td data-label="Draw">{% if a.draw_id %}{{ draw_link(a.draw_id) }}{% endif %}</td>
 <td data-label="Partner">{{ a.partner_id }}</td>
-<td data-label="State"><span class="badge{{ ' info' if a.state == 'active' else ' ok' if a.state == 'reviewed' else '' }}">{{ a.state }}</span></td>
+<td data-label="State">{{ status_badge(a.state) }}</td>
 <td data-label="Created" class="nowrap">{{ a.created_at | when }}</td>
 <td data-label="Active since" class="nowrap">{{ a.active_since | when }}</td>
 <td data-label="Ended">{% if a.ended_at %}{{ a.ended_at | when }} ({{ a.end_reason }}){% endif %}</td>
@@ -126,14 +126,14 @@
 <div data-live="runs">
 {% for r in private.runs %}
 <div class="card">
-<h3><a href="/run/{{ r.id }}">Run {{ r.id }}</a> <span class="badge{{ ' ok' if r.status == 'ok' else ' bad' if r.status == 'failed' else ' info' }}">{{ r.status }}</span></h3>
+<h3><a href="/run/{{ r.id }}">Run {{ r.id }}</a> {{ status_badge(r.status) }}</h3>
 <dl class="kv">
 <dt>Trigger</dt><dd>{{ r.trigger }}</dd>
 <dt>Head</dt><dd><code>{{ r.head_sha }}</code></dd>
 <dt>Started</dt><dd>{{ r.started_at | when }}</dd>
 <dt>Finished</dt><dd>{{ r.finished_at | when }}</dd>
 <dt>Model</dt><dd>{{ r.model }} ({{ r.effort }})</dd>
-<dt>Cost</dt><dd>{% if r.cost_usd is not none %}{{ r.cost_usd | num }} USD{% endif %}</dd>
+<dt>Cost</dt><dd>{{ usd(r.cost_usd) }}</dd>
 </dl>
 {% if r.error %}<p class="error">{{ r.error }}</p>{% endif %}
 {% if r.output %}<details class="block"><summary>Output</summary><pre>{{ r.output | pretty }}</pre></details>{% endif %}

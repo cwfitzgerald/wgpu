@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import formula %}
+{% from "macros.html.jinja" import formula, aria, field_error with context %}
 {% block title %}Settings{% endblock %}
 {% block main %}
 <h1>Settings</h1>
@@ -23,9 +23,9 @@
 {% set lim = f.limit %}
 <div class="field{% if f.error %} invalid{% endif %}">
 <label for="s-{{ f.key }}"><code>{{ f.key }}</code></label>
-<span class="control"><input id="s-{{ f.key }}" name="{{ f.key }}" type="number" value="{{ f.value }}" min="{{ lim.low }}"{% if lim.high is not none %} max="{{ lim.high }}"{% endif %} step="{{ 1 if lim.integer else 'any' }}" required{% if f.error %} aria-invalid="true" aria-describedby="e-{{ f.key }}"{% endif %}></span>
+<span class="control"><input id="s-{{ f.key }}" name="{{ f.key }}" type="number" value="{{ f.value }}" min="{{ lim.low }}"{% if lim.high is not none %} max="{{ lim.high }}"{% endif %} step="{{ 1 if lim.integer else 'any' }}" required{{ aria(f.key) }}></span>
 <p class="help">{{ f.help }} <span class="range">{% if lim.integer %}Integer, {{ lim.low | num }}{% if lim.high is not none %} to {{ lim.high | num }}{% else %} or more{% endif %}{% else %}{{ "Above" if lim.above else "At least" }} {{ lim.low | num }}{% if lim.high is not none %}, at most {{ lim.high | num }}{% endif %}{% endif %}.</span></p>
-{% if f.error %}<p class="field-error" id="e-{{ f.key }}">{{ f.error }}</p>{% endif %}
+{{ field_error(f.key) }}
 </div>
 {% endfor %}
 </fieldset>

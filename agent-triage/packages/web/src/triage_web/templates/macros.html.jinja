@@ -17,6 +17,22 @@ read `errors` of the page. #}
 {% if errors[key] %}<p class="field-error" id="e-{{ key }}">{{ errors[key] }}</p>{% endif %}
 {%- endmacro %}
 
+{% macro draw_link(id) -%}
+<a class="nowrap" href="/draws/{{ id }}">draw {{ id }}</a>
+{%- endmacro %}
+
+{# A cost in USD, or nothing. #}
+{% macro usd(value) -%}
+{% if value is not none %}{{ value | num }} USD{% endif %}
+{%- endmacro %}
+
+{# The colour of the badge of each run status and assignment state. #}
+{% set BADGE = {"ok": "ok", "failed": "bad", "running": "info", "active": "info", "reviewed": "ok"} %}
+
+{% macro status_badge(value) -%}
+<span class="badge{% if value in BADGE %} {{ BADGE[value] }}{% endif %}">{{ value }}</span>
+{%- endmacro %}
+
 {% macro empty() -%}
 <p class="empty">{{ caller() }}</p>
 {%- endmacro %}
@@ -132,7 +148,7 @@ Next: {% if r.next_draw is none %}none, paused{% elif r.next_draw.due %}due now,
 {% endmacro %}
 
 {# The fixed text of each label origin. #}
-{% set ORIGIN = {"path": "path", "model": "model", "both": "path + model"} %}
+{% set ORIGIN = {"path": "path", "model": "model", "both": "path + model", "human": "human", "bot": "not human"} %}
 
 {# A label with its origin. `marks` are fixed words after the label. #}
 {% macro chip(label, origin, marks=()) -%}
