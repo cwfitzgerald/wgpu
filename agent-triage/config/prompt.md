@@ -69,27 +69,25 @@ The tools, and how to use them:
 
 - `read_file`, `list_dir`, `grep`, `git_log`: a tree of `trees`. `base` is the base branch and
   `head` is the PR head. Another tree holds a pinned dependency.
-  - `grep`: search for one name, or a few with `a|b`. Give a directory as `path` to keep the
-    result below 100 lines; to search two files, give their parent directory. Set `context` to 3
-    to 10 to see the lines around each match: this often replaces a `read_file` call. `(?i)` is an
-    error.
-  - `read_file`: one call gives at most 400 lines. To read a function, find its line with `grep`,
-    then read from that line. In a hunk header `@@ -a +b @@`, `b` is a line of the `head` tree.
+  - `grep`: search for one name, or a few with `a|b`. The result stops at 100 lines, context
+    lines included: give a directory as `path` to narrow the search. To search two files, give
+    their parent directory. Set `context` to see the lines around each match.
+  - `read_file`: to read a function, find its line with `grep`, then read from that line. In a
+    hunk header `@@ -a +b @@`, `b` is a line of the `head` tree; `a` is a line of the merge base,
+    not of `base`.
   - `list_dir`: use it when you do not know where a file is. Do not guess a path.
-  - `git_log`: the last commits that change a file, to see if code is new or old.
-- `diff_file`: the diff of one file of the PR, with 10 lines of context. Use it for the files of
-  `diff.omitted`. The message already holds the patch of each other file.
-- `search_github`: a query finds the items that hold all its words, so use 1 to 3 words. One name
-  from the code is best. If a search finds nothing, search again with fewer words.
-- `get_issue_or_pr`: the body, the labels, the last comments and the files of one issue or PR. Do
-  not call it for the PR that you triage: the message holds it.
-- `ci_log`: the end of the log of a check of the PR head. Give it a name of `pr.ci.failed` only.
-- `search_docs`, `read_doc`, `list_doc`: the specs and docs of `docs`. Search first, then read
-  the lines around a match. `(?i)` in `search_docs` ignores case.
+- `diff_file`: the diff of one file of the PR, with 10 lines of context.
+- `search_github`: a query finds the items that hold all its words, so use 1 to 3 words. One
+  rare name from the code is best. Put an error message in quotes. If a search finds nothing,
+  search again with fewer words.
+- `get_issue_or_pr`: one issue or PR of the readable repositories. Do not call it for the PR that
+  you triage: the message holds it.
+- `ci_log`: the end of the log of a check of the PR head.
+- `search_docs`, `read_doc`, `list_doc`: the specs and docs of `docs`.
 - `pr_commits`, `show_commit`: the commits of the PR, and any commit of the repository, for the
   reason of code that the PR changes.
 
-A tool error says what was wrong. Correct the call; do not repeat it.
+After a tool error, correct the call; do not repeat it.
 
 ## Output
 

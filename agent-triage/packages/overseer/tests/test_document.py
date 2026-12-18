@@ -182,7 +182,7 @@ def test_conversation_classes_limits_and_threads(cfg):
         ),
         reviewThreads=connection(
             [
-                {"isResolved": True, "isOutdated": False, "path": "a.rs", "line": 1,
+                {"isResolved": True, "isOutdated": False, "path": "a" * 400, "line": 1,
                  "originalLine": 1, "comments": {"totalCount": 3, "nodes": [comment("1", "y")]}},
                 {"isResolved": False, "isOutdated": False, "path": "b" * 400, "line": None,
                  "originalLine": 9,
@@ -202,7 +202,7 @@ def test_conversation_classes_limits_and_threads(cfg):
     assert conv["timeline"][0]["body"] == "h" * 2000 + "\n[... 1000 chars cut]"
     assert conv["timeline"][1]["body"] == "r" * 300 + "\n[... 100 chars cut]"
     assert conv["threads"][0] == {
-        "path": "a.rs",
+        "path": "a" * 300,
         "resolved": True,
         "outdated": False,
         "comment_count": 3,
