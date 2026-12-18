@@ -5,17 +5,17 @@
 <p class="lead">Open PRs with a classification, highest weight first. A draw gives a PR to a reviewer with a chance in proportion to its weight. The five small bars of each weight are its factors: {{ FACTORS | join(", ") }}; a factor above 1 pushes the weight up (green), a factor below 1 pulls it down (amber). Point at a bar to see its value.</p>
 {% if prs %}
 <div class="scroll">
-<table class="cards" data-filter="PRs">
-<thead><tr><th>PR</th><th>Author</th><th>Type</th><th>Impact</th><th>Labels</th><th>Weight</th></tr></thead>
-<tbody>
+<table class="cards" role="table" data-filter="PRs">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Type</th><th role="columnheader">Impact</th><th role="columnheader">Labels</th><th role="columnheader">Weight</th></tr></thead>
+<tbody role="rowgroup">
 {% for p in prs %}
-<tr>
-<td class="head title">{{ pr_link(p.repo, p.number, p.title) }}</td>
-<td data-label="Author">{{ p.author }}</td>
-<td data-label="Type">{{ p.type }} <span class="muted">({{ p.type_source }})</span></td>
-<td data-label="Impact">{{ p.impact }} <span class="muted">({{ p.impact_source }})</span></td>
-<td data-label="Labels">{{ chips(p.labels) }}</td>
-<td data-label="Weight">{{ weight_mini(public_tiles(p, settings), p.weight, prs[0].weight) }}</td>
+<tr role="row">
+<td role="cell" class="head title">{{ pr_link(p.repo, p.number, p.title) }}</td>
+<td role="cell" data-label="Author">{{ p.author }}</td>
+<td role="cell" data-label="Type">{{ p.type }} <span class="muted">({{ p.type_source }})</span></td>
+<td role="cell" data-label="Impact">{{ p.impact }} <span class="muted">({{ p.impact_source }})</span></td>
+<td role="cell" data-label="Labels">{{ chips(p.labels) }}</td>
+<td role="cell" data-label="Weight">{{ weight_mini(public_tiles(p, settings), p.weight, prs[0].weight) }}</td>
 </tr>
 {% endfor %}
 </tbody>

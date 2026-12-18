@@ -19,10 +19,10 @@
 <h2>Picks</h2>
 {% if draw.picks %}
 <div class="scroll">
-<table class="cards">
-<thead><tr><th>PR</th><th>Co-reviewer</th></tr></thead>
-<tbody>
-{% for p in draw.picks %}<tr><td class="head">{{ pr_link(p.repo, p.number) }}</td><td data-label="Co-reviewer">{{ p.co_reviewer or "" }}</td></tr>{% endfor %}
+<table class="cards" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Co-reviewer</th></tr></thead>
+<tbody role="rowgroup">
+{% for p in draw.picks %}<tr role="row"><td role="cell" class="head">{{ pr_link(p.repo, p.number) }}</td><td role="cell" data-label="Co-reviewer">{{ p.co_reviewer or "" }}</td></tr>{% endfor %}
 </tbody>
 </table>
 </div>
@@ -33,10 +33,10 @@
 {% if draw.skips %}
 <h2>Skips</h2>
 <div class="scroll">
-<table class="cards">
-<thead><tr><th>PR</th><th>Reason</th></tr></thead>
-<tbody>
-{% for s in draw.skips %}<tr><td class="head">{{ pr_link(s.repo, s.number) }}</td><td data-label="Reason">{{ s.reason }}</td></tr>{% endfor %}
+<table class="cards" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Reason</th></tr></thead>
+<tbody role="rowgroup">
+{% for s in draw.skips %}<tr role="row"><td role="cell" class="head">{{ pr_link(s.repo, s.number) }}</td><td role="cell" data-label="Reason">{{ s.reason }}</td></tr>{% endfor %}
 </tbody>
 </table>
 </div>
@@ -73,10 +73,10 @@
 <details class="block">
 <summary>{{ draw.excluded | length }} PRs</summary>
 <div class="scroll">
-<table class="cards" data-filter="PRs">
-<thead><tr><th>PR</th><th>Reason</th></tr></thead>
-<tbody>
-{% for x in draw.excluded %}<tr><td class="head">{{ pr_link(x.repo, x.number) }}</td><td data-label="Reason">{{ x.reason }}</td></tr>{% endfor %}
+<table class="cards" role="table" data-filter="PRs">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Reason</th></tr></thead>
+<tbody role="rowgroup">
+{% for x in draw.excluded %}<tr role="row"><td role="cell" class="head">{{ pr_link(x.repo, x.number) }}</td><td role="cell" data-label="Reason">{{ x.reason }}</td></tr>{% endfor %}
 </tbody>
 </table>
 </div>

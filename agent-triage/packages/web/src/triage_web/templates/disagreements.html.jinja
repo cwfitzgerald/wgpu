@@ -6,17 +6,17 @@
 <p class="lead">Open PRs where a human label sets the type or the impact, and the classification does not agree. The human label wins.</p>
 {% if items %}
 <div class="scroll">
-<table class="cards" data-filter="PRs">
-<thead><tr><th>PR</th><th>Run</th><th>Type</th><th>Model type</th><th>Impact</th><th>Model impact</th></tr></thead>
-<tbody>
+<table class="cards" role="table" data-filter="PRs">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Run</th><th role="columnheader">Type</th><th role="columnheader">Model type</th><th role="columnheader">Impact</th><th role="columnheader">Model impact</th></tr></thead>
+<tbody role="rowgroup">
 {% for i in items %}
-<tr>
-<td class="head title">{{ pr_link(i.repo, i.number, i.title) }}</td>
-<td data-label="Run">{{ run_link(i.run_id) }}</td>
-<td data-label="Type">{{ i.inputs.type }} <span class="muted">({{ i.inputs.type_source }})</span></td>
-<td data-label="Model type">{{ i.model_type }}</td>
-<td data-label="Impact">{{ i.inputs.impact }} <span class="muted">({{ i.inputs.impact_source }})</span></td>
-<td data-label="Model impact">{{ i.model_impact }}</td>
+<tr role="row">
+<td role="cell" class="head title">{{ pr_link(i.repo, i.number, i.title) }}</td>
+<td role="cell" data-label="Run">{{ run_link(i.run_id) }}</td>
+<td role="cell" data-label="Type">{{ i.inputs.type }} <span class="muted">({{ i.inputs.type_source }})</span></td>
+<td role="cell" data-label="Model type">{{ i.model_type }}</td>
+<td role="cell" data-label="Impact">{{ i.inputs.impact }} <span class="muted">({{ i.inputs.impact_source }})</span></td>
+<td role="cell" data-label="Model impact">{{ i.model_impact }}</td>
 </tr>
 {% endfor %}
 </tbody>
