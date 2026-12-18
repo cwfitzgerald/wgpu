@@ -724,10 +724,11 @@ form.settings fieldset > .muted {
   grid-column: 1;
 }
 
+/* A shadow, not an outline: the outline marks the focus. */
 .field.invalid input,
 .field.invalid select {
   border-color: var(--bad);
-  outline: 1px solid var(--bad);
+  box-shadow: 0 0 0 1px var(--bad);
 }
 
 /* The saved mark of `app.js`: right of a number field, in a select, after a checkbox label. */
@@ -975,8 +976,9 @@ form.settings fieldset > .muted {
     var(--bad-soft) 0 6px,
     var(--surface-2) 6px 12px
   );
-  outline: 2px solid var(--bad);
-  outline-offset: 1px;
+  box-shadow:
+    0 0 0 1px var(--surface),
+    0 0 0 3px var(--bad);
 }
 
 .limit {
@@ -997,7 +999,9 @@ form.settings fieldset > .muted {
 }
 
 .slot.mini.over {
-  outline-width: 1px;
+  box-shadow:
+    0 0 0 1px var(--surface),
+    0 0 0 2px var(--bad);
 }
 
 .legend {
