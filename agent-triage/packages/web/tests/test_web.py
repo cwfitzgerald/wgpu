@@ -882,6 +882,9 @@ def test_dev_login(cfg, db):
         assert "Log out" not in page
         assert client.get("/login").status_code == 404
         assert client.get("/auth/callback").status_code == 404
+        # Dev login does not remove the CSRF check.
+        assert client.post("/settings", data={"size_half": "5"}).status_code == 403
+        assert assigner.settings(db)["size_half"] == 400
 
 
 def test_no_banner_without_dev_login(client, github):
