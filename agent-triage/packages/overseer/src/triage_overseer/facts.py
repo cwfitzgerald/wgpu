@@ -168,32 +168,45 @@ def refresh(db: sqlite3.Connection, cfg: Config, client: github.Client, now: dat
     """
     viewer = github.viewer(client)
     for repo in cfg.repos:
-        merged: dict[str, int | None] = {}
-        query = "SELECT number, state, updated_at FROM pr WHERE repo = ?"
-        rows = {r["number"]: r for r in db.execute(query, (repo.slug,))}
-        listed = github.open_prs(client, repo.slug)
-        numbers = {item["number"] for item in listed}
-        reads = failed = 0
-        for item in listed:
-            old = rows.get(item["number"])
-            if old is None or old["updated_at"] != item["updatedAt"] or old["state"] != "open":
-                reads += 1
-                with github.of_one_pr(repo.slug, item["number"], "facts read") as errors:
-                    _read(db, cfg, client, repo, item["number"], viewer, merged, now)
-                failed += bool(errors)
-        for number, old in rows.items():
-            if old["state"] == "open" and number not in numbers:
-                reads += 1
-                with github.of_one_pr(repo.slug, number, "state read") as errors:
-                    state = github.pr_state(client, repo.slug, number)
-                    with store.write(db):
-                        db.execute(
-                            "UPDATE pr SET state = ? WHERE repo = ? AND number = ?",
-                            (state, repo.slug, number),
-                        )
-                failed += bool(errors)
+        reads, failed = _refresh_repo(db, cfg, client, repo, viewer, now)
         if failed >= OUTAGE_ERRORS and failed * 2 > reads:
             raise Outage(f"{repo.slug}: {failed} of {reads} PR reads failed")
+
+
+def _refresh_repo(
+    db: sqlite3.Connection,
+    cfg: Config,
+    client: github.Client,
+    repo: Repo,
+    viewer: str,
+    now: datetime,
+) -> tuple[int, int]:
+    """Refresh the `pr` rows of one repository. Return the count of PR reads and of failed ones."""
+    merged: dict[str, int | None] = {}
+    query = "SELECT number, state, updated_at FROM pr WHERE repo = ?"
+    rows = {r["number"]: r for r in db.execute(query, (repo.slug,))}
+    listed = github.open_prs(client, repo.slug)
+    numbers = {item["number"] for item in listed}
+    reads = failed = 0
+    for item in listed:
+        old = rows.get(item["number"])
+        if old is None or old["updated_at"] != item["updatedAt"] or old["state"] != "open":
+            reads += 1
+            with github.of_one_pr(repo.slug, item["number"], "facts read") as errors:
+                _read(db, cfg, client, repo, item["number"], viewer, merged, now)
+            failed += bool(errors)
+    for number, old in rows.items():
+        if old["state"] == "open" and number not in numbers:
+            reads += 1
+            with github.of_one_pr(repo.slug, number, "state read") as errors:
+                state = github.pr_state(client, repo.slug, number)
+                with store.write(db):
+                    db.execute(
+                        "UPDATE pr SET state = ? WHERE repo = ? AND number = ?",
+                        (state, repo.slug, number),
+                    )
+            failed += bool(errors)
+    return reads, failed
 
 
 def refresh_pr(

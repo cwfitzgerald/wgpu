@@ -89,11 +89,9 @@ query($owner: String!, $name: String!, $after: String) {
 # One page of the changed files of a PR, in `files`.
 FILE_PAGE = "pageInfo { hasNextPage endCursor } nodes { path additions deletions }"
 
-# The facts of one PR. See DESIGN.md, "PR facts".
-FACTS = (
+# The facts of a PR. See DESIGN.md, "PR facts".
+FACT_FIELDS = (
     """
-query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     id number title url state isDraft createdAt updatedAt
     author { login __typename }
     headRefOid baseRefName
@@ -119,7 +117,16 @@ query($owner: String!, $name: String!, $number: Int!) {
     } }
     files(first: 100) { """
     + FILE_PAGE
-    + "} } } }"
+    + "}"
+)
+
+# The facts of one PR.
+FACTS = (
+    """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {"""
+    + FACT_FIELDS
+    + "} } }"
 )
 
 # The next page of the changed files of a PR, after the first page of `FACTS`.
