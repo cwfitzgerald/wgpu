@@ -80,6 +80,15 @@ body {
 
 a {
   color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+
+/* Links that are not in body text: their place or shape marks them. */
+nav a,
+.brand,
+.slot,
+.btn,
+.pr-ref {
   text-decoration: none;
 }
 
