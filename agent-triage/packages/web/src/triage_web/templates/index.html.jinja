@@ -1,22 +1,30 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, formula %}
+{% from "macros.html.jinja" import pr_link, formula, empty %}
 {% block main %}
 <h1>Open PRs</h1>
-<p>Open PRs with a classification, highest weight first. A draw gives a PR to a reviewer with a chance in proportion to its weight.</p>
-<table>
-<tr><th>PR</th><th>Author</th><th>Type</th><th>Impact</th><th>Tags</th><th>Weight</th>{% for name in FACTORS %}<th>{{ name }}</th>{% endfor %}</tr>
+<p class="lead">Open PRs with a classification, highest weight first. A draw gives a PR to a reviewer with a chance in proportion to its weight.</p>
+{% if prs %}
+<div class="scroll">
+<table class="cards">
+<thead><tr><th>PR</th><th>Author</th><th>Type</th><th>Impact</th><th>Tags</th><th class="num">Weight</th>{% for name in FACTORS %}<th class="num">{{ name }}</th>{% endfor %}</tr></thead>
+<tbody>
 {% for p in prs %}
 <tr>
-<td>{{ pr_link(p.repo, p.number, p.title) }}</td>
-<td>{{ p.author }}</td>
-<td>{{ p.type }} ({{ p.type_source }})</td>
-<td>{{ p.impact }} ({{ p.impact_source }})</td>
-<td>{{ p.tags | join(", ") }}</td>
-<td>{{ p.weight | num }}</td>
-{% for name in FACTORS %}<td>{{ p.factors[name] | num }}</td>{% endfor %}
+<td class="head title">{{ pr_link(p.repo, p.number, p.title) }}</td>
+<td data-label="Author">{{ p.author }}</td>
+<td data-label="Type">{{ p.type }} <span class="muted">({{ p.type_source }})</span></td>
+<td data-label="Impact">{{ p.impact }} <span class="muted">({{ p.impact_source }})</span></td>
+<td data-label="Tags">{{ p.tags | join(", ") }}</td>
+<td data-label="Weight" class="num"><b>{{ p.weight | num }}</b></td>
+{% for name in FACTORS %}<td data-label="{{ name }}" class="num">{{ p.factors[name] | num }}</td>{% endfor %}
 </tr>
 {% endfor %}
+</tbody>
 </table>
+</div>
+{% else %}
+{% call empty() %}No PR has a classification yet. Run <code>triage-overseer poll</code>.{% endcall %}
+{% endif %}
 <h2>Formula</h2>
 {{ formula(settings) }}
 {% endblock %}

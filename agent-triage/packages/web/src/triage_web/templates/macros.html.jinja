@@ -1,39 +1,56 @@
 {# Shared parts of pages. #}
 
-{% macro pr_link(repo, number, title) -%}
-<a href="/pr/{{ repo }}/{{ number }}">{{ repo }}#{{ number }}</a> {{ title }}
+{% macro pr_link(repo, number, title="") -%}
+<a class="pr-ref" href="/pr/{{ repo }}/{{ number }}">{{ repo }}#{{ number }}</a>{% if title %} {{ title }}{% endif %}
 {%- endmacro %}
 
-{% macro formula(settings) %}
+{% macro run_link(id) -%}
+<a class="nowrap" href="/run/{{ id }}">run {{ id }}</a>
+{%- endmacro %}
+
+{% macro empty() -%}
+<p class="empty">{{ caller() }}</p>
+{%- endmacro %}
+
+{# A JSON value: short values inline, long ones in a block. #}
+{% macro json(value) -%}
+{% set text = value | pretty %}
+{% if text | length > 60 or "\n" in text %}<pre class="inline">{{ text }}</pre>{% else %}<code>{{ text }}</code>{% endif %}
+{%- endmacro %}
+
+{# The short text of the inputs of a priority entry. #}
+{% macro inputs_line(i) -%}
+{{ i.author_class }}{% if i.author_merged is not none %}, {{ i.author_merged }} merged{% endif %}, {{ i.size }} lines, rank {{ i.rank }}, {{ i.days | num }} days; {{ i.type }} ({{ i.type_source }}), {{ i.impact or "no impact" }}{% if i.impact %} ({{ i.impact_source }}){% endif %}
+{%- endmacro %}
+
+{% macro formula(s) %}
+<div class="card formula">
 <p><code>weight = tier × size × author × concurrency × wait</code></p>
-<table>
-<tr><th>Factor</th><th>Formula</th></tr>
-<tr><td>tier</td><td><code>tier_&lt;class&gt;_&lt;type&gt;</code>; class is <code>maintainer</code> for a maintainer author, else <code>webgpu</code> or <code>native</code> from the impact</td></tr>
-<tr><td>size</td><td><code>1 / (1 + size / size_half)</code></td></tr>
-<tr><td>author</td><td>contributor: <code>author_floor + (1 - author_floor) × m / (m + author_half)</code>, <code>m</code> = merged PRs of the author; maintainer or bot: 1</td></tr>
-<tr><td>concurrency</td><td>contributor: <code>1 / (1 + (rank - 1) / concurrency_half)</code>, rank among the open PRs of the author, oldest first; maintainer or bot: 1</td></tr>
-<tr><td>wait</td><td><code>min(wait_cap, 1 + days / wait_days)</code>, days since the PR became ready</td></tr>
-</table>
-<h3>Settings</h3>
-<table>
-<tr><th>Key</th><th>Value</th></tr>
-{% for key, value in settings | dictsort %}
-<tr><td><code>{{ key }}</code></td><td>{{ value }}</td></tr>
-{% endfor %}
-</table>
+<dl class="kv">
+<dt>tier</dt>
+<dd>From the author and the classification. Maintainer bug {{ s.tier_maintainer_bug | num }}, maintainer enhancement {{ s.tier_maintainer_enhancement | num }}, WebGPU bug {{ s.tier_webgpu_bug | num }}, WebGPU enhancement {{ s.tier_webgpu_enhancement | num }}, native bug {{ s.tier_native_bug | num }}, native enhancement {{ s.tier_native_enhancement | num }}.</dd>
+<dt>size</dt>
+<dd><code>1 / (1 + lines / {{ s.size_half | num }})</code>. Lines are the changed lines less tests and generated files.</dd>
+<dt>author</dt>
+<dd>Contributor: <code>{{ s.author_floor | num }} + {{ (1 - s.author_floor) | num }} × m / (m + {{ s.author_half | num }})</code>, <code>m</code> = merged PRs of the author. Maintainer or bot: 1.</dd>
+<dt>concurrency</dt>
+<dd>Contributor: <code>1 / (1 + (rank - 1) / {{ s.concurrency_half | num }})</code>, rank among the open PRs of the author, oldest first. Maintainer or bot: 1.</dd>
+<dt>wait</dt>
+<dd><code>min({{ s.wait_cap | num }}, 1 + days / {{ s.wait_days | num }})</code>, days since the PR became ready.</dd>
+</dl>
+</div>
 {% endmacro %}
 
 {% macro weight(factors, inputs, value) %}
-<dl>
-<dt>Weight</dt><dd>{{ value | num }}</dd>
+<div class="card">
+<dl class="kv">
+<dt>Weight</dt><dd><b>{{ value | num }}</b></dd>
 {% for name in FACTORS %}
 <dt>{{ name }}</dt><dd>{{ factors[name] | num }}</dd>
 {% endfor %}
-</dl>
-<table>
-<tr><th>Input</th><th>Value</th></tr>
-{% for key, value in inputs | dictsort %}
-<tr><td><code>{{ key }}</code></td><td>{{ value | num if value is float else value }}</td></tr>
+{% for key, v in inputs | dictsort %}
+<dt><code>{{ key }}</code></dt><dd>{{ v | num if v is float else v }}</dd>
 {% endfor %}
-</table>
+</dl>
+</div>
 {% endmacro %}

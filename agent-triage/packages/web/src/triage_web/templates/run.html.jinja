@@ -1,63 +1,78 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link %}
+{% from "macros.html.jinja" import pr_link, json, empty %}
 {% block title %}Run {{ run.id }}{% endblock %}
+
+{% macro block(name, text, open=False, note="") -%}
+<details class="block"{% if open %} open{% endif %}>
+<summary>{{ name }} <span class="muted">{{ note }}{% if text %}{% if note %} · {% endif %}{{ "{:,}".format(text | length) }} characters{% endif %}</span></summary>
+{% if text %}<pre>{{ text }}</pre>{% else %}<p class="muted">None.</p>{% endif %}
+</details>
+{%- endmacro %}
+
 {% block main %}
-<h1>Run {{ run.id }}</h1>
-<p>{{ pr_link(run.repo, run.number, "") }}</p>
-<dl>
-<dt>Status</dt><dd>{{ run.status }}</dd>
+<p class="muted">{{ pr_link(run.repo, run.number) }}</p>
+<h1>Run {{ run.id }} <span class="badge{{ ' ok' if run.status == 'ok' else ' bad' if run.status == 'failed' else ' info' }}">{{ run.status }}</span></h1>
+<div class="card">
+<dl class="kv">
 <dt>Trigger</dt><dd>{{ run.trigger }}</dd>
 <dt>Head</dt><dd><code>{{ run.head_sha }}</code></dd>
 <dt>Base</dt><dd><code>{{ run.base_sha }}</code></dd>
-<dt>Started</dt><dd>{{ run.started_at }}</dd>
-<dt>Finished</dt><dd>{{ run.finished_at }}</dd>
+<dt>Started</dt><dd>{{ run.started_at | when }}</dd>
+<dt>Finished</dt><dd>{{ run.finished_at | when }}</dd>
 <dt>Model</dt><dd>{{ run.model }} ({{ run.effort }})</dd>
 <dt>Prompt SHA-256</dt><dd><code>{{ run.prompt_sha }}</code></dd>
-<dt>Cost (USD)</dt><dd>{{ run.cost_usd | num }}</dd>
-<dt>Trees</dt><dd><pre>{{ run.trees | pretty }}</pre></dd>
-<dt>Docs</dt><dd><pre>{{ run.docs | pretty }}</pre></dd>
-<dt>Cuts</dt><dd><pre>{{ run.cuts | pretty }}</pre></dd>
+<dt>Cost</dt><dd>{% if run.cost_usd is not none %}{{ run.cost_usd | num }} USD{% endif %}</dd>
+<dt>Trees</dt><dd>{{ json(run.trees) }}</dd>
+<dt>Docs</dt><dd>{{ json(run.docs) }}</dd>
+<dt>Cuts</dt><dd>{{ json(run.cuts) }}</dd>
 </dl>
-{% if run.error %}<h2>Error</h2><pre>{{ run.error }}</pre>{% endif %}
-<h2>Output</h2>
-<pre>{{ run.output | pretty }}</pre>
-<h2>Labels</h2>
-<pre>{{ run.labels | pretty }}</pre>
-<h2>System prompt</h2>
-<p>The exact text.</p>
-<pre>{{ run.system_prompt }}</pre>
-<h2>Input</h2>
-<p>The user message, indented here for reading.</p>
-<pre>{{ run.input | pretty }}</pre>
-<h2>Schema</h2>
-<pre>{{ run.schema | pretty }}</pre>
+</div>
+{% if run.error %}<p class="error">{{ run.error }}</p>{% endif %}
+
+<h2>Result</h2>
+{{ block("Output", run.output | pretty if run.output else "", open=True, note="validated") }}
+{{ block("Labels", run.labels | pretty if run.labels else "", open=True) }}
+
+<h2>What the model got</h2>
+{{ block("System prompt", run.system_prompt, note="exact text") }}
+{{ block("Input", run.input, note="the exact user message") }}
+{{ block("Schema", run.schema | pretty if run.schema else "", note="indented here for reading") }}
 
 {% for a in attempts %}
 <h2>Attempt {{ a.n }}</h2>
-<dl>
-<dt>Cost (USD)</dt><dd>{{ a.cost_usd | num }}</dd>
-<dt>Duration (ms)</dt><dd>{{ a.duration_ms }}</dd>
-<dt>Usage</dt><dd><pre>{{ a.usage | pretty }}</pre></dd>
+<div class="card">
+<dl class="kv">
+<dt>Cost</dt><dd>{% if a.cost_usd is not none %}{{ a.cost_usd | num }} USD{% endif %}</dd>
+<dt>Duration</dt><dd>{% if a.duration_ms is not none %}{{ (a.duration_ms / 1000) | num }} s{% endif %}</dd>
+<dt>Usage</dt><dd>{{ json(a.usage) }}</dd>
 </dl>
+</div>
 <h3>Errors</h3>
-{% for e in a.errors %}<pre>{{ e }}</pre>{% else %}<p>None.</p>{% endfor %}
-<h3>Raw output</h3>
-<pre>{{ a.raw_output | pretty }}</pre>
+{% for e in a.errors %}<pre class="inline">{{ e }}</pre>{% else %}<p class="muted">None.</p>{% endfor %}
+{{ block("Raw output", a.raw_output | pretty if a.raw_output else "", note="as the CLI gave it") }}
 <h3>Notes</h3>
-{% for note in a.notes %}<pre>{{ note }}</pre>{% else %}<p>None.</p>{% endfor %}
+{% for note in a.notes %}<pre class="inline">{{ note }}</pre>{% else %}<p class="muted">None.</p>{% endfor %}
 <h3>Tool calls</h3>
-<table>
-<tr><th>#</th><th>Tool</th><th>Arguments</th><th>Characters</th><th>Items</th><th>Error</th></tr>
+{% if a.tool_calls %}
+<div class="scroll">
+<table class="cards">
+<thead><tr><th>#</th><th>Tool</th><th>Arguments</th><th class="num">Characters</th><th>Items</th><th>Error</th></tr></thead>
+<tbody>
 {% for c in a.tool_calls %}
 <tr>
-<td>{{ loop.index }}</td>
-<td>{{ c.tool }}</td>
-<td><pre>{{ c.args | pretty }}</pre></td>
-<td>{{ c.chars }}</td>
-<td><pre>{{ c.get("items") | pretty }}</pre></td>
-<td>{% if c.get("error") %}<pre>{{ c.get("error") }}</pre>{% endif %}</td>
+<td class="head">{{ loop.index }}</td>
+<td data-label="Tool">{{ c.tool }}</td>
+<td data-label="Arguments">{{ json(c.args) }}</td>
+<td data-label="Characters" class="num">{{ c.chars }}</td>
+<td data-label="Items">{% if c.get("items") is not none %}{{ json(c.get("items")) }}{% endif %}</td>
+<td data-label="Error">{% if c.get("error") %}<pre class="inline">{{ c.get("error") }}</pre>{% endif %}</td>
 </tr>
 {% endfor %}
+</tbody>
 </table>
+</div>
+{% else %}
+{% call empty() %}No tool call.{% endcall %}
+{% endif %}
 {% endfor %}
 {% endblock %}

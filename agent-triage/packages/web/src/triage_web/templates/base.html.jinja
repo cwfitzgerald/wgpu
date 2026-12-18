@@ -3,43 +3,50 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}PR triage{% endblock %}</title>
+<meta name="color-scheme" content="light dark">
+<title>{% block title %}PRs{% endblock %} · wgpu triage</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 {% if dev_login %}
 <p class="dev">Dev login as {{ dev_login }}. No authentication. Loopback only.</p>
 {% endif %}
-<header>
-<nav>
-<a href="/">PRs</a>
-{% if maintainer %}
-<a href="/queue">My queue</a>
-<a href="/queues">Queues</a>
-<a href="/me">Me</a>
-<a href="/settings">Settings</a>
-<a href="/draws">Draws</a>
-<a href="/audit">Audit</a>
-<a href="/security">Security</a>
-<a href="/needs-look">Needs a look</a>
-<a href="/disagreements">Disagreements</a>
-{% endif %}
-</nav>
+{% macro item(href, name) -%}
+<a href="{{ href }}"{% if path == href %} aria-current="page"{% endif %}>{{ name }}</a>
+{%- endmacro %}
+<header class="top">
+<div class="bar">
+<a class="brand" href="/">wgpu triage</a>
 <div class="user">
 {% if login %}
-{{ login }}{% if not maintainer %} (not a maintainer){% endif %}
+<span class="login">{{ login }}{% if not maintainer %} <span class="muted">(not a maintainer)</span>{% endif %}</span>
 {% if not dev_login %}
 <form method="post" action="/logout">
 <input type="hidden" name="csrf" value="{{ csrf }}">
-<button type="submit">Log out</button>
+<button class="btn small" type="submit">Log out</button>
 </form>
 {% endif %}
 {% else %}
-<a href="/login">Log in with GitHub</a>
+<a class="btn small" href="/login">Log in with GitHub</a>
 {% endif %}
 </div>
+<nav aria-label="Pages">
+{{ item("/", "PRs") }}
+{% if maintainer %}
+{{ item("/queue", "My queue") }}
+{{ item("/queues", "Queues") }}
+{{ item("/draws", "Draws") }}
+{{ item("/needs-look", "Needs a look") }}
+{{ item("/security", "Security") }}
+{{ item("/disagreements", "Disagreements") }}
+{{ item("/audit", "Audit") }}
+{{ item("/settings", "Settings") }}
+{{ item("/me", "Me") }}
+{% endif %}
+</nav>
+</div>
 </header>
-<main>
+<main class="wrap">
 {% block main %}{% endblock %}
 </main>
 </body>

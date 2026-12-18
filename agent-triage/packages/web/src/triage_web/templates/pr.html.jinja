@@ -1,85 +1,121 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import weight, pr_link %}
+{% from "macros.html.jinja" import weight, json, run_link, empty %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block main %}
-<h1>{{ pr.repo }}#{{ pr.number }}</h1>
-<p>{{ pr.title }}</p>
+<p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
+<h1>{{ pr.title }}</h1>
 {% set url = github_url(pr.repo, pr.number) %}
-{% if url %}<p><a href="{{ url }}">The PR on GitHub</a></p>{% endif %}
-<dl>
-<dt>Author</dt><dd>{{ pr.author }}</dd>
-</dl>
+<p>By {{ pr.author }}{% if url %} · <a href="{{ url }}">The PR on GitHub</a>{% endif %}</p>
+
 {% if pr.classified %}
 <h2>Classification</h2>
-<dl>
+<div class="card">
+<dl class="kv">
 <dt>Type</dt><dd>{{ pr.type }} (source: {{ pr.type_source }})</dd>
 <dt>Impact</dt><dd>{{ pr.impact }} (source: {{ pr.impact_source }})</dd>
 <dt>Tags</dt><dd>{{ pr.tags | join(", ") }}</dd>
 </dl>
+</div>
 <h2>Weight</h2>
 {{ weight(pr.factors, pr.inputs, pr.weight) }}
 {% else %}
-<p>No public classification.</p>
+{% call empty() %}No public classification.{% endcall %}
 {% endif %}
 
 {% if private %}
 <h2>Run state</h2>
-<dl>
-<dt>Due run</dt><dd>{{ private.trigger or "none" }}</dd>
+<div class="card">
+<dl class="kv">
+<dt>Due run</dt><dd>{% if private.trigger %}<span class="badge info">{{ private.trigger }}</span>{% else %}none{% endif %}</dd>
 <dt>Reason</dt><dd>{{ private.run_reason }}</dd>
-<dt>Pool</dt><dd>{{ private.pool_reason or "in the pool" }}</dd>
+<dt>Pool</dt><dd>{% if private.pool_reason %}{{ private.pool_reason }}{% else %}<span class="badge ok">in the pool</span>{% endif %}</dd>
 </dl>
+</div>
 
 {% if private.entry %}
 <h2>Priority, all inputs</h2>
 {{ weight(private.entry.factors, private.entry.inputs, private.entry.weight) }}
-<p>Run {{ private.entry.run_id }}. Settings:</p>
-<pre>{{ private.settings | pretty }}</pre>
+<p class="muted">From {{ run_link(private.entry.run_id) }} and the current settings.</p>
 {% endif %}
 
-<h2>Facts</h2>
-<dl>
-{% for key, value in private.facts.items() %}
-<dt>{{ key }}</dt>
-<dd>{% if key in ("labels", "assignees", "reviews", "requests") %}<pre>{{ value | pretty }}</pre>{% else %}{{ value }}{% endif %}</dd>
-{% endfor %}
-</dl>
-
 <h2>Assignments</h2>
-<table>
-<tr><th>Id</th><th>Reviewer</th><th>Source</th><th>Draw</th><th>Partner</th><th>State</th><th>Created</th><th>Active since</th><th>Ended</th><th>End reason</th><th>Weight</th></tr>
+{% if private.assignments %}
+<div class="scroll">
+<table class="cards">
+<thead><tr><th>Id</th><th>Reviewer</th><th>Source</th><th>Draw</th><th>Partner</th><th>State</th><th>Created</th><th>Active since</th><th>Ended</th><th class="num">Weight</th></tr></thead>
+<tbody>
 {% for a in private.assignments %}
 <tr>
-<td>{{ a.id }}</td><td>{{ a.reviewer }}</td><td>{{ a.source }}</td>
-<td>{% if a.draw_id %}<a href="/draws/{{ a.draw_id }}">{{ a.draw_id }}</a>{% endif %}</td>
-<td>{{ a.partner_id }}</td><td>{{ a.state }}</td><td>{{ a.created_at }}</td><td>{{ a.active_since }}</td>
-<td>{{ a.ended_at }}</td><td>{{ a.end_reason }}</td><td>{{ a.weight | num }}</td>
+<td class="head">Assignment {{ a.id }}</td>
+<td data-label="Reviewer">{{ a.reviewer }}</td>
+<td data-label="Source">{{ a.source }}</td>
+<td data-label="Draw">{% if a.draw_id %}<a href="/draws/{{ a.draw_id }}">draw {{ a.draw_id }}</a>{% endif %}</td>
+<td data-label="Partner">{{ a.partner_id }}</td>
+<td data-label="State"><span class="badge{{ ' info' if a.state == 'active' else ' ok' if a.state == 'reviewed' else '' }}">{{ a.state }}</span></td>
+<td data-label="Created" class="nowrap">{{ a.created_at | when }}</td>
+<td data-label="Active since" class="nowrap">{{ a.active_since | when }}</td>
+<td data-label="Ended">{% if a.ended_at %}{{ a.ended_at | when }} ({{ a.end_reason }}){% endif %}</td>
+<td data-label="Weight" class="num">{{ a.weight | num }}</td>
 </tr>
 {% endfor %}
+</tbody>
 </table>
+</div>
+{% else %}
+{% call empty() %}No assignment.{% endcall %}
+{% endif %}
 
 <h2>Audit</h2>
-<table>
-<tr><th>At</th><th>Actor</th><th>Assignment</th><th>Old</th><th>New</th><th>Reason</th></tr>
+{% if private.audit %}
+<div class="scroll">
+<table class="cards">
+<thead><tr><th>At</th><th>Actor</th><th>Assignment</th><th>Old</th><th>New</th><th>Reason</th></tr></thead>
+<tbody>
 {% for a in private.audit %}
-<tr><td>{{ a.at }}</td><td>{{ a.actor }}</td><td>{{ a.subject }}</td><td><pre>{{ a.old | pretty }}</pre></td><td><pre>{{ a.new | pretty }}</pre></td><td>{{ a.reason }}</td></tr>
+<tr>
+<td class="head nowrap">{{ a.at | when }}</td>
+<td data-label="Actor">{{ a.actor }}</td>
+<td data-label="Assignment">{{ a.subject }}</td>
+<td data-label="Old">{% if a.old %}{{ json(a.old) }}{% endif %}</td>
+<td data-label="New">{% if a.new %}{{ json(a.new) }}{% endif %}</td>
+<td data-label="Reason">{{ a.reason }}</td>
+</tr>
 {% endfor %}
+</tbody>
 </table>
+</div>
+{% else %}
+{% call empty() %}No audit row.{% endcall %}
+{% endif %}
 
 <h2>Runs</h2>
 {% for r in private.runs %}
-<h3><a href="/run/{{ r.id }}">Run {{ r.id }}</a>: {{ r.status }}</h3>
-<dl>
+<div class="card">
+<h3><a href="/run/{{ r.id }}">Run {{ r.id }}</a> <span class="badge{{ ' ok' if r.status == 'ok' else ' bad' if r.status == 'failed' else ' info' }}">{{ r.status }}</span></h3>
+<dl class="kv">
 <dt>Trigger</dt><dd>{{ r.trigger }}</dd>
 <dt>Head</dt><dd><code>{{ r.head_sha }}</code></dd>
-<dt>Started</dt><dd>{{ r.started_at }}</dd>
-<dt>Finished</dt><dd>{{ r.finished_at }}</dd>
+<dt>Started</dt><dd>{{ r.started_at | when }}</dd>
+<dt>Finished</dt><dd>{{ r.finished_at | when }}</dd>
 <dt>Model</dt><dd>{{ r.model }} ({{ r.effort }})</dd>
-<dt>Cost (USD)</dt><dd>{{ r.cost_usd | num }}</dd>
-{% if r.error %}<dt>Error</dt><dd><pre>{{ r.error }}</pre></dd>{% endif %}
+<dt>Cost</dt><dd>{% if r.cost_usd is not none %}{{ r.cost_usd | num }} USD{% endif %}</dd>
 </dl>
-{% if r.output %}<h4>Output</h4><pre>{{ r.output | pretty }}</pre>{% endif %}
-{% if r.labels %}<h4>Labels</h4><pre>{{ r.labels | pretty }}</pre>{% endif %}
+{% if r.error %}<p class="error">{{ r.error }}</p>{% endif %}
+{% if r.output %}<details class="block"><summary>Output</summary><pre>{{ r.output | pretty }}</pre></details>{% endif %}
+{% if r.labels %}<details class="block"><summary>Labels</summary><pre>{{ r.labels | pretty }}</pre></details>{% endif %}
+</div>
+{% else %}
+{% call empty() %}No run.{% endcall %}
 {% endfor %}
+
+<h2>Facts</h2>
+<div class="card">
+<dl class="kv">
+{% for key, value in private.facts.items() %}
+<dt>{{ key }}</dt>
+<dd>{% if key in ("labels", "assignees", "reviews", "requests") %}{{ json(value) }}{% else %}{{ value }}{% endif %}</dd>
+{% endfor %}
+</dl>
+</div>
 {% endif %}
 {% endblock %}

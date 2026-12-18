@@ -1,52 +1,93 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link %}
+{% from "macros.html.jinja" import pr_link, run_link, json, inputs_line, empty %}
 {% block title %}Draw {{ draw.id }}{% endblock %}
 {% block main %}
-<h1>Draw {{ draw.id }}</h1>
-<dl>
+<h1>Draw {{ draw.id }} <span class="badge">{{ draw.kind }}</span></h1>
+<p>{% if draw.replays %}<span class="badge ok">Replay gives the stored picks and skips</span>{% else %}<span class="badge bad">Replay does NOT give the stored picks and skips</span>{% endif %}</p>
+<div class="card">
+<dl class="kv">
 <dt>Reviewer</dt><dd>{{ draw.reviewer }}</dd>
 <dt>Actor</dt><dd>{{ draw.actor }}</dd>
-<dt>At</dt><dd>{{ draw.at }}</dd>
-<dt>Kind</dt><dd>{{ draw.kind }}</dd>
-<dt>Local date</dt><dd>{{ draw.local_date }}</dd>
+<dt>At</dt><dd>{{ draw.at | when }}</dd>
+{% if draw.local_date %}<dt>Local date</dt><dd>{{ draw.local_date }}</dd>{% endif %}
 <dt>Seed</dt><dd><code>{{ draw.seed }}</code></dd>
 <dt>Wanted</dt><dd>{{ draw.wanted }}</dd>
-<dt>Replay</dt><dd>{{ "gives the stored picks and skips" if draw.replays else "does NOT give the stored picks and skips" }}</dd>
+<dt>Free slots of the write reviewers at the start</dt><dd>{{ json(draw.write_free) }}</dd>
 </dl>
+</div>
+
 <h2>Picks</h2>
-<table>
-<tr><th>PR</th><th>Co-reviewer</th></tr>
-{% for p in draw.picks %}<tr><td>{{ pr_link(p.repo, p.number, "") }}</td><td>{{ p.co_reviewer }}</td></tr>{% endfor %}
+{% if draw.picks %}
+<div class="scroll">
+<table class="cards">
+<thead><tr><th>PR</th><th>Co-reviewer</th></tr></thead>
+<tbody>
+{% for p in draw.picks %}<tr><td class="head">{{ pr_link(p.repo, p.number) }}</td><td data-label="Co-reviewer">{{ p.co_reviewer or "" }}</td></tr>{% endfor %}
+</tbody>
 </table>
+</div>
+{% else %}
+{% call empty() %}No pick.{% endcall %}
+{% endif %}
+
+{% if draw.skips %}
 <h2>Skips</h2>
-<table>
-<tr><th>PR</th><th>Reason</th></tr>
-{% for s in draw.skips %}<tr><td>{{ pr_link(s.repo, s.number, "") }}</td><td>{{ s.reason }}</td></tr>{% endfor %}
+<div class="scroll">
+<table class="cards">
+<thead><tr><th>PR</th><th>Reason</th></tr></thead>
+<tbody>
+{% for s in draw.skips %}<tr><td class="head">{{ pr_link(s.repo, s.number) }}</td><td data-label="Reason">{{ s.reason }}</td></tr>{% endfor %}
+</tbody>
 </table>
-<h2>Not in the pool</h2>
-<p>Each open non-draft PR that was not in the pool of this reviewer, with the first rule that it failed.</p>
-<table>
-<tr><th>PR</th><th>Reason</th></tr>
-{% for x in draw.excluded %}<tr><td>{{ pr_link(x.repo, x.number, "") }}</td><td>{{ x.reason }}</td></tr>{% endfor %}
-</table>
-<h2>Free slots of the write reviewers at the start</h2>
-<pre>{{ draw.write_free | pretty }}</pre>
+</div>
+{% endif %}
+
 <h2>Pool</h2>
-<p>In pool order. A higher key is drawn first. <code>key = log(u) / weight</code>, <code>u</code> from the seed.</p>
+<p class="lead">In pool order. A higher key is drawn first. <code>key = log(u) / weight</code>, <code>u</code> from the seed.</p>
+{% if draw.pool %}
+<div class="scroll">
 <table>
-<tr><th>PR</th><th>Author</th><th>Run</th><th>Key</th><th>Weight</th>{% for name in FACTORS %}<th>{{ name }}</th>{% endfor %}<th>Inputs</th></tr>
+<thead><tr><th>PR</th><th>Author</th><th>Run</th><th class="num">Key</th><th class="num">Weight</th>{% for name in FACTORS %}<th class="num">{{ name }}</th>{% endfor %}<th>Inputs</th></tr></thead>
+<tbody>
 {% for e in draw.pool %}
 <tr>
-<td>{{ pr_link(e.repo, e.number, "") }}</td>
+<td>{{ pr_link(e.repo, e.number) }}</td>
 <td>{{ e.author }}</td>
-<td><a href="/run/{{ e.run_id }}">{{ e.run_id }}</a></td>
-<td>{{ e.key | num }}</td>
-<td>{{ e.weight | num }}</td>
-{% for name in FACTORS %}<td>{{ e.factors[name] | num }}</td>{% endfor %}
-<td><pre>{{ e.inputs | pretty }}</pre></td>
+<td>{{ run_link(e.run_id) }}</td>
+<td class="num">{{ e.key | num }}</td>
+<td class="num"><b>{{ e.weight | num }}</b></td>
+{% for name in FACTORS %}<td class="num">{{ e.factors[name] | num }}</td>{% endfor %}
+<td class="muted">{{ inputs_line(e.inputs) }}</td>
 </tr>
 {% endfor %}
+</tbody>
 </table>
+</div>
+{% else %}
+{% call empty() %}The pool was empty.{% endcall %}
+{% endif %}
+
+<h2>Not in the pool</h2>
+<p class="lead">Each open non-draft PR that was not in the pool of this reviewer, with the first rule that it failed.</p>
+{% if draw.excluded %}
+<details class="block">
+<summary>{{ draw.excluded | length }} PRs</summary>
+<div class="scroll">
+<table class="cards">
+<thead><tr><th>PR</th><th>Reason</th></tr></thead>
+<tbody>
+{% for x in draw.excluded %}<tr><td class="head">{{ pr_link(x.repo, x.number) }}</td><td data-label="Reason">{{ x.reason }}</td></tr>{% endfor %}
+</tbody>
+</table>
+</div>
+</details>
+{% else %}
+{% call empty() %}None.{% endcall %}
+{% endif %}
+
 <h2>Settings at the draw</h2>
+<details class="block">
+<summary>{{ draw.settings | length }} settings</summary>
 <pre>{{ draw.settings | pretty }}</pre>
+</details>
 {% endblock %}

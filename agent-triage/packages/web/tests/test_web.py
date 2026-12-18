@@ -366,7 +366,8 @@ def test_native_repository_pages(client, github, cfg, db):
     assert "o/n#1" in client.get("/").text
     log_in(client, github)
     page = client.get("/disagreements").text
-    assert "native (config)" in page and "<td></td>" in page and "None" not in page
+    assert 'native <span class="muted">(config)</span>' in page
+    assert 'data-label="Model impact"></td>' in page and "None" not in page
 
 
 def test_a_repository_not_in_the_config_is_not_listed(client, github, cfg, db):
@@ -661,7 +662,7 @@ def test_security_flag_is_invisible_on_public_pages(client, db):
     one, two = (client.get(f"/pr/{REPO}/{n}").text for n in (101, 202))
     assert "Same title" in one and one != two
     assert normal(one) == normal(two)
-    rows = re.findall(r"<tr>\n<td>.*?</tr>", client.get("/").text, re.S)
+    rows = re.findall(r"<tr>\n<td.*?</tr>", client.get("/").text, re.S)
     assert len(rows) == 2 and rows[0] != rows[1]
     assert normal(rows[0]) == normal(rows[1])
 

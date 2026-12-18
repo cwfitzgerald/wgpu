@@ -3,21 +3,20 @@
 {% block title %}Queues{% endblock %}
 {% block main %}
 <h1>Queues</h1>
+<div class="grid">
 {% for r in reviewers %}
-<h2>{{ r.login }}</h2>
-<dl>
-<dt>Limit</dt><dd>{{ r.queue_limit }}</dd>
-<dt>Active</dt><dd>{{ r.active }}</dd>
-<dt>Free</dt><dd>{{ r.free }}</dd>
+<div class="card">
+<h3>{{ r.login }}</h3>
+<dl class="kv">
+<dt>Active</dt><dd>{{ r.active }} of {{ r.queue_limit }} ({{ r.free }} free)</dd>
 <dt>Paused</dt><dd>{{ "yes" if r.paused else "no" }}</dd>
 <dt>Time zone</dt><dd>{{ r.timezone }}</dd>
 <dt>Write access</dt><dd>{{ "yes" if r.write else "no" }}</dd>
 </dl>
-<table>
-<tr><th>PR</th><th>State</th><th>Source</th><th>Active since</th></tr>
 {% for a in r.queue %}
-<tr><td>{{ pr_link(a.repo, a.number, a.title) }}</td><td>{{ a.state }}</td><td>{{ a.source }}</td><td>{{ a.active_since }}</td></tr>
+<p>{{ pr_link(a.repo, a.number, a.title) }} <span class="badge">{{ a.state }}</span> <span class="muted">{{ a.source }}</span></p>
 {% endfor %}
-</table>
+</div>
 {% endfor %}
+</div>
 {% endblock %}
