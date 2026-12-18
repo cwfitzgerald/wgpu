@@ -8,6 +8,15 @@
 <a class="nowrap" href="/run/{{ id }}">run {{ id }}</a>
 {%- endmacro %}
 
+{# The error attributes and the error text of the field `key`. Import them `with context`: they
+read `errors` of the page. #}
+{% macro aria(key) -%}
+{% if errors[key] %} aria-invalid="true" aria-describedby="e-{{ key }}"{% endif %}
+{%- endmacro %}
+{% macro field_error(key) -%}
+{% if errors[key] %}<p class="field-error" id="e-{{ key }}">{{ errors[key] }}</p>{% endif %}
+{%- endmacro %}
+
 {% macro empty() -%}
 <p class="empty">{{ caller() }}</p>
 {%- endmacro %}
