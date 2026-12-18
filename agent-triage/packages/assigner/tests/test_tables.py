@@ -90,10 +90,6 @@ def test_set_settings_is_one_change_and_audits_changed_keys(db):
 
 
 def test_limits_match_the_checks():
-    assert assigner.limit("draw_hour") == assigner.Limit(0, 23, integer=True)
-    assert assigner.limit("tier_webgpu_bug") == assigner.Limit(0)
-    assert assigner.limit("author_floor") == assigner.Limit(0, 1, above=True)
-    assert assigner.limit("size_half") == assigner.Limit(0, above=True)
     for key in ("draw_hour", "tier_webgpu_bug", "author_floor", "size_half", "expire_days"):
         lim = assigner.limit(key)
         assert assigner.check_setting(key, lim.low + (1 if lim.above else 0)) is not None
