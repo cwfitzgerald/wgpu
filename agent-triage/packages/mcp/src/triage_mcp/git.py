@@ -89,14 +89,22 @@ def ls_tree(git_dir: Path, rev: str, path: str) -> list[str] | None:
 
 
 def grep(
-    git_dir: Path, rev: str, pattern: str, path: str, limit: int, timeout: float = 60
+    git_dir: Path,
+    rev: str,
+    pattern: str,
+    path: str,
+    limit: int,
+    context: int = 0,
+    timeout: float = 60,
 ) -> list[str]:
     """Return at most `limit` lines `path:line:text` that match the extended regex `pattern`.
 
-    Git stops when the tools have `limit` lines, so a pattern that matches each line costs
-    little. Git is stopped after `timeout` seconds.
+    With `context`, also that many lines `path-line-text` before and after each match, and `--`
+    between groups, as `git grep -C`. All lines count to `limit`. Git stops when the tools have
+    `limit` lines, so a pattern that matches each line costs little. Git is stopped after
+    `timeout` seconds.
     """
-    args = ["grep", "-I", "-n", "-E", "--no-color", "-e", pattern, rev]
+    args = ["grep", "-I", "-n", "-E", "--no-color", f"-C{context}", "-e", pattern, rev]
     if path:
         # A literal pathspec: no magic such as `:(exclude)` from the model.
         args += ["--", f":(literal){path}"]

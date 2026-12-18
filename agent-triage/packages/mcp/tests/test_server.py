@@ -82,6 +82,26 @@ def test_grep_error_reaches_the_model(server):
         call("grep", tree="head", pattern="(")
 
 
+def test_grep_context(server):
+    call = server[0]
+    text = call("grep", tree="head", pattern="^line (5|9)$", path="src/lib.rs", context=1)
+    assert text.splitlines() == [
+        "src/lib.rs-4-line 4",
+        "src/lib.rs:5:line 5",
+        "src/lib.rs-6-line 6",
+        "--",
+        "src/lib.rs-8-line 8",
+        "src/lib.rs:9:line 9",
+        "src/lib.rs-10-line 10",
+    ]
+    # `context` is clamped to 0 to 10.
+    assert len(call("grep", tree="head", pattern="^line 250$", context=99).splitlines()) == 21
+    assert call("grep", tree="head", pattern="^line 250$", context=-5) == "src/lib.rs:250:line 250"
+    # Context lines count to the cap of 100 lines.
+    text = call("grep", tree="head", pattern="^line [0-9]*5$", path="src", context=10)
+    assert text.splitlines()[-2:] == ["src/lib.rs-100-line 100", "[more matches not shown]"]
+
+
 def lines(trace):
     return [json.loads(line) for line in trace.read_text().splitlines()]
 

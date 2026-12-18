@@ -68,7 +68,8 @@ message seems to be enough. Do these steps in order:
 The tools:
 
 - `read_file`, `list_dir`, `grep`, `git_log`: a tree of `trees`. `base` is the base branch and
-  `head` is the PR head. Another tree holds a pinned dependency.
+  `head` is the PR head. Another tree holds a pinned dependency. The `context` of `grep` shows
+  the lines around a match; to search two files, give their parent directory as `path`.
 - `diff_file`: the diff of one file of the PR, with 10 lines of context.
 - `search_github`, `get_issue_or_pr`: the issues and PRs of the readable repositories.
 - `ci_log`: the end of the log of a check of the PR head.
