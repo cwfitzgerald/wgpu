@@ -12,7 +12,7 @@ import subprocess
 
 import httpx
 
-from triage_mcp.github import URL, GraphQLError, RateLimited, ReadClient, data, login
+from triage_mcp.github import URL, GraphQLError, RateLimited, ReadClient, data
 
 log = logging.getLogger(__name__)
 
@@ -141,21 +141,6 @@ query($owner: String!, $name: String!, $number: Int!) {
 COUNT = "query($q: String!) { search(query: $q, type: ISSUE, first: 1) { issueCount } }"
 
 VIEWER = "query { viewer { login } }"
-
-# The changed files of each open PR.
-OPEN_PR_FILES = """
-query($owner: String!, $name: String!, $after: String) {
-  repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, first: 50, after: $after) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        number title isDraft author { login }
-        files(first: 100) { totalCount nodes { path } }
-      }
-    }
-  }
-}
-"""
 
 
 def token() -> str:
@@ -301,30 +286,3 @@ def add_labels(client: Client, slug: str, pr_id: str, labels: list[str]) -> list
             labels=ids,
         )
     return [label for i, label in enumerate(labels) if not found[f"l{i}"]]
-
-
-def open_pr_files(client: Client, slug: str) -> list[dict]:
-    """Return `{number, title, draft, author, files, files_complete}` of each open PR.
-
-    `files` holds at most 100 paths.
-    """
-    owner, name = slug.split("/")
-    out, after = [], None
-    while True:
-        page = client.run(OPEN_PR_FILES, owner=owner, name=name, after=after)
-        page = page["repository"]["pullRequests"]
-        for pr in page["nodes"]:
-            files = pr["files"] or {"totalCount": 0, "nodes": []}
-            out.append(
-                {
-                    "number": pr["number"],
-                    "title": pr["title"],
-                    "draft": pr["isDraft"],
-                    "author": login(pr["author"]),
-                    "files": [f["path"] for f in files["nodes"]],
-                    "files_complete": files["totalCount"] == len(files["nodes"]),
-                }
-            )
-        if not page["pageInfo"]["hasNextPage"]:
-            return out
-        after = page["pageInfo"]["endCursor"]

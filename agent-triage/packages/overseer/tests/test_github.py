@@ -70,32 +70,6 @@ def test_add_labels():
     assert client.calls == []
 
 
-def test_open_pr_files_pages():
-    def pr(number, author, files):
-        return {"number": number, "title": "t", "isDraft": number == 2, "author": author,
-                "files": files}  # fmt: skip
-
-    def files(paths, total):
-        return {"totalCount": total, "nodes": [{"path": p} for p in paths]}
-
-    client = FakeClient(
-        page([pr(1, {"login": "a"}, files(["x.rs"], 1))], cursor="c1"),
-        page([pr(2, None, None), pr(3, {"login": "b"}, files(["y.rs"], 120))], more=False),
-    )
-    assert github.open_pr_files(client, "o/r") == [
-        {"number": 1, "title": "t", "draft": False, "author": "a", "files": ["x.rs"],
-         "files_complete": True},
-        {"number": 2, "title": "t", "draft": True, "author": "ghost", "files": [],
-         "files_complete": True},
-        {"number": 3, "title": "t", "draft": False, "author": "b", "files": ["y.rs"],
-         "files_complete": False},
-    ]  # fmt: skip
-    assert [v for _, v in client.calls] == [
-        {"owner": "o", "name": "r", "after": None},
-        {"owner": "o", "name": "r", "after": "c1"},
-    ]
-
-
 def test_pull_request_reads_each_page_of_checks():
     def rollup(oid, names, more):
         page = {"pageInfo": {"hasNextPage": more, "endCursor": f"after-{names[-1]}"}}

@@ -114,6 +114,7 @@ def add_pr(db, number=1, **over) -> None:
         "assignees": "[]",
         "reviews": "[]",
         "requests": "[]",
+        "files": "[]",
         "updated_at": "u",
         "seen_at": "s",
     } | over

@@ -139,7 +139,6 @@ def make_runs(
     if apply:
         apply_stored(db, cfg, client)
     limit = cfg.max_concurrent_runs
-    open_prs = {}
     # The rows with a higher id are of the runs of this call, which `budgeted` counts.
     last_id = db.execute("SELECT coalesce(max(id), 0) FROM run").fetchone()[0]
     made, budgeted, errors, running, more = 0, [], [], set(), False
@@ -166,9 +165,7 @@ def make_runs(
                 if trigger in BUDGETED:
                     budgeted.append(store.ts(now))
                 slug, number = pr["repo"], pr["number"]
-                if slug not in open_prs:
-                    open_prs[slug] = github.open_pr_files(client, slug)
-                args = (cfg, client, read_token, slug, number, trigger, apply, open_prs[slug])
+                args = (cfg, client, read_token, slug, number, trigger, apply)
                 future = pool.submit(_run_one, *args)
                 order[future] = made
                 running.add(future)
@@ -200,7 +197,7 @@ def _collect(running: set, keep: int, order: dict) -> tuple[list, set]:
             return [e for e in errors if e is not None], running
 
 
-def _run_one(cfg, client, read_token, slug, number, trigger, apply, open_prs) -> None:
+def _run_one(cfg, client, read_token, slug, number, trigger, apply) -> None:
     """Make one run in a worker thread, on its own database connection.
 
     Log `triage.Failed`. Raise each other error. Raise `claude.Stopped` if `claude.STOP` is set.
@@ -209,7 +206,7 @@ def _run_one(cfg, client, read_token, slug, number, trigger, apply, open_prs) ->
         raise claude.Stopped
     with contextlib.closing(store.connect(store.path(cfg))) as db:
         try:
-            run_id = triage.run(db, cfg, client, read_token, slug, number, trigger, apply, open_prs)
+            run_id = triage.run(db, cfg, client, read_token, slug, number, trigger, apply)
         except triage.Failed as e:
             log.warning("run failed: %r", str(e))
             return

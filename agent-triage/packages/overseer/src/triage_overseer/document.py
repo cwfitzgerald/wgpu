@@ -321,7 +321,7 @@ def overlapping(number: int, changed: list[str], open_prs: list[dict]) -> list[d
     for p in open_prs:
         shared = sorted(mine & set(p["files"]))
         if p["number"] != number and shared:
-            entry = {k: p[k] for k in ("number", "title", "draft", "author", "files_complete")}
+            entry = {k: p[k] for k in ("number", "title", "draft", "author")}
             out.append(entry | {"shared_count": len(shared), "shared": shared[:SHARED_LIMIT]})
     out.sort(key=lambda p: (-p["shared_count"], p["number"]))
     return out[:OVERLAP_LIMIT]

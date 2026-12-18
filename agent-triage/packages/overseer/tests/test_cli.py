@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 import pytest
 
@@ -108,17 +109,37 @@ def test_triage(db, calls, monkeypatch, capsys):
 def test_dry_run_prints_the_exact_prompt_and_message(cfg, db, calls, monkeypatch, capsys):
     diff = {"complete": True, "files": [], "omitted": [], "loc": {}, "changed": []}
     doc = document.build(cfg, make_repo(), pr_node(), diff, {}, [], {}, {})
-    monkeypatch.setattr(triage, "prepare", lambda cfg, client, slug, n, open_prs: {"doc": doc})
+    given = []
+
+    def prepare(db, cfg, client, slug, n):
+        given.append(store.open_files(db, slug))
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            db.execute("DELETE FROM run")
+        return {"doc": doc}
+
+    monkeypatch.setattr(triage, "prepare", prepare)
     monkeypatch.setattr(github, "viewer", lambda client: "eve")
     add_pr(db)
     add_run(db, status="running")
-    # It takes no lock and does not touch the database, so it runs beside the daemon.
+    # It takes no lock and opens the database read-only, so it runs beside the daemon.
     with cli._lock(cfg):
         cli.main(["triage", SLUG, "1", "--dry-run"])
     assert [r["status"] for r in store.runs(db, SLUG, 1)] == ["running"]
+    assert [[p["number"] for p in prs] for prs in given] == [[1]]
     system = triage.system_prompt(cfg, cfg.repo(SLUG))
     expected = f"# System prompt\n\n{system}\n\n# User message\n\n{document.message(doc)}\n"
     assert capsys.readouterr().out == expected
+
+
+def test_dry_run_with_no_database_has_no_overlap(cfg, calls, monkeypatch):
+    # The fixture `calls` makes the database.
+    for f in cfg.var.glob("triage.sqlite*"):
+        f.unlink()
+    given = []
+    monkeypatch.setattr(triage, "prepare", lambda db, *args: given.append(db) or {"doc": None})
+    monkeypatch.setattr(document, "message", lambda doc: "")
+    cli.main(["triage", SLUG, "1", "--dry-run"])
+    assert given == [None] and not store.path(cfg).exists()
 
 
 def test_docs_takes_no_token_and_no_lock(cfg, calls, monkeypatch):

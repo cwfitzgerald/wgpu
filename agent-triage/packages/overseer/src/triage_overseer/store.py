@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS pr (
   assignees TEXT NOT NULL,         -- [{"login", "by", "at", "human"}]
   reviews TEXT NOT NULL,           -- [{"by", "at", "state"}], oldest first, no PENDING
   requests TEXT NOT NULL,          -- [{"by", "reviewer", "at"}], user reviewers only, oldest first
+  files TEXT NOT NULL,             -- ["path"], each changed file of the PR
   updated_at TEXT NOT NULL,        -- updatedAt of GitHub
   seen_at TEXT NOT NULL,           -- the poll that last read the facts
   PRIMARY KEY (repo, number)
@@ -148,6 +149,23 @@ def open_prs(db: sqlite3.Connection, cfg: Config) -> list[sqlite3.Row]:
     rows = db.execute("SELECT * FROM pr WHERE state = 'open' ORDER BY repo, number")
     slugs = {r.slug for r in cfg.repos}
     return [r for r in rows if r["repo"] in slugs]
+
+
+def open_files(db: sqlite3.Connection, slug: str) -> list[dict]:
+    """Return `{number, title, draft, author, files}` of each open `pr` row of `slug`."""
+    query = "SELECT number, title, draft, author, files FROM pr WHERE repo = ? AND state = 'open'"
+    rows = db.execute(query, (slug,)).fetchall()
+    return [dict(r) | {"draft": bool(r["draft"]), "files": json.loads(r["files"])} for r in rows]
+
+
+def read_only(path: Path) -> sqlite3.Connection | None:
+    """Open the database read-only, or return None if the file does not exist."""
+    if not path.exists():
+        return None
+    db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA busy_timeout = 5000")
+    return db
 
 
 def classification(db: sqlite3.Connection, repo: str, number: int) -> sqlite3.Row | None:

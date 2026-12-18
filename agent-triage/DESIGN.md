@@ -200,8 +200,9 @@ parentheses.
 
 `triage-overseer` is the CLI of the overseer. `daemon`, `poll` and `triage` take one lock,
 `var/lock`; if another process holds it, the command exits. Then each sets each `running` run to
-`failed` with the error `interrupted`. `triage --dry-run` takes no lock and does not open
-`triage.sqlite`, so it can run beside the daemon; it can fetch into the mirror. Without `--apply`,
+`failed` with the error `interrupted`. `triage --dry-run` takes no lock and opens `triage.sqlite`
+read-only (SQLite `mode=ro`) for the overlapping PRs, so it can run beside the daemon; with no
+file, it has no overlapping PRs. It can fetch into the mirror. Without `--apply`,
 nothing writes to GitHub; each run stores the labels that it would add. `--apply` refuses a token
 whose login is in `[[reviewer]]`: the PR facts count the labels of a reviewer as human, so a write
 needs a bot account.
@@ -364,8 +365,8 @@ it. So no line starts with the marker but a header, also with a line break that 
   and the counts of failed, passed, pending and other checks. The overseer reads all checks, in
   pages of 100. If GitHub gives the checks of a commit that is not the head, there are no checks.
 - `overlapping_prs`: at most 10 other open PRs that change a file that this PR changes, the most
-  shared files first, with at most 10 shared paths each. GitHub gives at most 100 files of each
-  PR; `files_complete` is false if it has more. Generated files do not count. A renamed file counts
+  shared files first, with at most 10 shared paths each. The open PRs and their files are the
+  `pr` rows of the repository, as the last refresh read them. Generated files do not count. A renamed file counts
   with its old and its new path, also for path labels.
 - `trees`: the name and a description of each tree that the git tools can read (see "Tools").
 - `docs`: the name and the description of each doc that the doc tools can read: the docs of the
@@ -564,7 +565,8 @@ The `pr` table holds the facts that the priority and the pool need. Each poll:
 2. For each listed PR with no row, a different `updatedAt`, or a row that is not open, reads the
    facts: one GraphQL read of the PR with its labels, assignees, reviews (last 100), its timeline
    events (last 100 of `LabeledEvent`, `AssignedEvent` and `ReviewRequestedEvent`, and the last
-   `ReadyForReviewEvent`), and the pages of its files with additions and deletions.
+   `ReadyForReviewEvent`), and each page of its files with additions and deletions. The paths of
+   the files go to `files`; a run reads them for `overlapping_prs` (see "Input").
 3. For each open row that the list does not have, reads its state (`closed` or `merged`; a PR that
    does not exist is `closed`).
 4. For each author of a refreshed PR, at most once per repository and poll, reads the count of
@@ -613,6 +615,7 @@ CREATE TABLE IF NOT EXISTS pr (
   assignees TEXT NOT NULL,         -- [{"login", "by", "at", "human"}]
   reviews TEXT NOT NULL,           -- [{"by", "at", "state"}], oldest first, no PENDING
   requests TEXT NOT NULL,          -- [{"by", "reviewer", "at"}], user reviewers only, oldest first
+  files TEXT NOT NULL,             -- ["path"], each changed file of the PR
   updated_at TEXT NOT NULL,        -- updatedAt of GitHub
   seen_at TEXT NOT NULL,           -- the poll that last read the facts
   PRIMARY KEY (repo, number)

@@ -132,12 +132,10 @@ def run(
     number: int,
     trigger: str,
     apply: bool,
-    open_prs: list[dict] | None = None,
 ) -> int:
     """Make one run of PR `number` of `slug`, which has a `pr` row. Return the id of the run.
 
     `read_token` goes to the tools of the model. With `apply`, add the labels to the PR.
-    `open_prs` is the output of `github.open_pr_files`, or None to read it.
 
     A failure of this PR stores a failed run and raises `Failed`. An error that `github.stops`
     raises as it is; it stores no run, or marks the started run failed. A `ClaudeError` of the CLI
@@ -147,7 +145,7 @@ def run(
     pr = db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (slug, number)).fetchone()
     state = {"head_sha": pr["head_sha"], "started_at": store.ts(store.now()), "run_id": None}
     try:
-        return _run(db, cfg, client, read_token, pr, trigger, apply, open_prs, state)
+        return _run(db, cfg, client, read_token, pr, trigger, apply, state)
     except Exception as e:
         if github.stops(e) and state["run_id"] is None:
             raise
@@ -273,13 +271,12 @@ def stored_docs(cfg: Config) -> dict[str, str]:
 
 
 def prepare(
-    cfg: Config, client: github.Client, slug: str, number: int, open_prs: list[dict] | None
+    db: sqlite3.Connection | None, cfg: Config, client: github.Client, slug: str, number: int
 ) -> dict:
     """Read the PR, fetch its commits and return `{pr, context, diff, doc, docs}`.
 
-    `docs` is the version of each doc that the tools can read.
-
-    `open_prs` is the output of `github.open_pr_files`, or None to read it.
+    `docs` is the version of each doc that the tools can read. The overlapping PRs come from the
+    open `pr` rows of `db`; with no `db`, there are none.
     """
     repo = cfg.repo(slug)
     pr = github.pull_request(client, slug, number)
@@ -291,10 +288,9 @@ def prepare(
         raise Failed("the PR changed during the fetch")
     diff = document.build_diff(repo, git_dir, base, head)
     checks = document.checks(pr)
-    if open_prs is None:
-        open_prs = github.open_pr_files(client, slug)
+    others = store.open_files(db, slug) if db else []
     changed = [f for f in diff["changed"] if document.file_class(repo, f) != "generated"]
-    overlap = document.overlapping(number, changed, open_prs)
+    overlap = document.overlapping(number, changed, others)
     found = trees(cfg, repo, pr, git_dir)
     versions = stored_docs(cfg)
     context = Context(
@@ -312,10 +308,10 @@ def prepare(
     return {"pr": pr, "context": context, "diff": diff, "doc": doc, "docs": versions}
 
 
-def _run(db, cfg, client, read_token, pr_row, trigger, apply, open_prs, state) -> int:
+def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
     slug, number = pr_row["repo"], pr_row["number"]
     repo = cfg.repo(slug)
-    p = prepare(cfg, client, slug, number, open_prs)
+    p = prepare(db, cfg, client, slug, number)
     pr, diff, doc = p["pr"], p["diff"], p["doc"]
     state["head_sha"] = pr["headRefOid"]
     system = system_prompt(cfg, repo)
