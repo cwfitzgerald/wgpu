@@ -349,7 +349,7 @@ def index(page: Page) -> Response:
 def pr(page: Page) -> Response:
     p = page.request.path_params
     row = views.find_pr(page.db, f"{p['owner']}/{p['name']}", p["number"])
-    if row is None:
+    if row is None or row["repo"] not in {r.slug for r in page.cfg.repos}:
         return page.error(404, "Not found.")
     now = store.now()
     settings = assigner.settings(page.db)
