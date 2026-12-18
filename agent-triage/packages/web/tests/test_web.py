@@ -422,6 +422,7 @@ def test_a_repository_not_in_the_config_is_not_listed(client, github, cfg, db):
     log_in(client, github)
     for path in ["/", "/security", "/disagreements", "/needs-look"]:
         assert "o/gone" not in client.get(path).text, path
+    assert client.get("/pr/o/gone/1").status_code == 404
 
 
 def test_environment_sets_the_base_url_and_the_client_id(cfg, db, github):
