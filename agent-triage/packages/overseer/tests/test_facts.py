@@ -96,6 +96,7 @@ def test_row(cfg):
         "reviews": [{"by": "dan", "at": "11", "state": "CHANGES_REQUESTED"}],
         "requests": [{"by": "alice", "reviewer": "dan", "at": "9"}],
     }
+    assert json.loads(row["files"]) == ["core/a.rs", "tests/a.rs", "Cargo.lock", "b.rs"]
     assert {k: row[k] for k in ("size", "draft", "ready_at", "author_class", "state")} == {
         "size": 17,
         "draft": 1,
@@ -105,7 +106,7 @@ def test_row(cfg):
     }
     plain = facts.row(cfg, make_repo(), facts_node(author=user("eve"), files=None), VIEWER, NOW)
     assert plain["ready_at"] == "2026-12-16T01:00:00Z"
-    assert plain["size"] == 0 and plain["author_class"] == "maintainer"
+    assert plain["size"] == 0 and plain["author_class"] == "maintainer" and plain["files"] == "[]"
     assert plain["seen_at"] == "2026-12-17T12:00:00Z"
 
 

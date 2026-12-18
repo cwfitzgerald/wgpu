@@ -16,21 +16,17 @@ from triage_overseer import claude, daemon, facts, github, store, triage
 
 @pytest.fixture
 def fakes(cfg, db, monkeypatch):
-    """Fake the facts refresh, the open PR read and the run. Return the runs that `poll` made.
+    """Fake the facts refresh and the run. Return the runs that `poll` made.
 
     A run calls `hook` with its number first. A run of a number in `fail` raises `Failed`, and of
     a number in `stop` a `ClaudeError`. The tests of the run order make one run at a time.
     """
-    made = SimpleNamespace(runs=[], reads=[], fail=set(), stop=set(), hook=lambda number: None)
+    made = SimpleNamespace(runs=[], fail=set(), stop=set(), hook=lambda number: None)
     cfg.max_concurrent_runs = 1
     monkeypatch.setattr(facts, "refresh", lambda db, cfg, client, now: None)
     monkeypatch.setattr(store, "now", lambda: NOW)
 
-    def open_pr_files(client, slug):
-        made.reads.append(slug)
-        return []
-
-    def run(db, cfg, client, token, slug, number, trigger, apply, open_prs):
+    def run(db, cfg, client, token, slug, number, trigger, apply):
         made.runs.append((number, trigger, apply))
         made.hook(number)
         error = "cli: ClaudeError: Not logged in" if number in made.stop else None
@@ -41,7 +37,6 @@ def fakes(cfg, db, monkeypatch):
             raise claude.ClaudeError("Not logged in")
         return 0
 
-    monkeypatch.setattr(github, "open_pr_files", open_pr_files)
     monkeypatch.setattr(triage, "run", run)
     return made
 
@@ -67,7 +62,6 @@ def test_poll_runs_each_due_pr(cfg, db, fakes, caplog):
     fakes.fail = {1}
     daemon.poll(db, cfg, None, "t", apply=True)
     assert fakes.runs == [(1, "first", True), (2, "first", True), (3, "first", True)]
-    assert fakes.reads == [SLUG]
     assert "run failed: 'o/r#1: boom'" in caplog.text
 
 
@@ -246,10 +240,9 @@ def test_ctrl_c_stops_the_runs_in_flight_at_once(cfg, db, monkeypatch, caplog, p
         add_pr(db, n)
     cfg.max_concurrent_runs = 2
     monkeypatch.setattr(claude, "STOP", threading.Event())
-    monkeypatch.setattr(github, "open_pr_files", lambda client, slug: [])
     started = threading.Barrier(2, timeout=WAIT)
 
-    def run(db, cfg, client, token, slug, number, trigger, apply, open_prs):
+    def run(db, cfg, client, token, slug, number, trigger, apply):
         add_run(db, number, status="running")
         # The signal goes to a worker thread, as it can at Ctrl-C.
         if started.wait() == 0:

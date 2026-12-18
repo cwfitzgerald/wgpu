@@ -135,10 +135,11 @@ def add_pr(db, number, **over):
         "assignees": [],
         "reviews": [],
         "requests": [],
+        "files": [],
         "updated_at": "2026-12-10T12:00:00Z",
         "seen_at": "2026-12-17T12:00:00Z",
     } | over
-    for k in ("labels", "assignees", "reviews", "requests"):
+    for k in ("labels", "assignees", "reviews", "requests", "files"):
         row[k] = json.dumps(row[k])
     db.execute(
         f"INSERT INTO pr ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",

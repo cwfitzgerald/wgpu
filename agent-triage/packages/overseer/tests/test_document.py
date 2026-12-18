@@ -324,7 +324,7 @@ def test_checks_and_ci_facts(monkeypatch):
 def test_overlapping(monkeypatch):
     def open_pr(number, files):
         return {"number": number, "title": f"t{number}", "draft": False, "author": "a",
-                "files": files, "files_complete": True}  # fmt: skip
+                "files": files}  # fmt: skip
 
     changed = ["a.rs", "b.rs", "c.rs"]
     open_prs = [

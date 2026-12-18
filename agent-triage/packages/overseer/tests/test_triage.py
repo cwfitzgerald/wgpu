@@ -109,7 +109,6 @@ def setup(cfg, db, work, monkeypatch):
     add_pr(db, head_sha=head)
     monkeypatch.setattr(github, "pull_request", lambda client, slug, n: pr)
     monkeypatch.setattr(git, "fetch_pr", lambda var, slug, n, ref: work / ".git")
-    monkeypatch.setattr(github, "open_pr_files", lambda client, slug: [])
     answers, labels = [], []
 
     def run(system, message, schema, model, effort, server_args, token):
@@ -410,15 +409,21 @@ def test_a_git_timeout_is_a_failure_of_the_pr(cfg, db, setup, monkeypatch):
     assert len(runs(db)) == 1
 
 
-def test_given_open_prs_are_not_read_again(cfg, db, setup, monkeypatch):
+def test_overlapping_prs_come_from_the_database(cfg, db, setup):
     answers, _, _ = setup
-    monkeypatch.setattr(github, "open_pr_files", None)
-    other = {"number": 2, "title": "t", "draft": False, "author": "bob", "files": ["core/a.rs"],
-             "files_complete": True}  # fmt: skip
+    add_pr(db, 2, title="Other", draft=1, author="bob", files='["core/a.rs", "x.rs"]')
+    add_pr(db, 3, files='["core/a.rs"]', state="closed")
+    add_pr(db, 4, files='["core/a.rs"]', repo="o/s")
     overlap = {"repo": SLUG, "number": 2, "relation": "duplicate", "reason": "Same file."}
     answers.append(([], result(output_value(related=[overlap]))))
-    run(db, cfg, open_prs=[other])
-    assert json.loads(runs(db)[0]["output"])["related"] == [overlap]
+    run(db, cfg)
+    [row] = runs(db)
+    assert json.loads(row["output"])["related"] == [overlap]
+    facts = row["input"].removeprefix("===== triage:facts =====\n").partition("\n=====")[0]
+    assert json.loads(facts)["overlapping_prs"] == [
+        {"number": 2, "title": "Other", "draft": True, "author": "bob", "shared_count": 1,
+         "shared": ["core/a.rs"]}
+    ]  # fmt: skip
 
 
 SHA = "a" * 40

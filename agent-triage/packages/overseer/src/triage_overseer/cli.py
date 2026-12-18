@@ -49,7 +49,12 @@ def _triage(db, cfg, client, read_token, args) -> None:
 
 def _dry_run(cfg, client, args) -> None:
     """Print the system prompt and the user message that a run would give the model."""
-    p = triage.prepare(cfg, client, args.repo, args.number, None)
+    db = store.read_only(store.path(cfg))
+    try:
+        p = triage.prepare(db, cfg, client, args.repo, args.number)
+    finally:
+        if db:
+            db.close()
     system = triage.system_prompt(cfg, cfg.repo(args.repo))
     sys.stdout.write(
         f"# System prompt\n\n{system}\n\n# User message\n\n{document.message(p['doc'])}\n"
@@ -92,7 +97,7 @@ def main(argv: list[str] | None = None) -> None:
         return docs.build(cfg)
     client = github.Client(github.token())
     if args.command == "triage" and args.dry_run:
-        # No lock and no database, so that it can run beside the daemon.
+        # No lock and a read-only database, so that it can run beside the daemon.
         return _dry_run(cfg, client, args)
     if args.apply:
         _check_apply(cfg, client)

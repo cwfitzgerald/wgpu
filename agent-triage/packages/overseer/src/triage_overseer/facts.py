@@ -28,6 +28,7 @@ COLUMNS = (
     "assignees",
     "reviews",
     "requests",
+    "files",
     "updated_at",
     "seen_at",
 )
@@ -120,6 +121,7 @@ def row(cfg: Config, repo: Repo, node: dict, viewer: str, now: datetime) -> dict
         "assignees": json.dumps(assignees),
         "reviews": json.dumps(reviews),
         "requests": json.dumps(requests),
+        "files": json.dumps([f["path"] for f in files]),
         "updated_at": node["updatedAt"],
         "seen_at": store.ts(now),
     }
