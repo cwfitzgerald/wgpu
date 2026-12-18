@@ -1,26 +1,54 @@
-// Saves each field of a settings form by itself, and shows a check mark or the error next to it.
+// The script of each page. Each page works without it; it adds:
 //
-// A field saves when the user presses Enter, leaves it, or stops typing for `DELAY` ms. A checkbox
-// or a select saves on change. The POST carries only that field and asks for a plain text answer.
-// Server text goes into the page only through `textContent`.
+// - `localTimes`: each `<time>` element in the time zone of the browser.
+// - `autosave`: each field of a settings form saves by itself, with a check mark or the error.
+//
+// Text goes into the page only as text (`textContent`), never as HTML.
 
+// The time a field waits after the last key before it saves.
 const DELAY = 1500;
-const form = document.querySelector("form.settings");
+// `YYYY-MM-DD HH:MM` and the zone abbreviation, in the time zone of the browser.
+const TIME = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZoneName: "short",
+});
 
-if (form) {
+localTimes(document);
+autosave(document.querySelector("form.settings"));
+
+/** Shows each `<time datetime>` under `root` in the time zone of the browser. */
+function localTimes(root) {
+  for (const time of root.querySelectorAll("time[datetime]")) {
+    const date = new Date(time.dateTime);
+    if (Number.isNaN(date.getTime())) continue;
+    const p = Object.fromEntries(TIME.formatToParts(date).map((x) => [x.type, x.value]));
+    time.textContent = `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} ${p.timeZoneName}`;
+  }
+}
+
+/** Makes each field of `form` save by itself. The Save button is hidden. */
+function autosave(form) {
+  if (!form) return;
   form.classList.add("autosave");
   // Enter on a checkbox must not post the whole form.
   form.addEventListener("submit", (event) => event.preventDefault());
   for (const field of form.querySelectorAll("[name]:not([type=hidden])")) {
-    watch(field);
+    watch(form, field);
   }
 }
 
+/** The value of a field as the form sends it; a checkbox gives "1" or "0". */
 function read(field) {
   return field.type === "checkbox" ? (field.checked ? "1" : "0") : field.value;
 }
 
-function watch(field) {
+/** Saves `field` of `form` on Enter, on change, or `DELAY` ms after the last key. */
+function watch(form, field) {
   const row = field.closest(".field");
   const mark = document.createElement("span");
   mark.className = "mark";
