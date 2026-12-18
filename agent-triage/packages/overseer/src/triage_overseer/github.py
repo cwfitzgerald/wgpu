@@ -51,7 +51,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     id number title url state isDraft createdAt
     author { login __typename }
-    baseRefName baseRefOid headRefOid body
+    baseRefName headRefOid body
     labels(first: 100) { nodes { name } }
     closingIssuesReferences(first: 10) { nodes { number repository { nameWithOwner } } }
     commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) {
