@@ -12,10 +12,9 @@
 <p class="empty">{{ caller() }}</p>
 {%- endmacro %}
 
-{# A JSON value: short values inline, long ones in a block. #}
+{# A JSON value on one line that wraps. #}
 {% macro json(value) -%}
-{% set text = value | pretty %}
-{% if text | length > 60 or "\n" in text %}<pre class="inline">{{ text }}</pre>{% else %}<code>{{ text }}</code>{% endif %}
+<code class="json">{{ value | compact }}</code>
 {%- endmacro %}
 
 {# The short text of the inputs of a priority entry. #}

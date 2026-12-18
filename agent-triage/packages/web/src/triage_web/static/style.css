@@ -1213,3 +1213,15 @@ ul.labels {
 ul.labels li {
   overflow-wrap: anywhere;
 }
+
+code.json {
+  background: none;
+  padding: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+td.change {
+  min-width: 13rem;
+}
