@@ -518,11 +518,11 @@ The evidence comes first in the schema, so the model writes it first.
 
 `config/prompt-webgpu.md` must state the `webgpu` rule: true if a WebGPU implementation built on
 wgpu (Firefox, Deno, Servo) can observe the change in any way. False only if the change touches
-code that no WebGPU implementation compiles or reaches. The rule for doubt does not apply. It is
-not the label `backend: webgpu`, which is wgpu running on top of a browser's WebGPU. The system
-prompt has this file after `config/prompt.md`, only for a repository with no `impact`. So the
-prompt of `gfx-rs/wgpu` states the rule once, and the prompt of `gfx-rs/wgpu-native` does not
-state it.
+code that no WebGPU implementation compiles or reaches. The rule for doubt does not apply: when in
+doubt, true. It is not the label `backend: webgpu`, which is wgpu running on top of a browser's
+WebGPU. The system prompt has this file after `config/prompt.md`, only for a repository with no
+`impact`. So the prompt of `gfx-rs/wgpu` states the rule once, and the prompt of
+`gfx-rs/wgpu-native` does not state it.
 
 `security` uses the rule for doubt like each other verdict: known security problems go to the
 maintainers through a private path, not through PRs.
