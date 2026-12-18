@@ -83,16 +83,13 @@ class Limit:
     """True if the value must be above `low`; else it must be at least `low`."""
 
 
-QUEUE_LIMIT = Limit(0, 50, integer=True)
 # The limit of each setting that `limit` does not find by prefix.
 LIMITS = {
-    "queue_limit": QUEUE_LIMIT,
+    "queue_limit": Limit(0, 50, integer=True),
     "draw_hour": Limit(0, 23, integer=True),
     "expire_days": Limit(0, integer=True),
     "author_floor": Limit(0, 1, above=True),
 }
-
-LIMIT_ERROR = f"queue_limit must be an integer from {QUEUE_LIMIT.low} to {QUEUE_LIMIT.high}"
 
 
 def limit(key: str) -> Limit:
@@ -100,11 +97,6 @@ def limit(key: str) -> Limit:
     if key in LIMITS:
         return LIMITS[key]
     return Limit(0) if key.startswith("tier_") else Limit(0, above=True)
-
-
-def valid_limit(value) -> bool:
-    """True if `value` is a valid `queue_limit`."""
-    return type(value) is int and QUEUE_LIMIT.low <= value <= QUEUE_LIMIT.high
 
 
 def audit(db, at: str, actor: str, kind: str, subject, old, new, reason: str | None = None):
@@ -209,11 +201,6 @@ def set_settings(db: sqlite3.Connection, values: dict, actor: str) -> list[str]:
     return changed
 
 
-def set_setting(db: sqlite3.Connection, key: str, value, actor: str) -> None:
-    """Change one setting. See `set_settings`."""
-    set_settings(db, {key: value}, actor)
-
-
 def find_reviewer_row(db: sqlite3.Connection, login: str) -> sqlite3.Row | None:
     """The `reviewer` row of `login`, case ignored."""
     return db.execute("SELECT * FROM reviewer WHERE login = ?", (login,)).fetchone()
@@ -274,8 +261,8 @@ def set_reviewer(
     """
     if config_reviewer(cfg, login) is None:
         raise ValueError(f"{login} is not a reviewer of the config")
-    if queue_limit is not None and not valid_limit(queue_limit):
-        raise ValueError(LIMIT_ERROR)
+    if queue_limit is not None:
+        queue_limit = check_setting("queue_limit", queue_limit)
     if timezone is not None and timezone not in zoneinfo.available_timezones():
         raise ValueError(f"{timezone} is not an IANA time zone")
     changes = {"queue_limit": queue_limit, "timezone": timezone, "paused": paused}

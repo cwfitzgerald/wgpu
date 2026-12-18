@@ -42,7 +42,7 @@ def test_pool_rules(db, cfg, add_pr, add_run, now):
     add_run(8)
     add_pr(9)
     add_run(9, type="enhancement", webgpu=False)
-    assigner.set_setting(db, "tier_native_enhancement", 0, "alice")
+    assigner.set_settings(db, {"tier_native_enhancement": 0}, "alice")
     assert [reason(db, cfg, n, now) for n in range(1, 11)] == [
         "PR is merged",
         "PR is a draft",

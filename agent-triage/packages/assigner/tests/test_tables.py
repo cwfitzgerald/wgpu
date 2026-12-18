@@ -17,8 +17,8 @@ def test_init_inserts_missing_values_and_never_overwrites(db, cfg):
     assert (first["actor"], first["subject"], first["old"]) == ("config", "alice", None)
     assert json.loads(first["new"]) == {"queue_limit": 3, "timezone": "UTC", "paused": False}
 
-    assigner.set_setting(db, "size_half", 100, "alice")
-    assigner.set_setting(db, "queue_limit", 5, "alice")
+    assigner.set_settings(db, {"size_half": 100}, "alice")
+    assigner.set_settings(db, {"queue_limit": 5}, "alice")
     cfg.defaults["size_half"] = 999
     cfg.defaults["new_setting"] = 2
     cfg.reviewers.append(Reviewer("ALICE", timezone="Europe/Paris"))
@@ -39,10 +39,10 @@ def test_init_inserts_missing_values_and_never_overwrites(db, cfg):
 
 
 def test_set_setting(db):
-    assigner.set_setting(db, "tier_native_bug", 0, "alice")
-    assigner.set_setting(db, "draw_hour", "23", "alice")
-    assigner.set_setting(db, "expire_days", 7.0, "alice")
-    assigner.set_setting(db, "wait_cap", 2.5, "alice")
+    assigner.set_settings(db, {"tier_native_bug": 0}, "alice")
+    assigner.set_settings(db, {"draw_hour": "23"}, "alice")
+    assigner.set_settings(db, {"expire_days": 7.0}, "alice")
+    assigner.set_settings(db, {"wait_cap": 2.5}, "alice")
     s = assigner.settings(db)
     assert (s["tier_native_bug"], s["draw_hour"], s["expire_days"], s["wait_cap"]) == (
         0,
@@ -74,7 +74,7 @@ def test_set_setting(db):
     ]
     for key, value in bad:
         with pytest.raises(ValueError):
-            assigner.set_setting(db, key, value, "alice")
+            assigner.set_settings(db, {key: value}, "alice")
     assert assigner.settings(db) == s
 
 
@@ -165,7 +165,7 @@ def test_reviewers_and_set_reviewer(db, cfg):
         ("zed", 3, "UTC"),
         ("alice", 51, "UTC"),
         ("alice", -1, "UTC"),
-        ("alice", 2.0, "UTC"),
+        ("alice", 2.5, "UTC"),
         ("alice", 3, "Mars/Base"),
         ("alice", 3, "../etc"),
     ]:
