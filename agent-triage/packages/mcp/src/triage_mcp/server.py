@@ -55,10 +55,10 @@ KIND_QUALIFIER = {"issue": " is:issue", "pr": " is:pr", "any": ""}
 SCOPE = re.compile(r"(?i)(?<![\w-])-?(repo|org|user|owner):[^\s()]+")
 
 SEARCH = """
-query($q: String!, $n: Int!) { search(query: $q, type: ISSUE, first: $n) {
+query($q: String!, $n: Int!, $snippets: Boolean!) { search(query: $q, type: ISSUE, first: $n) {
   issueCount
   edges {
-    textMatches { property fragment }
+    textMatches @include(if: $snippets) { property fragment }
     node {
       __typename
       ... on Issue {
@@ -458,7 +458,14 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
         def body():
             q = scoped_query(query, context.readable) + KIND_QUALIFIER[kind]
-            data = client.run(SEARCH, q=q, n=SEARCH_RESULTS)["search"]
+            try:
+                data = client.run(SEARCH, q=q, n=SEARCH_RESULTS, snippets=True)
+            except github.RateLimited:
+                raise
+            except github.GraphQLError:
+                # GitHub fails on the text matches of some queries. The search without them works.
+                data = client.run(SEARCH, q=q, n=SEARCH_RESULTS, snippets=False)
+            data = data["search"]
             results, left, total = [], SNIPPETS_CHARS, data["issueCount"]
             for e in data["edges"]:
                 n = e and e["node"]
@@ -468,7 +475,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
                 if (repo, n["number"]) == (context.slug, context.number):
                     total -= 1
                     continue
-                text = snippet(e["textMatches"] or [])[: min(LINE_CHARS, left)]
+                text = snippet(e.get("textMatches") or [])[: min(LINE_CHARS, left)]
                 left -= len(text)
                 item_kind, state = _kind_state(n)
                 results.append(
