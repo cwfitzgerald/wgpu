@@ -38,6 +38,9 @@ COMMIT_CHARS = 8000
 BODY_CHARS = 4000
 COMMENT_CHARS = 1000
 SEARCH_RESULTS = 10
+# The most characters of the snippet of one search result, and of all snippets of one search.
+SNIPPET_CHARS = LINE_CHARS
+SNIPPETS_CHARS = 2000
 COMMITS_LIMIT = 100
 LOG_TAIL_BYTES = 64 * 1024
 LOG_TAIL_LINES = 300
@@ -53,13 +56,16 @@ SCOPE = re.compile(r"(?i)(?<![\w-])-?(repo|org|user|owner):[^\s()]+")
 SEARCH = """
 query($q: String!, $n: Int!) { search(query: $q, type: ISSUE, first: $n) {
   issueCount
-  nodes {
-    __typename
-    ... on Issue {
-      number title issueState: state createdAt author { login } repository { nameWithOwner }
-    }
-    ... on PullRequest {
-      number title prState: state createdAt author { login } repository { nameWithOwner }
+  edges {
+    textMatches { property fragment }
+    node {
+      __typename
+      ... on Issue {
+        number title issueState: state createdAt author { login } repository { nameWithOwner }
+      }
+      ... on PullRequest {
+        number title prState: state createdAt author { login } repository { nameWithOwner }
+      }
     }
   }
 } }
@@ -119,6 +125,16 @@ def log_tail(raw: bytes) -> str:
     if errors:
         lines = lines[: errors[-1] + 4]
     return "\n".join(line[:LINE_CHARS] for line in lines[-LOG_TAIL_LINES:])
+
+
+def snippet(matches: list[dict]) -> str:
+    """Return the text around the hits of a search result in its body and comments, on one line.
+
+    `matches` is `textMatches` of GitHub. A search result holds the title, so a title hit is left
+    out.
+    """
+    parts = [f"{m['property']}: {m['fragment']}" for m in matches if m["property"] != "title"]
+    return " ".join(" | ".join(parts).split())
 
 
 def item_view(node: dict) -> dict:
@@ -418,25 +434,33 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
         Use words of the change, such as `create_render_pipeline_async`. `kind` limits the
         results to issues or PRs. Repository qualifiers are replaced. At most 10 results, the best
-        match first, with no body: read one with `get_issue_or_pr`.
+        match first. Each has a `snippet`: the text around the hits in the body and the comments,
+        on one line, at most 300 characters; all snippets together stop at 2,000 characters. Read
+        an item with `get_issue_or_pr` when its snippet is not enough.
         """
 
         def body():
             q = scoped_query(query, context.readable) + KIND_QUALIFIER[kind]
             data = client.run(SEARCH, q=q, n=SEARCH_RESULTS)["search"]
-            results = [
-                {
-                    "repo": n["repository"]["nameWithOwner"],
-                    "number": n["number"],
-                    "kind": "pr" if n["__typename"] == "PullRequest" else "issue",
-                    "title": n["title"],
-                    "state": n.get("issueState") or n.get("prState"),
-                    "author": github.login(n["author"]),
-                    "created_at": n["createdAt"],
-                }
-                for n in data["nodes"]
-                if n and n["repository"]["nameWithOwner"] in context.readable
-            ]
+            results, left = [], SNIPPETS_CHARS
+            for e in data["edges"]:
+                n = e and e["node"]
+                if not n or n["repository"]["nameWithOwner"] not in context.readable:
+                    continue
+                text = snippet(e["textMatches"] or [])[: min(SNIPPET_CHARS, left)]
+                left -= len(text)
+                results.append(
+                    {
+                        "repo": n["repository"]["nameWithOwner"],
+                        "number": n["number"],
+                        "kind": "pr" if n["__typename"] == "PullRequest" else "issue",
+                        "title": n["title"],
+                        "state": n.get("issueState") or n.get("prState"),
+                        "author": github.login(n["author"]),
+                        "created_at": n["createdAt"],
+                        "snippet": text,
+                    }
+                )
             items = [{"repo": r["repo"], "number": r["number"]} for r in results]
             return json.dumps({"total": data["issueCount"], "results": results}), items
 

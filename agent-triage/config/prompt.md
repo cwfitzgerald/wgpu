@@ -39,8 +39,9 @@ message seems to be enough. Do these steps in order:
 2. Search GitHub. Call `search_github` at least once, with the words of the change (a type, a
    function, an error message or a feature), not only the title, for PRs and issues: a PR that
    makes the same change, a newer PR that replaces this one, the issue that the PR fixes.
-   `overlapping_prs` and `pr.closes` do not replace this search. Read the issues of `pr.closes`
-   and each candidate for `related` with `get_issue_or_pr`.
+   `overlapping_prs` and `pr.closes` do not replace this search. Each result has a snippet of the
+   text around the hits: use it to drop the results that do not bear on the change. Read the
+   issues of `pr.closes` and each item that you put in `related` with `get_issue_or_pr`.
 3. The message holds the whole patch of each changed file, except the files of `diff.omitted`,
    such as binary files and the files of a very large PR. Call `diff_file` for each source and
    test file in `diff.omitted`, the source files first. If there are many, read the ones that
