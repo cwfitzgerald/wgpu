@@ -206,11 +206,6 @@ def find_reviewer_row(db: sqlite3.Connection, login: str) -> sqlite3.Row | None:
     return db.execute("SELECT * FROM reviewer WHERE login = ?", (login,)).fetchone()
 
 
-def config_reviewer(cfg, login: str):
-    """The `[[reviewer]]` entry of `login`, case ignored, or None."""
-    return next((r for r in cfg.reviewers if r.login.lower() == login.lower()), None)
-
-
 def reviewers(db: sqlite3.Connection, cfg) -> list[dict]:
     """Each reviewer of the config: its database row, `write`, `active` and `free`."""
     active = dict(
@@ -259,7 +254,7 @@ def set_reviewer(
     The read, the change and the audit row are in one transaction, so two changes of different
     fields at the same time both hold. Raises `ValueError` for a value that is not valid.
     """
-    if config_reviewer(cfg, login) is None:
+    if cfg.reviewer(login) is None:
         raise ValueError(f"{login} is not a reviewer of the config")
     if queue_limit is not None:
         queue_limit = check_setting("queue_limit", queue_limit)

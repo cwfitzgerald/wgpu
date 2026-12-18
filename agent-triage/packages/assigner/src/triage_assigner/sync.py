@@ -8,7 +8,7 @@ from triage_overseer import store
 
 from .pool import rank
 from .priority import priority
-from .tables import assignment, audit, config_reviewer, find_reviewer_row, settings
+from .tables import assignment, audit, find_reviewer_row, settings
 
 ACTOR = "daemon"
 
@@ -42,7 +42,7 @@ def _rules(db, cfg, assignment_id: int, s: dict, now: datetime, at: str) -> None
     a = assignment(db, assignment_id)
     if a["state"] == "ended":
         return
-    if config_reviewer(cfg, a["reviewer"]) is None:
+    if cfg.reviewer(a["reviewer"]) is None:
         _end(db, a, "removed", f"removed: {a['reviewer']} is not in [[reviewer]]", at)
         return
     pr = _pr(db, a["repo"], a["number"])
@@ -100,7 +100,7 @@ def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
     """
     for pr in (p for p in store.open_prs(db, cfg) if not p["draft"]):
         for x in json.loads(pr["assignees"]):
-            r = config_reviewer(cfg, x["login"])
+            r = cfg.reviewer(x["login"])
             if not x["human"] or r is None or r.login.lower() == pr["author"].lower():
                 continue
             held = db.execute(

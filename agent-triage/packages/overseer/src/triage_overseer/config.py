@@ -190,9 +190,13 @@ class Config:
                 return repo
         raise SystemExit(f"unknown repository {slug!r}; known: {[r.slug for r in self.repos]}")
 
+    def reviewer(self, login: str) -> Reviewer | None:
+        """Return the `[[reviewer]]` entry of `login`, or None. Case is ignored."""
+        return next((r for r in self.reviewers if r.login.casefold() == login.casefold()), None)
+
     def is_reviewer(self, login: str) -> bool:
         """True if `login` is in `[[reviewer]]`. Case is ignored."""
-        return login.casefold() in {r.login.casefold() for r in self.reviewers}
+        return self.reviewer(login) is not None
 
 
 def find(start: Path | None = None) -> Path:
