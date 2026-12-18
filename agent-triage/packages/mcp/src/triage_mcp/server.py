@@ -33,6 +33,8 @@ READ_LINES = 400
 LINE_CHARS = 300
 LIST_LIMIT = 500
 GREP_LIMIT = 100
+# The most lines of context before and after each match of `grep`.
+GREP_CONTEXT = 10
 LOG_LIMIT = 50
 COMMIT_CHARS = 8000
 BODY_CHARS = 4000
@@ -295,21 +297,24 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         return call("list_dir", {"tree": tree, "path": path}, body)
 
     @app.tool()
-    def grep(tree: str, pattern: str, path: str = "") -> str:
+    def grep(tree: str, pattern: str, path: str = "", context: int = 0) -> str:
         """Search the text files of a tree for an extended regular expression, as `git grep -E`.
 
         Use it to find the definition and the callers of a function or type. `path` limits the
         search to a file or directory. For a search that ignores case, write `[Aa]`: `(?i)` is an
-        error. At most 100 lines `path:line:text`.
+        error. `context` (0 to 10) adds lines `path-line-text` before and after each match, and
+        `--` between groups. At most 100 lines in total, each `path:line:text` for a match.
         """
 
         def body():
             t = tree_of(tree)
-            lines = git.grep(t.git_dir, t.commit, pattern, path.strip("/"), GREP_LIMIT + 1)
+            n = max(0, min(context, GREP_CONTEXT))
+            lines = git.grep(t.git_dir, t.commit, pattern, path.strip("/"), GREP_LIMIT + 1, n)
             lines = [line[:LINE_CHARS] for line in lines]
             return _capped(lines, GREP_LIMIT, "[more matches not shown]") or "[no matches]", ()
 
-        return call("grep", {"tree": tree, "pattern": pattern, "path": path}, body)
+        args = {"tree": tree, "pattern": pattern, "path": path, "context": context}
+        return call("grep", args, body)
 
     @app.tool()
     def git_log(tree: str, path: str = "", count: int = 20) -> str:
