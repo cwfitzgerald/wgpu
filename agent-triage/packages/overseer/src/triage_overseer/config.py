@@ -127,6 +127,13 @@ class Repo:
         """Return the tag whose `field` is `name`, one of `FIELDS`."""
         return next(t for t in self.tags if t.field == name)
 
+    def fields_on(self, labels: list[str]) -> set[str]:
+        """Return the fields, such as `type`, that a tag in `labels` sets, by `label_key`."""
+        keys = {label_key(label) for label in labels}
+        return {
+            t.field.partition(".")[0] for t in self.tags if t.field and label_key(t.label) in keys
+        }
+
 
 @dataclass
 class Reviewer:
