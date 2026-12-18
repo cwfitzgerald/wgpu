@@ -199,7 +199,7 @@ def validate(
             f["path"] = f["line"] = None
     v["tags"] = list({t["label"]: t for t in v["tags"]}.values())
     # An item that no tool returned, that the PR does not close, that does not overlap and that
-    # is not in `referenced` can be an invention of the model or a number from PR text.
+    # is not in `referenced` can be an invention of the model.
     known = seen | {(c["repo"], c["number"]) for c in doc["pr"]["closes"]}
     known |= {(doc["pr"]["repo"], p["number"]) for p in doc["overlapping_prs"]}
     known |= {(r["repo"], r["number"]) for r in doc["referenced"]}
