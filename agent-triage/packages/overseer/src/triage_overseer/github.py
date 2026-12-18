@@ -237,15 +237,15 @@ def pull_request(client: Client, slug: str, number: int) -> dict | None:
     owner, name = slug.split("/")
     pr = client.run(PR, owner=owner, name=name, number=number)["repository"]["pullRequest"]
     commits = pr["commits"]["nodes"] if pr else []
-    rollup = commits[0]["commit"]["statusCheckRollup"] if commits else None
-    while rollup and rollup["contexts"]["pageInfo"]["hasNextPage"]:
-        after = rollup["contexts"]["pageInfo"]["endCursor"]
-        data = client.run(CHECKS, owner=owner, name=name, number=number, after=after)
-        commit = data["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]
+    checks = commits[0]["commit"]["statusCheckRollup"] if commits else None
+    while checks and checks["contexts"]["pageInfo"]["hasNextPage"]:
+        after = checks["contexts"]["pageInfo"]["endCursor"]
+        answer = client.run(CHECKS, owner=owner, name=name, number=number, after=after)
+        commit = answer["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]
         if commit["oid"] != commits[0]["commit"]["oid"]:
             raise GraphQLError("the head of the PR changed during the read of its checks")
         page = commit["statusCheckRollup"]["contexts"]
-        rollup["contexts"] = page | {"nodes": rollup["contexts"]["nodes"] + page["nodes"]}
+        checks["contexts"] = page | {"nodes": checks["contexts"]["nodes"] + page["nodes"]}
     return pr
 
 
@@ -275,8 +275,8 @@ def _all_files(client: Client, slug: str, pr: dict) -> dict:
     files = pr["files"]
     while files and files["pageInfo"]["hasNextPage"]:
         after = files["pageInfo"]["endCursor"]
-        data = client.run(FILES, owner=owner, name=name, number=pr["number"], after=after)
-        page = data["repository"]["pullRequest"]["files"]
+        answer = client.run(FILES, owner=owner, name=name, number=pr["number"], after=after)
+        page = answer["repository"]["pullRequest"]["files"]
         files = page | {"nodes": files["nodes"] + page["nodes"]}
         pr["files"] = files
     return pr
