@@ -766,3 +766,70 @@ def test_dev_login_startup_refusals(cfg):
         web.create_app(cfg, store.path(cfg), env={}, dev_login="mallory")
     with pytest.raises(SystemExit, match="GH_TOKEN"):
         web.create_app(cfg, store.path(cfg), env={"GH_TOKEN": "t"}, dev_login="alice")
+
+
+def add_assignment(db, number, reviewer, source="draw", state="active") -> int:
+    return db.execute(
+        "INSERT INTO assignment (repo, number, reviewer, source, state, created_at, active_since)"
+        " VALUES (?, ?, ?, ?, ?, '2026-12-16T00:00:00Z', '2026-12-16T00:00:00Z')",
+        (REPO, number, reviewer, source, state),
+    ).lastrowid
+
+
+def test_queue_slots(client, github, db):
+    for n in range(1, 8):
+        add_pr(db, n)
+    add_run(db, 1)
+    db.execute("UPDATE run SET status = 'running', output = NULL")
+    for n, source in [(1, "draw"), (2, "co"), (3, "human"), (4, "draw")]:
+        add_assignment(db, n, "alice", source)
+    again = add_assignment(db, 5, "alice")
+    add_assignment(db, 6, "alice", state="reviewed")
+    add_assignment(db, 7, "Bob", state="reviewed")
+    # Sync rule 4 writes this audit row when it sets an assignment back to `active`.
+    db.execute(
+        "INSERT INTO audit (at, actor, kind, subject, old, new, reason) VALUES"
+        " ('2026-12-16T01:00:00Z', 'daemon', 'assignment', ?, '{\"state\": \"reviewed\"}',"
+        ' \'{"state": "active", "active_since": "2026-12-16T01:00:00Z"}\', \'rule 4: x\')',
+        (str(again),),
+    )
+    assert views.rereviews(db) == {again}
+    log_in(client, github)
+    page = client.get("/queues").text
+    alice, bob, dan = re.split(r'<div class="board[ "]', page)[1:]
+    # The limit is 3: three slots, then the limit mark and two over it.
+    kinds = re.findall(r'class="slot k-(\w+)( over)?"', alice)
+    assert kinds == [
+        ("draw", ""),
+        ("co", ""),
+        ("human", ""),
+        ("draw", " over"),
+        ("rereview", " over"),
+    ]
+    assert 'class="limit"' in alice and 'class="slot free"' not in alice
+    assert "Reviewed, no slot:" in alice and "#6" in alice
+    assert bob.count('class="slot free"') == 3 and "#7" in bob and 'class="limit"' not in bob
+    assert "no write access" in dan and "no write access" not in alice
+    # The system state: 6 PRs wait for a first run, 1 run is running, the pool is empty.
+    stats = re.findall(r"<b>(\d+)</b><span>([^<]+)</span>", page)
+    assert stats == [
+        ("0", "PRs in the pool"),
+        ("6", "wait for a first run"),
+        ("0", "wait for a retry"),
+        ("0", "wait for a run of a new head"),
+        ("1", "runs in progress"),
+    ]
+    page = client.get("/queue").text
+    assert len(re.findall(r'<div class="board[ "]', page)) == 1 and "re-review" in page
+
+
+def test_next_draw(db, cfg, now):
+    alice = assigner.reviewer(db, cfg, "alice")
+    # `now` is 12:00 UTC; alice is in UTC with draw_hour 3: today's draw is due.
+    assert views.next_draw(db, alice, 3, now) == {"due": True}
+    later = views.next_draw(db, alice, 13, now)
+    assert (later["at"].hour, later["hours"]) == (13, 1)
+    assigner.draw(db, cfg, "alice", "scheduled", "daemon", now, seed=1)
+    tomorrow = views.next_draw(db, alice, 3, now)
+    assert (tomorrow["at"].day, tomorrow["hours"]) == (18, 15)
+    assert views.next_draw(db, alice | {"paused": True}, 3, now) is None

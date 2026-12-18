@@ -9,7 +9,8 @@ import json
 import re
 import sqlite3
 import zoneinfo
-from datetime import datetime
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import triage_assigner as assigner
 from triage_overseer import store
@@ -275,18 +276,102 @@ def run_page(db, run_id: int) -> dict | None:
     return {"run": dict(run), "attempts": attempts}
 
 
-def queue(db, login: str) -> list[dict]:
-    """The assignments of a reviewer that are not ended, with the title of each PR."""
+def rereviews(db) -> set[int]:
+    """The ids of the assignments that sync rule 4 set from `reviewed` back to `active`.
+
+    Rule 4 is the only change from `reviewed` to `active`, and each change writes an audit row.
+    """
+    rows = db.execute(
+        "SELECT DISTINCT subject FROM audit WHERE kind = 'assignment'"
+        " AND json_extract(old, '$.state') = 'reviewed' AND json_extract(new, '$.state') = 'active'"
+    )
+    return {int(r[0]) for r in rows if r[0].isdigit()}
+
+
+def queue(db, login: str, again: set[int] | None = None) -> list[dict]:
+    """The assignments of a reviewer that are not ended, with the title of each PR and its kind.
+
+    The kind is the source, or `rereview` for an active assignment whose id is in `again`.
+    """
     items = []
     for a in assigner.queue(db, login):
         pr = find_pr(db, a["repo"], a["number"])
-        items.append(dict(a) | {"title": pr["title"] if pr else ""})
+        rereview = a["state"] == "active" and a["id"] in (again or ())
+        kind = "rereview" if rereview else a["source"]
+        items.append(dict(a) | {"title": pr["title"] if pr else "", "kind": kind})
     return items
 
 
-def queues(db, cfg: Config) -> list[dict]:
-    """Each reviewer of the config with its queue."""
-    return [r | {"queue": queue(db, r["login"])} for r in assigner.reviewers(db, cfg)]
+def next_draw(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
+    """The next scheduled draw of a reviewer, as `assigner.scheduled_draws` makes it, or None if
+    the reviewer is paused.
+
+    `due` is true if the draw is due now: the daemon makes it at its next pass. Else `at` is the
+    local time of the draw and `hours` the hours until then.
+    """
+    if reviewer["paused"]:
+        return None
+    zone = ZoneInfo(reviewer["timezone"])
+    local = now.astimezone(zone)
+    done = db.execute(
+        "SELECT 1 FROM draw WHERE kind = 'scheduled' AND reviewer = ? AND local_date = ?",
+        (reviewer["login"], local.date().isoformat()),
+    ).fetchone()
+    if not done and local.hour >= hour:
+        return {"due": True}
+    day = local.date() + timedelta(days=1 if done else 0)
+    at = datetime.combine(day, time(hour), zone)
+    return {"due": False, "at": at, "hours": (at - now).total_seconds() / 3600}
+
+
+def board(db, reviewer: dict, now: datetime, again: set[int]) -> dict:
+    """A reviewer with its queue as slots: the active assignments up to the limit, the free
+    slots, the active assignments over the limit, and the reviewed ones, which use no slot.
+    Also its last draw and its next scheduled draw.
+    """
+    items = queue(db, reviewer["login"], again)
+    active = [a for a in items if a["state"] == "active"]
+    limit = reviewer["queue_limit"]
+    last = db.execute(
+        "SELECT id, at, kind, picks FROM draw WHERE reviewer = ? ORDER BY id DESC LIMIT 1",
+        (reviewer["login"],),
+    ).fetchone()
+    hour = int(assigner.settings(db)["draw_hour"])
+    return reviewer | {
+        "queue": items,
+        "filled": active[:limit],
+        "empty": max(0, limit - len(active)),
+        "over": active[limit:],
+        "reviewed": [a for a in items if a["state"] == "reviewed"],
+        "last_draw": last and dict(last) | {"picks": len(json.loads(last["picks"]))},
+        "next_draw": next_draw(db, reviewer, hour, now),
+        "local": now.astimezone(ZoneInfo(reviewer["timezone"])),
+    }
+
+
+def boards(db, cfg: Config, now: datetime) -> list[dict]:
+    """The `board` of each reviewer of the config."""
+    again = rereviews(db)
+    return [board(db, r, now, again) for r in assigner.reviewers(db, cfg)]
+
+
+def system(db, cfg: Config, now: datetime) -> dict:
+    """The state of the system: the pool size, the open PRs that wait for a run by trigger, and
+    the runs that are `running`.
+    """
+    waiting = dict.fromkeys(("first", "retry", "head"), 0)
+    for pr in store.open_prs(db, cfg):
+        trigger, _ = store.run_state(pr, store.runs(db, pr["repo"], pr["number"]), cfg, now)
+        if trigger in waiting:
+            waiting[trigger] += 1
+    running = db.execute(
+        "SELECT id, repo, number, trigger, started_at FROM run WHERE status = 'running' ORDER BY id"
+    ).fetchall()
+    return {
+        "pool": len(assigner.pool(db, cfg, now)),
+        "waiting": waiting,
+        "running": [dict(r) for r in running],
+    }
 
 
 def audit(db) -> list[dict]:

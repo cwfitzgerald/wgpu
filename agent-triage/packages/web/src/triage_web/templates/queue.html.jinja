@@ -1,15 +1,12 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, empty %}
+{% from "macros.html.jinja" import pr_link, empty, board, slot_legend, KIND %}
 {% block title %}My queue{% endblock %}
 {% block main %}
 <h1>My queue</h1>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
-<div class="stats">
-<div class="stat"><b>{{ me.active }}</b><span>active</span></div>
-<div class="stat"><b>{{ me.queue_limit }}</b><span>limit</span></div>
-<div class="stat"><b>{{ me.free }}</b><span>free</span></div>
-</div>
-<p>{% if me.paused %}<span class="badge warn">paused</span> No scheduled draws. {% endif %}{% if not me.write %}<span class="badge">no write access</span> Each pick gets a co-reviewer with write access.{% endif %}</p>
+<div class="boards">{{ board(me) }}</div>
+{{ slot_legend() }}
+{% if not me.write %}<p class="muted">You have no write access: each pick gets a co-reviewer with write access.</p>{% endif %}
 <div class="actions">
 <form method="post" action="/queue/one-more">
 <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -17,22 +14,22 @@
 </form>
 <form method="post" action="/queue/fill">
 <input type="hidden" name="csrf" value="{{ csrf }}">
-<button type="submit">Fill my queue</button>
+<button type="submit">Fill my queue{% if me.free > 0 %} ({{ me.free }}){% endif %}</button>
 </form>
 </div>
 <p class="muted">"One more" draws 1 PR, also at or over the limit. "Fill my queue" draws one PR for each free slot.</p>
 <h2>Assignments</h2>
-{% if items %}
+{% if me.queue %}
 <div class="scroll">
 <table class="cards">
-<thead><tr><th>PR</th><th>State</th><th>Source</th><th>Draw</th><th>Active since</th><th class="num">Weight</th></tr></thead>
+<thead><tr><th>PR</th><th>State</th><th>Kind</th><th>Draw</th><th>Active since</th><th class="num">Weight</th></tr></thead>
 <tbody>
-{% for a in items %}
+{% for a in me.queue %}
 <tr>
 <td class="head title">{{ pr_link(a.repo, a.number, a.title) }}</td>
 <td data-label="State"><span class="badge{{ ' info' if a.state == 'active' else ' ok' }}">{{ a.state }}</span></td>
-<td data-label="Source">{{ a.source }}</td>
-<td data-label="Draw">{% if a.draw_id %}<a href="/draws/{{ a.draw_id }}">draw {{ a.draw_id }}</a>{% endif %}</td>
+<td data-label="Kind">{{ KIND[a.kind][1] }}</td>
+<td data-label="Draw" class="nowrap">{% if a.draw_id %}<a href="/draws/{{ a.draw_id }}">draw {{ a.draw_id }}</a>{% endif %}</td>
 <td data-label="Active since" class="nowrap">{{ a.active_since | when }}</td>
 <td data-label="Weight" class="num">{{ a.weight | num }}</td>
 </tr>

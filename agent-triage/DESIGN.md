@@ -972,10 +972,10 @@ no draw. Free text can reveal a security problem.
 | `GET /`                            | all        | Public: the open non-draft PRs with an `ok` run and no injection, highest weight first, each with its public view; the formula and the current settings. Maintainer: also links to the pages below. |
 | `GET /pr/{owner}/{name}/{number}`  | all        | Public: the public view. Maintainer: also the facts, `run_state`, the pool rule that fails, the assignments, the audit rows, and each run with its output and labels.                               |
 | `GET /run/{id}`                    | maintainer | The exact system prompt, input and schema; each attempt with its raw output, errors, notes, tool calls, usage and cost.                                                                             |
-| `GET /queue`                       | maintainer | Own queue, own `free`, and the two buttons.                                                                                                                                                         |
+| `GET /queue`                       | maintainer | Own queue as slots, own last and next draw, and the two buttons.                                                                                                                                    |
 | `POST /queue/one-more`             | maintainer | A `one_more` draw for oneself.                                                                                                                                                                      |
 | `POST /queue/fill`                 | maintainer | A `fill` draw for oneself.                                                                                                                                                                          |
-| `GET /queues`                      | maintainer | The queue, `free`, pause and time zone of each reviewer.                                                                                                                                            |
+| `GET /queues`                      | maintainer | The system state: the pool size, the open PRs that wait for a run by trigger, the runs in progress. Each reviewer: slots, marks and draws (see below).                                              |
 | `GET /me`, `POST /me`              | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused`.                                                                                                                                |
 | `GET /settings`, `POST /settings`  | maintainer | Each setting.                                                                                                                                                                                       |
 | `GET /audit`                       | maintainer | The newest 500 audit rows.                                                                                                                                                                          |
@@ -986,6 +986,14 @@ no draw. Free text can reveal a security problem.
 | `GET /login`, `GET /auth/callback` | all        | The OAuth flow.                                                                                                                                                                                     |
 | `POST /logout`                     | all        | Clears the session.                                                                                                                                                                                 |
 | `GET /static/style.css`            | all        | The CSS.                                                                                                                                                                                            |
+
+Each reviewer shows its marks (paused, no write access, time zone), its last draw, its next
+scheduled draw, and its slots. The slots show each `active` assignment by kind (`draw`, `co`,
+`human`, or re-review), the free slots, and the `active` assignments over the limit after a mark. A
+re-review is an `active` assignment with an audit row from state `reviewed` to `active`: only sync
+rule 4 makes that change. `reviewed` assignments use no slot and show apart. The next scheduled draw
+follows `scheduled_draws`: none if paused, due now if the local time is at or after `draw_hour` and
+the reviewer has no scheduled draw for the local date, else at `draw_hour` of today or tomorrow.
 
 A setting change is valid only if the value is a finite number, each tier weight is at least 0,
 `queue_limit` is an integer from 0 to 50, `draw_hour` is an integer from 0 to 23, `expire_days` is

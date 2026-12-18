@@ -54,3 +54,48 @@
 </dl>
 </div>
 {% endmacro %}
+
+{# The letter and the name of each kind of slot. #}
+{% set KIND = {"draw": ("D", "draw"), "co": ("C", "co-review"), "human": ("H", "human"), "rereview": ("R", "re-review")} %}
+
+{% macro slot(a, extra="") -%}
+<a class="slot k-{{ a.kind }}{{ extra }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ KIND[a.kind][1] }}: {{ a.repo }}#{{ a.number }} {{ a.title }}"><span class="k">{{ KIND[a.kind][0] }}</span><span class="n">{{ a.number }}</span></a>
+{%- endmacro %}
+
+{% macro slot_legend() %}
+<p class="legend">
+{% for kind, (letter, name) in KIND.items() %}<span><span class="slot k-{{ kind }} mini"><span class="k">{{ letter }}</span></span> {{ name }}</span>{% endfor %}
+<span><span class="slot free mini"></span> free</span>
+<span><span class="slot over mini"></span> over the limit</span>
+</p>
+{% endmacro %}
+
+{# A reviewer's slots against the limit, its state marks and its draws. #}
+{% macro board(r) %}
+<div class="board{% if r.paused %} paused{% endif %}">
+<div class="who">
+<b>{{ r.login }}</b>
+<span class="marks">
+{% if r.paused %}<span class="badge warn">paused</span>{% endif %}
+{% if not r.write %}<span class="badge">no write access</span>{% endif %}
+<span class="muted" title="{{ r.timezone }}">{{ r.timezone }}, {{ r.local.strftime("%H:%M") }}</span>
+</span>
+</div>
+<div class="row">
+<div class="slots" title="{{ r.active }} active of {{ r.queue_limit }}">
+{% for a in r.filled %}{{ slot(a) }}{% endfor %}
+{% for _ in range(r.empty) %}<span class="slot free" title="free slot"></span>{% endfor %}
+{% if r.over %}<span class="limit" title="limit {{ r.queue_limit }}"></span>{% for a in r.over %}{{ slot(a, " over") }}{% endfor %}{% endif %}
+{% if not r.queue_limit and not r.over %}<span class="muted">limit 0</span>{% endif %}
+</div>
+<span class="count{{ ' over' if r.over }}"><b>{{ r.active }}</b>/{{ r.queue_limit }}</span>
+</div>
+{% if r.reviewed %}
+<p class="reviewed"><span class="muted">Reviewed, no slot:</span> {% for a in r.reviewed %}<a href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ a.repo }}#{{ a.number }} {{ a.title }}">#{{ a.number }}</a> {% endfor %}</p>
+{% endif %}
+<p class="draws muted">
+Last draw: {% if r.last_draw %}<a href="/draws/{{ r.last_draw.id }}">{{ r.last_draw.at | when }}</a>, {{ r.last_draw.kind }}, {{ r.last_draw.picks }} {{ "pick" if r.last_draw.picks == 1 else "picks" }}{% else %}none{% endif %}.
+Next: {% if r.next_draw is none %}none, paused{% elif r.next_draw.due %}due now, at the next daemon pass{% else %}{{ r.next_draw.at.strftime("%a %H:%M") }} local, in {% if r.next_draw.hours < 1 %}{{ (r.next_draw.hours * 60) | round | int }} min{% else %}{{ r.next_draw.hours | round | int }} h{% endif %}{% endif %}.
+</p>
+</div>
+{% endmacro %}
