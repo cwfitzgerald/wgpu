@@ -351,7 +351,6 @@ def test_public_pr_is_an_allowlist(db, cfg):
         "type_source",
         "impact",
         "impact_source",
-        "disagrees",
         "labels",
         "weight",
         "factors",

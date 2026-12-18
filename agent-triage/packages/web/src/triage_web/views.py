@@ -189,7 +189,6 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
             "type_source": _enum(inputs["type_source"], SOURCES),
             "impact": _enum(inputs["impact"], IMPACTS),
             "impact_source": _enum(inputs["impact_source"], SOURCES),
-            "disagrees": inputs["disagrees"] is True,
             "labels": origins([x for x in by_path if x in paths], [x for x in tags if x in free]),
             "weight": float(entry["weight"]),
             "factors": {k: float(entry["factors"][k]) for k in FACTORS},
@@ -198,7 +197,6 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
                 "author_merged": None if merged is None else int(merged),
                 "size": int(inputs["size"]),
                 "rank": int(inputs["rank"]),
-                "ready_at": store.ts(store.parse(inputs["ready_at"])),
                 "days": float(inputs["days"]),
             },
         }
@@ -212,7 +210,7 @@ RUN_COLUMNS = "run.repo, run.number, max(run.id) AS id, run.output, run.labels"
 
 
 def classification(db, repo: str, number: int) -> sqlite3.Row | None:
-    """The `id` and `output` of the newest `ok` run of a PR, or None."""
+    """The `RUN_COLUMNS` of the newest `ok` run of a PR, or None."""
     return db.execute(
         f"SELECT {RUN_COLUMNS} FROM run WHERE repo = ? AND number = ? AND status = 'ok'"
         " GROUP BY repo, number",
@@ -227,7 +225,7 @@ def weigh(db, cfg: Config, pr, run: sqlite3.Row | None, settings: dict, now: dat
     return assigner.priority(pr, run, settings, now, assigner.rank(db, pr), cfg)
 
 
-CLASS_NAMES = {"maintainer": "maintainer", "webgpu": "WebGPU", "native": "native"}
+CLASS_NAMES = {"webgpu": "WebGPU", "native": "native"}
 SOURCE_NAMES = {"human": "a human label", "model": "the model", "config": "the config"}
 
 
@@ -315,10 +313,10 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> list[dict]:
     return sorted((v for v in views if v["classified"]), key=lambda v: -v["weight"])
 
 
-def pr_private(db, cfg: Config, pr, entry: dict | None, settings: dict, now: datetime) -> dict:
+def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
     """The maintainer part of the PR page: facts, run state, pool rule, priority, history.
 
-    `entry` is the result of `weigh` with `settings`.
+    `entry` is the result of `weigh`.
     """
     repo, number = pr["repo"], pr["number"]
     runs = store.runs(db, repo, number)
@@ -340,7 +338,6 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, settings: dict, now: dat
         "run_reason": reason,
         "pool_reason": assigner.pool_reason(db, cfg, repo, number, now),
         "entry": entry,
-        "settings": settings,
         "assignments": [dict(a) for a in assignments],
         "audit": [dict(a) for a in audit_rows],
         "runs": [dict(r) for r in reversed(runs)],
