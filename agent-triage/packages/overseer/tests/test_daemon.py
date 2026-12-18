@@ -1,7 +1,6 @@
 import json
 import logging
 import signal
-import sys
 import threading
 import time
 from datetime import timedelta
@@ -346,7 +345,7 @@ def test_daemon_loop(cfg, db, monkeypatch):
         sync=lambda db, cfg, now: calls.append("sync"),
         scheduled_draws=lambda db, cfg, now: calls.append("draws"),
     )
-    monkeypatch.setitem(sys.modules, "triage_assigner", assigner)
+    monkeypatch.setattr(daemon, "triage_assigner", assigner)
     refreshes = iter([None, RuntimeError("GitHub is down"), None, None])
     runs = iter([True, claude.ClaudeError("Not logged in"), False])
 
@@ -386,7 +385,7 @@ def test_daemon_loop(cfg, db, monkeypatch):
 def test_daemon_sleeps_when_the_budget_blocks_the_next_run(cfg, db, fakes, monkeypatch):
     noop = lambda *args: None  # noqa: E731
     assigner = SimpleNamespace(init=noop, sync=noop, scheduled_draws=noop)
-    monkeypatch.setitem(sys.modules, "triage_assigner", assigner)
+    monkeypatch.setattr(daemon, "triage_assigner", assigner)
     for n in (1, 2, 3):
         add_pr(db, n)
     add_run(db, 3, status="failed", started=NOW - timedelta(days=2))

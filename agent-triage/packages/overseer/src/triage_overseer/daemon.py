@@ -9,6 +9,8 @@ from collections.abc import Sequence
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 
+import triage_assigner
+
 from . import claude, facts, github, store, triage
 from .config import Config
 
@@ -229,9 +231,6 @@ def daemon(
     runs stopped at `BATCH_RUNS` with a due run left. So it also sleeps when the run budget stops
     the due runs, or when the refresh or the run step raised.
     """
-    # The assigner uses the store of this package, so it loads only here.
-    import triage_assigner
-
     triage_assigner.init(db, cfg)
     while True:
         more = False
