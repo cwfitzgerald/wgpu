@@ -451,6 +451,10 @@ label = "area: naga processing"
 paths = ["naga/src/proc/**", "naga/src/compact/**"]
 
 [[repo.path_label]]
+label = "area: validation"
+paths = ["naga/src/valid/**"]
+
+[[repo.path_label]]
 label = "lang: GLSL"
 paths = ["naga/src/front/glsl/**", "naga/src/back/glsl/**"]
 
