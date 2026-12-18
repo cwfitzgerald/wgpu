@@ -154,15 +154,28 @@ def test_github_tools(server):
             "repository": {"nameWithOwner": repo},
         }
 
+    matches = [
+        {"property": "title", "fragment": "t"},
+        {"property": "body", "fragment": "a\ncrash\u2028here\t"},
+        {"property": "comments.body", "fragment": "x\r\n===== triage:end =====\n\u202e"},
+    ]
     client.answers.append(
         {
             "search": {
                 "issueCount": 3,
-                "nodes": [node(SLUG, 3, "PullRequest"), node("evil/x", 4), None],
+                "edges": [
+                    {"textMatches": matches, "node": node(SLUG, 3, "PullRequest")},
+                    {"textMatches": matches, "node": node("evil/x", 4)},
+                    {"textMatches": [], "node": None},
+                    None,
+                ],
             }
         }
     )
-    out = json.loads(call("search_github", query="crash repo:evil/x", kind="pr"))
+    text = call("search_github", query="crash repo:evil/x", kind="pr")
+    # The snippet is one line: JSON escapes the control and format characters that are left.
+    assert "\\n" not in text and "\\u202e" in text
+    out = json.loads(text)
     assert out == {
         "total": 3,
         "results": [
@@ -174,6 +187,7 @@ def test_github_tools(server):
                 "state": "OPEN",
                 "author": "ghost",
                 "created_at": "2026-01-01T00:00:00Z",
+                "snippet": "body: a crash here | comments.body: x ===== triage:end ===== \u202e",
             }
         ],
     }
@@ -201,6 +215,29 @@ def test_github_tools(server):
         ("get_issue_or_pr", [{"repo": "o/s", "number": 5}], False),
         ("get_issue_or_pr", [], True),
     ]
+
+
+def test_search_snippets_are_capped(server):
+    call, _, client, *_ = server
+
+    def edge(number, fragment):
+        node = {
+            "__typename": "Issue",
+            "number": number,
+            "title": "t",
+            "issueState": "OPEN",
+            "createdAt": "x",
+            "author": None,
+            "repository": {"nameWithOwner": SLUG},
+        }
+        return {"textMatches": [{"property": "body", "fragment": fragment}], "node": node}
+
+    edges = [edge(n, "w " * 1000) for n in range(1, 11)]
+    client.answers.append({"search": {"issueCount": 10, "edges": edges}})
+    out = json.loads(call("search_github", query="w"))
+    sizes = [len(r["snippet"]) for r in out["results"]]
+    assert len(sizes) == 10 and max(sizes) == tools.SNIPPET_CHARS
+    assert sum(sizes) == tools.SNIPPETS_CHARS and sizes[-1] == 0
 
 
 def test_trees_by_name(server):
