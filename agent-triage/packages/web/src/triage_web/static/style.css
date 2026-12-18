@@ -275,6 +275,7 @@ nav a[aria-current="page"] {
     padding: 0.25rem 2rem 0.5rem 0;
     scrollbar-width: thin;
     /* The right edge fades: more items are there. */
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
     mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
   }
 
@@ -1014,6 +1015,15 @@ form.settings fieldset > .muted {
   align-items: center;
   vertical-align: -0.2rem;
   border-left-width: 1px;
+}
+
+/* Forced colors drop shadows and backgrounds: an outline keeps the two marks. */
+@media (forced-colors: active) {
+  .slot.over,
+  .field.invalid input,
+  .field.invalid select {
+    outline: 2px solid CanvasText;
+  }
 }
 
 .slot.mini.over {

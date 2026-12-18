@@ -68,6 +68,7 @@ MAX_ID = 10**18 - 1
 HIDDEN = {"Cc", "Cf", "Co", "Cs", "Zl", "Zp"}
 # A setting value of the form: at most 9 digits before and after the point.
 NUMBER = re.compile(r"[0-9]{1,9}(\.[0-9]{1,9})?")
+NOT_NUMBER = "The value must be a number such as 3 or 0.5"
 
 ALL = "all"
 MAINTAINER = "maintainer"
@@ -442,7 +443,9 @@ def me_post(page: Page) -> Response:
     if not wants_text(page):
         form.setdefault("paused", "0")
     errors = {}
-    if "queue_limit" in form:
+    if "queue_limit" in form and not NUMBER.fullmatch(form["queue_limit"]):
+        errors["queue_limit"] = NOT_NUMBER
+    elif "queue_limit" in form:
         try:
             form["queue_limit"] = assigner.check_setting("queue_limit", form["queue_limit"])
         except ValueError as e:
@@ -499,7 +502,7 @@ def settings_post(page: Page) -> Response:
         if key not in current:
             errors[key] = f"unknown setting {key}"
         elif not NUMBER.fullmatch(value):
-            errors[key] = "The value must be a number such as 3 or 0.5"
+            errors[key] = NOT_NUMBER
         else:
             try:
                 assigner.check_setting(key, value)

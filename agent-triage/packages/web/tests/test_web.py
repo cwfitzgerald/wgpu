@@ -725,7 +725,9 @@ def test_me_validation(client, github, db, cfg):
     token = csrf(client)
     bad = [
         ({"queue_limit": "51", "timezone": "UTC"}, "Queue limit must be an integer 0 to 50"),
-        ({"queue_limit": "x", "timezone": "UTC"}, "Queue limit must be"),
+        ({"queue_limit": "x", "timezone": "UTC"}, "The value must be a number"),
+        ({"queue_limit": "1e1", "timezone": "UTC"}, "The value must be a number"),
+        ({"queue_limit": "3.5", "timezone": "UTC"}, "Queue limit must be an integer"),
         ({"queue_limit": "3", "timezone": "Mars/Base"}, "Mars/Base is not an IANA time zone"),
         ({"queue_limit": "3", "timezone": "UTC", "paused": "yes"}, "Paused must be 0 or 1"),
     ]

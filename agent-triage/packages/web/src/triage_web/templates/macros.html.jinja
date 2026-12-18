@@ -114,9 +114,9 @@ read `errors` of the page. #}
 {# The letter and the name of each kind of slot. #}
 {% set KIND = {"draw": ("D", "draw"), "co": ("C", "co-review"), "human": ("H", "human"), "rereview": ("R", "re-review")} %}
 
-{% macro slot(a, extra="") -%}
-{% set name %}{{ KIND[a.kind][1] }}{{ ", over the limit" if extra }}: {{ a.repo }}#{{ a.number }} {{ a.title }}{% endset -%}
-<a class="slot k-{{ a.kind }}{{ extra }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ name }}" aria-label="{{ name }}"><span class="k">{{ KIND[a.kind][0] }}</span><span class="n">{{ a.number }}</span></a>
+{% macro slot(a, over=False) -%}
+{% set name %}{{ KIND[a.kind][1] }}{{ ", over the limit" if over }}: {{ a.repo }}#{{ a.number }} {{ a.title }}{% endset -%}
+<a class="slot k-{{ a.kind }}{{ " over" if over }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ name }}" aria-label="{{ name }}"><span class="k">{{ KIND[a.kind][0] }}</span><span class="n">{{ a.number }}</span></a>
 {%- endmacro %}
 
 {% macro slot_legend() %}
@@ -143,7 +143,7 @@ are in the time zone of the reviewer. Import it `with context`: `when` reads the
 <div class="slots" title="{{ r.active }} active of {{ r.queue_limit }}">
 {% for a in r.filled %}{{ slot(a) }}{% endfor %}
 {% for _ in range(r.empty) %}<span class="slot free" title="free slot"></span>{% endfor %}
-{% if r.over %}<span class="limit" title="limit {{ r.queue_limit }}"></span>{% for a in r.over %}{{ slot(a, " over") }}{% endfor %}{% endif %}
+{% if r.over %}<span class="limit" title="limit {{ r.queue_limit }}"></span>{% for a in r.over %}{{ slot(a, over=True) }}{% endfor %}{% endif %}
 {% if not r.queue_limit and not r.over %}<span class="muted">limit 0</span>{% endif %}
 </div>
 <span class="count{{ ' over' if r.over }}"><b>{{ r.active }}</b>/{{ r.queue_limit }}</span>

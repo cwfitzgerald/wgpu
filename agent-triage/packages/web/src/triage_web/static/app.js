@@ -53,7 +53,8 @@ function showPage() {
  * Adds a box before `target`, a table or a select, that hides each row or option whose text does
  * not hold the text of the box, and shows the count of the rows shown. `data-filter` names the rows.
  * A table with no row shown gets one row that says so, and keeps the widths of its columns. A select
- * selects its first option shown; the select gets a `change` event when the box loses the focus.
+ * selects its first option shown. When the focus leaves the box, but not for the select, the select
+ * gets a `change` event, so that a form with `autosave` saves the option shown.
  */
 function filter(target) {
   const select = target.tagName === "SELECT";
@@ -105,7 +106,11 @@ function filter(target) {
     count.textContent = `${shown} of ${items.length} shown`;
   };
   input.addEventListener("input", update);
-  if (select) input.addEventListener("change", () => target.dispatchEvent(new Event("change")));
+  if (select) {
+    input.addEventListener("blur", (event) => {
+      if (event.relatedTarget !== target) target.dispatchEvent(new Event("change"));
+    });
+  }
   update();
 }
 
@@ -273,10 +278,10 @@ function watch(form, field) {
       if (!message) {
         message = document.createElement("p");
         message.className = "field-error";
-        message.setAttribute("role", "alert");
         message.id = id;
         row.append(message);
       }
+      message.setAttribute("role", "alert");
       message.textContent = error;
       field.setAttribute("aria-invalid", "true");
       field.setAttribute("aria-describedby", id);
