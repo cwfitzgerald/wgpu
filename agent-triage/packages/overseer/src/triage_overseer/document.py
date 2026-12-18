@@ -23,7 +23,8 @@ CONVERSATION_LIMIT = 30000
 DIFF_BUDGET = 200000
 # The entries of `diff.omitted` in the document. A count gives all.
 PATH_LIMIT = 50
-# An entry of `diff.omitted` with a longer path is not in the document.
+# A longer path is not in `diff.omitted` or in the `shared` list of an overlapping PR. The path
+# of a review thread is cut there.
 PATH_CHARS = 300
 CHECK_LIMIT = 30
 OVERLAP_LIMIT = 10
@@ -135,7 +136,7 @@ def conversation(cfg: Config, repo: Repo, pr: dict) -> dict:
             last = comments[-1] if comments else None
             threads.append(
                 {
-                    "path": t["path"],
+                    "path": t["path"][:PATH_CHARS],
                     "resolved": t["isResolved"],
                     "outdated": t["isOutdated"],
                     "comment_count": t["comments"]["totalCount"],
@@ -145,7 +146,7 @@ def conversation(cfg: Config, repo: Repo, pr: dict) -> dict:
             continue
         threads.append(
             {
-                "path": t["path"],
+                "path": t["path"][:PATH_CHARS],
                 "line": t["line"] or t["originalLine"],
                 "comments": [
                     {
@@ -338,7 +339,8 @@ def overlapping(number: int, changed: list[str], open_prs: list[dict]) -> list[d
         shared = sorted(mine & set(p["files"]))
         if p["number"] != number and shared:
             entry = {k: p[k] for k in ("number", "title", "draft", "author")}
-            out.append(entry | {"shared_count": len(shared), "shared": shared[:SHARED_LIMIT]})
+            listed = [s for s in shared if len(s) <= PATH_CHARS][:SHARED_LIMIT]
+            out.append(entry | {"shared_count": len(shared), "shared": listed})
     out.sort(key=lambda p: (-p["shared_count"], p["number"]))
     return out[:OVERLAP_LIMIT]
 
