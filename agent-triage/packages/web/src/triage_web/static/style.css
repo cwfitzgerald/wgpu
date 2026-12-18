@@ -648,7 +648,8 @@ form.settings fieldset > .muted {
 .field {
   display: grid;
   grid-template-columns: 14rem 9rem minmax(0, 1fr);
-  gap: 0.25rem 1rem;
+  /* The column gap holds the saved mark right of a number field. */
+  gap: 0.25rem 1.5rem;
   align-items: baseline;
   padding: 0.5rem 0;
   border-top: 1px solid var(--border);
@@ -670,10 +671,19 @@ form.settings fieldset > .muted {
   font-variant-numeric: tabular-nums;
 }
 
+.field .control {
+  position: relative;
+  justify-self: start;
+}
+
+.field .wide {
+  grid-column: 2 / 4;
+  justify-self: stretch;
+  max-width: 20rem;
+}
+
 .field select {
   width: 100%;
-  max-width: 20rem;
-  grid-column: 2 / 4;
 }
 
 .field .help {
@@ -682,7 +692,7 @@ form.settings fieldset > .muted {
   font-size: 0.9rem;
 }
 
-.field select + .help {
+.field .wide + .help {
   grid-column: 2 / 4;
 }
 
@@ -718,6 +728,51 @@ form.settings fieldset > .muted {
   outline: 1px solid var(--bad);
 }
 
+/* The saved mark of `app.js`: right of a number field, in a select, after a checkbox label. */
+
+.autosave .actions {
+  display: none;
+}
+
+.mark {
+  color: var(--ok);
+  font-weight: 700;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.control .mark {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 0.3rem);
+  transform: translateY(-50%);
+}
+
+.wide .mark {
+  left: auto;
+  right: 2rem;
+}
+
+.mark.saved {
+  animation: saved 2s ease-in forwards;
+}
+
+@keyframes saved {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark.saved {
+    animation-timing-function: step-end;
+  }
+}
+
 @media (max-width: 720px) {
   .field {
     grid-template-columns: minmax(0, 1fr) 8rem;
@@ -729,13 +784,23 @@ form.settings fieldset > .muted {
 
   .field .help,
   .field-error,
-  .field select,
-  .field select + .help {
+  .field .wide,
+  .field .wide + .help {
     grid-column: 1 / 3;
   }
 
-  .field select {
+  .field .wide {
     max-width: none;
+  }
+
+  /* The number field is in the last column: the mark goes left of it. */
+  .control .mark {
+    left: auto;
+    right: calc(100% + 0.3rem);
+  }
+
+  .wide .mark {
+    right: 2rem;
   }
 }
 

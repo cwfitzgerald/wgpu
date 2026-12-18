@@ -1,5 +1,6 @@
 {% extends "base.html.jinja" %}
 {% block title %}Me{% endblock %}
+{% block head %}<script src="/static/app.js" defer></script>{% endblock %}
 {% macro aria(key) -%}
 {% if errors[key] %} aria-invalid="true" aria-describedby="e-{{ key }}"{% endif %}
 {%- endmacro %}
@@ -17,19 +18,19 @@
 <legend>Queue</legend>
 <div class="field{% if errors.queue_limit %} invalid{% endif %}">
 <label for="queue_limit">Queue limit</label>
-<input id="queue_limit" name="queue_limit" type="number" value="{{ values.queue_limit }}" min="{{ limit.low }}" max="{{ limit.high }}" step="1"{{ aria("queue_limit") }} required>
+<span class="control"><input id="queue_limit" name="queue_limit" type="number" value="{{ values.queue_limit }}" min="{{ limit.low }}" max="{{ limit.high }}" step="1"{{ aria("queue_limit") }} required></span>
 <p class="help">A draw fills your queue up to this number of active assignments. Integer, {{ limit.low }} to {{ limit.high }}.</p>
 {{ field_error("queue_limit") }}
 </div>
 <div class="field{% if errors.timezone %} invalid{% endif %}">
 <label for="timezone">Time zone</label>
-<select id="timezone" name="timezone"{{ aria("timezone") }} required>
+<span class="control wide"><select id="timezone" name="timezone"{{ aria("timezone") }} required>
 {% for region, names in timezones %}
 <optgroup label="{{ region }}">
 {% for name in names %}<option value="{{ name }}"{% if name == values.timezone %} selected{% endif %}>{{ name }}</option>{% endfor %}
 </optgroup>
 {% endfor %}
-</select>
+</select></span>
 <p class="help">The scheduled draw comes at <code>draw_hour</code> in this time zone.</p>
 {{ field_error("timezone") }}
 </div>

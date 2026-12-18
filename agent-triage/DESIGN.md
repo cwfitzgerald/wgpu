@@ -144,7 +144,7 @@ parentheses.
 | Private fields stay private: public pages get a view with fixed values and labels of the config only, never the security field, a confidence, a reason, a finding, a quote, the summary or run text                                                                                                                                                                                                                                        | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_no_model_text`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                                                                                            |
 | The security verdict is invisible on public pages: two PRs that differ only in it give the same public pages                                                                                                                                                                                                                                                                                                                               | `triage_web.views.public_pr`                                   | `test_web::test_security_flag_is_invisible_on_public_pages`                                                                                                                                                                                                                                                             |
 | Maintainer routes give 404 to each other user; the login is checked against `[[reviewer]]` at each request                                                                                                                                                                                                                                                                                                                                 | `triage_web.app.guard`                                         | `test_web::test_maintainer_routes_refuse_others`, `test_web::test_removed_maintainer_loses_access`                                                                                                                                                                                                                      |
-| All text on a page is escaped: Jinja2 autoescape, and a CSP with no script source                                                                                                                                                                                                                                                                                                                                                          | `triage_web.app`                                               | `test_web::test_model_text_is_escaped`, `test_web::test_headers`                                                                                                                                                                                                                                                        |
+| All text on a page is escaped: Jinja2 autoescape. Scripts come only from `static/app.js`: the CSP has `script-src 'self'`, no template has an inline script or an `on*` attribute, and the script puts text into the page only with `textContent`, with no `eval`                                                                                                                                                                          | `triage_web.app`, `static/app.js`                              | `test_web::test_model_text_is_escaped`, `test_web::test_headers`, (web) `test_moats::test_scripts_come_only_from_the_static_file`                                                                                                                                                                                       |
 | Each POST needs the CSRF token of the session                                                                                                                                                                                                                                                                                                                                                                                              | `triage_web.app`                                               | `test_web::test_post_without_csrf_fails`                                                                                                                                                                                                                                                                                |
 | Dev login: only the `--dev-login` flag turns it on; each request needs a loopback peer, a loopback `Host` and no proxy header; uvicorn trusts no proxy header                                                                                                                                                                                                                                                                              | `triage_web.app.guard`, `main`                                 | (web) `test_moats::test_dev_login_is_loopback_only`, (web) `test_moats::test_no_variable_turns_dev_login_on`                                                                                                                                                                                                            |
 | Draws are replayable: the seed, the pool with each weight, and the free slots are stored; `replay(draw)` gives the stored picks                                                                                                                                                                                                                                                                                                            | `triage_assigner.draw`                                         | `test_draw::test_replay_gives_the_same_picks`                                                                                                                                                                                                                                                                           |
@@ -932,10 +932,11 @@ that names the rule and the fact, for example `rule 3: review at 2026-12-17T10:0
 
 ## Web
 
-A Starlette app, with Jinja2 templates (autoescape on) and one CSS file. No JavaScript and no build
-step. Each button is a form with a POST. `triage-web --port N` serves it with uvicorn on
-`127.0.0.1`, and trusts the proxy headers only from `127.0.0.1` (none with dev login). No option
-changes the address. Deployment is not set up.
+A Starlette app, with Jinja2 templates (autoescape on), one CSS file and one small script,
+`static/app.js`, with no library and no build step. Each button is a form with a POST. Each page
+works without the script; only `/settings` and `/me` load it. `triage-web --port N` serves the app
+with uvicorn on `127.0.0.1`, and trusts the proxy headers only from `127.0.0.1` (none with dev
+login). No option changes the address. Deployment is not set up.
 
 ### Access
 
@@ -960,15 +961,15 @@ changes the address. Deployment is not set up.
   token, and the cookie is not `Secure`, because Safari drops a `Secure` cookie over http. Each page
   shows a banner and no "Log out" button, and the process logs a warning at start. The CSRF check,
   the headers and the route access stay the same.
-- Each POST needs the CSRF token of the session in a form field. A body that is not a
-  urlencoded form of at most 16 KiB and 20 fields gets 403.
+- Each POST, also a POST of the script, needs the CSRF token of the session in a form field. A body
+  that is not a urlencoded form of at most 16 KiB and 20 fields gets 403.
 - All model text is hostile: the model read attacker-controlled PR text. It is escaped and shown as
   plain text, never as a link or markdown.
 - A number in a path above 10^18 - 1 gives 404. A path with a trailing slash gives 404.
 - Each dynamic page has `Cache-Control: no-store`. Each response has these headers:
 
 ```
-Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 X-Content-Type-Options: nosniff
 Referrer-Policy: same-origin
 ```
@@ -991,8 +992,8 @@ security field, no run, no queue and no draw. Free text can reveal a security pr
 | `POST /queue/one-more`             | maintainer | A `one_more` draw for oneself.                                                                                                                                                                      |
 | `POST /queue/fill`                 | maintainer | A `fill` draw for oneself.                                                                                                                                                                          |
 | `GET /queues`                      | maintainer | The system state: the pool size, the open PRs that wait for a run by trigger, the runs in progress. Each reviewer: slots, marks and draws (see below).                                              |
-| `GET /me`, `POST /me`              | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused`.                                                                                                                                |
-| `GET /settings`, `POST /settings`  | maintainer | Each setting.                                                                                                                                                                                       |
+| `GET /me`, `POST /me`              | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused`. A POST answers plain text with `Accept: text/plain` (see below).                                                               |
+| `GET /settings`, `POST /settings`  | maintainer | Each setting. A POST answers plain text with `Accept: text/plain` (see below).                                                                                                                      |
 | `GET /audit`                       | maintainer | The newest 500 audit rows.                                                                                                                                                                          |
 | `GET /draws`, `GET /draws/{id}`    | maintainer | The newest 500 draws. Each draw: the pool with each factor and key, the excluded PRs, the seed, the free slots, the picks, the skips, and whether `replay` gives the picks.                         |
 | `GET /security`                    | maintainer | Open PRs whose newest `ok` run has `security.verdict` true, with the reason.                                                                                                                        |
@@ -1001,6 +1002,7 @@ security field, no run, no queue and no draw. Free text can reveal a security pr
 | `GET /login`, `GET /auth/callback` | all        | The OAuth flow.                                                                                                                                                                                     |
 | `POST /logout`                     | all        | Clears the session.                                                                                                                                                                                 |
 | `GET /static/style.css`            | all        | The CSS.                                                                                                                                                                                            |
+| `GET /static/app.js`               | all        | The script of `/settings` and `/me`.                                                                                                                                                                |
 
 A maintainer also sees each label of the run (`by_path` and `by_model`) with its origin, the model's
 reason of each free tag, the `new`, `virtual` and `skipped` marks, and the labels of the PR on
@@ -1027,14 +1029,32 @@ an integer of at least 0, each other setting is above 0, and `author_floor` is a
 The form takes a number of at most 9 digits before and after the point. A field that keeps the
 value the page showed is not part of the save.
 
-`/settings` is one form with one Save for all settings. A save changes all of them in one
-transaction (`triage_assigner.set_settings`), or none if one is not valid: then the page comes back
-with status 422, the entered values and the error next to the field. After a good save, the page
-names the changed keys. Each changed setting writes an `audit` row; an unchanged one writes none.
-`/me` works the same way: its time zone is a list of the IANA names, grouped by region.
+`/settings` is one form for all settings. A save changes all of the settings in the POST in one
+transaction (`triage_assigner.set_settings`), or none if one is not valid. Each changed setting
+writes an `audit` row; an unchanged one writes none. `/me` works the same way: its time zone is a
+list of the IANA names, grouped by region. A field of `/me` that is not in the POST keeps its
+value, but a POST without `Accept: text/plain` and with no `paused` sets it to 0, because an
+unchecked box sends nothing. One
+lock serializes the saves of `/me`: each reads the row and then writes all of it.
 
-Each page is HTML with `Cache-Control: no-store`, also the error pages. The one exception is the
-dev login 403 for a request that is not loopback: it is plain text.
+Without the script, the form has one Save button. After a good save, the page names the changed
+keys; after a bad one, the page comes back with status 422, the entered values and the error next
+to the field.
+
+With the script, each field saves by itself, and the Save button is hidden. A field saves when the
+user presses Enter, leaves the field, or stops typing for 1.5 s; a checkbox or a select saves on
+change. The script sends a POST with the CSRF token and that one field, with `Accept: text/plain`.
+The answer is plain text: 200 `Saved.`, or 422 with each error on a line, from the same validation
+as the form. Then the script shows a check mark next to the field that goes away after 2 s, or the
+error text under it, and keeps the entered value. Each other answer (an HTML 403, 404 or 429) or no
+answer shows a fixed "Not saved" text, and the next Enter, change or exit sends the value again. A
+field sends one save at a time, and does not send again a value that the server refused; a newer
+value saves after the save in flight. The script changes the page only with `textContent`, classes
+and attributes.
+
+Each page is HTML with `Cache-Control: no-store`, also the error pages. Two answers are plain text:
+the dev login 403 for a request that is not loopback, and the answer of a save with
+`Accept: text/plain`.
 
 ### Rate limits
 

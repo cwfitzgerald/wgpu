@@ -469,8 +469,8 @@ def test_headers(client, github, db):
     responses.append(client.get("/queue"))
     for r in responses:
         assert r.headers["content-security-policy"] == (
-            "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self';"
-            " base-uri 'none'; frame-ancestors 'none'"
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';"
+            " connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
         ), r.url
         assert r.headers["x-content-type-options"] == "nosniff"
         assert r.headers["referrer-policy"] == "same-origin"
@@ -648,6 +648,59 @@ def test_settings_form_keeps_values_it_cannot_show(client, github, db):
     assert r.headers["location"] == "/settings?saved="
     assert assigner.settings(db)["wait_cap"] == 0.1 + 0.2
     assert db.execute("SELECT count(*) FROM audit").fetchone()[0] == rows
+
+
+def test_saves_of_the_script(client, github, db, cfg):
+    log_in(client, github, "bob")
+    token = csrf(client, "/settings")
+    assert '<script src="/static/app.js" defer></script>' in client.get("/settings").text
+    script = client.get("/static/app.js")
+    assert script.status_code == 200 and "javascript" in script.headers["content-type"]
+
+    def save(path, data, token=token):
+        r = client.post(path, data={"csrf": token} | data, headers={"Accept": "text/plain"})
+        assert r.headers["content-type"].startswith("text/plain"), r.text
+        return r.status_code, r.text
+
+    def audit():
+        return db.execute("SELECT subject, old, new FROM audit ORDER BY id").fetchall()
+
+    rows = len(audit())
+    assert save("/settings", {"size_half": "300"}) == (200, "Saved.")
+    assert [tuple(a) for a in audit()[rows:]] == [("size_half", "400.0", "300.0")]
+    assert save("/settings", {"size_half": "300"}) == (200, "Saved.")
+    assert save("/settings", {"size_half": "0"}) == (422, "size_half must be above 0")
+    assert save("/settings", {"size_half": "x"})[0] == 422
+    assert assigner.settings(db)["size_half"] == 300 and len(audit()) == rows + 1
+    # No CSRF token: the guard answers 403 and saves nothing.
+    assert client.post("/settings", data={"size_half": "5"}).status_code == 403
+    r = client.post(
+        "/settings", data={"csrf": "x", "size_half": "5"}, headers={"Accept": "text/plain"}
+    )
+    assert r.status_code == 403 and assigner.settings(db)["size_half"] == 300
+
+    # `/me` saves one field and keeps the others, also `paused`.
+    assigner.set_reviewer(
+        db, cfg, "Bob", queue_limit=3, timezone="Asia/Tokyo", paused=True, actor="test"
+    )
+    rows = len(audit())
+    assert save("/me", {"queue_limit": "5"}) == (200, "Saved.")
+    assert save("/me", {"queue_limit": "5"}) == (200, "Saved.")
+    assert save("/me", {"timezone": "Mars/Base"}) == (422, "Mars/Base is not an IANA time zone")
+    assert save("/me", {"queue_limit": "51"}) == (
+        422,
+        "queue_limit must be an integer from 0 to 50",
+    )
+    row = db.execute("SELECT * FROM reviewer WHERE login = 'Bob'").fetchone()
+    assert (row["queue_limit"], row["timezone"], row["paused"]) == (5, "Asia/Tokyo", 1)
+    assert [a["subject"] for a in audit()[rows:]] == ["Bob"]
+    for paused in (0, 1):
+        assert save("/me", {"paused": str(paused)}) == (200, "Saved.")
+        assert db.execute("SELECT paused FROM reviewer WHERE login = 'Bob'").fetchone()[0] == paused
+    # The form of the page sends no `paused` for an unchecked box.
+    form = {"csrf": token, "queue_limit": "5", "timezone": "Asia/Tokyo"}
+    assert client.post("/me", data=form, follow_redirects=False).status_code == 303
+    assert db.execute("SELECT paused FROM reviewer WHERE login = 'Bob'").fetchone()[0] == 0
 
 
 def test_setting_groups_hold_each_setting_once(db):
