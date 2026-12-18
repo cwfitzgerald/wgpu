@@ -109,6 +109,15 @@ def test_build_diff_is_from_the_merge_base(work):
     assert diff["changed"] == ["pr.rs"] and diff["complete"]
 
 
+def test_path_labels():
+    repo = make_repo()
+    assert document.path_labels(repo, ["core/a/b.rs", ".github/ci.yml", "x/core/c.rs"]) == [
+        "area: core",
+        "area: ci",
+    ]
+    assert document.path_labels(repo, ["README.md", "core"]) == []
+
+
 def comment(at, login="bob", body="b", minimized=False, typename="User"):
     return {
         "author": {"login": login, "__typename": typename},

@@ -69,6 +69,11 @@ def file_class(repo: Repo, path: str) -> str:
     return "source"
 
 
+def path_labels(repo: Repo, changed: list[str]) -> list[str]:
+    """Return the labels of `repo.path_labels` that a path of `changed` matches."""
+    return [p.label for p in repo.path_labels if any(matches(c, p.paths) for c in changed)]
+
+
 def author_class(cfg: Config, repo: Repo, actor: dict | None) -> str:
     """Return `maintainer`, `bot` or `contributor` for a GraphQL actor (DESIGN.md, "PR facts")."""
     login = mcp_github.login(actor)
