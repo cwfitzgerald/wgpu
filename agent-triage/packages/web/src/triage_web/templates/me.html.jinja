@@ -1,11 +1,6 @@
 {% extends "base.html.jinja" %}
+{% from "macros.html.jinja" import aria, field_error with context %}
 {% block title %}Me{% endblock %}
-{% macro aria(key) -%}
-{% if errors[key] %} aria-invalid="true" aria-describedby="e-{{ key }}"{% endif %}
-{%- endmacro %}
-{% macro field_error(key) -%}
-{% if errors[key] %}<p class="field-error" id="e-{{ key }}">{{ errors[key] }}</p>{% endif %}
-{%- endmacro %}
 {% block main %}
 <h1>{{ me.login }}</h1>
 <p class="lead">Your own queue settings. The audit log keeps each change.</p>
