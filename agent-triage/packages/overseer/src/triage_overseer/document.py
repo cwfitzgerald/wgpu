@@ -26,6 +26,14 @@ PATH_LIMIT = 50
 CHECK_LIMIT = 30
 OVERLAP_LIMIT = 10
 SHARED_LIMIT = 10
+REFERENCE_LIMIT = 20
+# An issue or PR in PR text: its URL, `owner/name#N` or `#N`. Not in a word, such as `abc#12`,
+# or in an HTML entity, such as `&#39;`.
+# At most 9 digits, so the number fits a GraphQL `Int`.
+REFERENCE = re.compile(
+    r"(?<![\w/&#])(?:https://github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull)/|([\w.-]+/[\w.-]+)?#)"
+    r"([1-9]\d{0,8})(?!\w)"
+)
 FAILED = {"FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED", "ERROR"}
 # The start of each section header of the message. Text of the PR never holds it.
 MARKER = "===== triage:"
@@ -332,6 +340,26 @@ def overlapping(number: int, changed: list[str], open_prs: list[dict]) -> list[d
     return out[:OVERLAP_LIMIT]
 
 
+def references(cfg: Config, doc: dict) -> list[tuple[str, int]]:
+    """Return the issues and PRs of `cfg.repos` that `doc` names, at most `REFERENCE_LIMIT`.
+
+    The items of `pr.closes` come first, then the references in the body and the conversation of
+    the message, in the order of the message. A bare `#N` is of the repository of the PR. The PR
+    itself is not in the list.
+    """
+    slugs = {r.slug.casefold(): r.slug for r in cfg.repos}
+    pr, conv = doc["pr"], doc["conversation"]
+    found = [(c["repo"], c["number"]) for c in pr["closes"]]
+    texts = [doc["body"], *(i["body"] for i in conv["timeline"])]
+    texts += [c["body"] for t in conv["threads"] for c in t.get("comments", [])]
+    for text in texts:
+        for m in REFERENCE.finditer(text):
+            found.append((slugs.get((m[1] or m[2] or pr["repo"]).casefold()), int(m[3])))
+    this = (pr["repo"], pr["number"])
+    keep = [r for r in dict.fromkeys(found) if r[0] in slugs.values() and r != this]
+    return keep[:REFERENCE_LIMIT]
+
+
 def build(
     cfg: Config,
     repo: Repo,
@@ -346,7 +374,7 @@ def build(
 
     `pr` is its GraphQL node, `diff` the output of `build_diff`, `ci` the output of `ci_facts`,
     `overlap` the output of `overlapping`, and `trees` and `docs` the description of each tree
-    and doc that the tools can read.
+    and doc that the tools can read. `referenced` is empty; `triage.prepare` fills it.
     """
     omitted = diff["omitted"]
     return {
@@ -367,6 +395,7 @@ def build(
             "ci": ci,
         },
         "overlapping_prs": overlap,
+        "referenced": [],
         "trees": trees,
         "docs": docs,
         "body": clip(strip_template(pr["body"]), BODY_LIMIT),
@@ -403,7 +432,7 @@ def message(doc: dict) -> str:
     text and JSON value of the PR has it defused. See DESIGN.md, "Input".
     """
     conv, diff = doc["conversation"], doc["diff"]
-    facts = {k: doc[k] for k in ("pr", "overlapping_prs", "trees", "docs")}
+    facts = {k: doc[k] for k in ("pr", "overlapping_prs", "referenced", "trees", "docs")}
     facts["conversation"] = {"omitted": conv["omitted"]}
     facts["diff"] = {k: diff[k] for k in ("complete", "omitted", "omitted_count")}
     parts = [

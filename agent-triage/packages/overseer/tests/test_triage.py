@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from conftest import SLUG, add_pr, commit, make_repo, output_value, pr_node
-from triage_mcp.github import URL, RateLimited
+from triage_mcp.github import URL, GraphQLError, RateLimited
 from triage_mcp.server import Context, Tree
 from triage_overseer import claude, config, docs, git, github, output, store, triage
 from triage_overseer.config import Doc, Pin
@@ -137,6 +137,7 @@ def setup(cfg, db, work, monkeypatch):
 
     monkeypatch.setattr(claude, "run", run)
     monkeypatch.setattr(github, "add_labels", add_labels)
+    monkeypatch.setattr(github, "referenced", lambda client, refs: [])
     return answers, labels, pr
 
 
@@ -424,6 +425,55 @@ def test_overlapping_prs_come_from_the_database(cfg, db, setup):
         {"number": 2, "title": "Other", "draft": True, "author": "bob", "shared_count": 1,
          "shared": ["core/a.rs"]}
     ]  # fmt: skip
+
+
+def facts(row) -> dict:
+    return json.loads(
+        row["input"].removeprefix("===== triage:facts =====\n").partition("\n=====")[0]
+    )
+
+
+def test_referenced_items_are_in_the_facts_and_can_be_related(cfg, db, setup, monkeypatch):
+    answers, _, pr = setup
+    pr["body"] = "Fixes #9, see o/s#3."
+    item = {
+        "repo": SLUG,
+        "number": 9,
+        "kind": "pr",
+        "state": "merged",
+        "draft": False,
+        "title": "B",
+    }
+    read = []
+
+    def referenced(client, refs):
+        read.append(refs)
+        return [item]
+
+    monkeypatch.setattr(github, "referenced", referenced)
+    related = {"repo": SLUG, "number": 9, "relation": "related", "reason": "Same bug."}
+    answers.append(([], result(output_value(related=[related]))))
+    run(db, cfg)
+    [row] = runs(db)
+    # `o/s` is readable but not a repository of the config.
+    assert read == [[(SLUG, 7), (SLUG, 9)]]
+    assert facts(row)["referenced"] == [item]
+    assert list(facts(row))[:3] == ["pr", "overlapping_prs", "referenced"]
+    assert json.loads(row["output"])["related"] == [related]
+
+
+def test_a_failed_read_of_the_referenced_items_leaves_them_out(cfg, db, setup, monkeypatch, caplog):
+    answers, _, _ = setup
+
+    def referenced(client, refs):
+        raise GraphQLError("bad")
+
+    monkeypatch.setattr(github, "referenced", referenced)
+    answers.append(([], result(output_value())))
+    run(db, cfg)
+    [row] = runs(db)
+    assert row["status"] == "ok" and facts(row)["referenced"] == []
+    assert "read of the referenced items failed" in caplog.text
 
 
 SHA = "a" * 40

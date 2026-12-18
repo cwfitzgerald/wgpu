@@ -176,6 +176,12 @@ COUNTS = (
 
 VIEWER = "query { viewer { login } }"
 
+# The fields of one issue or PR of `referenced`.
+REFERENCE_FIELDS = (
+    "__typename ... on Issue { title issueState: state }"
+    " ... on PullRequest { title prState: state isDraft }"
+)
+
 
 def token() -> str:
     """Return the token from `GH_TOKEN`, `GITHUB_TOKEN`, or `gh auth token`."""
@@ -320,6 +326,41 @@ def merged_counts(client: Client, slug: str, authors: list[str]) -> list[int | N
         variables |= {f"q{i}": f"repo:{slug} is:pr is:merged author:{a}", f"u{i}": True}
     found = client.run(COUNTS, **variables)
     return [found[f"c{i}"]["issueCount"] if i in plain else None for i in range(len(authors))]
+
+
+def referenced(client: Client, refs: list[tuple[str, int]]) -> list[dict]:
+    """Return `{repo, number, kind, state, draft, title}` of each issue or PR of `refs`, in order.
+
+    One request reads the items of each repository. An item that does not exist is left out.
+    `draft` is only on a PR.
+    """
+    found = {}
+    for slug in dict.fromkeys(repo for repo, _ in refs):
+        numbers = [n for repo, n in refs if repo == slug]
+        owner, name = slug.split("/")
+        aliases = " ".join(
+            f"i{i}: issueOrPullRequest(number: $n{i}) {{ {REFERENCE_FIELDS} }}"
+            for i in range(len(numbers))
+        )
+        params = "".join(f", $n{i}: Int!" for i in range(len(numbers)))
+        query = (
+            f"query($owner: String!, $name: String!{params}) {{"
+            f" repository(owner: $owner, name: $name) {{ {aliases} }} }}"
+        )
+        variables = {f"n{i}": n for i, n in enumerate(numbers)}
+        items = client.run(query, owner=owner, name=name, **variables)["repository"]
+        for i, n in enumerate(numbers):
+            if node := items[f"i{i}"]:
+                found[slug, n] = node
+    out = []
+    for slug, n in refs:
+        if (node := found.get((slug, n))) is None:
+            continue
+        pr = node["__typename"] == "PullRequest"
+        entry = {"repo": slug, "number": n, "kind": "pr" if pr else "issue"}
+        entry["state"] = (node.get("prState") or node.get("issueState")).lower()
+        out.append(entry | ({"draft": node["isDraft"]} if pr else {}) | {"title": node["title"]})
+    return out
 
 
 def viewer(client: Client) -> str:
