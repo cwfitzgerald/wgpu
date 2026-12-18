@@ -1082,7 +1082,7 @@ answer is 429. Static files and unknown paths do not count.
 
 ```toml
 model = "claude-sonnet-5-5"
-effort = "medium"
+effort = "xhigh" # lower levels read little code: a run ends after 0 to 8 tool calls
 readable = ["gfx-rs/wgpu", "gfx-rs/wgpu-native"] # default: the slugs of [[repo]]
 poll_minutes = 10
 retriage_hours = 24
