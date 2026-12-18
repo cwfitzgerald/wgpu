@@ -1309,3 +1309,7 @@ code.json {
 td.change {
   min-width: 13rem;
 }
+
+.fields {
+  white-space: pre-line;
+}

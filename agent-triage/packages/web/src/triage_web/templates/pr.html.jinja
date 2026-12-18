@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import factor_tiles, json, run_link, draw_link, usd, status_badge, empty, chip, chips %}
+{% from "macros.html.jinja" import audit_heads, audit_cells, factor_tiles, json, run_link, draw_link, usd, status_badge, empty, chip, chips %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block main %}
 <p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
@@ -101,18 +101,17 @@
 
 <h2>Audit</h2>
 {% if private.audit %}
+{% set columns = audit_columns(private.audit) %}
 <div class="scroll">
 <table class="cards" role="table">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">At</th><th role="columnheader">Actor</th><th role="columnheader">Assignment</th><th role="columnheader">Old</th><th role="columnheader">New</th><th role="columnheader">Reason</th></tr></thead>
+<thead role="rowgroup"><tr role="row"><th role="columnheader">At</th><th role="columnheader">Actor</th><th role="columnheader">Assignment</th>{{ audit_heads(columns) }}</tr></thead>
 <tbody role="rowgroup">
 {% for a in private.audit %}
 <tr role="row">
 <td role="cell" class="head nowrap">{{ a.at | when }}</td>
 <td role="cell" data-label="Actor">{{ a.actor }}</td>
 <td role="cell" data-label="Assignment">{{ a.subject }}</td>
-<td role="cell" data-label="Old" class="change">{% if a.old %}{{ json(a.old) }}{% endif %}</td>
-<td role="cell" data-label="New" class="change">{% if a.new %}{{ json(a.new) }}{% endif %}</td>
-<td role="cell" data-label="Reason">{{ a.reason }}</td>
+{{ audit_cells(a, columns) }}
 </tr>
 {% endfor %}
 </tbody>

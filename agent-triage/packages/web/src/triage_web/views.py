@@ -511,6 +511,11 @@ def system(db, cfg: Config, now: datetime) -> dict:
     }
 
 
+def audit_columns(rows: list[dict]) -> list[str]:
+    """The columns of `old`, `new` and `reason` that are not empty in each of the audit `rows`."""
+    return [key for key in ("old", "new", "reason") if any(r[key] for r in rows)]
+
+
 def audit(db) -> list[dict]:
     rows = db.execute("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (LIMIT,))
     return [dict(r) for r in rows]
