@@ -26,6 +26,8 @@ DIFF_ARGS += ["--src-prefix=a/", "--dst-prefix=b/"]
 # `triage_overseer.git.fetch`.
 ENV = ("PATH", "LANG", "LC_ALL", "TMPDIR", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy")
 ENV += ("SSL_CERT_FILE", "SSL_CERT_DIR")
+# The seconds after which `grep` stops git.
+GREP_TIMEOUT = 60
 
 
 def run(
@@ -95,14 +97,13 @@ def grep(
     path: str,
     limit: int,
     context: int = 0,
-    timeout: float = 60,
 ) -> list[str]:
     """Return at most `limit` lines `path:line:text` that match the extended regex `pattern`.
 
     With `context`, also that many lines `path-line-text` before and after each match, and `--`
     between groups, as `git grep -C`. All lines count to `limit`. Git stops when the tools have
     `limit` lines, so a pattern that matches each line costs little. Git is stopped after
-    `timeout` seconds.
+    `GREP_TIMEOUT` seconds.
     """
     args = ["grep", "-I", "-n", "-E", "--no-color", f"-C{context}", "-e", pattern, rev]
     if path:
@@ -114,7 +115,7 @@ def grep(
             ["git", *SAFE, *args], env=_env(git_dir), stdout=subprocess.PIPE, stderr=stderr
         ) as process,
     ):
-        timer = threading.Timer(timeout, process.kill)
+        timer = threading.Timer(GREP_TIMEOUT, process.kill)
         timer.start()
         try:
             lines = []
@@ -127,7 +128,7 @@ def grep(
         finally:
             timer.cancel()
         if code < 0:
-            raise ValueError(f"the search took more than {timeout} seconds")
+            raise ValueError(f"the search took more than {GREP_TIMEOUT} seconds")
         if code not in (0, 1):
             stderr.seek(0)
             raise ValueError(stderr.read()[-300:].decode(errors="replace").strip())
