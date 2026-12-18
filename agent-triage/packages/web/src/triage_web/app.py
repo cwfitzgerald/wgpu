@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import unicodedata
 import zoneinfo
 from dataclasses import dataclass
@@ -46,8 +47,8 @@ HERE = Path(__file__).parent
 HEADERS = [
     (
         b"content-security-policy",
-        b"default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self';"
-        b" base-uri 'none'; frame-ancestors 'none'",
+        b"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';"
+        b" connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     ),
     (b"x-content-type-options", b"nosniff"),
     (b"referrer-policy", b"same-origin"),
@@ -67,6 +68,10 @@ MAX_ID = 10**18 - 1
 HIDDEN = {"Cc", "Cf", "Co", "Cs", "Zl", "Zp"}
 # A setting value of the form: at most 9 digits before and after the point.
 NUMBER = re.compile(r"\d{1,9}(\.\d{1,9})?")
+
+# Serializes the saves of `/me`: each reads the `reviewer` row and then writes all of it. Only the
+# web process changes `reviewer` rows.
+ME_LOCK = threading.Lock()
 
 ALL = "all"
 MAINTAINER = "maintainer"
@@ -109,6 +114,16 @@ def render(
 
 def text(status: int, message: str) -> PlainTextResponse:
     return PlainTextResponse(message, status_code=status)
+
+
+def wants_text(page: Page) -> bool:
+    """True if the POST asks for a plain text answer, as `static/app.js` does."""
+    return page.request.headers.get("accept") == "text/plain"
+
+
+def save_answer(errors: dict) -> PlainTextResponse:
+    """The plain text answer of a save: 200, or 422 with each error on a line."""
+    return text(422, "\n".join(errors.values())) if errors else text(200, "Saved.")
 
 
 def error(
@@ -384,12 +399,19 @@ def me(page: Page, form: dict | None = None, errors: dict | None = None) -> Resp
     )
 
 
-def me_post(page: Page) -> Response:
+def save_me(page: Page) -> tuple[dict, dict]:
+    """Save the fields of the `/me` form, and return the values and the field errors.
+
+    A field that is not in the form keeps its value, but for the form of the page a missing
+    `paused` is 0: an unchecked box sends nothing.
+    """
+    row = assigner.reviewer(page.db, page.cfg, page.maintainer)
     form = {
-        "queue_limit": page.form.get("queue_limit", ""),
-        "timezone": page.form.get("timezone", ""),
-        "paused": page.form.get("paused", "0"),
+        "queue_limit": str(row["queue_limit"]),
+        "timezone": row["timezone"],
+        "paused": "1" if row["paused"] and wants_text(page) else "0",
     }
+    form |= {k: v for k, v in page.form.items() if k in form}
     errors = {}
     low, high = assigner.limit("queue_limit").low, assigner.limit("queue_limit").high
     if not re.fullmatch(r"\d{1,9}", form["queue_limit"]) or int(form["queue_limit"]) > high:
@@ -398,20 +420,29 @@ def me_post(page: Page) -> Response:
         errors["timezone"] = f"{form['timezone']} is not an IANA time zone"
     if form["paused"] not in ("0", "1"):
         errors["paused"] = "paused must be 0 or 1"
+    if not errors:
+        try:
+            assigner.set_reviewer(
+                page.db,
+                page.cfg,
+                page.maintainer,
+                queue_limit=int(form["queue_limit"]),
+                timezone=form["timezone"],
+                paused=form["paused"] == "1",
+                actor=page.maintainer,
+            )
+        except ValueError as e:
+            errors["form"] = str(e)
+    return form, errors
+
+
+def me_post(page: Page) -> Response:
+    with ME_LOCK:
+        form, errors = save_me(page)
+    if wants_text(page):
+        return save_answer(errors)
     if errors:
         return me(page, form, errors)
-    try:
-        assigner.set_reviewer(
-            page.db,
-            page.cfg,
-            page.maintainer,
-            queue_limit=int(form["queue_limit"]),
-            timezone=form["timezone"],
-            paused=form["paused"] == "1",
-            actor=page.maintainer,
-        )
-    except ValueError as e:
-        return me(page, form, {"form": str(e)})
     return RedirectResponse("/me?saved", status_code=303)
 
 
@@ -457,6 +488,8 @@ def settings_post(page: Page) -> Response:
             changed = assigner.set_settings(page.db, form, page.maintainer)
         except ValueError as e:
             errors["form"] = str(e)
+    if wants_text(page):
+        return save_answer(errors)
     if errors:
         return settings(page, form, errors)
     return RedirectResponse(f"/settings?saved={','.join(changed)}", status_code=303)
