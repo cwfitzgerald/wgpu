@@ -124,6 +124,7 @@ def setup(cfg, db, work, monkeypatch):
         context = Path(server_args[server_args.index("--context") + 1]).read_text()
         assert Context.load(context) == Context(
             slug=SLUG,
+            number=1,
             readable=cfg.readable,
             trees={"base": Tree(work / ".git", base), "head": Tree(work / ".git", head)},
             checks={},

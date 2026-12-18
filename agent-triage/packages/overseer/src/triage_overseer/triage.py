@@ -292,6 +292,7 @@ def prepare(
     versions = stored_docs(cfg)
     context = Context(
         slug=slug,
+        number=number,
         readable=cfg.readable,
         trees={name: t for name, (t, _) in found.items()},
         checks={c["name"]: c["job"] for c in checks if c["job"] is not None},
