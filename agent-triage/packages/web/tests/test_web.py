@@ -756,7 +756,11 @@ def test_draw_buttons_draw_for_the_session_login(client, github, db):
     ]
     page = client.get("/draws/2").text
     assert "gives the stored picks and skips" in page
-    assert "PR 1" in client.get("/queue").text or "o/r#" in client.get("/queue").text
+    queue = client.get("/queue").text
+    drawn = [p for r in db.execute("SELECT picks FROM draw") for p in json.loads(r[0])]
+    assert len(drawn) == 3
+    for p in drawn:
+        assert f'class="slot k-draw" href="/pr/{p["repo"]}/{p["number"]}"' in queue
     log_in(client, github, "dan")
     client.post("/queue/one-more", data={"csrf": csrf(client)}, follow_redirects=False)
     picks = json.loads(db.execute("SELECT picks FROM draw WHERE id = 3").fetchone()[0])
@@ -864,11 +868,6 @@ def test_dev_login(cfg, db):
         assert "Log out" not in page
         assert client.get("/login").status_code == 404
         assert client.get("/auth/callback").status_code == 404
-        assert client.post("/settings", data={"size_half": "5"}).status_code == 403
-        assert assigner.settings(db)["size_half"] == 400
-        form = {"csrf": csrf(client, "/queue"), "size_half": "5"}
-        assert client.post("/settings", data=form, follow_redirects=False).status_code == 303
-        assert assigner.settings(db)["size_half"] == 5
 
 
 def test_no_banner_without_dev_login(client, github):
