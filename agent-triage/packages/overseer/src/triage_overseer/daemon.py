@@ -99,7 +99,9 @@ def apply_stored(db: sqlite3.Connection, cfg: Config, client: github.Client) -> 
             missing = triage.add_labels(cfg, client, pr["repo"], pr["node_id"], found["new"], have)
             found |= {"applied": True, "missing": missing}
             with store.write(db):
-                db.execute("UPDATE run SET labels = ? WHERE id = ?", (json.dumps(found), run["id"]))
+                db.execute(
+                    "UPDATE run SET labels = ? WHERE id = ?", (store.json_text(found), run["id"])
+                )
             log.info("%s#%d: applied the labels of run %d", pr["repo"], pr["number"], run["id"])
 
 
