@@ -198,6 +198,8 @@ class Context:
     """What the tools of one run can read."""
 
     slug: str
+    number: int
+    """The PR under triage, of the repository `slug`."""
     readable: list[str]
     trees: dict[str, Tree]
     """The trees by name. `base` and `head` are the base and the head of the PR."""
@@ -387,7 +389,8 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
     def show_commit(sha: str) -> str:
         """Show the message and the changed files of a commit of the repository of the PR.
 
-        `sha` is 7 to 64 hex digits, such as a sha of `git_log` or `pr_commits`.
+        `sha` is 7 to 64 hex digits, such as a sha of `pr_commits` or of `git_log` on `base` or
+        `head`. A commit of a tree of another repository, such as a pinned dependency, is not found.
         """
 
         def body():
@@ -444,27 +447,32 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
     def search_github(query: str, kind: Literal["issue", "pr", "any"] = "any") -> str:
         """Search the issues and PRs of the readable repositories with GitHub search syntax.
 
-        Use words of the change, such as `create_render_pipeline_async`. `kind` limits the
-        results to issues or PRs. Repository qualifiers are replaced. At most 10 results, the best
-        match first. Each has a `snippet`: the text around the hits in the body and the comments,
-        on one line, at most 300 characters; all snippets together stop at 2,000 characters. Read
-        an item with `get_issue_or_pr` when its snippet is not enough.
+        A result holds all the words of the query, so use 1 to 3 words; one rare name from the code,
+        such as `create_render_pipeline_async`, is best. `kind` limits the results to issues or
+        PRs. Repository qualifiers are replaced. The PR under triage is left out. At most 10
+        results, the best match first. Each has a `snippet`: the text around the hits in the body
+        and the comments, on one line, at most 300 characters; all snippets together stop at 2,000
+        characters. Read an item with `get_issue_or_pr` when its snippet is not enough.
         """
 
         def body():
             q = scoped_query(query, context.readable) + KIND_QUALIFIER[kind]
             data = client.run(SEARCH, q=q, n=SEARCH_RESULTS)["search"]
-            results, left = [], SNIPPETS_CHARS
+            results, left, total = [], SNIPPETS_CHARS, data["issueCount"]
             for e in data["edges"]:
                 n = e and e["node"]
-                if not n or n["repository"]["nameWithOwner"] not in context.readable:
+                repo = n and n["repository"]["nameWithOwner"]
+                if repo not in context.readable:
+                    continue
+                if (repo, n["number"]) == (context.slug, context.number):
+                    total -= 1
                     continue
                 text = snippet(e["textMatches"] or [])[: min(LINE_CHARS, left)]
                 left -= len(text)
                 item_kind, state = _kind_state(n)
                 results.append(
                     {
-                        "repo": n["repository"]["nameWithOwner"],
+                        "repo": repo,
                         "number": n["number"],
                         "kind": item_kind,
                         "title": n["title"],
@@ -474,8 +482,10 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
                         "snippet": text,
                     }
                 )
+            if not results:
+                return "[no results: search again with fewer words]", ()
             items = [{"repo": r["repo"], "number": r["number"]} for r in results]
-            return json.dumps({"total": data["issueCount"], "results": results}), items
+            return json.dumps({"total": total, "results": results}), items
 
         return call("search_github", {"query": query, "kind": kind}, body)
 
@@ -483,12 +493,14 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
     def get_issue_or_pr(repo: str, number: int) -> str:
         """Read one issue or PR: its body, labels, last comments and, for a PR, its files.
 
-        `repo` is `owner/name` of a readable repository.
+        `repo` is `owner/name` of a readable repository. Not the PR under triage.
         """
 
         def body():
             if repo not in context.readable:
                 raise ValueError(f"{repo!r} is not readable; readable: {context.readable}")
+            if (repo, number) == (context.slug, context.number):
+                raise ValueError("this is the PR under triage: the user message holds it")
             owner, name = repo.split("/")
             found = client.run(ITEM, owner=owner, name=name, number=number)["repository"]
             node = found and found["issueOrPullRequest"]

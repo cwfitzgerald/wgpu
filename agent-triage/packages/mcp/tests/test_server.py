@@ -11,6 +11,8 @@ from triage_mcp import server as tools
 from triage_overseer import docs
 
 READABLE = [SLUG, "o/s"]
+# The PR under triage of the `server` fixture.
+PR = 99
 
 
 @pytest.mark.parametrize(
@@ -55,6 +57,7 @@ def server(work, tmp_path, monkeypatch):
     spec_commit = commit(spec, "spec")
     context = tools.Context(
         slug=SLUG,
+        number=PR,
         readable=READABLE,
         trees={
             "base": tools.Tree(work / ".git", base),
@@ -260,6 +263,32 @@ def test_search_snippets_are_capped(server):
     assert sum(sizes) == tools.SNIPPETS_CHARS and sizes[-1] == 0
 
 
+def test_github_tools_leave_out_the_pr_under_triage(server):
+    call, trace, client, *_ = server
+
+    def edge(repo, number):
+        node = {
+            "__typename": "PullRequest",
+            "number": number,
+            "title": "t",
+            "prState": "OPEN",
+            "createdAt": "x",
+            "author": None,
+            "repository": {"nameWithOwner": repo},
+        }
+        return {"textMatches": [], "node": node}
+
+    client.answers.append({"search": {"issueCount": 2, "edges": [edge(SLUG, PR), edge("o/s", PR)]}})
+    out = json.loads(call("search_github", query="w"))
+    assert out["total"] == 1 and [(r["repo"], r["number"]) for r in out["results"]] == [("o/s", PR)]
+    client.answers.append({"search": {"issueCount": 1, "edges": [edge(SLUG, PR)]}})
+    assert call("search_github", query="a b c d") == "[no results: search again with fewer words]"
+    with pytest.raises(ToolError, match="the PR under triage: the user message holds it"):
+        call("get_issue_or_pr", repo=SLUG, number=PR)
+    assert len(client.calls) == 2
+    assert [e["items"] for e in lines(trace)] == [[{"repo": "o/s", "number": PR}], [], []]
+
+
 def test_trees_by_name(server):
     call, trace, *_ = server
     with pytest.raises(ToolError, match=r"no tree 'nope'; trees: \['base', 'head', 'spec'\]"):
@@ -305,7 +334,7 @@ def test_doc_tools(server):
 
 def test_doc_tools_without_a_store(tmp_path):
     tree = tools.Tree(tmp_path, "a" * 40)
-    context = tools.Context(SLUG, READABLE, {"base": tree, "head": tree}, {}, "x", [])
+    context = tools.Context(SLUG, 1, READABLE, {"base": tree, "head": tree}, {}, "x", [])
     app = tools.server(context, FakeClient(), tmp_path / "t.jsonl", limit=5)
     with pytest.raises(ToolError, match="there are no docs"):
         asyncio.run(app.call_tool("search_docs", {"pattern": "x"}))
@@ -377,6 +406,7 @@ def test_log_tail():
 def test_context_round_trip(tmp_path):
     context = tools.Context(
         slug=SLUG,
+        number=1,
         readable=READABLE,
         trees={"base": tools.Tree(tmp_path / "a.git", "b" * 40)},
         checks={"CI": 1},
