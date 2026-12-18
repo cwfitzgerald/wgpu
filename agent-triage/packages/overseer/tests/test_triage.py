@@ -17,15 +17,6 @@ from triage_overseer.config import Doc, Pin
 TOKEN = "gh-secret"
 
 
-def test_path_labels():
-    repo = make_repo()
-    assert triage.path_labels(repo, ["core/a/b.rs", ".github/ci.yml", "x/core/c.rs"]) == [
-        "area: core",
-        "area: ci",
-    ]
-    assert triage.path_labels(repo, ["README.md", "core"]) == []
-
-
 def test_system_prompt(cfg):
     text = triage.system_prompt(cfg, cfg.repo(SLUG))
     assert text.startswith("Triage the PR.\n\nRule of webgpu.\n\n## Labels")

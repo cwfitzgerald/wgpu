@@ -59,18 +59,13 @@ def system_prompt(cfg: Config, repo: Repo) -> str:
     return "\n\n".join(parts)
 
 
-def path_labels(repo: Repo, changed: list[str]) -> list[str]:
-    """Return the labels of `repo.path_labels` that a path of `changed` matches."""
-    return [p.label for p in repo.path_labels if any(document.matches(c, p.paths) for c in changed)]
-
-
 def labels(repo: Repo, value: dict, changed: list[str], pr_labels: list[str]) -> dict:
     """Return the labels of a run, less `applied` and `missing`. See DESIGN.md, "Labels".
 
     `value` is the validated output, `changed` the changed paths, and `pr_labels` the labels of
     the PR. Labels of the PR compare by `config.label_key`.
     """
-    by_path = path_labels(repo, changed)
+    by_path = document.path_labels(repo, changed)
     selected = [repo.field_tag(f"type.{value['type']['value']}")]
     if "webgpu" in value:
         verdict = "true" if value["webgpu"]["verdict"] else "false"
