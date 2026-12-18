@@ -299,7 +299,8 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         """Search the text files of a tree for an extended regular expression, as `git grep -E`.
 
         Use it to find the definition and the callers of a function or type. `path` limits the
-        search to a file or directory. At most 100 lines `path:line:text`.
+        search to a file or directory. For a search that ignores case, write `[Aa]`: `(?i)` is an
+        error. At most 100 lines `path:line:text`.
         """
 
         def body():
