@@ -691,7 +691,7 @@ def test_saves_of_the_script(client, github, db, cfg):
     assert save("/me", {"timezone": "Mars/Base"}) == (422, "Mars/Base is not an IANA time zone")
     assert save("/me", {"queue_limit": "51"}) == (
         422,
-        "queue_limit must be an integer from 0 to 50",
+        "queue_limit must be an integer 0 to 50",
     )
     row = db.execute("SELECT * FROM reviewer WHERE login = 'Bob'").fetchone()
     assert (row["queue_limit"], row["timezone"], row["paused"]) == (5, "Asia/Tokyo", 1)
@@ -714,7 +714,7 @@ def test_me_validation(client, github, db, cfg):
     log_in(client, github, "bob")
     token = csrf(client)
     bad = [
-        ({"queue_limit": "51", "timezone": "UTC"}, "queue_limit must be an integer from 0 to 50"),
+        ({"queue_limit": "51", "timezone": "UTC"}, "queue_limit must be an integer 0 to 50"),
         ({"queue_limit": "x", "timezone": "UTC"}, "queue_limit must be"),
         ({"queue_limit": "3", "timezone": "Mars/Base"}, "Mars/Base is not an IANA time zone"),
         ({"queue_limit": "3", "timezone": "UTC", "paused": "yes"}, "paused must be 0 or 1"),

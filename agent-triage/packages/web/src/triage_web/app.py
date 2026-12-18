@@ -57,7 +57,7 @@ HEADERS = [
 TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN", "GH_READ_TOKEN")
 OAUTH_PATHS = ("/login", "/auth/callback")
 # The `Host` headers that dev login accepts, with any port.
-LOOPBACK_HOST = re.compile(r"(127\.0\.0\.1|localhost|\[::1\])(:\d+)?")
+LOOPBACK_HOST = re.compile(r"(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?")
 # The headers that dev login refuses: a reverse proxy usually adds one.
 PROXY_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "via")
 MAX_FORM_BYTES = 16 * 1024
@@ -67,7 +67,7 @@ MAX_ID = 10**18 - 1
 # private use, surrogates, and line and paragraph separators.
 HIDDEN = {"Cc", "Cf", "Co", "Cs", "Zl", "Zp"}
 # A setting value of the form: at most 9 digits before and after the point.
-NUMBER = re.compile(r"\d{1,9}(\.\d{1,9})?")
+NUMBER = re.compile(r"[0-9]{1,9}(\.[0-9]{1,9})?")
 
 ALL = "all"
 MAINTAINER = "maintainer"
@@ -428,10 +428,11 @@ def me_post(page: Page) -> Response:
     if not wants_text(page):
         form.setdefault("paused", "0")
     errors = {}
-    low, high = assigner.limit("queue_limit").low, assigner.limit("queue_limit").high
-    value = form.get("queue_limit")
-    if value is not None and (not re.fullmatch(r"\d{1,9}", value) or int(value) > high):
-        errors["queue_limit"] = f"queue_limit must be an integer from {low} to {high}"
+    if "queue_limit" in form:
+        try:
+            form["queue_limit"] = assigner.check_setting("queue_limit", form["queue_limit"])
+        except ValueError as e:
+            errors["queue_limit"] = str(e)
     if "timezone" in form and form["timezone"] not in zoneinfo.available_timezones():
         errors["timezone"] = f"{form['timezone']} is not an IANA time zone"
     if form.get("paused", "0") not in ("0", "1"):
