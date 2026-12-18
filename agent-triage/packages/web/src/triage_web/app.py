@@ -358,7 +358,7 @@ def pr(page: Page) -> Response:
     public = views.public_pr(row, run, entry, page.cfg)
     private = None
     if page.maintainer:
-        private = views.pr_private(page.db, page.cfg, row, entry, settings, now)
+        private = views.pr_private(page.db, page.cfg, row, entry, now)
     return page.render("pr.html.jinja", pr=public, private=private, settings=settings)
 
 
@@ -571,7 +571,8 @@ def redirect_uri(base_url: str) -> str:
     return base_url.rstrip("/") + "/auth/callback"
 
 
-# Each route with its access. `guard` enforces the access column. `/static` serves the CSS to all.
+# Each route with its access. `guard` enforces the access column. `/static` serves the CSS and
+# the script to all.
 ROUTES = [
     ("GET", "/", index, ALL),
     ("GET", "/pr/{owner}/{name}/{number:int}", pr, ALL),

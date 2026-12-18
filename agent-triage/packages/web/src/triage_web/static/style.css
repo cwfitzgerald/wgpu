@@ -566,20 +566,17 @@ button:hover {
   text-decoration: none;
 }
 
-.btn.primary,
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--surface);
 }
 
-.btn.primary:hover,
 button.primary:hover {
   filter: brightness(1.08);
 }
 
-.btn.small,
-button.small {
+.btn.small {
   padding: 0.2rem 0.6rem;
   font-size: 0.85rem;
 }
