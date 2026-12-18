@@ -26,6 +26,6 @@
 </table>
 </div>
 {% else %}
-{% call empty() %}No draw yet. The daemon makes a scheduled draw each day at <code>draw_hour</code>, and the buttons on <a href="/queue">My queue</a> make one now.{% endcall %}
+{% call empty() %}No draw yet. The daemon makes a scheduled draw each day at {{ "%02d:00" | format(hour) }} in the time zone of each reviewer, and the buttons on <a href="/queue">My queue</a> make one now.{% endcall %}
 {% endif %}
 {% endblock %}

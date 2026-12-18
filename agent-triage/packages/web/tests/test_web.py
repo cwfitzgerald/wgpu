@@ -602,9 +602,9 @@ def test_settings_validation(client, github, db):
     bad = [
         ("size_half", "abc", "must be a number"),
         ("size_half", "-1", "must be a number"),
-        ("size_half", "0", "size_half must be above 0"),
-        ("draw_hour", "24", "draw_hour must be an integer 0 to 23"),
-        ("expire_days", "1.5", "expire_days must be an integer at least 0"),
+        ("size_half", "0", "Lines for 0.5 must be above 0"),
+        ("draw_hour", "24", "Draw hour must be an integer 0 to 23"),
+        ("expire_days", "1.5", "Days to expire must be an integer at least 0"),
         ("bogus", "1", "unknown setting bogus"),
     ]
     before = assigner.settings(db)
@@ -635,6 +635,7 @@ def test_settings_validation(client, github, db):
     assert 'name="wait_cap" type="number" value="2.5" min="0" step="any"' in page
     assert 'name="author_floor" type="number" value="0.5" min="0" max="1" step="any"' in page
     assert page.count('type="submit">Save</button>') == 1
+    assert 'Maintainer enhancement <code class="key">tier_maintainer_enhancement</code>' in page
 
 
 def test_settings_form_keeps_values_it_cannot_show(client, github, db):
@@ -670,7 +671,7 @@ def test_saves_of_the_script(client, github, db, cfg):
     assert save("/settings", {"size_half": "300"}) == (200, "Saved.")
     assert [tuple(a) for a in audit()[rows:]] == [("size_half", "400.0", "300.0")]
     assert save("/settings", {"size_half": "300"}) == (200, "Saved.")
-    assert save("/settings", {"size_half": "0"}) == (422, "size_half must be above 0")
+    assert save("/settings", {"size_half": "0"}) == (422, "Lines for 0.5 must be above 0")
     assert save("/settings", {"size_half": "x"})[0] == 422
     assert assigner.settings(db)["size_half"] == 300 and len(audit()) == rows + 1
     # No CSRF token: the guard answers 403 and saves nothing.
@@ -690,7 +691,7 @@ def test_saves_of_the_script(client, github, db, cfg):
     assert save("/me", {"timezone": "Mars/Base"}) == (422, "Mars/Base is not an IANA time zone")
     assert save("/me", {"queue_limit": "51"}) == (
         422,
-        "queue_limit must be an integer 0 to 50",
+        "Queue limit must be an integer 0 to 50",
     )
     row = db.execute("SELECT * FROM reviewer WHERE login = 'Bob'").fetchone()
     assert (row["queue_limit"], row["timezone"], row["paused"]) == (5, "Asia/Tokyo", 1)
@@ -707,16 +708,17 @@ def test_saves_of_the_script(client, github, db, cfg):
 def test_setting_groups_hold_each_setting_once(db):
     keys = [key for _, _, fields in views.SETTING_GROUPS for key, _ in fields]
     assert sorted(keys) == sorted(assigner.settings(db))
+    assert set(keys) <= set(views.LABELS)
 
 
 def test_me_validation(client, github, db, cfg):
     log_in(client, github, "bob")
     token = csrf(client)
     bad = [
-        ({"queue_limit": "51", "timezone": "UTC"}, "queue_limit must be an integer 0 to 50"),
-        ({"queue_limit": "x", "timezone": "UTC"}, "queue_limit must be"),
+        ({"queue_limit": "51", "timezone": "UTC"}, "Queue limit must be an integer 0 to 50"),
+        ({"queue_limit": "x", "timezone": "UTC"}, "Queue limit must be"),
         ({"queue_limit": "3", "timezone": "Mars/Base"}, "Mars/Base is not an IANA time zone"),
-        ({"queue_limit": "3", "timezone": "UTC", "paused": "yes"}, "paused must be 0 or 1"),
+        ({"queue_limit": "3", "timezone": "UTC", "paused": "yes"}, "Paused must be 0 or 1"),
     ]
     for form, message in bad:
         r = client.post("/me", data={"csrf": token} | form)
@@ -731,6 +733,7 @@ def test_me_validation(client, github, db, cfg):
     assert "Saved." in page
     assert '<option value="Europe/Berlin" selected>' in page
     assert '<optgroup label="Europe">' in page
+    assert "each day at 03:00 in this time zone" in page
     assert 'name="queue_limit" type="number" value="7" min="0" max="50" step="1"' in page
     assert 'name="paused" value="1" checked' in page
     # Each other reviewer stays as it was.

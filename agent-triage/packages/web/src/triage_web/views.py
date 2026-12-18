@@ -84,13 +84,46 @@ SETTING_GROUPS = [
 ]
 
 
+# The label of each field of the settings form and of the `/me` form.
+LABELS = {
+    "tier_maintainer_bug": "Maintainer bug",
+    "tier_maintainer_enhancement": "Maintainer enhancement",
+    "tier_webgpu_bug": "WebGPU bug",
+    "tier_webgpu_enhancement": "WebGPU enhancement",
+    "tier_native_bug": "Native bug",
+    "tier_native_enhancement": "Native enhancement",
+    "size_half": "Lines for 0.5",
+    "author_floor": "Floor",
+    "author_half": "Merged PRs for halfway",
+    "concurrency_half": "Ranks for 0.5",
+    "wait_days": "Days for +1",
+    "wait_cap": "Highest factor",
+    "queue_limit": "Queue limit",
+    "draw_hour": "Draw hour",
+    "expire_days": "Days to expire",
+    "timezone": "Time zone",
+    "paused": "Paused",
+}
+
+
+def field_errors(errors: dict) -> dict:
+    """`errors` with the key of a field at the start of its message replaced by its label."""
+    return {
+        key: LABELS[key] + message.removeprefix(key)
+        if key in LABELS and message.startswith(key)
+        else message
+        for key, message in errors.items()
+    }
+
+
 def setting_text(value) -> str:
     """A setting value as the form shows it, exact, with no `.0` on a whole number."""
     return str(int(value)) if float(value).is_integer() else repr(float(value))
 
 
 def settings_form(current: dict, form: dict, errors: dict) -> list[dict]:
-    """The groups of the settings form, with each field: key, help, value, error and limit.
+    """The groups of the settings form, with each field: key, label, help, value, error and
+    limit.
 
     A value of `form` replaces the current value.
     """
@@ -101,6 +134,7 @@ def settings_form(current: dict, form: dict, errors: dict) -> list[dict]:
             "fields": [
                 {
                     "key": key,
+                    "label": LABELS[key],
                     "help": help,
                     "value": form.get(key, setting_text(current[key])),
                     "error": errors.get(key),
