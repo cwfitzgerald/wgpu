@@ -173,7 +173,9 @@ documented behavior."""
 
 [[repo.tag]]
 label = "area: core"
-description = "The PR changes `wgpu-core`, which validates the calls and tracks the resources."
+description = """\
+The PR is about the behavior of `wgpu-core` or `wgpu-core-remote`: validation, resource tracking, \
+command encoding, or the remote layer that Firefox and Deno use."""
 
 [[repo.tag]]
 label = "area: correctness"
@@ -184,12 +186,11 @@ as a wrong result or a valid input that is refused. Not for a crash."""
 [[repo.tag]]
 label = "area: cts"
 description = """\
-The PR changes the WebGPU CTS runner or its test lists (`cts_runner/`), or fixes a failure that \
-the CTS found."""
+The PR is about the WebGPU CTS: its runner, its test lists, or a failure that the CTS found."""
 
 [[repo.tag]]
 label = "area: deno"
-description = "The PR changes the Deno bindings (`deno_webgpu/`)."
+description = "The PR is about the Deno WebGPU bindings or how Deno users see wgpu."
 
 [[repo.tag]]
 label = "area: documentation"
@@ -203,38 +204,36 @@ integration with them."""
 
 [[repo.tag]]
 label = "area: examples"
-description = "The PR changes the examples (`examples/`)."
+description = "The PR is about the examples of wgpu."
 
 [[repo.tag]]
 label = "area: extensions"
 description = """\
-The PR changes a feature that WebGPU does not specify or makes optional: a native-only feature, a \
-native limit or an extension API."""
+The PR changes native-only functionality that WebGPU does not specify or makes optional and that \
+has no `feature:` label, such as a native limit or an extension API. When a `feature:` label fits, \
+use it in place of this label."""
 
 [[repo.tag]]
 label = "area: infrastructure"
 description = """\
-The PR changes CI, the build, `xtask`, the release process or other tooling of the repository."""
+The PR is about CI, the build, `xtask`, the release process or other tooling of the repository."""
 
 [[repo.tag]]
 label = "area: naga back-end"
-description = """\
-The PR changes a naga back-end, which writes a shader language from naga IR (`naga/src/back/`)."""
+description = "The PR is about how naga writes a shader language from naga IR."
 
 [[repo.tag]]
 label = "area: naga front-end"
-description = """\
-The PR changes a naga front-end, which reads a shader language into naga IR (`naga/src/front/`)."""
+description = "The PR is about how naga reads a shader language into naga IR."
 
 [[repo.tag]]
 label = "area: naga middle-end"
-description = """\
-The PR changes the naga IR itself: its types, expressions or statements (`naga/src/ir/`)."""
+description = "The PR is about the naga IR itself: its types, expressions or statements."
 
 [[repo.tag]]
 label = "area: naga processing"
 description = """\
-The PR changes a pass over naga IR between the front-ends and the back-ends: validation, constant \
+The PR is about a pass over naga IR between the front-ends and the back-ends, such as constant \
 evaluation, typification, layout or compaction."""
 
 [[repo.tag]]
@@ -243,13 +242,15 @@ description = "The main goal of the PR is speed or memory use."
 
 [[repo.tag]]
 label = "area: presentation"
-description = "The PR changes presentation: surfaces, swapchains, present modes or frame timing."
+description = """\
+The PR changes presentation: surface configuration, acquire and present, present modes or frame \
+timing. For how wgpu gets a surface from a window system, use `area: wsi`."""
 
 [[repo.tag]]
 label = "area: robustness"
 description = """\
 The PR makes wgpu recover from or report a failure, such as device loss, out of memory or a driver \
-error, in place of a crash or a hang."""
+error, in place of a crash or a hang. Not for a new validation check; that is `area: validation`."""
 
 [[repo.tag]]
 label = "area: tests"
@@ -259,37 +260,46 @@ for a PR that only adds a test of its own change."""
 
 [[repo.tag]]
 label = "area: validation"
-description = "The PR changes validation, diagnostics or error handling."
+description = """\
+The PR changes what wgpu or naga checks and the errors that it reports. For a clearer message \
+alone, use `kind: diagnostics`; for recovery from a failure, use `area: robustness`."""
 
 [[repo.tag]]
 label = "area: wsi"
 description = """\
-The PR changes window system integration: how wgpu makes a surface from a window or display \
-handle, or swapchain management on a window system."""
+The PR changes window system integration: making a surface from a window or display handle, or \
+swapchain management of a window system. For present modes and frame timing, use `area: \
+presentation`."""
 
 [[repo.tag]]
 label = "backend: dx12"
 description = """\
-The PR changes the DirectX 12 backend or its use of DXGI, or fixes a problem that only DX12 has."""
+The PR is about the behavior of wgpu on DirectX 12 or DXGI, also a fix in a shared crate for a \
+problem that only DX12 has."""
 
 [[repo.tag]]
 label = "backend: gles"
 description = """\
-The PR changes the OpenGL ES, OpenGL or WebGL backend, or fixes a problem that only it has."""
+The PR is about the behavior of wgpu on OpenGL ES, OpenGL or WebGL, also a fix in a shared crate \
+for a problem that only these have."""
 
 [[repo.tag]]
 label = "backend: metal"
-description = "The PR changes the Metal backend, or fixes a problem that only Metal has."
+description = """\
+The PR is about the behavior of wgpu on Metal, also a fix in a shared crate for a problem that \
+only Metal has."""
 
 [[repo.tag]]
 label = "backend: vulkan"
-description = "The PR changes the Vulkan backend, or fixes a problem that only Vulkan has."
+description = """\
+The PR is about the behavior of wgpu on Vulkan, also a fix in a shared crate for a problem that \
+only Vulkan has."""
 
 [[repo.tag]]
 label = "backend: webgpu"
 description = """\
-The PR changes the backend of `wgpu` that calls the WebGPU API of a browser \
-(`wgpu/src/backend/webgpu*`). Not the WebGPU implementation in `wgpu-core`."""
+The PR is about wgpu running on the WebGPU API of a browser. Not the WebGPU implementation in \
+`wgpu-core`."""
 
 [[repo.tag]]
 label = "feature: 64-bit types"
@@ -325,31 +335,30 @@ description = "The PR changes the structure of code and not its behavior."
 
 [[repo.tag]]
 label = "lang: GLSL"
-description = "The PR changes the GLSL front-end or back-end of naga, or how wgpu uses GLSL."
+description = "The PR is about GLSL: how naga reads or writes it, or how wgpu uses it."
 
 [[repo.tag]]
 label = "lang: HLSL"
-description = """\
-The PR changes the HLSL back-end of naga, or how wgpu uses HLSL or its compilers (FXC, DXC)."""
+description = "The PR is about HLSL: how naga writes it, or how wgpu compiles it with FXC or DXC."
 
 [[repo.tag]]
 label = "lang: Metal"
-description = """\
-The PR changes the MSL back-end of naga, or how wgpu uses the Metal Shading Language."""
+description = "The PR is about the Metal Shading Language: how naga writes it, or how wgpu uses it."
 
 [[repo.tag]]
 label = "lang: SPIR-V"
-description = "The PR changes the SPIR-V front-end or back-end of naga, or how wgpu uses SPIR-V."
+description = "The PR is about SPIR-V: how naga reads or writes it, or how wgpu uses it."
 
 [[repo.tag]]
 label = "lang: WGSL"
 description = """\
-The PR changes the WGSL front-end or back-end of naga, or a rule of WGSL that naga applies, such \
-as a built-in function or an error of WGSL."""
+The PR is about WGSL: how naga reads or writes it, or a rule of WGSL that naga applies, such as a \
+built-in function or an error of WGSL."""
 
 [[repo.tag]]
 label = "naga"
-description = "The PR changes naga, the shader translator (`naga/` or a `naga-*` crate)."
+description = """\
+The PR is about naga, the shader translator: shader parsing, validation, IR or code generation."""
 
 [[repo.tag]]
 label = "platform: android"
@@ -381,7 +390,8 @@ description = "The PR changes or fixes behavior on OpenHarmony only."
 [[repo.tag]]
 label = "platform: wasm"
 description = """\
-The PR changes or fixes behavior when wgpu is compiled to WebAssembly only, such as in a browser."""
+The PR changes or fixes behavior when wgpu is compiled to WebAssembly only, such as in a browser. \
+Not for a change of `backend: webgpu` alone."""
 
 [[repo.tag]]
 label = "platform: wayland"
@@ -389,7 +399,9 @@ description = "The PR changes or fixes behavior on Wayland only."
 
 [[repo.tag]]
 label = "platform: windows"
-description = "The PR changes or fixes behavior on Windows only."
+description = """\
+The PR changes or fixes behavior on Windows only. Not for a change of DX12 alone; that is \
+`backend: dx12`."""
 
 [[repo.tag]]
 label = "platform: x11"
