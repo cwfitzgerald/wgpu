@@ -161,24 +161,16 @@ def plain(value):
     )
 
 
-def pretty(value) -> str:
-    """JSON text or a value as indented JSON. Text that is not JSON stays as it is."""
+def as_json(value, **options) -> str:
+    """JSON text or a value as JSON, with the `json.dumps` options. Text that is not JSON stays as
+    it is.
+    """
     if isinstance(value, str):
         try:
             value = json.loads(value)
         except ValueError:
             return value
-    return json.dumps(value, indent=2, ensure_ascii=False)
-
-
-def compact(value) -> str:
-    """JSON text or a value as JSON on one line. Text that is not JSON stays as it is."""
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except ValueError:
-            return value
-    return json.dumps(value, ensure_ascii=False, separators=(", ", ": "))
+    return json.dumps(value, ensure_ascii=False, **options)
 
 
 def number(value) -> str:
@@ -214,8 +206,8 @@ def templates() -> jinja2.Environment:
         autoescape=True,
         finalize=plain,
     )
-    env.filters["pretty"] = pretty
-    env.filters["compact"] = compact
+    env.filters["pretty"] = lambda value: as_json(value, indent=2)
+    env.filters["compact"] = lambda value: as_json(value, separators=(", ", ": "))
     env.filters["num"] = number
     env.filters["when"] = when
     env.globals["github_url"] = views.github_url
