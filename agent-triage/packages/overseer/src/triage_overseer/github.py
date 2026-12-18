@@ -80,7 +80,7 @@ query($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
     pullRequests(states: OPEN, first: 100, after: $after) {
       pageInfo { hasNextPage endCursor }
-      nodes { number isDraft updatedAt }
+      nodes { id number isDraft updatedAt }
     }
   }
 }
@@ -129,6 +129,14 @@ query($owner: String!, $name: String!, $number: Int!) {
     + "} } }"
 )
 
+# The most PRs of one `FACTS_BY_ID` request.
+FACTS_BATCH = 25
+
+# The facts of at most `FACTS_BATCH` PRs, by node id.
+FACTS_BY_ID = (
+    "query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest {" + FACT_FIELDS + "} } }"
+)
+
 # The next page of the changed files of a PR, after the first page of `FACTS`.
 FILES = (
     """
@@ -145,7 +153,26 @@ query($owner: String!, $name: String!, $number: Int!) {
 }
 """
 
-COUNT = "query($q: String!) { search(query: $q, type: ISSUE, first: 1) { issueCount } }"
+# The most PRs of one `STATES` request: the limit of `nodes`.
+STATE_BATCH = 100
+
+# The states of at most `STATE_BATCH` PRs, by node id.
+STATES = "query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { state } } }"
+
+# The most authors of one `COUNTS` request.
+COUNT_BATCH = 20
+
+# The search `q<i>` gives the count `c<i>` if `u<i>` is true. The text depends on no data.
+COUNTS = (
+    "query("
+    + ", ".join(f'$q{i}: String = "", $u{i}: Boolean = false' for i in range(COUNT_BATCH))
+    + ") { "
+    + " ".join(
+        f"c{i}: search(query: $q{i}, type: ISSUE, first: 1) @include(if: $u{i}) {{ issueCount }}"
+        for i in range(COUNT_BATCH)
+    )
+    + " }"
+)
 
 VIEWER = "query { viewer { login } }"
 
@@ -236,18 +263,33 @@ def open_prs(client: Client, slug: str) -> list[dict]:
         after = page["pageInfo"]["endCursor"]
 
 
-def pr_facts(client: Client, slug: str, number: int) -> dict | None:
-    """Return the `FACTS` node of a PR with each page of its files, or None if it does not exist."""
+def _all_files(client: Client, slug: str, pr: dict) -> dict:
+    """Add each next page of the files of the `FACTS` node `pr` to it, and return it."""
     owner, name = slug.split("/")
-    pr = client.run(FACTS, owner=owner, name=name, number=number)["repository"]["pullRequest"]
-    files = pr and pr["files"]
+    files = pr["files"]
     while files and files["pageInfo"]["hasNextPage"]:
         after = files["pageInfo"]["endCursor"]
-        data = client.run(FILES, owner=owner, name=name, number=number, after=after)
+        data = client.run(FILES, owner=owner, name=name, number=pr["number"], after=after)
         page = data["repository"]["pullRequest"]["files"]
         files = page | {"nodes": files["nodes"] + page["nodes"]}
         pr["files"] = files
     return pr
+
+
+def pr_facts(client: Client, slug: str, number: int) -> dict | None:
+    """Return the `FACTS` node of a PR with each page of its files, or None if it does not exist."""
+    owner, name = slug.split("/")
+    pr = client.run(FACTS, owner=owner, name=name, number=number)["repository"]["pullRequest"]
+    return pr and _all_files(client, slug, pr)
+
+
+def prs_facts(client: Client, slug: str, ids: list[str]) -> list[dict | None]:
+    """Return the `FACTS` node of each PR of `ids` with each page of its files.
+
+    A PR that does not exist is None. `ids` has at most `FACTS_BATCH` node ids of PRs of `slug`.
+    """
+    nodes = client.run(FACTS_BY_ID, ids=ids)["nodes"]
+    return [node and _all_files(client, slug, node) for node in nodes]
 
 
 def pr_state(client: Client, slug: str, number: int) -> str:
@@ -257,12 +299,27 @@ def pr_state(client: Client, slug: str, number: int) -> str:
     return pr["state"].lower() if pr else "closed"
 
 
-def merged_count(client: Client, slug: str, author: str) -> int:
-    """Return the count of merged PRs of `author` in `slug`."""
-    if not re.fullmatch(r"[A-Za-z0-9-]+", author):
-        raise ValueError(f"not a GitHub login: {author!r}")
-    query = f"repo:{slug} is:pr is:merged author:{author}"
-    return client.run(COUNT, q=query)["search"]["issueCount"]
+def pr_states(client: Client, ids: list[str]) -> list[str]:
+    """Return the `pr_state` of each PR of `ids`, at most `STATE_BATCH` node ids."""
+    nodes = client.run(STATES, ids=ids)["nodes"]
+    return [node["state"].lower() if node else "closed" for node in nodes]
+
+
+def merged_counts(client: Client, slug: str, authors: list[str]) -> list[int | None]:
+    """Return the count of merged PRs in `slug` of each author, at most `COUNT_BATCH` logins.
+
+    A login that is not a plain login does not go into the search and has None.
+    """
+    if len(authors) > COUNT_BATCH:
+        raise ValueError(f"more than {COUNT_BATCH} authors")
+    plain = {i: a for i, a in enumerate(authors) if re.fullmatch(r"[A-Za-z0-9-]+", a)}
+    if not plain:
+        return [None] * len(authors)
+    variables = {}
+    for i, a in plain.items():
+        variables |= {f"q{i}": f"repo:{slug} is:pr is:merged author:{a}", f"u{i}": True}
+    found = client.run(COUNTS, **variables)
+    return [found[f"c{i}"]["issueCount"] if i in plain else None for i in range(len(authors))]
 
 
 def viewer(client: Client) -> str:

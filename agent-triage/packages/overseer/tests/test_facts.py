@@ -117,6 +117,10 @@ def test_the_labels_of_a_reviewer_token_are_human(cfg):
     assert label == {"name": "bug", "by": "Eve", "human": True}
 
 
+def number(node_id):
+    return int(node_id.removeprefix("PR_"))
+
+
 class Routes:
     """A GitHub client that answers each fixed query from tables, and keeps the calls."""
 
@@ -133,39 +137,70 @@ class Routes:
             return {"repository": {"pullRequests": {"pageInfo": info, "nodes": self.listed}}}
         if query == github.FACTS:
             return {"repository": {"pullRequest": self.nodes.get(v["number"])}}
+        if query == github.FACTS_BY_ID:
+            return {"nodes": [self.nodes.get(number(i)) for i in v["ids"]]}
         if query == github.STATE:
             return {"repository": {"pullRequest": {"state": self.states[v["number"]]}}}
-        if query == github.COUNT:
-            return {"search": {"issueCount": self.merged[v["q"].rpartition(":")[2]]}}
+        if query == github.STATES:
+            return {
+                "nodes": [
+                    self.states.get(number(i)) and {"state": self.states[number(i)]}
+                    for i in v["ids"]
+                ]
+            }
+        if query == github.COUNTS:
+            used = [i for i in range(github.COUNT_BATCH) if v.get(f"u{i}")]
+            # The search ignores the case of a login.
+            logins = {i: v[f"q{i}"].rpartition(":")[2].casefold() for i in used}
+            return {f"c{i}": {"issueCount": self.merged[login]} for i, login in logins.items()}
         raise AssertionError(query)
 
 
 def listed(number, updated):
-    return {"number": number, "isDraft": False, "updatedAt": updated}
+    return {"id": f"PR_{number}", "number": number, "isDraft": False, "updatedAt": updated}
 
 
-def test_refresh(cfg, db):
+def test_refresh(cfg, db, monkeypatch):
+    monkeypatch.setattr(github, "FACTS_BATCH", 2)
     add_pr(db, 1, updated_at="u1", title="old")
     add_pr(db, 2, updated_at="u0")
     add_pr(db, 3)
     add_pr(db, 4, state="closed")
     add_pr(db, 6, state="merged")
+    add_pr(db, 8)
     client = Routes(
-        listed=[listed(1, "u1"), listed(2, "u2"), listed(4, "u4"), listed(5, "u5")],
+        listed=[
+            listed(1, "u1"),
+            listed(2, "u2"),
+            listed(4, "u4"),
+            listed(5, "u5"),
+            listed(7, "u7"),
+        ],
         nodes={
-            2: facts_node(2, updatedAt="u2"),
+            2: facts_node(2, updatedAt="u2", author=user("bob")),
             4: facts_node(4, updatedAt="u4", author=user("ALICE")),
             5: facts_node(5, updatedAt="u5", author=user("renovate", "Bot")),
         },
         states={3: "MERGED"},
-        merged={"alice": 7},
+        merged={"alice": 7, "bob": 2},
     )
     facts.refresh(db, cfg, client, NOW)
     rows = {r["number"]: r for r in db.execute("SELECT * FROM pr")}
-    reads = [v["number"] for q, v in client.calls if q == github.FACTS]
-    # Not #1: its `updatedAt` did not change. Not #6: it is not open and not listed.
-    assert reads == [2, 4, 5]
+    # Not #1: its `updatedAt` did not change. Not #6: it is not open and not listed. #7 does not
+    # exist: it gets no row.
+    assert [v for q, v in client.calls if q not in (github.VIEWER, github.OPEN_PRS)] == [
+        {"ids": ["PR_2", "PR_4"]},
+        {"ids": ["PR_5", "PR_7"]},
+        {
+            "q0": f"repo:{SLUG} is:pr is:merged author:bob",
+            "u0": True,
+            "q1": f"repo:{SLUG} is:pr is:merged author:ALICE",
+            "u1": True,
+        },
+        {"ids": ["PR_3", "PR_8"]},
+    ]
     assert rows[1]["title"] == "old"
+    # #8 does not exist: it is closed.
     assert {n: r["state"] for n, r in rows.items()} == {
         1: "open",
         2: "open",
@@ -173,12 +208,10 @@ def test_refresh(cfg, db):
         4: "open",
         5: "open",
         6: "merged",
+        8: "closed",
     }
     # The merged count of an author is read once per poll, and never for a bot.
-    assert [v["q"] for q, v in client.calls if q == github.COUNT] == [
-        f"repo:{SLUG} is:pr is:merged author:alice"
-    ]
-    assert [rows[n]["author_merged"] for n in (2, 4, 5)] == [7, 7, None]
+    assert [rows[n]["author_merged"] for n in (2, 4, 5)] == [2, 7, None]
     assert rows[5]["author_class"] == "bot" and rows[2]["updated_at"] == "u2"
 
 
@@ -190,15 +223,16 @@ def test_refresh_pr(cfg, db):
 
 
 class Failing(Routes):
-    """`Routes` that raises `errors[number]` for the facts or the state read of that PR."""
+    """`Routes` that raises `errors[number]` for each facts or state read that has that PR."""
 
     def __init__(self, *args, errors):
         super().__init__(*args)
         self.errors = errors
 
     def run(self, query, **v):
-        if query in (github.FACTS, github.STATE) and v["number"] in self.errors:
-            raise self.errors[v["number"]]
+        numbers = [number(i) for i in v.get("ids", [])] + [v.get("number")]
+        if query != github.FILES and (bad := [n for n in numbers if n in self.errors]):
+            raise self.errors[bad[0]]
         return super().run(query, **v)
 
 
@@ -218,12 +252,29 @@ def test_an_error_of_one_pr_skips_only_that_pr(cfg, db, caplog):
     )
     facts.refresh(db, cfg, client, NOW)
     rows = {r["number"]: r for r in db.execute("SELECT * FROM pr")}
+    # The batch with #3 fails, so each of its PRs is read alone. The read of #3 fails again.
+    assert [v["number"] for q, v in client.calls if q == github.FACTS] == [1, 2, 4]
+    assert "o/r: batch facts read failed, reading one at a time" in caplog.text
     # A lone surrogate is stored as `?`. #2 has an invalid login, so it has no merged count.
     assert sorted(rows) == [1, 2, 4, 9] and rows[1]["title"] == "a?b"
     assert rows[9]["state"] == "open"
     assert "o/r#3: facts read failed: GraphQLError('Timeout\\x1b[2J')" in caplog.text
     assert rows[2]["author_merged"] is None
     assert "o/r#9: state read failed" in caplog.text
+
+
+def test_a_failed_count_batch_reads_each_author(cfg, db, caplog):
+    client = Routes(
+        [listed(1, "u"), listed(2, "u")],
+        {1: facts_node(1), 2: facts_node(2, author=user("bob"))},
+        {},
+        # No count for bob: the batch fails, then the read of bob alone fails.
+        {"alice": 3},
+    )
+    facts.refresh(db, cfg, client, NOW)
+    assert [r["number"] for r in db.execute("SELECT number FROM pr")] == [1]
+    assert len([q for q, _ in client.calls if q == github.COUNTS]) == 3
+    assert "o/r#2: facts read failed: KeyError('bob')" in caplog.text
 
 
 def test_an_error_that_stops_the_poll_raises(cfg, db):

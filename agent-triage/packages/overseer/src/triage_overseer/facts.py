@@ -1,6 +1,7 @@
 """The PR facts: the `pr` table that the priority and the pool read. See DESIGN.md, "PR facts"."""
 
 import json
+import logging
 import sqlite3
 from datetime import datetime
 
@@ -8,6 +9,8 @@ from triage_mcp.github import login
 
 from . import document, github, store
 from .config import Config, Repo
+
+log = logging.getLogger(__name__)
 
 COLUMNS = (
     "repo",
@@ -128,36 +131,42 @@ def row(cfg: Config, repo: Repo, node: dict, viewer: str, now: datetime) -> dict
     return {k: store.clean(v) if isinstance(v, str) else v for k, v in values.items()}
 
 
-def _read(
+def _write(
     db: sqlite3.Connection,
-    cfg: Config,
     client: github.Client,
-    repo: Repo,
-    number: int,
-    viewer: str,
+    slug: str,
+    values: dict,
     merged: dict[str, int | None],
-    now: datetime,
-) -> bool:
-    """Read the facts of one PR and write its row. Return False if the PR does not exist.
+) -> None:
+    """Write a `row`, with the merged count of its author. Read the count if `merged` has none.
 
     `merged` holds the merged count of each author that this poll read, by casefolded login. An
     author whose login is not a plain login has None.
     """
-    node = github.pr_facts(client, repo.slug, number)
-    if node is None:
-        return False
-    values = row(cfg, repo, node, viewer, now)
     if values["author_class"] != "bot":
         key = values["author"].casefold()
         if key not in merged:
-            try:
-                merged[key] = github.merged_count(client, repo.slug, values["author"])
-            except ValueError:
-                merged[key] = None
+            [merged[key]] = github.merged_counts(client, slug, [values["author"]])
         values["author_merged"] = merged[key]
     with store.write(db):
         db.execute(UPSERT, [values[c] for c in COLUMNS])
-    return True
+
+
+def _batched(slug: str, what: str, keys: list, args: list, size: int, read) -> dict:
+    """Return `{key: value}`, with the values of `read` on each batch of at most `size` args.
+
+    A batch that fails with an error that `github.stops` does not match is logged, and its keys
+    are missing: the caller reads them one at a time.
+    """
+    out = {}
+    for i in range(0, len(args), size):
+        try:
+            out |= dict(zip(keys[i : i + size], read(args[i : i + size]), strict=True))
+        except Exception as e:
+            if github.stops(e):
+                raise
+            log.warning("%s: batch %s failed, reading one at a time: %r", slug, what, e)
+    return out
 
 
 def refresh(db: sqlite3.Connection, cfg: Config, client: github.Client, now: datetime) -> None:
@@ -182,30 +191,70 @@ def _refresh_repo(
     now: datetime,
 ) -> tuple[int, int]:
     """Refresh the `pr` rows of one repository. Return the count of PR reads and of failed ones."""
-    merged: dict[str, int | None] = {}
-    query = "SELECT number, state, updated_at FROM pr WHERE repo = ?"
-    rows = {r["number"]: r for r in db.execute(query, (repo.slug,))}
-    listed = github.open_prs(client, repo.slug)
-    numbers = {item["number"] for item in listed}
+    slug = repo.slug
+    query = "SELECT number, node_id, state, updated_at FROM pr WHERE repo = ?"
+    rows = {r["number"]: r for r in db.execute(query, (slug,))}
+    listed = github.open_prs(client, slug)
+    stale = [
+        item
+        for item in listed
+        if (old := rows.get(item["number"])) is None
+        or old["updated_at"] != item["updatedAt"]
+        or old["state"] != "open"
+    ]
+    nodes = _batched(
+        slug,
+        "facts read",
+        [item["number"] for item in stale],
+        [item["id"] for item in stale],
+        github.FACTS_BATCH,
+        lambda ids: github.prs_facts(client, slug, ids),
+    )
     reads = failed = 0
-    for item in listed:
-        old = rows.get(item["number"])
-        if old is None or old["updated_at"] != item["updatedAt"] or old["state"] != "open":
-            reads += 1
-            with github.of_one_pr(repo.slug, item["number"], "facts read") as errors:
-                _read(db, cfg, client, repo, item["number"], viewer, merged, now)
-            failed += bool(errors)
-    for number, old in rows.items():
-        if old["state"] == "open" and number not in numbers:
-            reads += 1
-            with github.of_one_pr(repo.slug, number, "state read") as errors:
-                state = github.pr_state(client, repo.slug, number)
-                with store.write(db):
-                    db.execute(
-                        "UPDATE pr SET state = ? WHERE repo = ? AND number = ?",
-                        (state, repo.slug, number),
-                    )
-            failed += bool(errors)
+    values = {}
+    for item in stale:
+        number = item["number"]
+        reads += 1
+        with github.of_one_pr(slug, number, "facts read") as errors:
+            node = nodes[number] if number in nodes else github.pr_facts(client, slug, number)
+            if node:
+                values[number] = row(cfg, repo, node, viewer, now)
+        failed += bool(errors)
+    humans = {
+        v["author"].casefold(): v["author"] for v in values.values() if v["author_class"] != "bot"
+    }
+    merged = _batched(
+        slug,
+        "merged count read",
+        list(humans),
+        list(humans.values()),
+        github.COUNT_BATCH,
+        lambda logins: github.merged_counts(client, slug, logins),
+    )
+    for number, v in values.items():
+        with github.of_one_pr(slug, number, "facts read") as errors:
+            _write(db, client, slug, v, merged)
+        failed += bool(errors)
+    numbers = {item["number"] for item in listed}
+    gone = [(n, old) for n, old in rows.items() if old["state"] == "open" and n not in numbers]
+    states = _batched(
+        slug,
+        "state read",
+        [n for n, _ in gone],
+        [old["node_id"] for _, old in gone],
+        github.STATE_BATCH,
+        lambda ids: github.pr_states(client, ids),
+    )
+    for number, _ in gone:
+        reads += 1
+        with github.of_one_pr(slug, number, "state read") as errors:
+            state = states[number] if number in states else github.pr_state(client, slug, number)
+            with store.write(db):
+                db.execute(
+                    "UPDATE pr SET state = ? WHERE repo = ? AND number = ?",
+                    (state, slug, number),
+                )
+        failed += bool(errors)
     return reads, failed
 
 
@@ -214,4 +263,8 @@ def refresh_pr(
 ) -> bool:
     """Refresh the `pr` row of one PR. Return False if the PR does not exist."""
     viewer = github.viewer(client)
-    return _read(db, cfg, client, cfg.repo(slug), number, viewer, {}, store.now())
+    node = github.pr_facts(client, slug, number)
+    if node is None:
+        return False
+    _write(db, client, slug, row(cfg, cfg.repo(slug), node, viewer, store.now()), {})
+    return True

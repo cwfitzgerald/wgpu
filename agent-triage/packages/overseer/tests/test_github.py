@@ -11,21 +11,23 @@ def page(nodes, more=True, cursor="c"):
 
 
 def test_open_prs_reads_each_page():
-    a = {"number": 1, "isDraft": False, "updatedAt": "u"}
-    b = {"number": 2, "isDraft": True, "updatedAt": "u"}
+    a = {"id": "PR_1", "number": 1, "isDraft": False, "updatedAt": "u"}
+    b = {"id": "PR_2", "number": 2, "isDraft": True, "updatedAt": "u"}
     client = FakeClient(page([a], cursor="c1"), page([b], more=False))
     assert github.open_prs(client, "o/r") == [a, b]
     assert [v["after"] for _, v in client.calls] == [None, "c1"]
 
 
+def files(paths, more, cursor="c"):
+    nodes = [{"path": p, "additions": 1, "deletions": 0} for p in paths]
+    return {"pageInfo": {"hasNextPage": more, "endCursor": cursor}, "nodes": nodes}
+
+
+def answer(pr):
+    return {"repository": {"pullRequest": pr}}
+
+
 def test_pr_facts_reads_each_page_of_files():
-    def files(paths, more, cursor="c"):
-        nodes = [{"path": p, "additions": 1, "deletions": 0} for p in paths]
-        return {"pageInfo": {"hasNextPage": more, "endCursor": cursor}, "nodes": nodes}
-
-    def answer(pr):
-        return {"repository": {"pullRequest": pr}}
-
     client = FakeClient(
         answer({"number": 1, "files": files(["a"], True, "c1")}),
         answer({"files": files(["b"], True, "c2")}),
@@ -38,19 +40,60 @@ def test_pr_facts_reads_each_page_of_files():
     assert github.pr_facts(FakeClient(answer({"files": None})), "o/r", 1) == {"files": None}
 
 
-def test_pr_state_merged_count_and_viewer():
+def test_prs_facts_reads_many_prs_in_one_request():
+    nodes = [
+        {"number": 1, "files": files(["a"], False)},
+        None,
+        {"number": 3, "files": files(["b"], True, "c1")},
+    ]
+    client = FakeClient({"nodes": nodes}, answer({"files": files(["c"], False)}))
+    out = github.prs_facts(client, "o/r", ["PR_1", "PR_2", "PR_3"])
+    # A PR that does not exist is None. A PR with more files gets its next pages.
+    assert out[1] is None
+    assert [[f["path"] for f in pr["files"]["nodes"]] for pr in (out[0], out[2])] == [
+        ["a"],
+        ["b", "c"],
+    ]
+    assert client.calls == [
+        (github.FACTS_BY_ID, {"ids": ["PR_1", "PR_2", "PR_3"]}),
+        (github.FILES, {"owner": "o", "name": "r", "number": 3, "after": "c1"}),
+    ]
+
+
+def test_pr_state_and_viewer():
     def state(value):
         return {"repository": {"pullRequest": value and {"state": value}}}
 
     client = FakeClient(state("MERGED"), state("CLOSED"), state(None))
     assert [github.pr_state(client, "o/r", 1) for _ in range(3)] == ["merged", "closed", "closed"]
-    client = FakeClient({"search": {"issueCount": 4}})
-    assert github.merged_count(client, "o/r", "alice") == 4
-    assert client.calls[0][1] == {"q": "repo:o/r is:pr is:merged author:alice"}
-    # A login goes into a search query, so it must be a plain login.
-    with pytest.raises(ValueError):
-        github.merged_count(FakeClient(), "o/r", "a repo:x/y")
+    client = FakeClient({"nodes": [{"state": "MERGED"}, None, {"state": "OPEN"}]})
+    assert github.pr_states(client, ["a", "b", "c"]) == ["merged", "closed", "open"]
+    assert client.calls == [(github.STATES, {"ids": ["a", "b", "c"]})]
     assert github.viewer(FakeClient({"viewer": {"login": "bot"}})) == "bot"
+
+
+def test_merged_counts():
+    client = FakeClient({"c0": {"issueCount": 4}, "c2": {"issueCount": 0}})
+    # A login goes into a search query, so it must be a plain login.
+    assert github.merged_counts(client, "o/r", ["alice", "a repo:x/y", "Bob-2"]) == [4, None, 0]
+    # The query text is fixed. Each unused search is off.
+    assert client.calls == [
+        (
+            github.COUNTS,
+            {
+                "q0": "repo:o/r is:pr is:merged author:alice",
+                "u0": True,
+                "q2": "repo:o/r is:pr is:merged author:Bob-2",
+                "u2": True,
+            },
+        )
+    ]
+    assert github.COUNTS.count("search(") == github.COUNT_BATCH
+    client = FakeClient()
+    assert github.merged_counts(client, "o/r", ["a b"]) == [None]
+    assert client.calls == []
+    with pytest.raises(ValueError):
+        github.merged_counts(client, "o/r", ["a"] * (github.COUNT_BATCH + 1))
 
 
 def test_add_labels():
@@ -79,9 +122,6 @@ def test_pull_request_reads_each_page_of_checks():
             "statusCheckRollup": {"state": "SUCCESS", "contexts": page | {"nodes": nodes}},
         }
         return {"commits": {"nodes": [{"commit": commit}]}}
-
-    def answer(pr):
-        return {"repository": {"pullRequest": pr}}
 
     first = answer({"number": 1} | rollup("h", ["a", "b"], True))
     client = FakeClient(first, answer(rollup("h", ["c"], True)), answer(rollup("h", ["d"], False)))

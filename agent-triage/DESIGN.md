@@ -253,8 +253,9 @@ steps run after each 10 runs, also while a backlog of first runs takes hours.
   an error result with the subtype `success`) stores a failed run with the error prefix `cli: ` and
   stops the poll.
 - An error of one PR in the facts refresh or in step 2 is logged, and the poll goes on to the next
-  PR. The next poll tries again. In the refresh, if at least 3 PR reads of a repository fail and
-  more than half of them, the refresh raises `facts.Outage`, which stops the poll.
+  PR. The next poll tries again. When a batch read of the refresh fails, the refresh reads each
+  of its PRs alone (see "PR facts"). If at least 3 PR reads of a repository fail and more than
+  half of them, the refresh raises `facts.Outage`, which stops the poll.
 - Each other error stores a failed run of the PR. For example: a GraphQL error, an HTTP 5xx (after
   three tries of a 502, 503 or 504), a git error or timeout, a task error of the CLI (a timeout, the
   output size limit, an error result of another subtype, a prompt that is too long, a call of a tool
@@ -563,17 +564,24 @@ same label, and a path label that is the label of a virtual tag, case and spaces
 
 The `pr` table holds the facts that the priority and the pool need. Each poll:
 
-1. Lists the open PRs of each repository (number, draft, `updatedAt`).
+1. Lists the open PRs of each repository (node id, number, draft, `updatedAt`).
 2. For each listed PR with no row, a different `updatedAt`, or a row that is not open, reads the
-   facts: one GraphQL read of the PR with its labels, assignees, reviews (last 100), its timeline
-   events (last 100 of `LabeledEvent`, `AssignedEvent` and `ReviewRequestedEvent`, and the last
-   `ReadyForReviewEvent`), and each page of its files with additions and deletions. The paths of
-   the files go to `files`; a run reads them for `overlapping_prs` (see "Input").
+   facts: the PR with its labels, assignees, reviews (last 100), its timeline events (last 100 of
+   `LabeledEvent`, `AssignedEvent` and `ReviewRequestedEvent`, and the last `ReadyForReviewEvent`),
+   and each page of its files with additions and deletions. One `nodes(ids:)` read gets the first
+   page of at most 25 PRs (`github.FACTS_BATCH`); each next page of files is a read of one PR. The
+   paths of the files go to `files`; a run reads them for `overlapping_prs` (see "Input").
 3. For each open row that the list does not have, reads its state (`closed` or `merged`; a PR that
-   does not exist is `closed`).
+   does not exist is `closed`). One `nodes(ids:)` read gets at most 100 PRs, by the stored
+   `node_id`.
 4. For each author of a refreshed PR, at most once per repository and poll, reads the count of
    merged PRs of the author in the repository (search `is:pr is:merged author:LOGIN`). Not for
-   bots.
+   bots, and not for a login that is not a plain login. One read gets 20 authors: the query has
+   20 fixed searches, and `@include` turns off each unused one.
+
+A batch read that fails with an error that does not stop the poll (see "Errors") is logged, and
+the refresh reads each of its PRs or authors alone. A PR that does not exist is a null node in the
+answer. `facts.refresh_pr` (`triage`) does not batch.
 
 Definitions:
 
