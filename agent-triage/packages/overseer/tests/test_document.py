@@ -184,7 +184,7 @@ def test_conversation_classes_limits_and_threads(cfg):
             [
                 {"isResolved": True, "isOutdated": False, "path": "a.rs", "line": 1,
                  "originalLine": 1, "comments": {"totalCount": 3, "nodes": [comment("1", "y")]}},
-                {"isResolved": False, "isOutdated": False, "path": "b.rs", "line": None,
+                {"isResolved": False, "isOutdated": False, "path": "b" * 400, "line": None,
                  "originalLine": 9,
                  "comments": {"totalCount": 2, "nodes": [comment("2", body="t" * 1200)]}},
             ]
@@ -209,6 +209,7 @@ def test_conversation_classes_limits_and_threads(cfg):
         "last_author": "y",
     }
     assert conv["threads"][1]["line"] == 9 and conv["threads"][1]["more_comments"] == 1
+    assert conv["threads"][1]["path"] == "b" * 300
     assert conv["threads"][1]["comments"][0]["body"].startswith("t" * 1000 + "\n[")
     assert conv["omitted"] == {"minimized_comments": 1, "older_comments": 1}
 
@@ -382,6 +383,10 @@ def test_overlapping(monkeypatch):
         "shared_count": 2,
         "shared": ["a.rs", "c.rs"],
     }
+    # A long path is not in `shared`. The count has it.
+    long = "p" * 301
+    [out] = document.overlapping(1, ["a.rs", long], [open_pr(2, ["a.rs", long])])
+    assert (out["shared_count"], out["shared"]) == (2, ["a.rs"])
     monkeypatch.setattr(document, "SHARED_LIMIT", 1)
     monkeypatch.setattr(document, "OVERLAP_LIMIT", 2)
     out = document.overlapping(1, changed, open_prs)
