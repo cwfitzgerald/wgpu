@@ -177,3 +177,22 @@ def test_reviewers_and_set_reviewer(db, cfg):
             assigner.set_reviewer(
                 db, cfg, login, queue_limit=limit, timezone=tz, paused=False, actor="a"
             )
+
+
+def test_set_reviewer_changes_only_the_given_fields(db, cfg):
+    # Two saves of one field each, as `/me` sends them: both hold.
+    assigner.set_reviewer(db, cfg, "alice", timezone="Asia/Tokyo", actor="alice")
+    assigner.set_reviewer(db, cfg, "alice", paused=True, actor="alice")
+    alice = assigner.reviewer(db, cfg, "alice")
+    assert (alice["queue_limit"], alice["timezone"], alice["paused"]) == (3, "Asia/Tokyo", True)
+    rows = audits(db, "reviewer")
+    assert [json.loads(r["new"]) for r in rows[-2:]] == [
+        {"queue_limit": 3, "timezone": "Asia/Tokyo", "paused": False},
+        {"queue_limit": 3, "timezone": "Asia/Tokyo", "paused": True},
+    ]
+    # No change writes no audit row; a value that is not valid changes nothing.
+    assigner.set_reviewer(db, cfg, "alice", paused=True, actor="alice")
+    with pytest.raises(ValueError):
+        assigner.set_reviewer(db, cfg, "alice", queue_limit=51, paused=False, actor="alice")
+    assert len(audits(db, "reviewer")) == len(rows)
+    assert assigner.reviewer(db, cfg, "alice")["paused"] is True

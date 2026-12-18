@@ -1039,10 +1039,10 @@ value the page showed is not part of the save.
 `/settings` is one form for all settings. A save changes all of the settings in the POST in one
 transaction (`triage_assigner.set_settings`), or none if one is not valid. Each changed setting
 writes an `audit` row; an unchanged one writes none. `/me` works the same way: its time zone is a
-list of the IANA names, grouped by region. A field of `/me` that is not in the POST keeps its
-value, but a POST without `Accept: text/plain` and with no `paused` sets it to 0, because an
-unchecked box sends nothing. One
-lock serializes the saves of `/me`: each reads the row and then writes all of it.
+list of the IANA names, grouped by region. `triage_assigner.set_reviewer` changes only the fields
+in the POST: it reads the row, changes it and writes the `audit` row in one transaction, so two
+saves of different fields at the same time both hold. A POST without `Accept: text/plain` and with
+no `paused` sets it to 0, because an unchecked box sends nothing.
 
 Without the script, the form has one Save button. After a good save, the page names the changed
 keys; after a bad one, the page comes back with status 422, the entered values and the error next
