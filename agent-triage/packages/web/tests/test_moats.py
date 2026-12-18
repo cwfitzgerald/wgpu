@@ -128,3 +128,6 @@ def test_scripts_come_only_from_the_static_file():
         "document.write",
     ):
         assert word not in script, word
+    # HTML from the server goes in only through one `DOMParser`, from a fetch of the same page.
+    assert script.count("new DOMParser(") == 1
+    assert re.findall(r"fetch\(([\w.]+)", script) == ["location.href", "form.action"]

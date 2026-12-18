@@ -4,7 +4,8 @@
 {% block main %}
 <h1>My queue</h1>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
-<div class="boards">{{ board(me) }}</div>
+{# The page of a failed draw has the URL of a POST route, so it is not live. #}
+<div class="boards"{% if not error %} data-live="board"{% endif %}>{{ board(me) }}</div>
 {{ slot_legend() }}
 {% if not me.write %}<p class="muted">You have no write access: each pick gets a co-reviewer with write access.</p>{% endif %}
 <div class="actions">
@@ -19,6 +20,7 @@
 </div>
 <p class="muted">"One more" draws 1 PR, also at or over the limit. "Fill my queue" draws one PR for each free slot.</p>
 <h2>Assignments</h2>
+<div{% if not error %} data-live="assignments"{% endif %}>
 {% if me.queue %}
 <div class="scroll">
 <table class="cards">
@@ -40,4 +42,5 @@
 {% else %}
 {% call empty() %}Your queue is empty. Press "One more" or "Fill my queue" to draw PRs now.{% endcall %}
 {% endif %}
+</div>
 {% endblock %}

@@ -761,6 +761,20 @@ form.settings fieldset > .muted {
   transform: none;
 }
 
+/* The live mark of `app.js` after the heading of a page with live regions. */
+
+.live {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.live.off {
+  color: var(--bad);
+  font-weight: 600;
+}
+
 /* The filter box of `app.js` before a table or a select. */
 
 .filter {
