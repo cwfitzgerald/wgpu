@@ -66,7 +66,7 @@ model does exactly what the PR author wants.
    `impact`, then `## Labels` with each free tag and its description, then
    `## Classification labels` with each field tag, its field value and its description, then
    `## Repository guidance` and the guidance file.
-2. The user message: one JSON document (see "Input").
+2. The user message: sections of facts and PR text (see "Input").
 3. The results of its tool calls (see "Tools").
 
 Nothing else. It does not see the reviewers, the weights, the queues, other runs, a token or the
@@ -129,6 +129,7 @@ parentheses.
 | Read-only client: `ReadClient.run` refuses `mutation`; the server runs with `python -I`. Guards against bugs; the token is the real limit                                                                                                                                                                                                                                                                                                  | `triage_mcp.github`, `triage_overseer.claude`                  | (mcp) `test_moats::test_the_read_client_refuses_mutations`, (overseer) `test_moats::test_the_server_config_is_isolated`                                                                                                                                                                                                 |
 | The MCP package stands alone: importing `triage_mcp.server` loads no module outside `triage_mcp`                                                                                                                                                                                                                                                                                                                                           | `packages/mcp`                                                 | (mcp) `test_moats::test_the_server_loads_only_triage_mcp`                                                                                                                                                                                                                                                               |
 | Token split: the tools token goes only to the MCP server, through a 0600 file; the model process gets none                                                                                                                                                                                                                                                                                                                                 | `triage_overseer.cli`, `triage_overseer.claude`                | `test_claude::test_run_isolates_the_process`                                                                                                                                                                                                                                                                            |
+| Section headers: in the user message, only a section header starts with `===== triage:`; each text and JSON value of the PR has the marker replaced                                                                                                                                                                                                                                                                                        | `triage_overseer.document.message`                             | `test_document::test_only_section_headers_start_with_the_marker`                                                                                                                                                                                                                                                        |
 | Labels only from the config enum; an injection verdict withholds the model labels                                                                                                                                                                                                                                                                                                                                                          | `triage_overseer.output`, `triage_overseer.triage`             | `test_output::test_schema_enums`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`                                                                                                                                                                                                      |
 | Virtual labels never reach GitHub, even with `--apply`                                                                                                                                                                                                                                                                                                                                                                                     | `triage_overseer.triage`                                       | `test_triage::test_virtual_labels_are_never_applied`                                                                                                                                                                                                                                                                    |
 | Write allowlist: `add_labels` sends only labels of the config (tags that are not virtual, and path labels), never `firefox: triaged`, case and spaces ignored; it checks the field skip again against the current labels of the PR                                                                                                                                                                                                         | `triage_overseer.triage.add_labels`                            | `test_triage::test_add_labels_sends_only_labels_of_the_config`                                                                                                                                                                                                                                                          |
@@ -316,8 +317,39 @@ For one run:
 
 ## Input
 
-The system prompt is in "What the model sees". The user message is one JSON document, with each
-lone surrogate as `?`:
+The system prompt is in "What the model sees". `document.build` makes a document of the parts
+below; `document.message` renders it as the user message, which `run.input` stores and
+`triage --dry-run` prints. The message has each lone surrogate as `?`, and is a list of sections:
+
+```
+===== triage:facts =====
+{JSON, indent 2: pr, overlapping_prs, trees, docs, conversation.omitted, diff}
+===== triage:body =====
+<body>
+===== triage:comment {"at": "...", "author": "...", "author_class": "..."} =====
+<body>
+===== triage:review {"at": "...", "author": "...", "author_class": "...", "state": "APPROVED"} =====
+<body>
+===== triage:thread {"path": "...", "line": 10, "more_comments": 0} =====
+===== triage:thread-comment {"at": "...", "author": "...", "author_class": "..."} =====
+<body>
+===== triage:resolved-thread {"path": "...", "resolved": true, "outdated": false, "comment_count": 2, "last_author": "..."} =====
+===== triage:file {"path": "...", "class": "source"} =====
+<patch, as git wrote it>
+===== triage:end =====
+```
+
+A header line is the marker `===== triage:`, the kind, for most kinds the metadata as one line of
+JSON, and ` =====`. The content goes up to the next header; if not empty, it ends with a line break. The
+comments and reviews come in time order, then the review threads in the order of GitHub (an open
+thread with a section for each comment, or one header for a resolved or outdated thread), then the
+files in the order of `diff.files`. Each file names its path in its own header, so nothing refers
+to a file by number.
+
+Only a header holds the marker: in each text of the PR, also in a JSON value, `document.defuse`
+replaces the marker with `~~~~~ triage:`. The replacement has no `=`, so no marker can form across
+it. So no line starts with the marker but a header, also with a line break that JSON keeps
+(U+2028, U+2029, U+0085). Each part:
 
 - `pr`: repository, number, title, author and `author_class` (see "PR facts"), base branch,
   creation time, labels, at most 10 issues that GitHub links as closed by the PR, the changed lines
@@ -334,9 +366,9 @@ lone surrogate as `?`:
 - `body`: the description with no HTML comments, at most 6,000 characters.
 - `conversation`: the last 100 comments and review bodies (2,000 characters each, 300 for a bot),
   with no minimized comment and no empty `COMMENTED` review; the last 100 review threads, with up to
-  30 comments of each open thread (1,000 characters each) and one line for each resolved or
-  outdated thread. Over 30,000 characters, the oldest comments and reviews go first, then the
-  oldest comments of open threads. Each item has its author and `author_class`.
+  30 comments of each open thread (1,000 characters each) and one header for each resolved or
+  outdated thread. If its JSON text is over 30,000 characters, the oldest comments and reviews go
+  first, then the oldest comments of open threads. Each item has its author and `author_class`.
 - `diff`: `git diff --function-context BASE...HEAD`, split into files and classed by `test_paths`
   and `generated_paths`. Source files first, by path in each class. A whole file is added if the
   patch text stays at most 60,000 characters; else it goes to `omitted`, and later files that fit
@@ -586,7 +618,7 @@ CREATE TABLE IF NOT EXISTS run (
   effort TEXT NOT NULL,
   prompt_sha TEXT,                 -- first 12 hex digits of the SHA-256 of system_prompt
   system_prompt TEXT,              -- exact text; NULL if the run failed before step 4
-  input TEXT,                      -- exact user message (JSON text)
+  input TEXT,                      -- exact user message: sections, see "Input"
   schema TEXT,                     -- exact --json-schema value
   trees TEXT,                      -- {"name": "commit"}
   docs TEXT,                       -- {"doc": "version"}

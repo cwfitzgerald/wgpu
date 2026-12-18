@@ -8,7 +8,7 @@ import logging
 import os
 import sys
 
-from . import config, daemon, docs, facts, github, store, triage
+from . import config, daemon, docs, document, facts, github, store, triage
 
 
 def _lock(cfg):
@@ -52,7 +52,7 @@ def _dry_run(cfg, client, args) -> None:
     p = triage.prepare(cfg, client, args.repo, args.number, None)
     system = triage.system_prompt(cfg, cfg.repo(args.repo))
     sys.stdout.write(
-        f"# System prompt\n\n{system}\n\n# User message\n\n{triage.message(p['doc'])}\n"
+        f"# System prompt\n\n{system}\n\n# User message\n\n{document.message(p['doc'])}\n"
     )
 
 

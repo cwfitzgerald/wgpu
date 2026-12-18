@@ -14,8 +14,9 @@ The model gets three inputs, and nothing else:
 
 1. The system prompt: `config/prompt.md`, `config/prompt-webgpu.md` (not for wgpu-native), the
    tag descriptions of `config/triage.toml`, and the guidance file of the repository.
-2. One JSON document: the PR facts, the body, the conversation, the diff, and the names of the
-   trees and docs that the tools can read.
+2. One user message of sections: a JSON block of the PR facts and the names of the trees and docs
+   that the tools can read, then the body, each comment, review and thread, and the patch of each
+   file, as plain text. Only the header of a section can start with `===== triage:`.
 3. The results of its tool calls: read-only git, doc and GitHub reads.
 
 What it can change: the labels that it proposes (only from the config list), the `type` and `webgpu`

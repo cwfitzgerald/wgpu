@@ -123,7 +123,7 @@ def setup(cfg, db, work, monkeypatch):
 
     def run(system, message, schema, model, effort, server_args, token):
         """Write the trace lines of the answer, then return or raise its result."""
-        assert token == TOKEN and json.loads(message)["pr"]["number"] == 1
+        assert token == TOKEN and '"number": 1,' in message
         context = Path(server_args[server_args.index("--context") + 1]).read_text()
         assert Context.load(context) == Context(
             slug=SLUG,
@@ -213,8 +213,8 @@ def test_run_stores_the_run(cfg, db, setup):
         "cost_usd": 0.25,
         "error": None,
     }
-    doc = json.loads(row["input"])
-    assert doc["pr"]["author_class"] == "contributor" and doc["diff"]["complete"]
+    assert row["input"].startswith("===== triage:facts =====\n")
+    assert '{"path": "core/a.rs", "class": "source"}' in row["input"]
     assert row["started_at"] <= row["finished_at"]
     [attempt] = attempts(db, run_id)
     assert dict(attempt) == {
@@ -287,10 +287,6 @@ def test_the_run_stores_the_exact_prompt_and_message(cfg, db, setup, monkeypatch
     run(db, cfg)
     [row] = runs(db)
     assert given == [(row["system_prompt"], row["input"])]
-
-
-def test_message_replaces_a_lone_surrogate():
-    assert triage.message({"title": "a\ud800é"}) == '{"title": "a?é"}'
 
 
 def test_a_lone_surrogate_of_the_model_is_stored_as_a_question_mark(cfg, db, setup):

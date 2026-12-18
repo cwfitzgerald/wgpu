@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 from triage_mcp import git
 from triage_mcp import github as mcp_github
 
-from . import github
+from . import github, store
 from .config import Config, Repo
 
 # Limits, in characters.
@@ -26,6 +26,10 @@ CHECK_LIMIT = 30
 OVERLAP_LIMIT = 10
 SHARED_LIMIT = 10
 FAILED = {"FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED", "ERROR"}
+# The start of each section header of the message. Text of the PR never holds it.
+MARKER = "===== triage:"
+# What `MARKER` becomes in text of the PR. It has no `=`, so no marker can form around it.
+DEFUSED = "~~~~~ triage:"
 
 CLASS_ORDER = {"source": 0, "test": 1, "generated": 2}
 # A path in C-style quotes, as git writes a path with a quote, a backslash or a control character.
@@ -363,3 +367,50 @@ def build(
             "omitted_count": len(omitted),
         },
     }
+
+
+def defuse(text: str) -> str:
+    """Return `text` with each `MARKER` replaced by `DEFUSED`."""
+    return text.replace(MARKER, DEFUSED)
+
+
+def _section(kind: str, meta: dict | None = None, text: str = "") -> str:
+    """Return one section: the header line, then `text` with each marker defused."""
+    head = MARKER + kind
+    if meta is not None:
+        head += " " + defuse(json.dumps(meta, ensure_ascii=False))
+    text = defuse(text)
+    if text and not text.endswith("\n"):
+        text += "\n"
+    return f"{head} =====\n{text}"
+
+
+def message(doc: dict) -> str:
+    """Return the user message and `run.input` text of `doc`, with each lone surrogate as `?`.
+
+    Each section starts at a line that starts with `MARKER`. Only a header has the marker: each
+    text and JSON value of the PR has it defused. See DESIGN.md, "Input".
+    """
+    conv, diff = doc["conversation"], doc["diff"]
+    facts = {k: doc[k] for k in ("pr", "overlapping_prs", "trees", "docs")}
+    facts["conversation"] = {"omitted": conv["omitted"]}
+    facts["diff"] = {k: diff[k] for k in ("complete", "omitted", "omitted_count")}
+    parts = [
+        _section("facts", text=json.dumps(facts, ensure_ascii=False, indent=2)),
+        _section("body", text=doc["body"]),
+    ]
+    for item in conv["timeline"]:
+        meta = {k: v for k, v in item.items() if k not in ("kind", "body")}
+        parts.append(_section(item["kind"], meta, item["body"]))
+    for t in conv["threads"]:
+        if "comments" not in t:
+            parts.append(_section("resolved-thread", t))
+            continue
+        parts.append(_section("thread", {k: v for k, v in t.items() if k != "comments"}))
+        for c in t["comments"]:
+            meta = {k: v for k, v in c.items() if k != "body"}
+            parts.append(_section("thread-comment", meta, c["body"]))
+    for f in diff["files"]:
+        parts.append(_section("file", {"path": f["path"], "class": f["class"]}, f["patch"]))
+    parts.append(_section("end"))
+    return store.clean("".join(parts))
