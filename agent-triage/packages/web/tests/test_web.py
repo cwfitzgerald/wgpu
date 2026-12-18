@@ -311,7 +311,7 @@ def test_public_pages_hold_no_model_text(client, github, db, cfg):
     check()
     # The public view shows the fixed values and the free tags of the config only.
     body = client.get(f"/pr/{REPO}/1").text
-    assert "crash" in body and "bug (source: model)" in body and "webgpu" in body
+    assert "crash" in body and 'bug <span class="muted">(model)</span>' in body and "webgpu" in body
     assert "No public classification." in client.get(f"/pr/{REPO}/2").text
     # The same pages hold the private text for a maintainer.
     log_in(client, github, "alice")
@@ -403,7 +403,7 @@ def test_native_repository_pages(client, github, cfg, db):
         "config",
         1,
     )
-    assert "native (source: config)" in client.get("/pr/o/n/1").text
+    assert 'native <span class="muted">(config)</span>' in client.get("/pr/o/n/1").text
     assert "o/n#1" in client.get("/").text
     log_in(client, github)
     page = client.get("/disagreements").text

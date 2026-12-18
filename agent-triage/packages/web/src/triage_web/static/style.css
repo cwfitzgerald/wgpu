@@ -300,6 +300,10 @@ nav a[aria-current="page"] {
   margin-top: 0.75rem;
 }
 
+h1 + .card {
+  margin-top: 1rem;
+}
+
 .empty {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius);
