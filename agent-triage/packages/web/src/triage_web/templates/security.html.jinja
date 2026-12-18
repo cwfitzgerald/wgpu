@@ -6,7 +6,7 @@
 <p class="lead">Open PRs whose classification says that the PR fixes, reveals or creates a security problem. This is the model's judgment: a hint, not a review. Only maintainers see this page.</p>
 {% if items %}
 <div class="scroll">
-<table class="cards">
+<table class="cards" data-filter="PRs">
 <thead><tr><th>PR</th><th>Run</th><th>Reason</th></tr></thead>
 <tbody>
 {% for i in items %}

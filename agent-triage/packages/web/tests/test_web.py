@@ -1016,6 +1016,17 @@ def test_times(client, github, db):
     assert "Asia/Tokyo, Thu 21:00 JST" in bob and "Next: Thu 23:00 JST, in 2 h." in bob
 
 
+def test_filter_boxes(client, github, db):
+    seed_private(db)
+    add_pr(db, 4, labels=[{"name": "type: enhancement", "by": "x", "human": True}])
+    add_run(db, 4)
+    log_in(client, github)
+    pages = {"/": 1, "/audit": 1, "/draws": 1, "/draws/1": 1, "/needs-look": 1, "/security": 1}
+    pages |= {"/disagreements": 1, "/me": 1, "/queues": 0, "/settings": 0}
+    for path, count in pages.items():
+        assert client.get(path).text.count(" data-filter=") == count, path
+
+
 def test_no_impact_tile(db, cfg):
     add_pr(db, 1)
     out = output()

@@ -6,7 +6,7 @@
 <p class="lead">Open PRs where a human label sets the type or the impact, and the classification does not agree. The human label wins.</p>
 {% if items %}
 <div class="scroll">
-<table class="cards">
+<table class="cards" data-filter="PRs">
 <thead><tr><th>PR</th><th>Run</th><th>Type</th><th>Model type</th><th>Impact</th><th>Model impact</th></tr></thead>
 <tbody>
 {% for i in items %}

@@ -1042,6 +1042,11 @@ an integer of at least 0, each other setting is above 0, and `author_floor` is a
 The form takes a number of at most 9 digits before and after the point. A field that keeps the
 value the page showed is not part of the save.
 
+The script adds a filter box before each long list: the PRs of `/`, `/audit`, `/draws`, the pool
+and the excluded PRs of a draw, `/needs-look`, `/security`, `/disagreements`, and the time zones of
+`/me`. Each list has a `data-filter` attribute that names its rows. The box hides each row or option
+whose text does not hold the text of the box, case ignored, and shows the count of the rows shown.
+
 `/settings` is one form for all settings. A save changes all of the settings in the POST in one
 transaction (`triage_assigner.set_settings`), or none if one is not valid. Each changed setting
 writes an `audit` row; an unchanged one writes none. `/me` works the same way: its time zone is a

@@ -6,7 +6,7 @@
 <p class="lead">Each draw stores its seed and pool, so a replay gives the same picks. Newest first, at most 500 rows.</p>
 {% if draws %}
 <div class="scroll">
-<table class="cards">
+<table class="cards" data-filter="draws">
 <thead><tr><th>Draw</th><th>At</th><th>Reviewer</th><th>Actor</th><th>Kind</th><th>Local date</th><th class="num">Wanted</th><th class="num">Picks</th><th class="num">Skips</th></tr></thead>
 <tbody>
 {% for d in draws %}
