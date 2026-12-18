@@ -78,6 +78,35 @@ def test_set_setting(db):
     assert assigner.settings(db) == s
 
 
+def test_set_settings_is_one_change_and_audits_changed_keys(db):
+    before = assigner.settings(db)
+    rows = len(audits(db, "setting"))
+    with pytest.raises(ValueError, match="draw_hour must be an integer 0 to 23"):
+        assigner.set_settings(db, {"size_half": 100, "draw_hour": 24}, "alice")
+    assert assigner.settings(db) == before and len(audits(db, "setting")) == rows
+    changed = assigner.set_settings(db, {"size_half": "100", "wait_cap": 3, "draw_hour": 5}, "a")
+    assert changed == ["size_half", "draw_hour"]
+    assert [r["subject"] for r in audits(db, "setting")[rows:]] == changed
+
+
+def test_limits_match_the_checks():
+    assert assigner.limit("draw_hour") == assigner.Limit(0, 23, integer=True)
+    assert assigner.limit("tier_webgpu_bug") == assigner.Limit(0)
+    assert assigner.limit("author_floor") == assigner.Limit(0, 1, above=True)
+    assert assigner.limit("size_half") == assigner.Limit(0, above=True)
+    for key in ("draw_hour", "tier_webgpu_bug", "author_floor", "size_half", "expire_days"):
+        lim = assigner.limit(key)
+        assert assigner.check_setting(key, lim.low + (1 if lim.above else 0)) is not None
+        if not lim.above:
+            assert assigner.check_setting(key, lim.low) == lim.low
+        with pytest.raises(ValueError):
+            assigner.check_setting(key, lim.low - 1 if not lim.above else lim.low)
+        if lim.high is not None:
+            assert assigner.check_setting(key, lim.high) == lim.high
+            with pytest.raises(ValueError):
+                assigner.check_setting(key, lim.high + 1)
+
+
 @pytest.mark.parametrize(
     "key,value",
     [

@@ -4,6 +4,7 @@ import json
 import math
 import sqlite3
 import zoneinfo
+from dataclasses import dataclass
 
 from triage_overseer import store
 
@@ -70,15 +71,40 @@ CREATE TABLE IF NOT EXISTS audit (
 );
 """
 
-# Settings that must be integers, with their lowest and highest value.
-INTEGER_SETTINGS = {"queue_limit": (0, 50), "draw_hour": (0, 23), "expire_days": (0, None)}
+
+@dataclass(frozen=True)
+class Limit:
+    """The valid values of a setting. `check_setting` and the form of the web UI read it."""
+
+    low: float
+    high: float | None = None
+    integer: bool = False
+    above: bool = False
+    """True if the value must be above `low`; else it must be at least `low`."""
+
+
+QUEUE_LIMIT = Limit(0, 50, integer=True)
+# The limit of each setting that `limit` does not find by prefix.
+LIMITS = {
+    "queue_limit": QUEUE_LIMIT,
+    "draw_hour": Limit(0, 23, integer=True),
+    "expire_days": Limit(0, integer=True),
+    "author_floor": Limit(0, 1, above=True),
+}
 
 LIMIT_ERROR = "queue_limit must be an integer from 0 to 50"
 
 
-def valid_limit(limit) -> bool:
-    """True if `limit` is a valid `queue_limit`."""
-    return type(limit) is int and 0 <= limit <= 50
+def limit(key: str) -> Limit:
+    """The limit of a setting: `LIMITS`, at least 0 for a tier weight, else above 0."""
+    if key in LIMITS:
+        return LIMITS[key]
+    return Limit(0) if key.startswith("tier_") else Limit(0, above=True)
+
+
+def valid_limit(value) -> bool:
+    """True if `value` is a valid `queue_limit`."""
+    return type(value) is int and QUEUE_LIMIT.low <= value <= QUEUE_LIMIT.high
 
 
 def audit(db, at: str, actor: str, kind: str, subject, old, new, reason: str | None = None):
@@ -146,31 +172,46 @@ def check_setting(key: str, value) -> float:
         number = math.nan
     if not math.isfinite(number):
         raise ValueError(f"{key} must be a finite number")
-    if key in INTEGER_SETTINGS:
-        low, high = INTEGER_SETTINGS[key]
+    lim = limit(key)
+    low, high = lim.low, lim.high
+    if lim.integer:
         if number != int(number) or number < low or (high is not None and number > high):
-            span = f"{low} to {high}" if high is not None else f"at least {low}"
+            span = f"{low:g} to {high:g}" if high is not None else f"at least {low:g}"
             raise ValueError(f"{key} must be an integer {span}")
-        number = int(number)
-    elif key.startswith("tier_"):
-        if number < 0:
-            raise ValueError(f"{key} must be at least 0")
-    elif number <= 0:
-        raise ValueError(f"{key} must be above 0")
-    elif key == "author_floor" and number > 1:
-        raise ValueError(f"{key} must be at most 1")
+        return int(number)
+    if lim.above and number <= low:
+        raise ValueError(f"{key} must be above {low:g}")
+    if number < low:
+        raise ValueError(f"{key} must be at least {low:g}")
+    if high is not None and number > high:
+        raise ValueError(f"{key} must be at most {high:g}")
     return number
 
 
-def set_setting(db: sqlite3.Connection, key: str, value, actor: str) -> None:
-    """Change one setting. Raises `ValueError` for an unknown key or a value that is not valid."""
+def set_settings(db: sqlite3.Connection, values: dict, actor: str) -> list[str]:
+    """Change settings in one transaction and return the keys whose value changed.
+
+    Each changed key gets an audit row. Raises `ValueError` for an unknown key or a value that is
+    not valid, and then changes nothing.
+    """
+    changed = []
     with store.write(db):
-        row = db.execute("SELECT value FROM setting WHERE key = ?", (key,)).fetchone()
-        if row is None:
-            raise ValueError(f"unknown setting {key}")
-        number = check_setting(key, value)
-        db.execute("UPDATE setting SET value = ? WHERE key = ?", (json.dumps(number), key))
-        audit(db, _now(), actor, "setting", key, json.loads(row["value"]), number)
+        old = settings(db)
+        for key, value in values.items():
+            if key not in old:
+                raise ValueError(f"unknown setting {key}")
+            number = check_setting(key, value)
+            if number == old[key]:
+                continue
+            db.execute("UPDATE setting SET value = ? WHERE key = ?", (json.dumps(number), key))
+            audit(db, _now(), actor, "setting", key, old[key], number)
+            changed.append(key)
+    return changed
+
+
+def set_setting(db: sqlite3.Connection, key: str, value, actor: str) -> None:
+    """Change one setting. See `set_settings`."""
+    set_settings(db, {key: value}, actor)
 
 
 def find_reviewer_row(db: sqlite3.Connection, login: str) -> sqlite3.Row | None:
