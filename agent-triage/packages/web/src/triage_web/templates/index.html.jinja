@@ -2,7 +2,7 @@
 {% from "macros.html.jinja" import pr_link, formula, empty, weight_mini, chips %}
 {% block main %}
 <h1>Open PRs</h1>
-<p class="lead">Open PRs with a classification, highest weight first. A draw gives a PR to a reviewer with a chance in proportion to its weight. The five small bars of each weight are its factors: {{ FACTORS | join(", ") }}; green pushes the weight up, amber pulls it down.</p>
+<p class="lead">Open PRs with a classification, highest weight first. A draw gives a PR to a reviewer with a chance in proportion to its weight. The five small bars of each weight are its factors: {{ FACTORS | join(", ") }}; a factor above 1 pushes the weight up (green), a factor below 1 pulls it down (amber). Point at a bar to see its value.</p>
 {% if prs %}
 <div class="scroll">
 <table class="cards">
@@ -22,7 +22,7 @@
 </table>
 </div>
 {% else %}
-{% call empty() %}No PR has a classification yet. Run <code>triage-overseer poll</code>.{% endcall %}
+{% call empty() %}No PR has a classification yet.{% if maintainer %} Run <code>triage-overseer poll</code>.{% endif %}{% endcall %}
 {% endif %}
 <h2>Formula</h2>
 {{ formula(settings) }}

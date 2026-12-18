@@ -92,7 +92,7 @@ LIMITS = {
     "author_floor": Limit(0, 1, above=True),
 }
 
-LIMIT_ERROR = "queue_limit must be an integer from 0 to 50"
+LIMIT_ERROR = f"queue_limit must be an integer from {QUEUE_LIMIT.low} to {QUEUE_LIMIT.high}"
 
 
 def limit(key: str) -> Limit:

@@ -16,6 +16,14 @@
   --warn-soft: #fbefd9;
   --bad: #b3261e;
   --bad-soft: #fbe6e4;
+  --blue: #2f6fdb;
+  --violet: #8a4fd0;
+  --green: #1f8a50;
+  --amber: #c27400;
+  --teal: #1f7f86;
+  --up: var(--green);
+  --down: var(--amber);
+  --flat: #8a939e;
   --radius: 8px;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
@@ -37,6 +45,12 @@
     --warn-soft: #33270f;
     --bad: #ff8a80;
     --bad-soft: #3b1b19;
+    --blue: #7ea4ff;
+    --violet: #b58cff;
+    --green: #55c98f;
+    --amber: #efb45c;
+    --teal: #5cc8cf;
+    --flat: #6c7682;
   }
 }
 
@@ -251,14 +265,12 @@ nav a[aria-current="page"] {
   padding: 1rem;
 }
 
-.card + .card {
-  margin-top: 0.75rem;
+.card > :first-child {
+  margin-top: 0;
 }
 
-.grid {
-  display: grid;
-  gap: 0.75rem;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+.card + .card {
+  margin-top: 0.75rem;
 }
 
 .empty {
@@ -696,6 +708,10 @@ form.settings fieldset > .muted {
   font-size: 0.9rem;
 }
 
+.field.check .field-error {
+  grid-column: 1;
+}
+
 .field.invalid input,
 .field.invalid select {
   border-color: var(--bad);
@@ -834,19 +850,19 @@ form.settings fieldset > .muted {
 }
 
 .slot.k-draw {
-  --kind: #2f6fdb;
+  --kind: var(--blue);
 }
 
 .slot.k-co {
-  --kind: #8a4fd0;
+  --kind: var(--violet);
 }
 
 .slot.k-human {
-  --kind: #1f8a50;
+  --kind: var(--green);
 }
 
 .slot.k-rereview {
-  --kind: #c27400;
+  --kind: var(--amber);
 }
 
 .slot.free {
@@ -894,24 +910,6 @@ form.settings fieldset > .muted {
   margin: 0.75rem 0;
 }
 
-@media (prefers-color-scheme: dark) {
-  .slot.k-draw {
-    --kind: #6f9bff;
-  }
-
-  .slot.k-co {
-    --kind: #b58cff;
-  }
-
-  .slot.k-human {
-    --kind: #55c98f;
-  }
-
-  .slot.k-rereview {
-    --kind: #efb45c;
-  }
-}
-
 @media (max-width: 720px) {
   .board {
     grid-template-columns: minmax(0, 1fr);
@@ -930,21 +928,8 @@ form.settings fieldset > .muted {
   }
 }
 
+
 /* Priority: the factors as tiles that multiply to the weight. */
-
-:root {
-  --up: #1f8a50;
-  --down: #c27400;
-  --flat: #8a939e;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --up: #55c98f;
-    --down: #efb45c;
-    --flat: #6c7682;
-  }
-}
 
 .tiles {
   display: flex;
@@ -1105,10 +1090,6 @@ svg.factors {
   }
 }
 
-.card > :first-child {
-  margin-top: 0;
-}
-
 /* Labels: a chip with a fixed origin mark. */
 
 .chips {
@@ -1165,41 +1146,23 @@ p.chips {
 }
 
 .chip.o-path {
-  --origin: #3b6fb6;
+  --origin: var(--blue);
 }
 
 .chip.o-model {
-  --origin: #8a4fd0;
+  --origin: var(--violet);
 }
 
 .chip.o-both {
-  --origin: #1f7f86;
+  --origin: var(--teal);
 }
 
 .chip.o-human {
-  --origin: #1f8a50;
+  --origin: var(--green);
 }
 
 .chip.o-bot {
-  --origin: var(--flat);
-}
-
-@media (prefers-color-scheme: dark) {
-  .chip.o-path {
-    --origin: #7ea4ff;
-  }
-
-  .chip.o-model {
-    --origin: #b58cff;
-  }
-
-  .chip.o-both {
-    --origin: #5cc8cf;
-  }
-
-  .chip.o-human {
-    --origin: #55c98f;
-  }
+  --origin: var(--muted);
 }
 
 ul.labels {

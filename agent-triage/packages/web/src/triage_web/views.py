@@ -77,7 +77,7 @@ SETTING_GROUPS = [
             ("draw_hour", "The local hour of the daily scheduled draw of each reviewer."),
             (
                 "expire_days",
-                "Days after which an active assignment ends, less human ones. 0: never.",
+                "An active assignment that is not human ends after this many days. 0: never.",
             ),
         ],
     ),
@@ -85,34 +85,32 @@ SETTING_GROUPS = [
 
 
 def setting_text(value) -> str:
-    """A setting value as the form shows it: no `.0` on a whole number."""
-    return f"{value:.15g}"
+    """A setting value as the form shows it, exact, with no `.0` on a whole number."""
+    return str(int(value)) if float(value).is_integer() else repr(float(value))
 
 
 def settings_form(current: dict, form: dict, errors: dict) -> list[dict]:
     """The groups of the settings form, with each field: key, help, value, error and limit.
 
-    A value of `form` replaces the current value. A setting that no group holds goes in a last
-    group.
+    A value of `form` replaces the current value.
     """
-    known = {key for _, _, fields in SETTING_GROUPS for key, _ in fields}
-    groups = SETTING_GROUPS + [("Other", "", [(k, "") for k in sorted(current) if k not in known])]
-    out = []
-    for title, about, fields in groups:
-        rows = [
-            {
-                "key": key,
-                "help": help,
-                "value": form.get(key, setting_text(current[key])),
-                "error": errors.get(key),
-                "limit": assigner.limit(key),
-            }
-            for key, help in fields
-            if key in current
-        ]
-        if rows:
-            out.append({"title": title, "about": about, "fields": rows})
-    return out
+    return [
+        {
+            "title": title,
+            "about": about,
+            "fields": [
+                {
+                    "key": key,
+                    "help": help,
+                    "value": form.get(key, setting_text(current[key])),
+                    "error": errors.get(key),
+                    "limit": assigner.limit(key),
+                }
+                for key, help in fields
+            ],
+        }
+        for title, about, fields in SETTING_GROUPS
+    ]
 
 
 @functools.cache
@@ -150,17 +148,8 @@ def origins(by_path, by_model) -> list[dict]:
     `both`.
     """
     path, model = set(by_path), set(by_model)
-    return [
-        {
-            "label": label,
-            "origin": "both"
-            if label in path and label in model
-            else "path"
-            if label in path
-            else "model",
-        }
-        for label in sorted(path | model)
-    ]
+    origin = {(True, True): "both", (True, False): "path", (False, True): "model"}
+    return [{"label": x, "origin": origin[x in path, x in model]} for x in sorted(path | model)]
 
 
 def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg: Config) -> dict:
@@ -249,15 +238,16 @@ def tiles(factors: dict, inputs: dict, settings: dict) -> list[dict]:
     """
     contributor = inputs["author_class"] not in ("maintainer", "bot")
     always = f"{inputs['author_class']}: always 1"
-    tier_class = "maintainer" if inputs["author_class"] == "maintainer" else inputs["impact"]
-    if tier_class:
-        tier = f"{CLASS_NAMES.get(tier_class, tier_class)} {inputs['type']}"
+    impact = inputs["impact"] if inputs["impact"] in CLASS_NAMES else None
+    if inputs["author_class"] == "maintainer":
+        tier = f"maintainer {inputs['type']}"
+        source = "the author is a maintainer"
+    elif impact:
+        tier = f"{CLASS_NAMES[impact]} {inputs['type']}"
+        source = f"impact from {SOURCE_NAMES.get(inputs['impact_source'], 'unknown')}"
     else:
         tier = f"{inputs['type']}, no impact"
-    if inputs["author_class"] == "maintainer":
-        source = "the author is a maintainer"
-    else:
-        source = f"impact from {SOURCE_NAMES.get(inputs['impact_source'], 'nothing')}"
+        source = "nothing sets the impact"
     tier += f"; type from {SOURCE_NAMES.get(inputs['type_source'], 'unknown')}, {source}"
     merged = inputs["author_merged"]
     texts = {
@@ -277,7 +267,7 @@ def tiles(factors: dict, inputs: dict, settings: dict) -> list[dict]:
     out = []
     for name in FACTORS:
         value = float(factors[name])
-        top = tops[name] or 1
+        top = tops[name]
         out.append(
             {
                 "name": name,
@@ -398,7 +388,7 @@ def rereviews(db) -> set[int]:
     return {int(r[0]) for r in rows if r[0].isdigit()}
 
 
-def queue(db, login: str, again: set[int] | None = None) -> list[dict]:
+def queue(db, login: str, again: set[int]) -> list[dict]:
     """The assignments of a reviewer that are not ended, with the title of each PR and its kind.
 
     The kind is the source, or `rereview` for an active assignment whose id is in `again`.
@@ -406,7 +396,7 @@ def queue(db, login: str, again: set[int] | None = None) -> list[dict]:
     items = []
     for a in assigner.queue(db, login):
         pr = find_pr(db, a["repo"], a["number"])
-        rereview = a["state"] == "active" and a["id"] in (again or ())
+        rereview = a["state"] == "active" and a["id"] in again
         kind = "rereview" if rereview else a["source"]
         items.append(dict(a) | {"title": pr["title"] if pr else "", "kind": kind})
     return items
@@ -434,7 +424,7 @@ def next_draw(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
     return {"due": False, "at": at, "hours": (at - now).total_seconds() / 3600}
 
 
-def board(db, reviewer: dict, now: datetime, again: set[int]) -> dict:
+def board(db, reviewer: dict, now: datetime, again: set[int], hour: int) -> dict:
     """A reviewer with its queue as slots: the active assignments up to the limit, the free
     slots, the active assignments over the limit, and the reviewed ones, which use no slot.
     Also its last draw and its next scheduled draw.
@@ -446,7 +436,6 @@ def board(db, reviewer: dict, now: datetime, again: set[int]) -> dict:
         "SELECT id, at, kind, picks FROM draw WHERE reviewer = ? ORDER BY id DESC LIMIT 1",
         (reviewer["login"],),
     ).fetchone()
-    hour = int(assigner.settings(db)["draw_hour"])
     return reviewer | {
         "queue": items,
         "filled": active[:limit],
@@ -462,7 +451,8 @@ def board(db, reviewer: dict, now: datetime, again: set[int]) -> dict:
 def boards(db, cfg: Config, now: datetime) -> list[dict]:
     """The `board` of each reviewer of the config."""
     again = rereviews(db)
-    return [board(db, r, now, again) for r in assigner.reviewers(db, cfg)]
+    hour = int(assigner.settings(db)["draw_hour"])
+    return [board(db, r, now, again, hour) for r in assigner.reviewers(db, cfg)]
 
 
 def system(db, cfg: Config, now: datetime) -> dict:

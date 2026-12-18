@@ -104,7 +104,7 @@ def render(
         path=request.url.path,
         **data,
     )
-    return HTMLResponse(html, status_code=status)
+    return HTMLResponse(html, status_code=status, headers={"Cache-Control": "no-store"})
 
 
 def text(status: int, message: str) -> PlainTextResponse:
@@ -239,6 +239,24 @@ async def read_form(request: Request) -> dict[str, str] | None:
     return form if len(form) == len(pairs) else None
 
 
+DEV_ONLY = "Dev login answers only loopback requests."
+
+
+def identify(request: Request) -> tuple[str | None, str | None] | None:
+    """The login and the maintainer login of `request`, or None for a dev login request that is
+    not `loopback`.
+    """
+    state = request.app.state
+    if state.dev_login:
+        if not loopback(request):
+            return None
+        request.session.setdefault("csrf", secrets.token_urlsafe(32))
+        login = state.dev_login
+    else:
+        login = auth.session_login(request.session, state.cfg.web.session_hours)
+    return login, reviewer_login(state.cfg, login)
+
+
 def guard(handler, who: str):
     """The endpoint of a route: rate limits, the access `who`, the CSRF check, the database.
 
@@ -251,14 +269,10 @@ def guard(handler, who: str):
         # uvicorn takes the client from `X-Forwarded-For` only if the peer is 127.0.0.1 (see
         # `main`), so a reverse proxy on the host must set that header.
         ip = client_key(request.client.host) if request.client else "unknown"
-        if state.dev_login:
-            if not loopback(request):
-                return text(403, "Dev login answers only loopback requests.")
-            request.session.setdefault("csrf", secrets.token_urlsafe(32))
-            login = state.dev_login
-        else:
-            login = auth.session_login(request.session, state.cfg.web.session_hours)
-        maintainer = reviewer_login(state.cfg, login)
+        identity = identify(request)
+        if identity is None:
+            return text(403, DEV_ONLY)
+        login, maintainer = identity
         if request.url.path in OAUTH_PATHS:
             allowed = state.login_limit.hit(ip)
         else:
@@ -321,7 +335,8 @@ def run(page: Page) -> Response:
 
 def queue(page: Page, error: str | None = None, status: int = 200) -> Response:
     me = assigner.reviewer(page.db, page.cfg, page.maintainer)
-    board = views.board(page.db, me, store.now(), views.rereviews(page.db))
+    hour = int(assigner.settings(page.db)["draw_hour"])
+    board = views.board(page.db, me, store.now(), views.rereviews(page.db), hour)
     return page.render("queue.html.jinja", status, me=board, error=error)
 
 
@@ -376,8 +391,9 @@ def me_post(page: Page) -> Response:
         "paused": page.form.get("paused", "0"),
     }
     errors = {}
-    if not re.fullmatch(r"\d{1,2}", form["queue_limit"]) or int(form["queue_limit"]) > 50:
-        errors["queue_limit"] = "queue_limit must be an integer from 0 to 50"
+    low, high = assigner.limit("queue_limit").low, assigner.limit("queue_limit").high
+    if not re.fullmatch(r"\d{1,9}", form["queue_limit"]) or int(form["queue_limit"]) > high:
+        errors["queue_limit"] = f"queue_limit must be an integer from {low} to {high}"
     if form["timezone"] not in zoneinfo.available_timezones():
         errors["timezone"] = f"{form['timezone']} is not an IANA time zone"
     if form["paused"] not in ("0", "1"):
@@ -421,6 +437,10 @@ def settings_post(page: Page) -> Response:
     """Save each setting of the form, or none if one is not valid."""
     form = {k: v for k, v in page.form.items() if k != "csrf"}
     current = assigner.settings(page.db)
+    # A field the user did not edit keeps its exact value and gets no audit row.
+    form = {
+        k: v for k, v in form.items() if k not in current or v != views.setting_text(current[k])
+    }
     errors = {}
     for key, value in form.items():
         if key not in current:
@@ -499,9 +519,12 @@ def logout(page: Page) -> Response:
 
 
 async def http_error(request: Request, exc: HTTPException) -> Response:
-    """The error page of an unknown path or method. It shows no login."""
+    """The error page of an unknown path or method."""
+    who = identify(request)
+    if who is None:
+        return text(403, DEV_ONLY)
     message = "Not found." if exc.status_code == 404 else "The request is not valid."
-    return error(request, exc.status_code, message)
+    return error(request, exc.status_code, message, *who)
 
 
 def redirect_uri(base_url: str) -> str:
