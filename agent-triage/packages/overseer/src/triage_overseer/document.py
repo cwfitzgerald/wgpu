@@ -1,6 +1,7 @@
-"""The input document of the model: the facts, the body, the conversation and the diff of one PR.
+"""The user message of the model: the facts, the body, the conversation and the diff of one PR.
 
-Each part is cut to fixed limits. See DESIGN.md, "Input".
+`build` makes a document of the parts, each cut to fixed limits, and `message` renders it as
+sections. See DESIGN.md, "Input".
 """
 
 import json
@@ -337,7 +338,7 @@ def build(
     trees: dict[str, str],
     docs: dict[str, str],
 ) -> dict:
-    """Return the input document of one PR.
+    """Return the document of one PR, which `message` renders.
 
     `pr` is its GraphQL node, `diff` the output of `build_diff`, `ci` the output of `ci_facts`,
     `overlap` the output of `overlapping`, and `trees` and `docs` the description of each tree
@@ -381,10 +382,10 @@ def defuse(text: str) -> str:
 
 
 def _section(kind: str, meta: dict | None = None, text: str = "") -> str:
-    """Return one section: the header line, then `text` with each marker defused."""
+    """Return one section: the header line with ASCII JSON, then `text` with each marker defused."""
     head = MARKER + kind
     if meta is not None:
-        head += " " + defuse(json.dumps(meta, ensure_ascii=False))
+        head += " " + defuse(json.dumps(meta))
     text = defuse(text)
     if text and not text.endswith("\n"):
         text += "\n"
