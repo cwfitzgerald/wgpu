@@ -1021,6 +1021,13 @@ rule 4 makes that change. `reviewed` assignments use no slot and show on a separ
 follows `scheduled_draws`: none if paused, due now if the local time is at or after `draw_hour` and
 the reviewer has no scheduled draw for the local date, else at `draw_hour` of today or tomorrow.
 
+Each time on a maintainer page is in the time zone of the logged-in maintainer
+(`reviewer.timezone`, set on `/me`), as `YYYY-MM-DD HH:MM` and the zone abbreviation. The clock and
+the next scheduled draw of a reviewer on `/queues` and `/queue` are in the time zone of that
+reviewer, with its abbreviation. A user that is not a maintainer has no zone: its pages show UTC.
+Values shown raw, such as the facts of a PR, the inputs of a priority entry and JSON, stay as
+stored, in UTC. The Jinja filter `when` makes each time.
+
 A setting change is valid only if the value is a finite number, each tier weight is at least 0,
 `queue_limit` is an integer from 0 to 50, `draw_hour` is an integer from 0 to 23, `expire_days` is
 an integer of at least 0, each other setting is above 0, and `author_floor` is at most 1.

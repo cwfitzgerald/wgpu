@@ -997,6 +997,24 @@ def test_error_pages(client, github):
         assert r.headers["cache-control"] == "no-store"
 
 
+def test_times_are_in_the_zone_of_the_viewer(client, github, db):
+    seed_private(db)
+    when = web.templates().from_string("{{ t | when }}|{{ t | when('Asia/Tokyo', short=True) }}")
+    assert when.render(zone="UTC", t="2026-12-17T00:00:00Z") == (
+        "2026-12-17 00:00 UTC|Thu 09:00 JST"
+    )
+    assert when.render(zone="UTC", t="x") == "x|x"
+    log_in(client, github, "alice")
+    assert "2026-12-17 00:00 UTC" in client.get("/draws").text
+    log_in(client, github, "bob")
+    assert "2026-12-17 09:00 JST" in client.get("/draws").text
+    # A row of /queues shows the clock and the next draw in the zone of its reviewer.
+    assigner.set_settings(db, {"draw_hour": 23}, "test")
+    alice, bob, _ = re.split(r'<div class="board[ "]', client.get("/queues").text)[1:]
+    assert "UTC, Thu 12:00 UTC" in alice and "2026-12-17 09:00 JST" in alice
+    assert "Asia/Tokyo, Thu 21:00 JST" in bob and "Next: Thu 23:00 JST, in 2 h." in bob
+
+
 def test_no_impact_tile(db, cfg):
     add_pr(db, 1)
     out = output()

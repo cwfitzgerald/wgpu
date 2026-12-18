@@ -20,6 +20,7 @@ import threading
 import unicodedata
 import zoneinfo
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl
 
@@ -91,17 +92,28 @@ class Page:
     form: dict[str, str]
 
     def render(self, template: str, status: int = 200, **data) -> HTMLResponse:
-        return render(self.request, template, status, self.login, self.maintainer, **data)
+        zone = views.timezone(self.db, self.maintainer) if self.maintainer else "UTC"
+        return render(
+            self.request, template, status, self.login, self.maintainer, zone=zone, **data
+        )
 
     def error(self, status: int, message: str) -> HTMLResponse:
         return error(self.request, status, message, self.login, self.maintainer)
 
 
 def render(
-    request: Request, template: str, status: int, login: str | None, maintainer: str | None, **data
+    request: Request,
+    template: str,
+    status: int,
+    login: str | None,
+    maintainer: str | None,
+    zone: str = "UTC",
+    **data,
 ) -> HTMLResponse:
+    """A page. `zone` is the time zone of the times on it."""
     state = request.app.state
     html = state.templates.get_template(template).render(
+        zone=zone,
         login=login,
         maintainer=maintainer,
         csrf=request.session.get("csrf", ""),
@@ -178,12 +190,19 @@ def number(value) -> str:
     return f"{value:.4g}" if isinstance(value, int | float) else ""
 
 
-def when(value) -> str:
-    """A time of the form of `store.ts` as `YYYY-MM-DD HH:MM`. Other text stays as it is."""
-    try:
-        return store.parse(value).strftime("%Y-%m-%d %H:%M")
-    except (TypeError, ValueError):
-        return "" if value is None else str(value)
+@jinja2.pass_context
+def when(context, value, zone: str | None = None, short: bool = False) -> str:
+    """A time, or a text of the form of `store.ts`, as `YYYY-MM-DD HH:MM` and the zone abbreviation,
+    in `zone` or else the `zone` of the page. `short` gives the weekday instead of the date. Other
+    text stays as it is.
+    """
+    if not isinstance(value, datetime):
+        try:
+            value = store.parse(value)
+        except (TypeError, ValueError):
+            return "" if value is None else str(value)
+    local = value.astimezone(zoneinfo.ZoneInfo(zone or context["zone"]))
+    return local.strftime("%a %H:%M %Z" if short else "%Y-%m-%d %H:%M %Z")
 
 
 def templates() -> jinja2.Environment:
