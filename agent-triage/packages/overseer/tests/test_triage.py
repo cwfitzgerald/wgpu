@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from conftest import SLUG, add_pr, commit, make_repo, output_value, pr_node
+from conftest import git as git_cmd
 from triage_mcp.github import URL, GraphQLError, RateLimited
 from triage_mcp.server import Context, Tree
 from triage_overseer import claude, config, docs, git, github, output, store, triage
@@ -98,17 +99,23 @@ def run(db, cfg, apply=False, trigger="first", **kw) -> int:
 def setup(cfg, db, work, monkeypatch):
     """A PR that changes `core/a.rs` in a real repository, its `pr` row, and a fake model.
 
-    Return the list of model answers to fill, the calls of `add_labels`, and the PR.
+    The base branch `trunk` has a commit after the merge base. Return the list of model answers
+    to fill, the calls of `add_labels`, and the PR.
     """
     (work / "core").mkdir()
     (work / "core" / "a.rs").write_text("fn a() {}\n")
-    base = commit(work, "base")
+    commit(work, "base")
+    git_cmd(work, "checkout", "-q", "-b", "pr")
     (work / "core" / "a.rs").write_text("fn a() { b() }\n")
     head = commit(work, "head")
-    pr = pr_node(baseRefOid=base, headRefOid=head)
+    git_cmd(work, "checkout", "-q", "trunk")
+    (work / "changelog.d").mkdir()
+    (work / "changelog.d" / "x.md").write_text("Fix.\n")
+    base = commit(work, "tip")
+    pr = pr_node(headRefOid=head)
     add_pr(db, head_sha=head)
     monkeypatch.setattr(github, "pull_request", lambda client, slug, n: pr)
-    monkeypatch.setattr(git, "fetch_pr", lambda var, slug, n, ref: work / ".git")
+    monkeypatch.setattr(git, "fetch_pr", lambda var, slug, n, ref: (work / ".git", base))
     answers, labels = [], []
 
     def run(system, message, schema, model, effort, server_args, token):
@@ -160,8 +167,10 @@ RELATED = {"repo": "o/s", "number": 3, "relation": "related", "reason": "Same bu
 INVENTED = {"repo": "o/s", "number": 4, "relation": "duplicate", "reason": "Same."}
 
 
-def test_run_stores_the_run(cfg, db, setup):
+def test_run_stores_the_run(cfg, db, work, setup):
     answers, labels, pr = setup
+    # The base tree is the tip of the base branch; the diff is from the merge base.
+    tip = git_cmd(work, "rev-parse", "trunk")
     tags = [{"label": "bug", "reason": "b"}, {"label": "docs", "reason": "d"}]
     answers.append((TRACE, result(output_value(tags=tags, related=[RELATED, INVENTED]))))
     run_id = run(db, cfg, apply=True)
@@ -173,7 +182,7 @@ def test_run_stores_the_run(cfg, db, setup):
         "repo": SLUG,
         "number": 1,
         "head_sha": pr["headRefOid"],
-        "base_sha": pr["baseRefOid"],
+        "base_sha": tip,
         "trigger": "first",
         "status": "ok",
         "started_at": None,
@@ -184,7 +193,7 @@ def test_run_stores_the_run(cfg, db, setup):
         "system_prompt": system,
         "input": None,
         "schema": json.dumps(output.schema(cfg.repo(SLUG), cfg.readable)),
-        "trees": json.dumps({"base": pr["baseRefOid"], "head": pr["headRefOid"]}),
+        "trees": json.dumps({"base": tip, "head": pr["headRefOid"]}),
         "docs": "{}",
         "output": json.dumps(output_value(tags=tags, related=[RELATED])),
         "cuts": "[]",
@@ -206,6 +215,7 @@ def test_run_stores_the_run(cfg, db, setup):
     }
     assert row["input"].startswith("===== triage:facts =====\n")
     assert '{"path": "core/a.rs", "class": "source"}' in row["input"]
+    assert "changelog.d" not in row["input"]
     assert row["started_at"] <= row["finished_at"]
     [attempt] = attempts(db, run_id)
     assert dict(attempt) == {

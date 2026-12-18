@@ -241,12 +241,16 @@ def pins(cfg: Config, repo: Repo, git_dir: Path, base: str) -> dict[str, tuple[T
     return out
 
 
-def trees(cfg: Config, repo: Repo, pr: dict, git_dir: Path) -> dict[str, tuple[Tree, str]]:
-    """Return the trees that the tools can read, with a description of each, by name."""
-    base, head = pr["baseRefOid"], pr["headRefOid"]
+def trees(
+    cfg: Config, repo: Repo, pr: dict, git_dir: Path, base: str
+) -> dict[str, tuple[Tree, str]]:
+    """Return the trees that the tools can read, with a description of each, by name.
+
+    `base` is the commit of the base branch that the fetch got.
+    """
     out = {
         "base": (Tree(git_dir, base), f"{repo.slug} at the tip of {pr['baseRefName']}"),
-        "head": (Tree(git_dir, head), "the head of the PR"),
+        "head": (Tree(git_dir, pr["headRefOid"]), "the head of the PR"),
     }
     return out | pins(cfg, repo, git_dir, base)
 
@@ -265,25 +269,26 @@ def stored_docs(cfg: Config) -> dict[str, str]:
 def prepare(
     db: sqlite3.Connection | None, cfg: Config, client: github.Client, slug: str, number: int
 ) -> dict:
-    """Read the PR, fetch its commits and return `{pr, context, diff, doc, docs}`.
+    """Read the PR, fetch its commits and return `{pr, base, context, diff, doc, docs}`.
 
-    `docs` is the version of each doc that the tools can read. The overlapping PRs come from the
-    open `pr` rows of `db`; with no `db`, there are none.
+    `base` is the commit of the base branch that the fetch got. `docs` is the version of each doc
+    that the tools can read. The overlapping PRs come from the open `pr` rows of `db`; with no
+    `db`, there are none.
     """
     repo = cfg.repo(slug)
     pr = github.pull_request(client, slug, number)
     if pr is None or pr["state"] != "OPEN" or pr["isDraft"]:
         raise Failed("the PR is not open and ready for review")
-    git_dir = git.fetch_pr(cfg.var, slug, number, pr["baseRefName"])
-    base, head = pr["baseRefOid"], pr["headRefOid"]
-    if not git.has_commits(git_dir, [base, head]):
+    git_dir, base = git.fetch_pr(cfg.var, slug, number, pr["baseRefName"])
+    head = pr["headRefOid"]
+    if base is None or not git.has_commits(git_dir, [head]):
         raise Failed("the PR changed during the fetch")
     diff = document.build_diff(repo, git_dir, base, head)
     checks = document.checks(pr)
     others = store.open_files(db, slug) if db else []
     changed = [f for f in diff["changed"] if document.file_class(repo, f) != "generated"]
     overlap = document.overlapping(number, changed, others)
-    found = trees(cfg, repo, pr, git_dir)
+    found = trees(cfg, repo, pr, git_dir, base)
     versions = stored_docs(cfg)
     context = Context(
         slug=slug,
@@ -301,7 +306,7 @@ def prepare(
         # The facts are complete without it, so an error of one PR leaves `referenced` empty.
         with github.of_one_pr(slug, number, "read of the referenced items"):
             doc["referenced"] = github.referenced(client, refs)
-    return {"pr": pr, "context": context, "diff": diff, "doc": doc, "docs": versions}
+    return {"pr": pr, "base": base, "context": context, "diff": diff, "doc": doc, "docs": versions}
 
 
 def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
@@ -321,7 +326,7 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
         trigger,
         state,
         {
-            "base_sha": pr["baseRefOid"],
+            "base_sha": p["base"],
             "prompt_sha": hashlib.sha256(system.encode()).hexdigest()[:12],
             "system_prompt": system,
             "input": text,

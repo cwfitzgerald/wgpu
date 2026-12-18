@@ -177,7 +177,6 @@ def pr_node(**over) -> dict:
         "createdAt": "2026-12-16T01:00:00Z",
         "author": {"login": "alice", "__typename": "User"},
         "baseRefName": "trunk",
-        "baseRefOid": "b" * 40,
         "headRefOid": "h" * 40,
         "body": "Fix.<!-- template help -->",
         "labels": {"nodes": [{"name": "docs"}]},

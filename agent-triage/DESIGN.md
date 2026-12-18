@@ -296,8 +296,8 @@ Due runs go in this order: by trigger (`first`, `retry`, `head`), then by ready 
 A poll hands them out in this order to at most `max_concurrent_runs` worker threads, so at most that
 many `claude` processes run at one time. `--max-runs` and `daemon.BATCH_RUNS` count the runs handed
 out. Two runs, or a run and `triage --dry-run`, can use the same mirror: an `flock` of
-`<mirror>.lock` lets one fetch (and the resolve of a pin) into it at a time. The model process runs
-outside that lock.
+`<mirror>.lock` lets one fetch (and the resolve of the ref that it fetched) into it at a time. The
+model process runs outside that lock.
 
 The run budget (`max_runs_per_hour`, `max_runs_per_day`) limits abuse through repeated runs. It
 limits and counts only `retry` and `head` runs. Before it hands out each of them, the overseer
@@ -316,7 +316,8 @@ For one run:
 
 1. One GraphQL read of the PR, its conversation and the checks of its head. A PR that is not open
    and ready for review fails.
-2. A fetch of the PR head and the base branch into the mirror, and of each pin.
+2. A fetch of the PR head and the base branch into the mirror, and of each pin. The commit of the
+   base branch that the fetch gets is `run.base_sha`.
 3. The user message (see "Input"), with one GraphQL read for each repository of `referenced`.
 4. A `run` row with `status = 'running'`, the system prompt, the input and the schema. A failure
    before this step stores a failed row with no prompt or input.
@@ -448,7 +449,8 @@ The environment holds only `HOME`, `USER`, `LOGNAME`, `PATH`, `LANG`, `LC_ALL`, 
 Each line of a text result is cut at 300 characters; a JSON result has the caps of the table. The
 trees are:
 
-- `base`: the tip of the base branch, and `head`: the PR head, at the read of step 1.
+- `base`: the tip of the base branch at the fetch of step 2, and `head`: the PR head at the read
+  of step 1.
 - One for each `[[repo.pin]]` of the config that `Cargo.lock` of the base branch names: the commit
   of a git source from the repository of the pin, or the tag `tag` of the version of a crates.io
   source, fetched into the mirror of the pinned repository. The first entry of the package in
