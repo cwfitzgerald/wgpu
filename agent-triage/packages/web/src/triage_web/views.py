@@ -210,6 +210,71 @@ def weigh(db, cfg: Config, pr, run: sqlite3.Row | None, settings: dict, now: dat
     return assigner.priority(pr, run, settings, now, assigner.rank(db, pr), cfg)
 
 
+CLASS_NAMES = {"maintainer": "maintainer", "webgpu": "WebGPU", "native": "native"}
+SOURCE_NAMES = {"human": "a human label", "model": "the model", "config": "the config"}
+
+
+def _plural(n, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def tiles(factors: dict, inputs: dict, settings: dict) -> list[dict]:
+    """The five factors of a weight as tiles: name, value, the input that made it, and a bar.
+
+    `inputs` holds the inputs of a priority entry, with `type`, `impact` and their sources. `bar`
+    is the value as a part of the top of the range of the factor, and `one` the place of 1 on it;
+    `pull` is `down` below 1, `up` above 1, else `none`.
+    """
+    contributor = inputs["author_class"] not in ("maintainer", "bot")
+    always = f"{inputs['author_class']}: always 1"
+    tier_class = "maintainer" if inputs["author_class"] == "maintainer" else inputs["impact"]
+    if tier_class:
+        tier = f"{CLASS_NAMES.get(tier_class, tier_class)} {inputs['type']}"
+    else:
+        tier = f"{inputs['type']}, no impact"
+    if inputs["author_class"] == "maintainer":
+        source = "the author is a maintainer"
+    else:
+        source = f"impact from {SOURCE_NAMES.get(inputs['impact_source'], 'nothing')}"
+    tier += f"; type from {SOURCE_NAMES.get(inputs['type_source'], 'unknown')}, {source}"
+    merged = inputs["author_merged"]
+    texts = {
+        "tier": tier,
+        "size": _plural(inputs["size"], "changed line"),
+        "author": _plural(merged or 0, "merged PR") if contributor else always,
+        "concurrency": f"rank {inputs['rank']} of the author's open PRs" if contributor else always,
+        "wait": f"{inputs['days']:.1f} days since ready",
+    }
+    tops = {
+        "tier": max([v for k, v in settings.items() if k.startswith("tier_")] + [1]),
+        "size": 1,
+        "author": 1,
+        "concurrency": 1,
+        "wait": max(settings.get("wait_cap", 1), 1),
+    }
+    out = []
+    for name in FACTORS:
+        value = float(factors[name])
+        top = tops[name] or 1
+        out.append(
+            {
+                "name": name,
+                "value": value,
+                "input": texts[name],
+                "bar": max(0.0, min(1.0, value / top)),
+                "one": min(1.0, 1 / top),
+                "pull": "down" if value < 1 else "up" if value > 1 else "none",
+            }
+        )
+    return out
+
+
+def public_tiles(view: dict, settings: dict) -> list[dict]:
+    """The `tiles` of a public view of `public_pr`."""
+    keys = ("type", "type_source", "impact", "impact_source")
+    return tiles(view["factors"], view["inputs"] | {k: view[k] for k in keys}, settings)
+
+
 def find_pr(db, repo: str, number: int) -> sqlite3.Row | None:
     return db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (repo, number)).fetchone()
 

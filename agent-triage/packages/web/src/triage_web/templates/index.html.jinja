@@ -1,12 +1,12 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, formula, empty %}
+{% from "macros.html.jinja" import pr_link, formula, empty, weight_mini %}
 {% block main %}
 <h1>Open PRs</h1>
-<p class="lead">Open PRs with a classification, highest weight first. A draw gives a PR to a reviewer with a chance in proportion to its weight.</p>
+<p class="lead">Open PRs with a classification, highest weight first. A draw gives a PR to a reviewer with a chance in proportion to its weight. The five small bars of each weight are its factors: {{ FACTORS | join(", ") }}; green pushes the weight up, amber pulls it down.</p>
 {% if prs %}
 <div class="scroll">
 <table class="cards">
-<thead><tr><th>PR</th><th>Author</th><th>Type</th><th>Impact</th><th>Tags</th><th class="num">Weight</th>{% for name in FACTORS %}<th class="num">{{ name }}</th>{% endfor %}</tr></thead>
+<thead><tr><th>PR</th><th>Author</th><th>Type</th><th>Impact</th><th>Tags</th><th>Weight</th></tr></thead>
 <tbody>
 {% for p in prs %}
 <tr>
@@ -15,8 +15,7 @@
 <td data-label="Type">{{ p.type }} <span class="muted">({{ p.type_source }})</span></td>
 <td data-label="Impact">{{ p.impact }} <span class="muted">({{ p.impact_source }})</span></td>
 <td data-label="Tags">{{ p.tags | join(", ") }}</td>
-<td data-label="Weight" class="num"><b>{{ p.weight | num }}</b></td>
-{% for name in FACTORS %}<td data-label="{{ name }}" class="num">{{ p.factors[name] | num }}</td>{% endfor %}
+<td data-label="Weight">{{ weight_mini(public_tiles(p, settings), p.weight, prs[0].weight) }}</td>
 </tr>
 {% endfor %}
 </tbody>

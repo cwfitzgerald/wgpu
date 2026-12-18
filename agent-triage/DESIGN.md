@@ -987,6 +987,10 @@ no draw. Free text can reveal a security problem.
 | `POST /logout`                     | all        | Clears the session.                                                                                                                                                                                 |
 | `GET /static/style.css`            | all        | The CSS.                                                                                                                                                                                            |
 
+The PR page shows the five factors as tiles that multiply to the weight, each with its value, a bar
+in its range with a mark at 1, and the input that made it. The list of PRs shows each weight with a
+bar and a small bar for each factor.
+
 Each reviewer shows its marks (paused, no write access, time zone), its last draw, its next
 scheduled draw, and its slots. The slots show each `active` assignment by kind (`draw`, `co`,
 `human`, or re-review), the free slots, and the `active` assignments over the limit after a mark. A
