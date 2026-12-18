@@ -275,8 +275,8 @@ def test_build_shape(cfg):
     assert doc["overlapping_prs"] == overlap and doc["trees"] == trees and doc["docs"] == docs
     assert doc["body"] == "x" * 6000 + "\n[... 1000 chars cut]"
     assert doc["diff"]["omitted"] == omitted[:50] and doc["diff"]["omitted_count"] == 60
-    keys = {"pr", "overlapping_prs", "trees", "docs", "body", "conversation", "diff"}
-    assert set(doc) == keys
+    keys = {"pr", "overlapping_prs", "referenced", "trees", "docs", "body", "conversation", "diff"}
+    assert set(doc) == keys and doc["referenced"] == []
     assert document.build(cfg, make_repo(), pr_node(), diff, ci, [], {}, {})["body"] == "Fix."
 
 
@@ -431,6 +431,7 @@ def test_message_sections(cfg):
     facts = {
         "pr": doc["pr"],
         "overlapping_prs": [],
+        "referenced": [],
         "trees": {},
         "docs": {},
         "conversation": {"omitted": {}},
@@ -481,6 +482,7 @@ def test_only_section_headers_start_with_the_marker(cfg):
     ]
     doc["diff"]["omitted"] = [{"path": hostile, "class": "source", "why": "budget"}]
     doc["trees"], doc["docs"] = {"base": hostile}, {"spec": hostile}
+    doc["referenced"] = [{"repo": "o/r", "number": 3, "kind": "issue", "title": hostile}]
     for doc in docs:
         text = document.message(doc)
         # `splitlines` breaks at each line break of Unicode, also inside the facts JSON.
@@ -494,3 +496,37 @@ def test_only_section_headers_start_with_the_marker(cfg):
             kinds.append(kind)
         assert kinds[0] == "facts" and kinds[-1] == "end" and kinds.count("end") == 1
         assert document.DEFUSED in text
+
+
+def test_references(cfg):
+    cfg.repos.append(make_repo(slug="o/t"))
+    thread = {
+        "isResolved": False,
+        "isOutdated": False,
+        "path": "a.rs",
+        "line": 1,
+        "originalLine": 1,
+        "comments": connection([comment("3", body="O/T#6")]),
+    }
+    body = (
+        "Fixes #3 and https://github.com/o/t/issues/4, as in https://github.com/o/r/pull/5/files."
+        " Not o/s#9 (readable, not of the config), #1 (this PR), abc#12, #0, x/o/r#13, #12abc,"
+        " https://github.com/o/r/blob/trunk/a.rs#L14, or #1234567890."
+        " `#15` in code counts. #3 again."
+    )
+    pr = pr_node(body=body, comments=connection([comment("1", body="o/r#16 and #3")]))
+    pr["reviewThreads"] = connection([thread])
+    diff = {"complete": True, "files": [], "omitted": [], "loc": {}, "changed": []}
+    doc = document.build(cfg, make_repo(), pr, diff, {}, [], {}, {})
+    assert document.references(cfg, doc) == [
+        ("o/r", 7),  # `pr.closes`.
+        ("o/r", 3),
+        ("o/t", 4),
+        ("o/r", 5),
+        ("o/r", 15),
+        ("o/r", 16),
+        ("o/t", 6),
+    ]
+    doc["body"] = " ".join(f"#{n}" for n in range(100, 130))
+    refs = document.references(cfg, doc)
+    assert len(refs) == document.REFERENCE_LIMIT and refs[:2] == [("o/r", 7), ("o/r", 100)]

@@ -11,6 +11,7 @@ def doc(complete=True) -> dict:
         "pr": {"repo": SLUG, "number": 1, "closes": [{"repo": SLUG, "number": 7}]},
         "diff": {"complete": complete, "files": [{"path": "a.rs"}], "omitted": [{"path": "c.rs"}]},
         "overlapping_prs": [{"number": 4}],
+        "referenced": [{"repo": "o/s", "number": 5}],
     }
 
 
@@ -142,6 +143,7 @@ def test_validate_related_and_dedupe():
             rel(SLUG, 3),  # Not returned: the same number in another repository.
             rel(SLUG, 4),  # In `overlapping_prs`.
             rel("o/s", 4),  # Not overlapping: an overlapping PR is of this repository.
+            rel("o/s", 5),  # In `referenced`.
             rel(SLUG, 1),  # This PR, also if a tool returned it.
             rel(SLUG, 99),  # Invented, or a number from PR text.
         ],
@@ -152,6 +154,7 @@ def test_validate_related_and_dedupe():
         (SLUG, 7, "fixes"),
         ("o/s", 3, "related"),
         (SLUG, 4, "related"),
+        ("o/s", 5, "related"),
     ]
     assert [t["label"] for t in value["tags"]] == ["bug"]
     assert cuts == []

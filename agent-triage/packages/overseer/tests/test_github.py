@@ -178,3 +178,22 @@ def test_a_doc_needs_repo_and_ref_or_pdfs(tmp_path, doc):
     path = write_config(tmp_path, f'[[doc]]\nname = "d"\ndescription = "D"\n{doc}\n')
     with pytest.raises(SystemExit, match="doc d|same name"):
         config.load(path)
+
+
+def test_referenced_reads_each_repository_in_one_request():
+    issue = {"__typename": "Issue", "title": "A", "issueState": "CLOSED"}
+    pr = {"__typename": "PullRequest", "title": "B", "prState": "OPEN", "isDraft": True}
+    client = FakeClient(
+        {"repository": {"i0": issue, "i1": None, "i2": pr}},
+        {"repository": {"i0": issue}},
+    )
+    refs = [("o/r", 3), ("o/r", 4), ("o/s", 1), ("o/r", 5)]
+    assert github.referenced(client, refs) == [
+        {"repo": "o/r", "number": 3, "kind": "issue", "state": "closed", "title": "A"},
+        {"repo": "o/s", "number": 1, "kind": "issue", "state": "closed", "title": "A"},
+        {"repo": "o/r", "number": 5, "kind": "pr", "state": "open", "draft": True, "title": "B"},
+    ]
+    [(query, first), (_, second)] = client.calls
+    assert first == {"owner": "o", "name": "r", "n0": 3, "n1": 4, "n2": 5}
+    assert second == {"owner": "o", "name": "s", "n0": 1}
+    assert "i2: issueOrPullRequest(number: $n2)" in query and "mutation" not in query

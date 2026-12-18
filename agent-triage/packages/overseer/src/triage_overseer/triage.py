@@ -305,6 +305,10 @@ def prepare(
     descriptions = {name: text for name, (_, text) in found.items()}
     doc_descriptions = {d.name: d.description for d in cfg.docs if d.name in versions}
     doc = document.build(cfg, repo, pr, diff, ci, overlap, descriptions, doc_descriptions)
+    if refs := document.references(cfg, doc):
+        # The facts are complete without it, so an error of one PR leaves `referenced` empty.
+        with github.of_one_pr(slug, number, "read of the referenced items"):
+            doc["referenced"] = github.referenced(client, refs)
     return {"pr": pr, "context": context, "diff": diff, "doc": doc, "docs": versions}
 
 

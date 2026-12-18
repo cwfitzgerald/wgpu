@@ -316,7 +316,7 @@ For one run:
 1. One GraphQL read of the PR, its conversation and the checks of its head. A PR that is not open
    and ready for review fails.
 2. A fetch of the PR head and the base branch into the mirror, and of each pin.
-3. The user message (see "Input").
+3. The user message (see "Input"), with one GraphQL read for each repository of `referenced`.
 4. A `run` row with `status = 'running'`, the system prompt, the input and the schema. A failure
    before this step stores a failed row with no prompt or input.
 5. One `claude -p` process (see "Model process"). Invalid output gets one more process. Each
@@ -333,7 +333,7 @@ below; `document.message` renders it as the user message, which `run.input` stor
 
 ```
 ===== triage:facts =====
-{JSON, indent 2: pr, overlapping_prs, trees, docs, conversation.omitted, diff}
+{JSON, indent 2: pr, overlapping_prs, referenced, trees, docs, conversation.omitted, diff}
 ===== triage:body =====
 <body>
 ===== triage:comment {"at": "...", "author": "...", "author_class": "..."} =====
@@ -371,6 +371,13 @@ facts keeps (U+2028, U+2029, U+0085). Each part:
   shared files first, with at most 10 shared paths each. The open PRs and their files are the
   `pr` rows of the repository, as the last refresh read them. Generated files do not count. A
   renamed file of this PR counts with its old and its new path, also for path labels.
+- `referenced`: at most 20 issues and PRs of the repositories of the config: the items of
+  `pr.closes`, then the items that the body and the conversation of the message name as `#N`,
+  `owner/name#N` or a GitHub URL of an issue or PR, in the order of the message. A `#N` in a word,
+  such as `abc#12`, does not count; one in code does. Not this PR. Each has `repo`, `number`,
+  `kind` (`issue` or `pr`), `state` (`open`, `closed` or `merged`), `draft` (a PR only) and
+  `title`. A number that does not exist is left out. If the read fails with an error of one PR,
+  the list is empty and the overseer logs the error.
 - `trees`: the name and a description of each tree that the git tools can read (see "Tools").
 - `docs`: the name and the description of each doc that the doc tools can read: the docs of the
   config that the store has.
@@ -525,8 +532,9 @@ Validation:
    `serious_fix` becomes false if `injection` is true.
 4. A finding path that is not in `diff.files` or the listed `diff.omitted` entries becomes null,
    with its line.
-5. A `related` item stays only if a tool returned it in this run, or `pr.closes` or
-   `overlapping_prs` lists it, and it is not this PR. Duplicate tags and duplicate related items go.
+5. A `related` item stays only if a tool returned it in this run, or `pr.closes`,
+   `overlapping_prs` or `referenced` lists it, and it is not this PR. Duplicate tags and
+   duplicate related items go.
 
 ### Labels
 
