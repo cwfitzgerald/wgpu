@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import weight, json, run_link, empty %}
+{% from "macros.html.jinja" import factor_tiles, json, run_link, empty %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block main %}
 <p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
@@ -16,8 +16,10 @@
 <dt>Tags</dt><dd>{{ pr.tags | join(", ") }}</dd>
 </dl>
 </div>
-<h2>Weight</h2>
-{{ weight(pr.factors, pr.inputs, pr.weight) }}
+{% if not (private and private.entry) %}
+<h2>Priority</h2>
+{{ factor_tiles(public_tiles(pr, settings), pr.weight) }}
+{% endif %}
 {% else %}
 {% call empty() %}No public classification.{% endcall %}
 {% endif %}
@@ -33,9 +35,15 @@
 </div>
 
 {% if private.entry %}
-<h2>Priority, all inputs</h2>
-{{ weight(private.entry.factors, private.entry.inputs, private.entry.weight) }}
-<p class="muted">From {{ run_link(private.entry.run_id) }} and the current settings.</p>
+<h2>Priority</h2>
+{% set e = private.entry %}
+{{ factor_tiles(tiles(e.factors, e.inputs, settings), e.weight) }}
+<details class="block">
+<summary>All inputs <span class="muted">from {{ run_link(e.run_id) }} and the current settings</span></summary>
+<dl class="kv">
+{% for key, v in e.inputs | dictsort %}<dt><code>{{ key }}</code></dt><dd>{{ v | num if v is float else v }}</dd>{% endfor %}
+</dl>
+</details>
 {% endif %}
 
 <h2>Assignments</h2>

@@ -695,7 +695,7 @@ def test_maintainer_pages(client, github, db):
     add_run(db, 4)
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
-    for text in ["Run state", "active assignment of Bob", "Priority, all inputs", f"{MARK}audit"]:
+    for text in ["Run state", "active assignment of Bob", "All inputs", f"{MARK}audit"]:
         assert text in page, text
     page = client.get("/run/2").text
     for field in ["system prompt", "input", "schema", "raw", "note", "arg", "toolerror"]:
@@ -833,3 +833,27 @@ def test_next_draw(db, cfg, now):
     tomorrow = views.next_draw(db, alice, 3, now)
     assert (tomorrow["at"].day, tomorrow["hours"]) == (18, 15)
     assert views.next_draw(db, alice | {"paused": True}, 3, now) is None
+
+
+def test_priority_tiles(client, db, cfg):
+    # 400 lines, 3 merged PRs, rank 1, ready 7 days ago, a webgpu bug from the model.
+    add_pr(db, 1)
+    add_run(db, 1)
+    pr = views.find_pr(db, REPO, 1)
+    run = views.classification(db, REPO, 1)
+    entry = views.weigh(db, cfg, pr, run, assigner.settings(db), store.now())
+    tiles = views.tiles(entry["factors"], entry["inputs"], assigner.settings(db))
+    got = {t["name"]: (t["value"], t["input"], t["pull"], t["bar"]) for t in tiles}
+    assert got == {
+        "tier": (4, "WebGPU bug; type from the model, impact from the model", "up", 4 / 6),
+        "size": (0.5, "400 changed lines", "down", 0.5),
+        "author": (0.75, "3 merged PRs", "down", 0.75),
+        "concurrency": (1, "rank 1 of the author's open PRs", "none", 1),
+        "wait": (1.5, "7.0 days since ready", "up", 0.5),
+    }
+    view = views.public_pr(pr, run, entry, cfg)
+    assert views.public_tiles(view, assigner.settings(db)) == tiles
+    page = client.get(f"/pr/{REPO}/1").text
+    assert page.count('<div class="tile ') == 6 and "400 changed lines" in page
+    assert '<rect class="fill down" width="50.0" height="10"/>' in page
+    assert 'class="wmini"' in client.get("/").text

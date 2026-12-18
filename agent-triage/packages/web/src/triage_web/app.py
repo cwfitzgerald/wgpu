@@ -173,6 +173,8 @@ def templates() -> jinja2.Environment:
     env.filters["when"] = when
     env.globals["github_url"] = views.github_url
     env.globals["FACTORS"] = views.FACTORS
+    env.globals["tiles"] = views.tiles
+    env.globals["public_tiles"] = views.public_tiles
     return env
 
 
@@ -296,7 +298,7 @@ def pr(page: Page) -> Response:
     private = None
     if page.maintainer:
         private = views.pr_private(page.db, page.cfg, row, entry, settings, now)
-    return page.render("pr.html.jinja", pr=public, private=private)
+    return page.render("pr.html.jinja", pr=public, private=private, settings=settings)
 
 
 def run(page: Page) -> Response:
