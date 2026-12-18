@@ -446,7 +446,7 @@ def test_post_without_csrf_fails(client, github, db):
     assert client.post("/queue/fill").status_code == 403
     assert client.post("/queue/fill", data={"csrf": "wrong"}).status_code == 403
     assert client.post("/queue/fill", json={"csrf": token}).status_code == 403
-    assert client.post("/settings", data={"key": "size_half", "value": "5"}).status_code == 403
+    assert client.post("/settings", data={"size_half": "5"}).status_code == 403
     assert client.post("/logout").status_code == 403
     assert db.execute("SELECT count(*) FROM draw").fetchone()[0] == 0
     assert assigner.settings(db)["size_half"] == 400
@@ -564,19 +564,34 @@ def test_settings_validation(client, github, db):
         ("expire_days", "1.5", "expire_days must be an integer at least 0"),
         ("bogus", "1", "unknown setting bogus"),
     ]
+    before = assigner.settings(db)
+    rows = db.execute("SELECT count(*) FROM audit").fetchone()[0]
     for key, value, message in bad:
-        r = client.post("/settings", data={"csrf": token, "key": key, "value": value})
-        assert r.status_code == 400 and message in r.text, (key, value)
-    r = client.post(
-        "/settings",
-        data={"csrf": token, "key": "tier_native_bug", "value": "0"},
-        follow_redirects=False,
+        # A good value in the same form is not saved either.
+        form = {"csrf": token, "wait_cap": "2", key: value}
+        r = client.post("/settings", data=form)
+        assert r.status_code == 422 and message in r.text, (key, value)
+        assert f'value="{value}"' in r.text or key == "bogus", (key, value)
+        assert 'name="wait_cap" type="number" value="2"' in r.text
+    assert assigner.settings(db) == before
+    assert db.execute("SELECT count(*) FROM audit").fetchone()[0] == rows
+    form = {"csrf": token, "tier_native_bug": "0", "size_half": "400", "wait_cap": "2.5"}
+    r = client.post("/settings", data=form, follow_redirects=False)
+    assert (
+        r.status_code == 303 and r.headers["location"] == "/settings?saved=tier_native_bug,wait_cap"
     )
-    assert r.status_code == 303
-    assert assigner.settings(db)["tier_native_bug"] == 0
-    audit = db.execute("SELECT * FROM audit WHERE actor = 'alice'").fetchone()
-    assert audit["subject"] == "tier_native_bug"
+    s = assigner.settings(db)
+    assert (s["tier_native_bug"], s["size_half"], s["wait_cap"]) == (0, 400, 2.5)
+    audit = db.execute("SELECT subject FROM audit WHERE actor = 'alice' ORDER BY id").fetchall()
+    assert [a["subject"] for a in audit] == ["tier_native_bug", "wait_cap"]
     assert "tier_native_bug" in client.get("/audit").text
+    assert "Saved: tier_native_bug, wait_cap." in client.get(r.headers["location"]).text
+    assert "Saved: bogus" not in client.get("/settings?saved=bogus").text
+    page = client.get("/settings").text
+    assert 'name="draw_hour" type="number" value="3" min="0" max="23" step="1"' in page
+    assert 'name="wait_cap" type="number" value="2.5" min="0" step="any"' in page
+    assert 'name="author_floor" type="number" value="0.5" min="0" max="1" step="any"' in page
+    assert page.count('type="submit">Save</button>') == 1
 
 
 def test_me_validation(client, github, db, cfg):
@@ -590,12 +605,19 @@ def test_me_validation(client, github, db, cfg):
     ]
     for form, message in bad:
         r = client.post("/me", data={"csrf": token} | form)
-        assert r.status_code == 400 and message in r.text, form
+        assert r.status_code == 422 and message in r.text, form
+        assert f'value="{form["queue_limit"]}"' in r.text
     form = {"csrf": token, "queue_limit": "7", "timezone": "Europe/Berlin", "paused": "1"}
-    assert client.post("/me", data=form, follow_redirects=False).status_code == 303
+    r = client.post("/me", data=form, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/me?saved"
     row = db.execute("SELECT * FROM reviewer WHERE login = 'Bob'").fetchone()
     assert (row["queue_limit"], row["timezone"], row["paused"]) == (7, "Europe/Berlin", 1)
-    assert 'value="Europe/Berlin"' in client.get("/me").text
+    page = client.get("/me?saved").text
+    assert "Saved." in page
+    assert '<option value="Europe/Berlin" selected>' in page
+    assert '<optgroup label="Europe">' in page
+    assert 'name="queue_limit" type="number" value="7" min="0" max="50" step="1"' in page
+    assert 'name="paused" value="1" checked' in page
     # Each other reviewer stays as it was.
     alice = db.execute("SELECT * FROM reviewer WHERE login = 'alice'").fetchone()
     assert (alice["queue_limit"], alice["paused"]) == (3, 0)
@@ -727,9 +749,9 @@ def test_dev_login(cfg, db):
         assert "Log out" not in page
         assert client.get("/login").status_code == 404
         assert client.get("/auth/callback").status_code == 404
-        assert client.post("/settings", data={"key": "size_half", "value": "5"}).status_code == 403
+        assert client.post("/settings", data={"size_half": "5"}).status_code == 403
         assert assigner.settings(db)["size_half"] == 400
-        form = {"csrf": csrf(client, "/queue"), "key": "size_half", "value": "5"}
+        form = {"csrf": csrf(client, "/queue"), "size_half": "5"}
         assert client.post("/settings", data=form, follow_redirects=False).status_code == 303
         assert assigner.settings(db)["size_half"] == 5
 

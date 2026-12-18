@@ -616,3 +616,110 @@ input[type="checkbox"] {
   line-height: 1;
   margin: 2rem 0 0.5rem;
 }
+
+/* Settings forms: a group of fields in each fieldset. */
+
+form.settings fieldset {
+  margin: 0 0 0.75rem;
+  min-width: 0;
+}
+
+form.settings legend {
+  font-weight: 700;
+  padding: 0 0.35rem;
+  margin-left: -0.35rem;
+}
+
+form.settings fieldset > .muted {
+  margin-top: 0;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 14rem 9rem minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.field:first-of-type {
+  border-top: 0;
+}
+
+.field label {
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.field input[type="number"] {
+  width: 9rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.field select {
+  width: 100%;
+  max-width: 20rem;
+  grid-column: 2 / 4;
+}
+
+.field .help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.field select + .help {
+  grid-column: 2 / 4;
+}
+
+.field .range {
+  white-space: nowrap;
+}
+
+.field.check {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.field.check label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.field-error {
+  grid-column: 2 / 4;
+  margin: 0;
+  color: var(--bad);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.field.invalid input,
+.field.invalid select {
+  border-color: var(--bad);
+  outline: 1px solid var(--bad);
+}
+
+@media (max-width: 720px) {
+  .field {
+    grid-template-columns: minmax(0, 1fr) 8rem;
+  }
+
+  .field input[type="number"] {
+    width: 8rem;
+  }
+
+  .field .help,
+  .field-error,
+  .field select,
+  .field select + .help {
+    grid-column: 1 / 3;
+  }
+
+  .field select {
+    max-width: none;
+  }
+}

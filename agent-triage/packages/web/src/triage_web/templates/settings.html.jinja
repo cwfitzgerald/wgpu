@@ -3,25 +3,35 @@
 {% block title %}Settings{% endblock %}
 {% block main %}
 <h1>Settings</h1>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
-<p>These settings are in the database. The config gives only their start values. Each tier weight must be at least 0. <code>queue_limit</code> is an integer from 0 to 50: the queue limit that a reviewer gets when the database first gets their row. A change does not change the limit of a reviewer who has a row; each reviewer sets their own at <a href="/me">/me</a>. <code>draw_hour</code> is an integer from 0 to 23. <code>expire_days</code> is an integer of at least 0; 0 turns expiry off. Each other setting must be above 0. The audit log keeps each old value.</p>
-<table>
-<tr><th>Key</th><th>Value</th><th>Change</th></tr>
-{% for key, value in settings | dictsort %}
-<tr>
-<td><code>{{ key }}</code></td>
-<td>{{ value }}</td>
-<td>
-<form method="post" action="/settings">
+<p class="lead">These settings are in the database. The config gives only their start values. The <a href="/audit">audit log</a> keeps each change with the old value.</p>
+{% if saved is not none %}
+<p class="notice">{% if saved %}Saved: {{ saved | join(", ") }}.{% else %}Saved. No value changed.{% endif %}</p>
+{% endif %}
+{% if errors %}
+<div class="error">
+<p>Nothing is saved. Correct the fields below.</p>
+{% for message in other_errors %}<p>{{ message }}</p>{% endfor %}
+</div>
+{% endif %}
+<form method="post" action="/settings" class="settings">
 <input type="hidden" name="csrf" value="{{ csrf }}">
-<input type="hidden" name="key" value="{{ key }}">
-<input name="value" value="{{ value }}" inputmode="decimal" required>
-<button type="submit">Save</button>
-</form>
-</td>
-</tr>
+{% for g in groups %}
+<fieldset class="card">
+<legend>{{ g.title }}</legend>
+{% if g.about %}<p class="muted">{{ g.about }}</p>{% endif %}
+{% for f in g.fields %}
+{% set lim = f.limit %}
+<div class="field{% if f.error %} invalid{% endif %}">
+<label for="s-{{ f.key }}"><code>{{ f.key }}</code></label>
+<input id="s-{{ f.key }}" name="{{ f.key }}" type="number" value="{{ f.value }}" min="{{ lim.low }}"{% if lim.high is not none %} max="{{ lim.high }}"{% endif %} step="{{ 1 if lim.integer else 'any' }}" required{% if f.error %} aria-invalid="true" aria-describedby="e-{{ f.key }}"{% endif %}>
+<p class="help">{{ f.help }} <span class="range">{% if lim.integer %}Integer, {{ lim.low | num }}{% if lim.high is not none %} to {{ lim.high | num }}{% else %} or more{% endif %}{% else %}{{ "Above" if lim.above else "At least" }} {{ lim.low | num }}{% if lim.high is not none %}, at most {{ lim.high | num }}{% endif %}{% endif %}.</span></p>
+{% if f.error %}<p class="field-error" id="e-{{ f.key }}">{{ f.error }}</p>{% endif %}
+</div>
 {% endfor %}
-</table>
+</fieldset>
+{% endfor %}
+<div class="actions"><button class="primary" type="submit">Save</button></div>
+</form>
 <h2>Formula</h2>
 {{ formula(settings) }}
 {% endblock %}

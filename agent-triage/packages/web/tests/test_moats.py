@@ -72,7 +72,7 @@ def test_dev_login_is_loopback_only(tmp_path, monkeypatch):
     token = re.search(r'name="csrf" value="([^"]+)"', local.get("/queue").text).group(1)
     remote = TestClient(app, base_url="http://127.0.0.1:8000", client=("203.0.113.5", 1))
     remote.cookies = local.cookies
-    form = {"csrf": token, "key": "queue_limit", "value": "4"}
+    form = {"csrf": token, "queue_limit": "4"}
     assert remote.post("/settings", data=form).status_code == 403
     assert local.post("/settings", data=form, follow_redirects=False).status_code == 303
 
