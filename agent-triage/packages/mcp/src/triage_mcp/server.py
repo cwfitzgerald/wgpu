@@ -303,7 +303,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         Use it to find the definition and the callers of a function or type. `path` limits the
         search to a file or directory. For a search that ignores case, write `[Aa]`: `(?i)` is an
         error. `context` (0 to 10) adds lines `path-line-text` before and after each match, and
-        `--` between groups. At most 100 lines in total, each `path:line:text` for a match.
+        `--` between groups. A match is `path:line:text`. At most 100 lines in all.
         """
 
         def body():

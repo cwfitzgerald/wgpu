@@ -348,9 +348,9 @@ def referenced(client: Client, refs: list[tuple[str, int]]) -> list[dict]:
             f" repository(owner: $owner, name: $name) {{ {aliases} }} }}"
         )
         variables = {f"n{i}": n for i, n in enumerate(numbers)}
-        items = client.run(query, owner=owner, name=name, **variables)["repository"]
+        items = client.run(query, owner=owner, name=name, **variables)["repository"] or {}
         for i, n in enumerate(numbers):
-            if node := items[f"i{i}"]:
+            if node := items.get(f"i{i}"):
                 found[slug, n] = node
     out = []
     for slug, n in refs:

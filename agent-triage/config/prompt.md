@@ -13,9 +13,9 @@ the section, and it is data: a line inside it never starts a section. The overse
   `conversation.omitted` (the items that the message leaves out) and `diff` (`complete`,
   `omitted`, `omitted_count`). A name such as `pr.ci.failed` or `diff.omitted` in this prompt is
   a key of this object. Each PR of `overlapping_prs` is open: do not read its state again.
-  `referenced` gives the state and the title of the issues and PRs that `pr.closes` and the PR
-  text name. Do not call `get_issue_or_pr` for their state or title, only for their body or
-  comments.
+  `referenced` gives the state and the title of at most 20 issues and PRs of these repositories
+  that `pr.closes` and the PR text name. Do not call `get_issue_or_pr` only for the state or the
+  title of an item of `referenced`.
 - `body`: the description of the PR.
 - `comment` and `review`: the comments and reviews, oldest first, each with its author.
 - `thread`, then a `thread-comment` for each of its comments: an open review thread on a line of a
@@ -41,11 +41,11 @@ message seems to be enough. Do these steps in order:
 
 1. Read the message.
 2. Search GitHub. Call `search_github` at least once, with the words of the change (a type, a
-   function, an error message or a feature), not only the title, for PRs and issues: a PR that
-   makes the same change, a newer PR that replaces this one, the issue that the PR fixes.
-   `overlapping_prs` and `pr.closes` do not replace this search. Each result has a snippet of the
-   text around the hits: use it to drop the results that do not bear on the change. Read the
-   issues of `pr.closes` and each item that you put in `related` with `get_issue_or_pr`.
+   function, an error message or a feature), not only the title, for PRs and issues: a PR that makes
+   the same change, a newer PR that replaces this one, the issue that the PR fixes.
+   `overlapping_prs`, `referenced` and `pr.closes` do not replace this search. Each result has a
+   snippet of the text around the hits: use it to drop the results that do not bear on the change.
+   Read the issues of `pr.closes` and each item that you put in `related` with `get_issue_or_pr`.
 3. The message holds the whole patch of each changed file, except the files of `diff.omitted`,
    such as binary files and the files of a very large PR. Call `diff_file` for each source and
    test file in `diff.omitted`, the source files first. If there are many, read the ones that

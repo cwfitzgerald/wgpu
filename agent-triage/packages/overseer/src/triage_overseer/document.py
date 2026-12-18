@@ -23,6 +23,8 @@ CONVERSATION_LIMIT = 30000
 DIFF_BUDGET = 200000
 # The entries of `diff.omitted` in the document. A count gives all.
 PATH_LIMIT = 50
+# An entry of `diff.omitted` with a longer path is not in the document.
+PATH_CHARS = 300
 CHECK_LIMIT = 30
 OVERLAP_LIMIT = 10
 SHARED_LIMIT = 10
@@ -32,7 +34,8 @@ REFERENCE_LIMIT = 20
 # At most 9 digits, so the number fits a GraphQL `Int`.
 REFERENCE = re.compile(
     r"(?<![\w/&#])(?:https://github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull)/|([\w.-]+/[\w.-]+)?#)"
-    r"([1-9]\d{0,8})(?!\w)"
+    r"([1-9]\d{0,8})(?!\w)",
+    re.ASCII,
 )
 FAILED = {"FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED", "ERROR"}
 # The start of each section header of the message. Text of the PR never holds it.
@@ -343,14 +346,14 @@ def overlapping(number: int, changed: list[str], open_prs: list[dict]) -> list[d
 def references(cfg: Config, doc: dict) -> list[tuple[str, int]]:
     """Return the issues and PRs of `cfg.repos` that `doc` names, at most `REFERENCE_LIMIT`.
 
-    The items of `pr.closes` come first, then the references in the body and the conversation of
-    the message, in the order of the message. A bare `#N` is of the repository of the PR. The PR
-    itself is not in the list.
+    The items of `pr.closes` come first, then the references in the title, the body and the
+    conversation of the message, in the order of the message. A bare `#N` is of the repository
+    of the PR. The PR itself is not in the list.
     """
     slugs = {r.slug.casefold(): r.slug for r in cfg.repos}
     pr, conv = doc["pr"], doc["conversation"]
-    found = [(c["repo"], c["number"]) for c in pr["closes"]]
-    texts = [doc["body"], *(i["body"] for i in conv["timeline"])]
+    found = [(slugs.get(c["repo"].casefold()), c["number"]) for c in pr["closes"]]
+    texts = [pr["title"], doc["body"], *(i["body"] for i in conv["timeline"])]
     texts += [c["body"] for t in conv["threads"] for c in t.get("comments", [])]
     for text in texts:
         for m in REFERENCE.finditer(text):
@@ -377,6 +380,7 @@ def build(
     and doc that the tools can read. `referenced` is empty; `triage.prepare` fills it.
     """
     omitted = diff["omitted"]
+    listed = [f for f in omitted if len(f["path"]) <= PATH_CHARS]
     return {
         "pr": {
             "repo": repo.slug,
@@ -403,7 +407,7 @@ def build(
         "diff": {
             "complete": diff["complete"],
             "files": diff["files"],
-            "omitted": omitted[:PATH_LIMIT],
+            "omitted": listed[:PATH_LIMIT],
             "omitted_count": len(omitted),
         },
     }

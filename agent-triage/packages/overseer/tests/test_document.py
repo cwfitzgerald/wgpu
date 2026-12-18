@@ -275,6 +275,10 @@ def test_build_shape(cfg):
     assert doc["overlapping_prs"] == overlap and doc["trees"] == trees and doc["docs"] == docs
     assert doc["body"] == "x" * 6000 + "\n[... 1000 chars cut]"
     assert doc["diff"]["omitted"] == omitted[:50] and doc["diff"]["omitted_count"] == 60
+    # An entry with a long path is not in the list. The count has it.
+    diff["omitted"] = [omitted[0] | {"path": "p" * 301}, omitted[1]]
+    doc = document.build(cfg, make_repo(), pr, diff, ci, overlap, trees, docs)
+    assert doc["diff"]["omitted"] == [omitted[1]] and doc["diff"]["omitted_count"] == 2
     keys = {"pr", "overlapping_prs", "referenced", "trees", "docs", "body", "conversation", "diff"}
     assert set(doc) == keys and doc["referenced"] == []
     assert document.build(cfg, make_repo(), pr_node(), diff, ci, [], {}, {})["body"] == "Fix."
@@ -512,14 +516,16 @@ def test_references(cfg):
         "Fixes #3 and https://github.com/o/t/issues/4, as in https://github.com/o/r/pull/5/files."
         " Not o/s#9 (readable, not of the config), #1 (this PR), abc#12, #0, x/o/r#13, #12abc,"
         " https://github.com/o/r/blob/trunk/a.rs#L14, or #1234567890."
-        " `#15` in code counts. #3 again."
+        " `#15` in code counts. #3 again. Not #1\u0662 (a digit that is not ASCII)."
     )
     pr = pr_node(body=body, comments=connection([comment("1", body="o/r#16 and #3")]))
+    pr["title"] = "Fix #17"
     pr["reviewThreads"] = connection([thread])
     diff = {"complete": True, "files": [], "omitted": [], "loc": {}, "changed": []}
     doc = document.build(cfg, make_repo(), pr, diff, {}, [], {}, {})
     assert document.references(cfg, doc) == [
         ("o/r", 7),  # `pr.closes`.
+        ("o/r", 17),
         ("o/r", 3),
         ("o/t", 4),
         ("o/r", 5),
@@ -529,4 +535,8 @@ def test_references(cfg):
     ]
     doc["body"] = " ".join(f"#{n}" for n in range(100, 130))
     refs = document.references(cfg, doc)
-    assert len(refs) == document.REFERENCE_LIMIT and refs[:2] == [("o/r", 7), ("o/r", 100)]
+    assert len(refs) == document.REFERENCE_LIMIT and refs[:3] == [
+        ("o/r", 7),
+        ("o/r", 17),
+        ("o/r", 100),
+    ]
