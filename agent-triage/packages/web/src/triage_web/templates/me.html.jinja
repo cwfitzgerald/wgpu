@@ -23,7 +23,7 @@
 </div>
 <div class="field{% if errors.timezone %} invalid{% endif %}">
 <label for="timezone">Time zone</label>
-<span class="control wide"><select id="timezone" name="timezone"{{ aria("timezone") }} required>
+<span class="control wide"><select id="timezone" name="timezone" data-filter="time zones"{{ aria("timezone") }} required>
 {% for region, names in timezones %}
 <optgroup label="{{ region }}">
 {% for name in names %}<option value="{{ name }}"{% if name == values.timezone %} selected{% endif %}>{{ name }}</option>{% endfor %}

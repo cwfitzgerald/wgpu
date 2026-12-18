@@ -6,7 +6,7 @@
 <p class="lead">Open PRs whose classification has an injection verdict, and open PRs whose runs failed too often on the current head. None of them is in the pool.</p>
 {% if items %}
 <div class="scroll">
-<table class="cards">
+<table class="cards" data-filter="PRs">
 <thead><tr><th>PR</th><th>Kind</th><th>Run</th><th>Quote or error</th></tr></thead>
 <tbody>
 {% for i in items %}

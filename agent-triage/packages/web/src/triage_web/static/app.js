@@ -2,6 +2,7 @@
 //
 // - `localTimes`: each `<time>` element in the time zone of the browser.
 // - `autosave`: each field of a settings form saves by itself, with a check mark or the error.
+// - `filter`: a filter box before each `[data-filter]` table or select.
 //
 // Text goes into the page only as text (`textContent`), never as HTML.
 
@@ -20,6 +21,7 @@ const TIME = new Intl.DateTimeFormat("en-US", {
 
 localTimes(document);
 autosave(document.querySelector("form.settings"));
+document.querySelectorAll("[data-filter]").forEach(filter);
 
 /** Shows each `<time datetime>` under `root` in the time zone of the browser. */
 function localTimes(root) {
@@ -29,6 +31,42 @@ function localTimes(root) {
     const p = Object.fromEntries(TIME.formatToParts(date).map((x) => [x.type, x.value]));
     time.textContent = `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} ${p.timeZoneName}`;
   }
+}
+
+/**
+ * Adds a box before `target`, a table or a select, that hides each row or option whose text does
+ * not hold the text of the box, and shows the count of the rows shown. `data-filter` names the rows.
+ */
+function filter(target) {
+  const select = target.tagName === "SELECT";
+  const items = select ? [...target.options] : [...target.tBodies[0].rows];
+  const box = document.createElement("div");
+  box.className = "filter";
+  const input = document.createElement("input");
+  input.type = "search";
+  input.placeholder = `Filter ${target.dataset.filter}`;
+  input.setAttribute("aria-label", input.placeholder);
+  const count = document.createElement("span");
+  count.className = "muted";
+  count.setAttribute("aria-live", "polite");
+  box.append(input, count);
+  (target.closest(".scroll") || target).before(box);
+  const update = () => {
+    const text = input.value.trim().toLowerCase();
+    let shown = 0;
+    for (const item of items) {
+      item.hidden = !item.textContent.toLowerCase().includes(text);
+      if (!item.hidden) shown++;
+    }
+    if (select) {
+      for (const group of target.querySelectorAll("optgroup")) {
+        group.hidden = ![...group.children].some((option) => !option.hidden);
+      }
+    }
+    count.textContent = `${shown} of ${items.length} shown`;
+  };
+  input.addEventListener("input", update);
+  update();
 }
 
 /** Makes each field of `form` save by itself. The Save button is hidden. */

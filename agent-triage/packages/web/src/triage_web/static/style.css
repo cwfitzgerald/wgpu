@@ -60,6 +60,11 @@
   box-sizing: border-box;
 }
 
+/* A rule such as `table.cards tr { display: block }` must not show a hidden row. */
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
 }
@@ -749,8 +754,26 @@ form.settings fieldset > .muted {
 }
 
 .wide .mark {
+  top: auto;
+  bottom: 0.55rem;
   left: auto;
   right: 2rem;
+  transform: none;
+}
+
+/* The filter box of `app.js` before a table or a select. */
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+
+.filter input {
+  width: 100%;
+  max-width: 20rem;
 }
 
 .mark.saved {

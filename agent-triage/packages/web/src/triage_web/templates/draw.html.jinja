@@ -46,7 +46,7 @@
 <p class="lead">In pool order. A higher key is drawn first. <code>key = log(u) / weight</code>, <code>u</code> from the seed.</p>
 {% if draw.pool %}
 <div class="scroll">
-<table>
+<table data-filter="PRs">
 <thead><tr><th>PR</th><th>Author</th><th>Run</th><th class="num">Key</th><th class="num">Weight</th>{% for name in FACTORS %}<th class="num">{{ name }}</th>{% endfor %}<th>Inputs</th></tr></thead>
 <tbody>
 {% for e in draw.pool %}
@@ -73,7 +73,7 @@
 <details class="block">
 <summary>{{ draw.excluded | length }} PRs</summary>
 <div class="scroll">
-<table class="cards">
+<table class="cards" data-filter="PRs">
 <thead><tr><th>PR</th><th>Reason</th></tr></thead>
 <tbody>
 {% for x in draw.excluded %}<tr><td class="head">{{ pr_link(x.repo, x.number) }}</td><td data-label="Reason">{{ x.reason }}</td></tr>{% endfor %}
