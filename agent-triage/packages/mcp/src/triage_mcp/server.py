@@ -452,7 +452,8 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         PRs. Repository qualifiers are replaced. The PR under triage is left out. At most 10
         results, the best match first. Each has a `snippet`: the text around the hits in the body
         and the comments, on one line, at most 300 characters; all snippets together stop at 2,000
-        characters. Read an item with `get_issue_or_pr` when its snippet is not enough.
+        characters. Read an item with `get_issue_or_pr` when its snippet is not enough. With no
+        result, the answer is one line of text.
         """
 
         def body():

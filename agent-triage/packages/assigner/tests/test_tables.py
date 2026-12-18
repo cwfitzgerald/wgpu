@@ -38,7 +38,7 @@ def test_init_inserts_missing_values_and_never_overwrites(db, cfg):
     assert audits(db, "reviewer")[-1]["subject"] == "erin"
 
 
-def test_set_setting(db):
+def test_set_settings(db):
     assigner.set_settings(db, {"tier_native_bug": 0}, "alice")
     assigner.set_settings(db, {"draw_hour": "23"}, "alice")
     assigner.set_settings(db, {"expire_days": 7.0}, "alice")
