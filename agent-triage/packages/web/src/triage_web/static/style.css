@@ -1108,3 +1108,108 @@ svg.factors {
 .card > :first-child {
   margin-top: 0;
 }
+
+/* Labels: a chip with a fixed origin mark. */
+
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+p.chips {
+  display: flex;
+  margin: 0.25rem 0;
+}
+
+.chip {
+  --origin: var(--flat);
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--origin);
+  border-radius: 999px;
+  overflow: hidden;
+  font-size: 0.8rem;
+  line-height: 1.6;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.chip .o {
+  background: var(--origin);
+  color: var(--surface);
+  padding: 0 0.45rem;
+  font-weight: 700;
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+}
+
+.chip .l {
+  padding: 0 0.55rem 0 0.45rem;
+  background: var(--surface);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip .m {
+  padding: 0 0.45rem;
+  border-left: 1px dashed var(--origin);
+  color: var(--muted);
+  background: var(--surface);
+  font-size: 0.72rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+.chip.o-path {
+  --origin: #3b6fb6;
+}
+
+.chip.o-model {
+  --origin: #8a4fd0;
+}
+
+.chip.o-both {
+  --origin: #1f7f86;
+}
+
+.chip.o-human {
+  --origin: #1f8a50;
+}
+
+.chip.o-bot {
+  --origin: var(--flat);
+}
+
+@media (prefers-color-scheme: dark) {
+  .chip.o-path {
+    --origin: #7ea4ff;
+  }
+
+  .chip.o-model {
+    --origin: #b58cff;
+  }
+
+  .chip.o-both {
+    --origin: #5cc8cf;
+  }
+
+  .chip.o-human {
+    --origin: #55c98f;
+  }
+}
+
+ul.labels {
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+ul.labels li {
+  overflow-wrap: anywhere;
+}

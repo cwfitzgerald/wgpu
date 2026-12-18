@@ -137,17 +137,38 @@ def _enum(value, allowed: tuple) -> str:
     return value if value in allowed else "unknown"
 
 
-def _free_tags(cfg: Config, repo: str) -> set[str]:
-    """The labels of the free tags of a repository of the config."""
+def _config_labels(cfg: Config, repo: str) -> tuple[set[str], set[str]]:
+    """The labels of the free tags and of the path labels of a repository of the config."""
     found = next((r for r in cfg.repos if r.slug == repo), None)
-    return {t.label for t in found.free_tags} if found else set()
+    if found is None:
+        return set(), set()
+    return {t.label for t in found.free_tags}, {p.label for p in found.path_labels}
+
+
+def origins(by_path, by_model) -> list[dict]:
+    """Each label of `by_path` and `by_model` once, by label, with its origin: `path`, `model` or
+    `both`.
+    """
+    path, model = set(by_path), set(by_model)
+    return [
+        {
+            "label": label,
+            "origin": "both"
+            if label in path and label in model
+            else "path"
+            if label in path
+            else "model",
+        }
+        for label in sorted(path | model)
+    ]
 
 
 def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg: Config) -> dict:
     """The public view of a PR: GitHub facts and fixed values only, copied into a new dict.
 
-    It holds no model text. A PR with no `ok` run, or whose run has an injection verdict, gets the
-    facts only.
+    It holds no model text. Its labels are the free tags and the path labels of the config that the
+    run holds, each with a fixed origin. A PR with no `ok` run, or whose run has an injection
+    verdict, gets the facts only.
     """
     view = {
         "repo": str(pr["repo"]),
@@ -161,8 +182,9 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
     output = json.loads(run["output"])
     if output["injection"]["verdict"] is not False:
         return view
-    free = _free_tags(cfg, view["repo"])
+    free, paths = _config_labels(cfg, view["repo"])
     tags = {t.get("label") for t in output.get("tags", []) if isinstance(t, dict)}
+    by_path = json.loads(run["labels"] or "{}").get("by_path", [])
     inputs = entry["inputs"]
     merged = inputs["author_merged"]
     view.update(
@@ -173,7 +195,7 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
             "impact": _enum(inputs["impact"], IMPACTS),
             "impact_source": _enum(inputs["impact_source"], SOURCES),
             "disagrees": inputs["disagrees"] is True,
-            "tags": sorted(label for label in tags if label in free),
+            "labels": origins([x for x in by_path if x in paths], [x for x in tags if x in free]),
             "weight": float(entry["weight"]),
             "factors": {k: float(entry["factors"][k]) for k in FACTORS},
             "inputs": {
@@ -191,7 +213,7 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
 
 # The `run` columns that `public_pr`, `assigner.priority` and the maintainer lists read. With
 # `GROUP BY`, SQLite takes each bare column from the row that has `max(run.id)`.
-RUN_COLUMNS = "run.repo, run.number, max(run.id) AS id, run.output"
+RUN_COLUMNS = "run.repo, run.number, max(run.id) AS id, run.output, run.labels"
 
 
 def classification(db, repo: str, number: int) -> sqlite3.Row | None:
@@ -316,6 +338,8 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, settings: dict, now: dat
     ).fetchall()
     return {
         "facts": dict(pr),
+        "labels": run_labels(next((r for r in reversed(runs) if r["status"] == "ok"), None)),
+        "github_labels": json.loads(pr["labels"]),
         "trigger": trigger,
         "run_reason": reason,
         "pool_reason": assigner.pool_reason(db, cfg, repo, number, now),
@@ -325,6 +349,27 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, settings: dict, now: dat
         "audit": [dict(a) for a in audit_rows],
         "runs": [dict(r) for r in reversed(runs)],
     }
+
+
+def run_labels(run) -> dict | None:
+    """The labels of an `ok` run with their origin, and for maintainers the model's reason of each
+    free tag and the marks of `run.labels`. None if `run` is None.
+    """
+    if run is None:
+        return None
+    found = json.loads(run["labels"] or "{}")
+    output = json.loads(run["output"])
+    reasons = {
+        t.get("label"): t.get("reason") for t in output.get("tags", []) if isinstance(t, dict)
+    }
+    marks = ("virtual", "skipped", "new")
+    items = [
+        item
+        | {"reason": reasons.get(item["label"])}
+        | {m: item["label"] in found.get(m, []) for m in marks}
+        for item in origins(found.get("by_path", []), found.get("by_model", []))
+    ]
+    return {"run_id": run["id"], "labels": items, "withheld": found.get("withheld") is True}
 
 
 def run_page(db, run_id: int) -> dict | None:

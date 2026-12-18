@@ -121,3 +121,15 @@ Next: {% if r.next_draw is none %}none, paused{% elif r.next_draw.due %}due now,
 </p>
 </div>
 {% endmacro %}
+
+{# The fixed text of each label origin. #}
+{% set ORIGIN = {"path": "path", "model": "model", "both": "path + model"} %}
+
+{# A label with its origin. `marks` are fixed words after the label. #}
+{% macro chip(label, origin, marks=()) -%}
+<span class="chip o-{{ origin }}"><span class="o">{{ ORIGIN[origin] }}</span><span class="l">{{ label }}</span>{% for m in marks %}<span class="m">{{ m }}</span>{% endfor %}</span>
+{%- endmacro %}
+
+{% macro chips(labels) -%}
+<span class="chips">{% for x in labels %}{{ chip(x.label, x.origin) }}{% endfor %}</span>
+{%- endmacro %}
