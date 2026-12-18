@@ -989,9 +989,16 @@ no draw. Free text can reveal a security problem.
 
 A setting change is valid only if the value is a finite number, each tier weight is at least 0,
 `queue_limit` is an integer from 0 to 50, `draw_hour` is an integer from 0 to 23, `expire_days` is
-an integer of at least 0, each other setting is above 0, and `author_floor` is at most 1. A change
-of `queue_limit` does not change the limit of a reviewer who has a row. The form takes a number of
-at most 9 digits before and after the point. Each change writes an `audit` row.
+an integer of at least 0, each other setting is above 0, and `author_floor` is at most 1.
+`triage_assigner.limit` holds these limits, and the fields of the form take their `min`, `max` and
+`step` from it. A change of `queue_limit` does not change the limit of a reviewer who has a row.
+The form takes a number of at most 9 digits before and after the point.
+
+`/settings` is one form with one Save for all settings. A save changes all of them in one
+transaction (`triage_assigner.set_settings`), or none if one is not valid: then the page comes back
+with status 422, the entered values and the error next to the field. After a good save, the page
+names the changed keys. Each changed setting writes an `audit` row; an unchanged one writes none.
+`/me` works the same way: its time zone is a list of the IANA names, grouped by region.
 
 ### Rate limits
 

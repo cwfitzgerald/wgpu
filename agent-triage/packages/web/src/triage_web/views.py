@@ -4,9 +4,11 @@
 maintainer pages, and its result can hold private model text.
 """
 
+import functools
 import json
 import re
 import sqlite3
+import zoneinfo
 from datetime import datetime
 
 import triage_assigner as assigner
@@ -21,6 +23,106 @@ FACTORS = ("tier", "size", "author", "concurrency", "wait")
 SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 # The most rows that a list page shows.
 LIMIT = 500
+
+
+# The groups of the settings form, each key with its help text.
+SETTING_GROUPS = [
+    (
+        "Tiers",
+        "The base weight of each class of PR. 0 takes the class out of the pool.",
+        [
+            ("tier_maintainer_bug", "A bug fix by a maintainer."),
+            ("tier_maintainer_enhancement", "Each other PR by a maintainer."),
+            ("tier_webgpu_bug", "A bug fix that a WebGPU implementation can observe."),
+            ("tier_webgpu_enhancement", "Each other PR that a WebGPU implementation can observe."),
+            ("tier_native_bug", "A bug fix for native users only."),
+            ("tier_native_enhancement", "Each other PR for native users only."),
+        ],
+    ),
+    (
+        "Size",
+        "Small PRs first.",
+        [("size_half", "The changed lines that give a size factor of 0.5.")],
+    ),
+    (
+        "Author",
+        "Contributors with merged PRs first. Maintainers and bots get 1.",
+        [
+            ("author_floor", "The factor of a contributor with no merged PR. 1 turns it off."),
+            ("author_half", "The merged PRs that give the factor halfway from the floor to 1."),
+        ],
+    ),
+    (
+        "Concurrency",
+        "The oldest open PR of a contributor first. Maintainers and bots get 1.",
+        [("concurrency_half", "The PR of rank 1 + this value gets 0.5.")],
+    ),
+    (
+        "Wait",
+        "PRs that wait long first.",
+        [
+            ("wait_days", "The days of wait that add 1 to the factor."),
+            ("wait_cap", "The highest factor."),
+        ],
+    ),
+    (
+        "Queue and draws",
+        "",
+        [
+            (
+                "queue_limit",
+                "The queue limit of a new reviewer. Each reviewer sets their own on /me.",
+            ),
+            ("draw_hour", "The local hour of the daily scheduled draw of each reviewer."),
+            (
+                "expire_days",
+                "Days after which an active assignment ends, less human ones. 0: never.",
+            ),
+        ],
+    ),
+]
+
+
+def setting_text(value) -> str:
+    """A setting value as the form shows it: no `.0` on a whole number."""
+    return f"{value:.15g}"
+
+
+def settings_form(current: dict, form: dict, errors: dict) -> list[dict]:
+    """The groups of the settings form, with each field: key, help, value, error and limit.
+
+    A value of `form` replaces the current value. A setting that no group holds goes in a last
+    group.
+    """
+    known = {key for _, _, fields in SETTING_GROUPS for key, _ in fields}
+    groups = SETTING_GROUPS + [("Other", "", [(k, "") for k in sorted(current) if k not in known])]
+    out = []
+    for title, about, fields in groups:
+        rows = [
+            {
+                "key": key,
+                "help": help,
+                "value": form.get(key, setting_text(current[key])),
+                "error": errors.get(key),
+                "limit": assigner.limit(key),
+            }
+            for key, help in fields
+            if key in current
+        ]
+        if rows:
+            out.append({"title": title, "about": about, "fields": rows})
+    return out
+
+
+@functools.cache
+def timezones() -> list[tuple[str, list[str]]]:
+    """The IANA time zones, grouped by the part before the first `/`; names with none go last."""
+    groups: dict[str, list[str]] = {}
+    for name in sorted(zoneinfo.available_timezones()):
+        region = name.split("/", 1)[0] if "/" in name else "Other"
+        groups.setdefault(region, []).append(name)
+    other = groups.pop("Other", [])
+    return [*groups.items(), *([("Other", other)] if other else [])]
 
 
 def github_url(repo: str, number: int) -> str | None:

@@ -17,6 +17,7 @@ import re
 import secrets
 import sqlite3
 import unicodedata
+import zoneinfo
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qsl
@@ -64,6 +65,8 @@ MAX_ID = 10**18 - 1
 # Unicode categories that `plain` shows as escapes: controls, format (such as bidi controls),
 # private use, surrogates, and line and paragraph separators.
 HIDDEN = {"Cc", "Cf", "Co", "Cs", "Zl", "Zp"}
+# A setting value of the form: at most 9 digits before and after the point.
+NUMBER = re.compile(r"\d{1,9}(\.\d{1,9})?")
 
 ALL = "all"
 MAINTAINER = "maintainer"
@@ -328,49 +331,97 @@ def queues(page: Page) -> Response:
     return page.render("queues.html.jinja", reviewers=views.queues(page.db, page.cfg))
 
 
-def me(page: Page, error: str | None = None, status: int = 200) -> Response:
+def me(page: Page, form: dict | None = None, errors: dict | None = None) -> Response:
+    """The `/me` page. `form` and `errors` are the values and the field errors of a failed save."""
     data = assigner.reviewer(page.db, page.cfg, page.maintainer)
-    return page.render("me.html.jinja", status, me=data, error=error)
+    values = form or {
+        "queue_limit": str(data["queue_limit"]),
+        "timezone": data["timezone"],
+        "paused": "1" if data["paused"] else "0",
+    }
+    return page.render(
+        "me.html.jinja",
+        422 if errors else 200,
+        me=data,
+        values=values,
+        errors=errors or {},
+        saved="saved" in page.request.query_params,
+        limit=assigner.limit("queue_limit"),
+        timezones=views.timezones(),
+    )
 
 
 def me_post(page: Page) -> Response:
-    limit = page.form.get("queue_limit", "")
-    timezone = page.form.get("timezone", "")
-    paused = page.form.get("paused", "0")
-    if not re.fullmatch(r"\d{1,2}", limit):
-        return me(page, "queue_limit must be an integer from 0 to 50", 400)
-    if paused not in ("0", "1"):
-        return me(page, "paused must be 0 or 1", 400)
+    form = {
+        "queue_limit": page.form.get("queue_limit", ""),
+        "timezone": page.form.get("timezone", ""),
+        "paused": page.form.get("paused", "0"),
+    }
+    errors = {}
+    if not re.fullmatch(r"\d{1,2}", form["queue_limit"]) or int(form["queue_limit"]) > 50:
+        errors["queue_limit"] = "queue_limit must be an integer from 0 to 50"
+    if form["timezone"] not in zoneinfo.available_timezones():
+        errors["timezone"] = f"{form['timezone']} is not an IANA time zone"
+    if form["paused"] not in ("0", "1"):
+        errors["paused"] = "paused must be 0 or 1"
+    if errors:
+        return me(page, form, errors)
     try:
         assigner.set_reviewer(
             page.db,
             page.cfg,
             page.maintainer,
-            queue_limit=int(limit),
-            timezone=timezone,
-            paused=paused == "1",
+            queue_limit=int(form["queue_limit"]),
+            timezone=form["timezone"],
+            paused=form["paused"] == "1",
             actor=page.maintainer,
         )
     except ValueError as e:
-        return me(page, str(e), 400)
-    return RedirectResponse("/me", status_code=303)
+        return me(page, form, {"form": str(e)})
+    return RedirectResponse("/me?saved", status_code=303)
 
 
-def settings(page: Page, error: str | None = None, status: int = 200) -> Response:
-    data = assigner.settings(page.db)
-    return page.render("settings.html.jinja", status, settings=data, error=error)
+def settings(page: Page, form: dict | None = None, errors: dict | None = None) -> Response:
+    """The `/settings` page. `form` and `errors` are the values and the errors of a failed save."""
+    current = assigner.settings(page.db)
+    saved = page.request.query_params.get("saved")
+    if saved is not None:
+        saved = [key for key in saved.split(",") if key in current]
+    groups = views.settings_form(current, form or {}, errors or {})
+    return page.render(
+        "settings.html.jinja",
+        422 if errors else 200,
+        groups=groups,
+        errors=errors or {},
+        other_errors=[m for k, m in (errors or {}).items() if k not in current],
+        saved=saved,
+        settings=current,
+    )
 
 
 def settings_post(page: Page) -> Response:
-    key = page.form.get("key", "")
-    value = page.form.get("value", "")
-    if not re.fullmatch(r"\d{1,9}(\.\d{1,9})?", value):
-        return settings(page, "The value must be a number such as 3 or 0.5", 400)
-    try:
-        assigner.set_setting(page.db, key, value, page.maintainer)
-    except ValueError as e:
-        return settings(page, str(e), 400)
-    return RedirectResponse("/settings", status_code=303)
+    """Save each setting of the form, or none if one is not valid."""
+    form = {k: v for k, v in page.form.items() if k != "csrf"}
+    current = assigner.settings(page.db)
+    errors = {}
+    for key, value in form.items():
+        if key not in current:
+            errors[key] = f"unknown setting {key}"
+        elif not NUMBER.fullmatch(value):
+            errors[key] = "The value must be a number such as 3 or 0.5"
+        else:
+            try:
+                assigner.check_setting(key, value)
+            except ValueError as e:
+                errors[key] = str(e)
+    if not errors:
+        try:
+            changed = assigner.set_settings(page.db, form, page.maintainer)
+        except ValueError as e:
+            errors["form"] = str(e)
+    if errors:
+        return settings(page, form, errors)
+    return RedirectResponse(f"/settings?saved={','.join(changed)}", status_code=303)
 
 
 def audit(page: Page) -> Response:
