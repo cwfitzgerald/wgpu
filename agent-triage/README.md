@@ -52,7 +52,7 @@ database: maintainers change them in the web UI, and the audit log keeps each ch
 | Web UI, `/settings`                    | The settings: the weights of the formula, `queue_limit`, the draw hour, the expiry.    |
 | Web UI, `/me`                          | Your own queue limit, time zone and pause.                                             |
 
-## Why the tools are safe
+## Why it is safe
 
 The design assumes that a PR author steers the model. These hold even then:
 
@@ -64,18 +64,19 @@ The design assumes that a PR author steers the model. These hold even then:
 - No PR code runs. Git reads objects of bare mirrors, with no hooks, no config of the machine and
   no diff programs.
 - Token split: only the MCP server gets the read token (`GH_READ_TOKEN`), through a 0600 file. The
-  `claude` process gets no token, no built-in tools and no settings.
+  `claude` process gets no token, no built-in tools and no settings. Without `GH_READ_TOKEN`, the
+  MCP server gets the write token.
 - The one GitHub write is `add_labels`, only with `--apply`. It sends only labels of the config,
   never a virtual label, never a label that changes a CI guard or the merge
-  (`config.FORBIDDEN_LABELS`), and nothing when the model saw an injection.
-- The web process has no GitHub token and starts no model run. It refuses to start if a token is
-  in its environment.
+  (`config.FORBIDDEN_LABELS`), and only the path labels when the model saw an injection.
+- The web process has no GitHub token and starts no model run. It refuses to start if `GH_TOKEN`,
+  `GITHUB_TOKEN` or `GH_READ_TOKEN` is set.
 - Private fields stay private: the security flag, the reasons and all model text are on maintainer
   pages only. Public pages get fixed values.
 - A run budget caps the retry and head runs per hour and per day. First runs have no budget: each PR
   gets one.
 
-Each moat has a test. See the table in `DESIGN.md`, "Safety moats", and its known gaps.
+Each of these rules has a test. See the table in `DESIGN.md`, "Safety moats", and its known gaps.
 
 ## Run it
 
@@ -96,19 +97,18 @@ uv run triage-web --port 8000                     # the web UI on 127.0.0.1
 `poll`, `daemon` and `triage` take `--apply` to add labels on GitHub. `--apply` refuses the token
 of a reviewer: use a bot account. Deployment of the web UI is not set up.
 
-The first poll makes a run for each open PR, about 150, and takes hours. At most
-`max_concurrent_runs` (2) runs go at one time. The daemon does them in batches of 10, with the
-assigner steps between. It sleeps when no run is due, when the run budget stops the
-due runs, and after an error.
+The first poll makes a run for each open PR and takes hours. At most `max_concurrent_runs` (2) runs
+go at one time. The daemon does them in batches of 10, with the assigner steps between. It sleeps
+when no run is due, when the run budget stops the due runs, and after an error.
 
-| Variable                                           | Process  | Content                                                        |
-| -------------------------------------------------- | -------- | -------------------------------------------------------------- |
-| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of `add_labels`.                    |
-| `GH_READ_TOKEN`                                    | overseer | The token of the tools. Give one with public read access only. |
-| `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the GitHub OAuth App.                            |
-| `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, 32 characters or more.          |
-| `TRIAGE_BASE_URL`                                  | web      | Replaces `web.base_url` of the config.                         |
-| `TRIAGE_OAUTH_CLIENT_ID`                           | web      | Replaces `web.github_client_id` of the config.                 |
+| Variable                                           | Process  | Content                                                                                          |
+| -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
+| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of `add_labels`.                                                      |
+| `GH_READ_TOKEN`                                    | overseer | The token of the tools, with public read access only. Without it, the tools get the write token. |
+| `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the GitHub OAuth App.                                                              |
+| `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, 32 characters or more.                                            |
+| `TRIAGE_BASE_URL`                                  | web      | Replaces `web.base_url` of the config.                                                           |
+| `TRIAGE_OAUTH_CLIENT_ID`                           | web      | Replaces `web.github_client_id` of the config.                                                   |
 
 ### Local web UI
 
@@ -120,17 +120,15 @@ Do not use `--dev-login` on a machine with other users or behind a reverse proxy
 reaches the port is a maintainer.
 
 Then open `http://127.0.0.1:8000/`. The login must be in `[[reviewer]]`. Dev login skips the OAuth
-App and the secrets, and logs in each request as that login. It answers only requests from
-loopback with a `Host` of `127.0.0.1`, `localhost` or `[::1]` and no proxy header. The pages show the PRs of
-`var/triage.sqlite`, so run `poll` first. The web process refuses to start if `GH_TOKEN`,
-`GITHUB_TOKEN` or `GH_READ_TOKEN` is set.
+App and the secrets, and logs in each request as that login. It answers only requests from loopback
+with a `Host` of `127.0.0.1`, `localhost` or `[::1]` and no proxy header. The pages show the PRs of
+`var/triage.sqlite`, so run `poll` first.
 
 To test the real login:
 
 1. Create a GitHub OAuth App (Settings, Developer settings, OAuth Apps) with the callback URL
    `http://127.0.0.1:8000/auth/callback`.
-2. Set the variables, then start the web UI. The web process refuses to start if `GH_TOKEN`,
-   `GITHUB_TOKEN` or `GH_READ_TOKEN` is set.
+2. Set the variables, then start the web UI.
 
    ```sh
    export TRIAGE_BASE_URL=http://127.0.0.1:8000
@@ -141,7 +139,7 @@ To test the real login:
    ```
 
 3. Open `http://127.0.0.1:8000/`, the host of `TRIAGE_BASE_URL`: a session cookie of `localhost`
-   does not go to `127.0.0.1`. The pages show the PRs of `var/triage.sqlite`, so run `poll` first.
+   does not go to `127.0.0.1`.
 
 The session cookie of the real login is `Secure`. Chrome and Firefox keep it on `127.0.0.1` and
 `localhost` over http; Safari does not, so the login fails there. The dev login cookie is not

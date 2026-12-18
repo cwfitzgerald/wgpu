@@ -1,7 +1,7 @@
 # agent-triage
 
-`DESIGN.md` is the contract between the code (`packages/*/src`), the prompt (`config/prompt.md`),
-the guidance (`config/guidance/`) and the config (`config/triage.toml`). Keep them in step with it.
+`DESIGN.md` is the contract between the code (`packages/*/src`), the prompt and guidance
+(`config/`) and the config (`config/triage.toml`). Keep them in step with it.
 `README.md` is the short tour; keep it true too.
 
 Two words name the two kinds of values: **config** is `config/triage.toml` in the repository (a PR
