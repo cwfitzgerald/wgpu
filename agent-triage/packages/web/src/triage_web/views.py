@@ -512,7 +512,7 @@ def system(db, cfg: Config, now: datetime) -> dict:
 
 
 def audit_columns(rows: list[dict]) -> list[str]:
-    """The columns of `old`, `new` and `reason` that are not empty in each of the audit `rows`."""
+    """The columns of `old`, `new` and `reason` that are not empty in at least one audit row."""
     return [key for key in ("old", "new", "reason") if any(r[key] for r in rows)]
 
 
