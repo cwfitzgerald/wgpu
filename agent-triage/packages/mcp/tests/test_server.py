@@ -214,7 +214,7 @@ def test_github_tools(server):
             }
         ],
     }
-    assert client.calls[-1][1] == {"q": "crash repo:o/r repo:o/s is:pr", "n": 10}
+    assert client.calls[-1][1] == {"q": "crash repo:o/r repo:o/s is:pr", "n": 10, "snippets": True}
     with pytest.raises(ToolError):
         call("get_issue_or_pr", repo="evil/x", number=1)
     issue = node("o/s", 5) | {
@@ -261,6 +261,16 @@ def test_search_snippets_are_capped(server):
     sizes = [len(r["snippet"]) for r in out["results"]]
     assert len(sizes) == 10 and max(sizes) == tools.LINE_CHARS
     assert sum(sizes) == tools.SNIPPETS_CHARS and sizes[-1] == 0
+
+    # GitHub fails on the text matches of some queries: the search runs again without them.
+    def fail(query, **variables):
+        raise github.GraphQLError("Something went wrong")
+
+    edges[0].pop("textMatches")
+    client.answers += [fail, {"search": {"issueCount": 1, "edges": edges[:1]}}]
+    out = json.loads(call("search_github", query="w"))
+    assert [r["snippet"] for r in out["results"]] == [""]
+    assert [v["snippets"] for _, v in client.calls[-2:]] == [True, False]
 
 
 def test_github_tools_leave_out_the_pr_under_triage(server):

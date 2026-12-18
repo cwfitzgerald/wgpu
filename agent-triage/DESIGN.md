@@ -469,6 +469,9 @@ An error, such as a missing file or the tool call limit, goes to the model as th
 error. Each call is a line of the trace: the tool, the arguments, the size of the result, the
 issues and PRs that it returned, and an error.
 
+GitHub fails on the text matches of some searches. `search_github` then runs the search again
+without them, and each snippet is empty. A rate limit error does not start a second search.
+
 ### Doc store
 
 `triage-overseer docs` builds `var/docs.sqlite`:
