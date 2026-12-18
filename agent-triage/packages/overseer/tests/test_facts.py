@@ -117,6 +117,13 @@ def test_the_labels_of_a_reviewer_token_are_human(cfg):
     assert label == {"name": "bug", "by": "Eve", "human": True}
 
 
+def test_a_lone_surrogate_in_a_json_column_is_a_question_mark(cfg):
+    files = connection([{"path": "b\ud800", "additions": 0, "deletions": 0}])
+    node = facts_node(labels=connection([{"name": "a\ud800"}]), files=files)
+    row = facts.row(cfg, make_repo(), node, VIEWER, NOW)
+    assert json.loads(row["labels"])[0]["name"] == "a?" and json.loads(row["files"]) == ["b?"]
+
+
 def number(node_id):
     return int(node_id.removeprefix("PR_"))
 

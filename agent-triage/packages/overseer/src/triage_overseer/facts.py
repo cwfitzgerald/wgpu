@@ -1,6 +1,5 @@
 """The PR facts: the `pr` table that the priority and the pool read. See DESIGN.md, "PR facts"."""
 
-import json
 import logging
 import sqlite3
 from datetime import datetime
@@ -120,11 +119,11 @@ def row(cfg: Config, repo: Repo, node: dict, viewer: str, now: datetime) -> dict
         "ready_at": ready[-1]["createdAt"] if ready else node["createdAt"],
         "head_sha": node["headRefOid"],
         "base_ref": node["baseRefName"],
-        "labels": json.dumps(labels),
-        "assignees": json.dumps(assignees),
-        "reviews": json.dumps(reviews),
-        "requests": json.dumps(requests),
-        "files": json.dumps([f["path"] for f in files]),
+        "labels": store.json_text(labels),
+        "assignees": store.json_text(assignees),
+        "reviews": store.json_text(reviews),
+        "requests": store.json_text(requests),
+        "files": store.json_text([f["path"] for f in files]),
         "updated_at": node["updatedAt"],
         "seen_at": store.ts(now),
     }
