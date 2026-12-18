@@ -242,9 +242,11 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
     @app.tool()
     def read_file(tree: str, path: str, start_line: int = 1, end_line: int | None = None) -> str:
-        """Read lines of a file of a tree. The facts of the user message list the trees.
+        """Read lines of a file of a tree, such as the code around a hunk of the diff.
 
-        At most 400 lines per call. Lines are numbered. A file over 4 MiB is an error.
+        `tree` is a name of `trees` in the facts, such as `head` or `base`. `path` is relative to
+        the root of the tree. At most 400 lines per call, from `start_line`. Lines are numbered. A
+        file over 4 MiB is an error.
         """
 
         def body():
@@ -261,7 +263,10 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
     @app.tool()
     def list_dir(tree: str, path: str = "") -> str:
-        """List a directory of a tree. A directory entry ends with `/`."""
+        """List a directory of a tree. An empty `path` is the root.
+
+        A directory entry ends with `/`.
+        """
 
         def body():
             t = tree_of(tree)
@@ -277,7 +282,8 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
     def grep(tree: str, pattern: str, path: str = "") -> str:
         """Search the text files of a tree for an extended regular expression, as `git grep -E`.
 
-        `path` limits the search to a file or directory. At most 100 lines `path:line:text`.
+        Use it to find the definition and the callers of a function or type. `path` limits the
+        search to a file or directory. At most 100 lines `path:line:text`.
         """
 
         def body():
@@ -292,7 +298,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
     def git_log(tree: str, path: str = "", count: int = 20) -> str:
         """List the commits of a tree that change `path`, newest first. At most 50.
 
-        Each line is `sha date author: subject`.
+        An empty `path` is the whole tree. Each line is `sha date author: subject`.
         """
 
         def body():
@@ -351,7 +357,10 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
     @app.tool()
     def show_commit(sha: str) -> str:
-        """Show the message and the changed files of a commit of the repository of the PR."""
+        """Show the message and the changed files of a commit of the repository of the PR.
+
+        `sha` is 7 to 64 hex digits, such as a sha of `git_log` or `pr_commits`.
+        """
 
         def body():
             text = git.commit(pr, sha.lower())
@@ -365,8 +374,8 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
     def diff_file(path: str, start_line: int = 1) -> str:
         """Show the diff of the PR for one file, with 10 lines of context.
 
-        Use it for a file that the input omits. At most 400 lines per call, from `start_line` of
-        the diff.
+        Use it for a file of `diff.omitted`. At most 400 lines per call; for more, call again with
+        `start_line`, a line of the diff.
         """
 
         def body():
@@ -392,7 +401,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
     def ci_log(check: str) -> str:
         """Read the end of the log of a GitHub Actions check of the PR head. At most 300 lines.
 
-        `check` is a name from `pr.ci`.
+        `check` is a name of `pr.ci.failed`. The log ends near the last error.
         """
 
         def body():
@@ -407,7 +416,9 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
     def search_github(query: str, kind: Literal["issue", "pr", "any"] = "any") -> str:
         """Search the issues and PRs of the readable repositories with GitHub search syntax.
 
-        Repository qualifiers are replaced. At most 10 results, the best match first.
+        Use words of the change, such as `create_render_pipeline_async`. `kind` limits the
+        results to issues or PRs. Repository qualifiers are replaced. At most 10 results, the best
+        match first, with no body: read one with `get_issue_or_pr`.
         """
 
         def body():
@@ -433,7 +444,10 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
     @app.tool()
     def get_issue_or_pr(repo: str, number: int) -> str:
-        """Read one issue or PR: its body, labels, last comments and, for a PR, its files."""
+        """Read one issue or PR: its body, labels, last comments and, for a PR, its files.
+
+        `repo` is `owner/name` of a readable repository.
+        """
 
         def body():
             if repo not in context.readable:
