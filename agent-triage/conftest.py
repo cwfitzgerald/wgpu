@@ -118,11 +118,7 @@ def add_pr(db, number=1, **over) -> None:
         "updated_at": "u",
         "seen_at": "s",
     } | over
-    with store.write(db):
-        db.execute(
-            f"INSERT INTO pr ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
-            list(row.values()),
-        )
+    store.insert(db, "pr", row)
 
 
 def add_run(db, number=1, status="ok", head=HEAD, started=NOW, **over) -> int:
@@ -138,12 +134,7 @@ def add_run(db, number=1, status="ok", head=HEAD, started=NOW, **over) -> int:
         "effort": "e",
         "labels": json.dumps({"new": [], "applied": False}),
     } | over
-    with store.write(db):
-        cursor = db.execute(
-            f"INSERT INTO run ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
-            list(row.values()),
-        )
-    return cursor.lastrowid
+    return store.insert(db, "run", row)
 
 
 # The tables that `config/triage.toml` needs.

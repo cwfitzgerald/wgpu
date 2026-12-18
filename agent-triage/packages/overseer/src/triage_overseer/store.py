@@ -123,6 +123,13 @@ def write(db: sqlite3.Connection):
     db.execute("COMMIT")
 
 
+def insert(db: sqlite3.Connection, table: str, row: dict) -> int:
+    """Insert `row`, a dict of column values, in one `write` transaction. Return its row id."""
+    sql = f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})"
+    with write(db):
+        return db.execute(sql, list(row.values())).lastrowid
+
+
 def ts(dt: datetime) -> str:
     """Return `dt` as UTC text, `YYYY-MM-DDTHH:MM:SSZ`."""
     return dt.astimezone(UTC).strftime(TIME_FORMAT)
