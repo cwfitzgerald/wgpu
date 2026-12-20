@@ -192,6 +192,22 @@ def duration(value) -> str:
     return f"{minutes // 60} h {minutes % 60} min"
 
 
+def days(value) -> str:
+    """Days as `5 h` under 2 days, else as `3 days`; nothing for None."""
+    if value is None:
+        return ""
+    if value < 2:
+        return f"{round(value * 24)} h"
+    return f"{round(value)} days"
+
+
+def age(value) -> str:
+    """The `days` from a time of the form of `store.ts` to now, at least 0; nothing for None."""
+    if value is None:
+        return ""
+    return days(max(0, (store.now() - store.parse(value)).total_seconds() / 86400))
+
+
 def number(value) -> str:
     return f"{value:.4g}" if isinstance(value, int | float) else ""
 
@@ -236,6 +252,10 @@ def templates() -> jinja2.Environment:
     env.globals["public_tiles"] = views.public_tiles
     env.globals["audit_columns"] = views.audit_columns
     env.filters["duration"] = duration
+    env.filters["days"] = days
+    env.filters["age"] = age
+    env.globals["label_key"] = config.label_key
+    env.globals["plural"] = views.plural
     return env
 
 
@@ -337,7 +357,8 @@ def index(page: Page) -> Response:
     settings = assigner.settings(page.db)
     prs = views.index(page.db, page.cfg, settings, store.now())
     colors = views.label_colors(page.db)
-    return page.render("index.html.jinja", prs=prs, settings=settings, colors=colors)
+    held = views.holders(page.db) if page.maintainer else {}
+    return page.render("index.html.jinja", prs=prs, settings=settings, colors=colors, held=held)
 
 
 def pr(page: Page) -> Response:

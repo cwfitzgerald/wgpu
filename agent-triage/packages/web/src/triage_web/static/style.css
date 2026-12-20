@@ -144,13 +144,11 @@ pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: auto;
-  max-height: 36rem;
   line-height: 1.45;
 }
 
 pre.inline {
   padding: 0.25rem 0.4rem;
-  max-height: 12rem;
 }
 
 .muted {
@@ -175,7 +173,7 @@ pre.inline {
 }
 
 .bar {
-  max-width: 1200px;
+  max-width: 1600px;
   margin: 0 auto;
   padding: 0.5rem 1rem;
   display: flex;
@@ -232,14 +230,62 @@ nav a:hover {
   text-decoration: none;
 }
 
-nav a[aria-current="page"] {
+nav a[aria-current="page"],
+nav summary.current {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
 }
 
+/* "More" of the nav: a list that opens over the page. */
+details.menu {
+  position: relative;
+}
+
+details.menu > summary {
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+details.menu > summary:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+details.menu .pop {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  min-width: 11rem;
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+
+details.menu .pop a {
+  text-align: left;
+}
+
+details.menu .pop a::after {
+  content: none;
+}
+
+.user a {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
 .wrap {
-  max-width: 1200px;
+  max-width: 1600px;
   margin: 0 auto;
   padding: 1.5rem 1rem 3rem;
 }
@@ -248,6 +294,19 @@ nav a[aria-current="page"] {
   color: var(--muted);
   max-width: 75ch;
   margin-bottom: 1.25rem;
+}
+
+/* The line of facts under the `<h1>` of a PR, a run or a draw. */
+.meta {
+  color: var(--muted);
+  margin: 0.25rem 0 1rem;
+}
+
+ul.plain {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
 }
 
 /* Phone: the brand and the login on one line, then the nav on its own lines. */
@@ -266,7 +325,8 @@ nav a[aria-current="page"] {
     padding: 0.25rem 0 0.5rem;
   }
 
-  nav a {
+  nav a,
+  details.menu > summary {
     padding: 0.25rem 0.45rem;
   }
 
@@ -491,7 +551,7 @@ tbody tr:hover td {
 }
 
 td.title {
-  min-width: 16rem;
+  min-width: 20rem;
 }
 
 .pr-ref {
@@ -531,7 +591,7 @@ td.title {
   table.cards td {
     position: relative;
     border: 0;
-    padding: 0.2rem 0 0.2rem 7.5rem;
+    padding: 0.2rem 0 0.2rem 6.5rem;
     text-align: left;
     min-width: 0;
     white-space: normal;
@@ -543,7 +603,7 @@ td.title {
     position: absolute;
     left: 0;
     top: 0.3rem;
-    width: 7rem;
+    width: 6rem;
     color: var(--muted);
     font-size: 0.8rem;
   }
@@ -685,6 +745,24 @@ input[type="checkbox"] {
   font-size: 0.85rem;
 }
 
+/* The "Change" block of an assignment: it opens in place, so a table that scrolls does not clip
+   it. */
+details.change > summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+details.change .move {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+dl.kv.state {
+  margin-bottom: 0.75rem;
+}
+
 button.confirm {
   border-color: var(--bad);
   color: var(--bad);
@@ -769,7 +847,7 @@ form.settings fieldset > .muted {
 
 .field .wide {
   grid-column: 2 / 4;
-  max-width: 25rem;
+  max-width: 40rem;
 }
 
 .field select {
@@ -875,7 +953,7 @@ form.settings fieldset > .muted {
 
 .filter input {
   width: 100%;
-  max-width: 20rem;
+  max-width: 32rem;
 }
 
 @media (max-width: 720px) {
@@ -1113,7 +1191,6 @@ form.settings fieldset > .muted {
 .tile {
   flex: 1 1 9rem;
   min-width: 8.5rem;
-  max-width: 14rem;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
@@ -1254,7 +1331,6 @@ svg.factors {
   }
 
   .tile {
-    max-width: none;
     flex-basis: 40%;
   }
 
@@ -1285,11 +1361,16 @@ p.chips {
   overflow: hidden;
   font-size: 0.8rem;
   line-height: 1.6;
-  white-space: nowrap;
   max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+td.tags {
+  min-width: 14rem;
 }
 
 .chip .o {
+  white-space: nowrap;
   background: var(--surface-2);
   color: var(--muted);
   padding: 0 0.45rem;
@@ -1304,12 +1385,7 @@ p.chips {
   background: var(--label, var(--surface));
   color: var(--label-text, var(--text));
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-table.labels td.head {
-  white-space: nowrap;
+  min-width: 0;
 }
 
 code.json {
@@ -1372,27 +1448,20 @@ pre.code {
   overflow-wrap: anywhere;
 }
 
+/* The verdicts of an output: one row each, with the name, the value and the reason. */
 .verdicts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 0.5rem;
   margin: 0.75rem 0;
+  border-top: 1px solid var(--border);
 }
 
 .verdict {
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--border-strong);
-  border-radius: 6px;
-  padding: 0.45rem 0.65rem;
+  display: grid;
+  grid-template-columns: 7rem 10rem minmax(0, 1fr);
+  gap: 0.2rem 1rem;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid transparent;
   overflow-wrap: anywhere;
-}
-
-.verdict.info {
-  border-left-color: var(--accent);
-}
-
-.verdict.ok {
-  border-left-color: var(--ok);
 }
 
 .verdict.warn {
@@ -1406,12 +1475,21 @@ pre.code {
 }
 
 .verdict .name {
+  color: var(--muted);
+}
+
+.verdict .value {
   font-weight: 600;
 }
 
-.verdict .head .muted,
-.verdict .reason {
-  font-size: 0.88rem;
+@media (max-width: 720px) {
+  .verdict {
+    grid-template-columns: 7rem minmax(0, 1fr);
+  }
+
+  .verdict .reason {
+    grid-column: 1 / -1;
+  }
 }
 
 ul.findings {
@@ -1464,9 +1542,7 @@ details.toc li {
 
 details.toc li a {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 details.toc li.k-thread-comment {
@@ -1497,7 +1573,7 @@ details.section > summary {
 
 .find input {
   flex: 1 1 12rem;
-  max-width: 22rem;
+  max-width: 32rem;
 }
 
 ::highlight(find) {
@@ -1566,8 +1642,6 @@ details.section > summary {
 .say {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 36rem;
-  overflow: auto;
 }
 
 .turn.thinking .say {

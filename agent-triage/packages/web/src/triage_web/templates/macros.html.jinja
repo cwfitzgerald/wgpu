@@ -8,8 +8,9 @@
 <a class="nowrap" href="/run/{{ id }}">run {{ id }}</a>
 {%- endmacro %}
 
-{% macro draw_link(id) -%}
-<a class="nowrap" href="/draws/{{ id }}">draw {{ id }}</a>
+{# The kind of an assignment, with a link to its draw if it has one. #}
+{% macro kind_link(name, draw_id) -%}
+{% if name != "draw" or not draw_id %}{{ name }}{% endif %}{% if draw_id %}{{ ", " if name != "draw" }}<a href="/draws/{{ draw_id }}">draw {{ draw_id }}</a>{% endif %}
 {%- endmacro %}
 
 {# A cost in USD, or nothing. #}
@@ -17,8 +18,8 @@
 {% if value is not none %}{{ value | num }} USD{% endif %}
 {%- endmacro %}
 
-{# The colour of the badge of each run status and assignment state. #}
-{% set BADGE = {"ok": "ok", "failed": "bad", "running": "info", "active": "info", "reviewed": "ok"} %}
+{# The colour of the badge of each run status. #}
+{% set BADGE = {"ok": "ok", "failed": "bad", "running": "info"} %}
 
 {% macro status_badge(value) -%}
 <span class="badge{% if value in BADGE %} {{ BADGE[value] }}{% endif %}">{{ value }}</span>
@@ -29,9 +30,14 @@
 {% for c in columns %}<th role="columnheader">{{ c | capitalize }}</th>{% endfor %}
 {%- endmacro %}
 
-{# The cells of the audit `columns` of a row. #}
+{# The cells of the audit `columns` of a row. A value of more than 3 fields starts closed. #}
 {% macro audit_cells(a, columns) -%}
-{% for c in columns %}<td role="cell" data-label="{{ c | capitalize }}"{% if c != "reason" %} class="change"{% endif %}>{% if a[c] %}<span class="fields">{{ a[c] if c == "reason" else a[c] | fields }}</span>{% endif %}</td>{% endfor %}
+{% for c in columns %}<td role="cell" data-label="{{ c | capitalize }}"{% if c != "reason" %} class="change"{% endif %}>{% if a[c] %}{% set text = a[c] if c == "reason" else a[c] | fields %}{% set lines = text.count("\n") + 1 %}{% if lines > 3 and c != "reason" %}<details class="more"><summary>{{ lines }} fields</summary><span class="fields">{{ text }}</span></details>{% else %}<span class="fields">{{ text }}</span>{% endif %}{% endif %}</td>{% endfor %}
+{%- endmacro %}
+
+{# An error: its first line, and the rest in a closed block. #}
+{% macro error_text(text) -%}
+{% if text %}{% set first = text.split("\n")[0] %}{% if first == text %}{{ text }}{% else %}<details class="more"><summary>{{ first }}</summary><pre>{{ text }}</pre></details>{% endif %}{% endif %}
 {%- endmacro %}
 
 {% macro empty() -%}
@@ -88,6 +94,10 @@
 <div class="value">{{ value | num }}</div>
 </div>
 </div>
+{% endmacro %}
+
+{# The colors of the factor bars. #}
+{% macro factor_legend() %}
 <p class="legend"><span><span class="swatch down"></span> pulls the weight down (below 1)</span><span><span class="swatch up"></span> pushes it up (above 1)</span><span><span class="swatch none"></span> 1, no effect</span><span>The mark on each bar is 1.</span></p>
 {% endmacro %}
 
@@ -110,17 +120,21 @@
 <a class="slot k-{{ a.kind }}{{ " over" if over }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ name }}" aria-label="{{ name }}"><span class="k">{{ KIND[a.kind][0] }}</span><span class="n">{{ a.number }}</span></a>
 {%- endmacro %}
 
-{# The buttons that give back or move an active assignment. `logins` are the reviewers. #}
+{# The buttons that give back or move an active assignment, in a closed block. `logins`
+are the reviewers. #}
 {% macro assignment_actions(a, logins) -%}
 {% if a.state == "active" and a.source == "human" -%}
 <span class="muted">GitHub assignee; change it on GitHub</span>
 {%- elif a.state == "active" -%}
+<details class="change">
+<summary>Give back or move</summary>
 <div class="act">
 <button type="button" class="btn small" data-act="/assignment/{{ a.id }}/give-back" data-confirm="Confirm give back">Give back</button>
-<select aria-label="Move assignment {{ a.id }} to">{% for login in logins if login.lower() != a.reviewer.lower() %}<option>{{ login }}</option>{% endfor %}</select>
-<button type="button" class="btn small" data-act="/assignment/{{ a.id }}/move">Move</button>
+<span class="move"><select aria-label="Move assignment {{ a.id }} to">{% for login in logins if login.lower() != a.reviewer.lower() %}<option>{{ login }}</option>{% endfor %}</select>
+<button type="button" class="btn small" data-act="/assignment/{{ a.id }}/move">Move</button></span>
 <span class="act-error" role="alert"></span>
 </div>
+</details>
 {%- endif %}
 {%- endmacro %}
 
@@ -165,12 +179,11 @@ Next: {% if r.next_draw is none %}none, paused{% elif r.next_draw.due %}due now,
 
 {# The fixed text of each label origin. #}
 {% set ORIGIN = {"path": "path", "model": "model", "both": "path + model", "human": "human", "bot": "not human"} %}
-{% set MARKS = ("new", "virtual", "skipped") %}
 
 {# A label in its color on GitHub, with its origin if `origin` is set. `colors` maps a label to
 its color; app.js shows it. #}
 {% macro chip(label, colors, origin=None) -%}
-{%- set color = colors.get(label) -%}
+{%- set color = colors.get(label_key(label)) -%}
 <span class="chip"{% if color %} data-color="{{ color }}"{% endif %}>{% if origin %}<span class="o">{{ ORIGIN[origin] }}</span>{% endif %}<span class="l">{{ label }}</span></span>
 {%- endmacro %}
 
@@ -185,8 +198,9 @@ the related items. A finding links to its file in the input of the page, if `anc
 <div class="verdicts">
 {% for v in s.verdicts %}
 <div class="verdict{% if v.tone %} {{ v.tone }}{% endif %}">
-<div class="head"><span class="name">{{ v.name }}</span> <span class="badge{% if v.tone %} {{ v.tone }}{% endif %}">{{ v.value }}</span>{% if v.confidence %} <span class="muted">{{ v.confidence }} confidence</span>{% endif %}</div>
-{% if v.reason %}<div class="reason">{{ v.reason }}</div>{% endif %}
+<span class="name">{{ v.name }}</span>
+<span class="value">{% if v.tone and v.tone != "info" %}<span class="badge {{ v.tone }}">{{ v.value }}</span>{% else %}{{ v.value }}{% endif %}{% if v.confidence %} <span class="muted">{{ v.confidence }} confidence</span>{% endif %}</span>
+<span class="reason">{{ v.reason or "" }}</span>
 </div>
 {% endfor %}
 </div>
@@ -204,7 +218,7 @@ the related items. A finding links to its file in the input of the page, if `anc
 <h3>Related</h3>
 <ul class="findings">
 {% for r in s.related %}
-<li><span class="badge">{{ r.relation }}</span> {% if r.href %}<a class="pr-ref" href="{{ r.href }}">{{ r.repo }}#{{ r.number }}</a>{% else %}<span class="pr-ref">{{ r.repo }}#{{ r.number }}</span>{% endif %} {{ r.reason }}</li>
+<li><span class="muted">{{ r.relation }}</span> {% if r.href %}<a class="pr-ref" href="{{ r.href }}">{{ r.repo }}#{{ r.number }}</a>{% else %}<span class="pr-ref">{{ r.repo }}#{{ r.number }}</span>{% endif %} {{ r.reason }}</li>
 {% endfor %}
 </ul>
 {% endif %}
@@ -223,15 +237,20 @@ reason. #}
 <tr role="row">
 <td role="cell" class="head">{{ chip(x.label, colors) }}</td>
 <td role="cell" data-label="Origin">{{ ORIGIN[x.origin] }}</td>
-<td role="cell" data-label="Status">{% for m in MARKS if x[m] %}<span class="badge{{ ' info' if m == 'new' }}">{{ m }}</span> {% endfor %}{% if x.human is not none %}<span class="badge">on GitHub</span> <span class="muted">{{ "human" if x.human else "not human" }}</span>{% endif %}</td>
+<td role="cell" data-label="Status">{{ x.status | join(", ") }}</td>
 <td role="cell" data-label="Reason">{{ x.reason or "" }}</td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
-<details class="block">
-<summary>What the marks mean</summary>
+{% else %}
+<p class="muted">No label.</p>
+{% endif %}
+{% endmacro %}
+
+{# The words of the label table. #}
+{% macro label_words() %}
 <dl class="kv">
 <dt>path</dt><dd>A changed file matches a path label of the config.</dd>
 <dt>model</dt><dd>The model chose it, or its type or impact field selects it.</dd>
@@ -241,8 +260,4 @@ reason. #}
 <dt>skipped</dt><dd>The PR has a label of the same field.</dd>
 <dt>on GitHub</dt><dd>The PR has it now.</dd>
 </dl>
-</details>
-{% else %}
-<p class="muted">No label.</p>
-{% endif %}
 {% endmacro %}

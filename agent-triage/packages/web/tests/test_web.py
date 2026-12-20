@@ -403,14 +403,20 @@ def test_label_origins_on_the_maintainer_page(client, github, db):
     assert cells == [
         "area: core|path|new",
         f"crash|model|new|{MARK}tag",
-        "type: bug|model|skipped|on GitHub|human",
-        "ci|not human|on GitHub|not human",
+        "type: bug|model|skipped, on GitHub (human)",
+        "ci|not human|on GitHub",
     ]
 
 
 def test_label_table_without_a_run():
     got = views.run_labels(None, [{"name": "bug", "by": "x", "human": True}])
-    row = {"label": "bug", "origin": "human", "reason": None, "human": True}
+    row = {
+        "label": "bug",
+        "origin": "human",
+        "reason": None,
+        "human": True,
+        "status": ["on GitHub"],
+    }
     assert got == {
         "run_id": None,
         "labels": [row | dict.fromkeys(views.MARKS, False)],
@@ -422,8 +428,9 @@ def test_label_chips_have_the_color_of_github(client, github, db):
     add_pr(db, 1)
     labels = {"by_path": ["area: core"], "by_model": ["crash"], "new": []}
     run_id = add_run(db, 1, labels=labels)
+    # Names compare with case and runs of spaces ignored.
     db.execute(
-        "INSERT INTO label VALUES (?, 'area: core', 'd4c5f9'), ('o/s', 'crash', '000000')", (REPO,)
+        "INSERT INTO label VALUES (?, 'Area:  Core', 'd4c5f9'), ('o/s', 'crash', '000000')", (REPO,)
     )
     core = '<span class="chip" data-color="d4c5f9"><span class="o">path</span>'
     # A label of another repository gives no color.
@@ -812,8 +819,8 @@ def test_draw_buttons_draw_for_the_session_login(client, github, db, monkeypatch
     for p in drawn:
         assert f'class="slot k-draw" href="/pr/{p["repo"]}/{p["number"]}"' in queue
     # Each assignment shows the summary and the type of the run.
-    row = '<p class="said">summary</p></td>\n<td role="cell" data-label="Type">bug</td>'
-    assert queue.count(row) == 3
+    assert queue.count('<p class="said">summary</p>') == 3
+    assert queue.count('<td role="cell" data-label="Type">bug</td>') == 3
     log_in(client, github, "dan")
     post(client, "/queue/one-more")
     assert picks(3)[0]["co_reviewer"] == "Bob"
@@ -873,7 +880,7 @@ def test_maintainer_pages(client, github, db):
     add_run(db, 4)
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
-    for text in ["Run state", "active assignment of Bob", "All inputs", f"{MARK}audit"]:
+    for text in ["Due run", "active assignment of Bob", "All inputs", f"{MARK}audit"]:
         assert text in page, text
     page = client.get("/run/2").text
     for field in [
@@ -1178,6 +1185,24 @@ def test_usage():
     assert views.usage([])["cached"] is None
 
 
+def test_days_and_age(now):
+    got = [web.days(v) for v in (None, 0.5, 1.99, 2, 10.4)]
+    assert got == ["", "12 h", "48 h", "2 days", "10 days"]
+    assert web.age("2026-12-16T12:00:00Z") == "24 h" and web.age(None) == ""
+    # A time after now, such as from clock skew, gives 0.
+    assert web.age("2026-12-18T12:00:00Z") == "0 h"
+
+
+def test_index_shows_reviewers_to_maintainers(client, github, db):
+    add_pr(db, 1)
+    add_run(db, 1)
+    add_assignment(db, 1, "Bob", state="reviewed")
+    assert "Bob" not in client.get("/").text
+    log_in(client, github)
+    cell = re.search(r'data-label="Reviewer">(.*?)</td>', client.get("/").text)[1]
+    assert cell == 'Bob <span class="muted">(reviewed)</span>'
+
+
 def test_duration():
     got = [web.duration(v) for v in (None, 1.23, 59.96, 61, 3599.6)]
     assert got == ["", "1.2 s", "1 min 0 s", "1 min 1 s", "1 h 0 min"]
@@ -1329,16 +1354,7 @@ def test_maintainer_pr_page(client, github, db):
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
     heads = re.findall(r"<h2>([^<]+)</h2>", page)
-    assert heads == [
-        "What the model said",
-        "Priority",
-        "Assignments",
-        "Labels",
-        "Run state",
-        "Runs",
-        "Facts",
-        "Audit",
-    ]
+    assert heads == ["Assignment", "Model output", "Priority", "Labels", "Runs"]
     assert f'<p class="summary">{MARK}summary</p>' in page and "the newest ok run" in page
     assert f"{MARK}finding" in page and f"{MARK}error" in page
     assert 'href="/run/1"' in page and 'href="/run/2"' in page

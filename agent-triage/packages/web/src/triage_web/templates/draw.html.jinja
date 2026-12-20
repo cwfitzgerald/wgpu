@@ -2,13 +2,11 @@
 {% from "macros.html.jinja" import pr_link, run_link, inputs_line, empty %}
 {% block title %}Draw {{ draw.id }}{% endblock %}
 {% block main %}
-<h1>Draw {{ draw.id }} <span class="badge">{{ draw.kind }}</span></h1>
+<h1>Draw {{ draw.id }}</h1>
+<p class="meta">{{ draw.kind }} draw for {{ draw.reviewer }} by {{ draw.actor }} · {{ draw.at | when }}</p>
 <p>{% if draw.replays %}<span class="badge ok">Replay gives the stored picks and skips</span>{% else %}<span class="badge bad">Replay does NOT give the stored picks and skips</span>{% endif %}</p>
 <div class="card">
 <dl class="kv">
-<dt>Reviewer</dt><dd>{{ draw.reviewer }}</dd>
-<dt>Actor</dt><dd>{{ draw.actor }}</dd>
-<dt>At</dt><dd>{{ draw.at | when }}</dd>
 {% if draw.local_date %}<dt>Local date</dt><dd>{{ draw.local_date }}</dd>{% endif %}
 <dt>Seed</dt><dd><code>{{ draw.seed }}</code></dd>
 <dt>Wanted</dt><dd>{{ draw.wanted }}</dd>

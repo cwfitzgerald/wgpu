@@ -19,12 +19,14 @@
 <div class="bar">
 <a class="brand" href="/">wgpu triage</a>
 <div class="user">
-{% if login %}
-<span class="login">{{ login }}{% if not maintainer %} <span class="muted">(not a maintainer)</span>{% endif %}</span>
-{% if not dev_login %}
-<button class="btn small" type="button" data-logout>Log out</button>
+{% if maintainer %}
+<a href="/me"{% if path == "/me" %} aria-current="page"{% endif %}>{{ login }}</a>
+{% elif login %}
+<span>{{ login }} <span class="muted">(not a maintainer)</span></span>
 {% endif %}
-{% else %}
+{% if login and not dev_login %}
+<button class="btn small" type="button" data-logout>Log out</button>
+{% elif not login %}
 <a class="btn small" href="/login">Log in with GitHub</a>
 {% endif %}
 </div>
@@ -34,13 +36,14 @@
 {{ item("/queue", "My queue") }}
 {{ item("/queues", "Queues") }}
 {{ item("/runs", "Runs") }}
-{{ item("/draws", "Draws") }}
-{{ item("/needs-look", "Needs a look") }}
-{{ item("/security", "Security") }}
-{{ item("/disagreements", "Disagreements") }}
-{{ item("/audit", "Audit") }}
-{{ item("/settings", "Settings") }}
-{{ item("/me", "Me") }}
+{% set more = [("/needs-look", "Needs a look"), ("/security", "Security"), ("/disagreements", "Disagreements"), ("/draws", "Draws"), ("/audit", "Audit"), ("/settings", "Settings")] %}
+<details class="menu">
+<summary{% if path in more | map("first") %} class="current"{% endif %}>More</summary>
+<div class="pop">
+{% for href, name in more %}{{ item(href, name) }}
+{% endfor %}
+</div>
+</details>
 {% endif %}
 </nav>
 </div>

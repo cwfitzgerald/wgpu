@@ -3,7 +3,6 @@
 {% block title %}Queues{% endblock %}
 {% block main %}
 <h1>Queues</h1>
-<p class="lead">Each slot is one active assignment. A draw fills the free slots; a reviewed PR uses no slot until a new review request.</p>
 <div data-live="system">
 <div class="stats">
 <div class="stat"><b>{{ system.pool }}</b><span>PRs in the pool</span></div>
@@ -13,11 +12,17 @@
 <div class="stat"><b>{{ system.running | length }}</b><span>runs in progress</span></div>
 </div>
 {% if system.running %}
-<p class="muted">Running: {% for r in system.running %}{{ run_link(r.id) }} ({{ pr_link(r.repo, r.number) }}, {{ r.trigger }}, since {{ r.started_at | when }}){{ ", " if not loop.last }}{% endfor %}</p>
+<ul class="plain">
+{% for r in system.running %}<li>{{ run_link(r.id) }}, {{ pr_link(r.repo, r.number) }}, {{ r.trigger }}, since {{ r.started_at | when }}</li>
+{% endfor %}</ul>
 {% endif %}
 </div>
-{{ slot_legend() }}
 <div class="boards" data-live="boards">
 {% for r in reviewers %}{{ board(r) }}{% endfor %}
 </div>
+<details class="block">
+<summary>How this works</summary>
+<p>Each slot is one active assignment. A draw fills the free slots. A reviewed PR uses no slot until a new review request.</p>
+{{ slot_legend() }}
+</details>
 {% endblock %}

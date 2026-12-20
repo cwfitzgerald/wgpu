@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 import triage_assigner as assigner
 from triage_overseer import store
-from triage_overseer.config import Config
+from triage_overseer.config import Config, label_key
 
 TYPES = ("bug", "enhancement")
 IMPACTS = ("webgpu", "native")
@@ -179,10 +179,23 @@ def _config_labels(cfg: Config, repo: str) -> tuple[set[str], set[str]]:
 
 
 def label_colors(db) -> dict[str, dict[str, str]]:
-    """The color of each label on GitHub, as 6 hex digits, by repository and label name."""
+    """The color of each label on GitHub, as 6 hex digits, by repository and `label_key` of the
+    label name.
+    """
     out = {}
     for r in db.execute("SELECT repo, name, color FROM label"):
-        out.setdefault(r["repo"], {})[r["name"]] = r["color"]
+        out.setdefault(r["repo"], {})[label_key(r["name"])] = r["color"]
+    return out
+
+
+def holders(db) -> dict[tuple[str, int], list[dict]]:
+    """The assignments that are not ended, by PR: the reviewer and the state of each."""
+    out = {}
+    rows = db.execute(
+        "SELECT repo, number, reviewer, state FROM assignment WHERE state != 'ended' ORDER BY id"
+    )
+    for r in rows:
+        out.setdefault((r["repo"], r["number"]), []).append(dict(r))
     return out
 
 
@@ -266,7 +279,7 @@ CLASS_NAMES = {"webgpu": "WebGPU", "native": "native"}
 SOURCE_NAMES = {"human": "a human label", "model": "the model", "config": "the config"}
 
 
-def _plural(n, word: str) -> str:
+def plural(n, word: str) -> str:
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
 
@@ -293,8 +306,8 @@ def tiles(factors: dict, inputs: dict, settings: dict) -> list[dict]:
     merged = inputs["author_merged"]
     texts = {
         "tier": tier,
-        "size": _plural(inputs["size"], "changed line"),
-        "author": _plural(merged or 0, "merged PR") if contributor else always,
+        "size": plural(inputs["size"], "changed line"),
+        "author": plural(merged or 0, "merged PR") if contributor else always,
         "concurrency": f"rank {inputs['rank']} of the author's open PRs" if contributor else always,
         "wait": f"{inputs['days']:.1f} days since ready",
     }
@@ -395,7 +408,7 @@ def run_labels(run, github: list[dict] = ()) -> dict:
     First each label of the `ok` run `run`, if not None, with its origin, the model's reason of a
     free tag and the marks of `run.labels`. Then each other label of `github`, the labels of the
     PR on GitHub, with the origin `human` or `bot`. A label of `github` has its `human` flag; each
-    other label has `human` None.
+    other label has `human` None. `status` is the words of the marks and of `on GitHub`.
     """
     found = json.loads(run["labels"] or "{}") if run else {}
     output = json.loads(run["output"]) if run else {}
@@ -404,15 +417,19 @@ def run_labels(run, github: list[dict] = ()) -> dict:
     }
     on = {x["name"]: x["human"] for x in github}
     ran = origins(found.get("by_path", []), found.get("by_model", []))
+    flag = {True: ["on GitHub (human)"], False: ["on GitHub (not human)"], None: []}
     items = [
         item
         | {"reason": reasons.get(item["label"]), "human": on.get(item["label"])}
         | {m: item["label"] in found.get(m, []) for m in MARKS}
         for item in ran
     ]
+    for item in items:
+        item["status"] = [m for m in MARKS if item[m]] + flag[item["human"]]
     items += [
         {"label": name, "origin": "human" if human else "bot", "reason": None, "human": human}
         | dict.fromkeys(MARKS, False)
+        | {"status": ["on GitHub"]}
         for name, human in on.items()
         if name not in {x["label"] for x in ran}
     ]
@@ -508,6 +525,7 @@ def input_sections(text: str) -> list[dict]:
                 "header": header,
                 "text": body,
                 "path": path if kind == "file" and isinstance(path, str) else None,
+                "short": _short(body),
             }
         )
     return out
@@ -619,7 +637,7 @@ def model_said(db, cfg: Config, run, files: dict[str, str] | None = None) -> dic
 
 # The prefix of the tool names of the MCP server in the transcript.
 MCP_PREFIX = re.compile(r"mcp__[A-Za-z0-9_-]+?__")
-# A tool result longer than this, in lines or characters, starts closed.
+# A tool result or an input section longer than this, in lines or characters, starts closed.
 SHORT_LINES, SHORT_CHARS = 12, 1500
 
 
@@ -687,13 +705,17 @@ def _call(call: dict, href) -> dict:
     return call | {"items": items}
 
 
+def _short(text: str) -> bool:
+    """True if `text` has at most `SHORT_LINES` lines and `SHORT_CHARS` characters."""
+    return text.count("\n") < SHORT_LINES and len(text) <= SHORT_CHARS
+
+
 def _result(entry: dict | None) -> dict | None:
     if entry is None:
         return None
     text = entry.get("text", "")
     lines = text.count("\n") + 1 if text else 0
-    short = lines <= SHORT_LINES and len(text) <= SHORT_CHARS
-    return entry | {"lines": lines, "short": short}
+    return entry | {"lines": lines, "short": _short(text)}
 
 
 def rereviews(db) -> set[int]:
@@ -709,8 +731,8 @@ def rereviews(db) -> set[int]:
 
 
 def queue(db, login: str, again: set[int]) -> list[dict]:
-    """The assignments of a reviewer that are not ended, with the title of each PR, its kind, and
-    the type and the summary of its newest `ok` run.
+    """The assignments of a reviewer that are not ended, with the title, the author, the size and
+    the time each PR became ready, its kind, and the type and the summary of its newest `ok` run.
 
     The kind is the source, or `rereview` for an active assignment whose id is in `again`.
     """
@@ -724,6 +746,9 @@ def queue(db, login: str, again: set[int]) -> list[dict]:
             dict(a)
             | {
                 "title": pr["title"] if pr else "",
+                "author": pr["author"] if pr else "",
+                "size": pr["size"] if pr else None,
+                "ready_at": pr["ready_at"] if pr else None,
                 "kind": "rereview" if rereview else a["source"],
                 "type": output.get("type", {}).get("value", ""),
                 "summary": output.get("summary", ""),

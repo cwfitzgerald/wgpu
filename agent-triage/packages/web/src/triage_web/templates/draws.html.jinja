@@ -3,7 +3,7 @@
 {% block title %}Draws{% endblock %}
 {% block main %}
 <h1>Draws</h1>
-<p class="lead">Each draw stores its seed and pool, so a replay gives the same picks. Newest first, at most 500 rows.</p>
+<p class="lead">Newest first, at most 500 rows. Each draw stores its seed and pool, so a replay gives the same picks.</p>
 {% if draws %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="draws">
@@ -15,7 +15,7 @@
 <td role="cell" data-label="At" class="nowrap">{{ d.at | when }}</td>
 <td role="cell" data-label="Reviewer">{{ d.reviewer }}</td>
 <td role="cell" data-label="Actor">{{ d.actor }}</td>
-<td role="cell" data-label="Kind"><span class="badge">{{ d.kind }}</span></td>
+<td role="cell" data-label="Kind">{{ d.kind }}</td>
 <td role="cell" data-label="Local date">{{ d.local_date }}</td>
 <td role="cell" data-label="Wanted" class="num">{{ d.wanted }}</td>
 <td role="cell" data-label="Picks" class="num">{{ d.picks | length }}</td>

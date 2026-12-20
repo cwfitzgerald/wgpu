@@ -33,7 +33,8 @@
 {% if before %} · <a href="/run/{{ before }}">← run {{ before }}</a>{% endif %}
 {% if after %} · <a href="/run/{{ after }}">run {{ after }} →</a>{% endif %}</p>
 <h1>Run {{ run.id }} {{ status_badge(run.status) }}</h1>
-{% if run.error %}<p class="error">{{ run.error }}</p>{% endif %}
+<p class="meta">{{ run.trigger }} run · {{ run.model }}, effort {{ run.effort }} · started {{ run.started_at | when }}{% if run.finished_at %} · finished {{ run.finished_at | when }}{% endif %}</p>
+{% if run.error %}<p class="error fields">{{ run.error }}</p>{% endif %}
 
 <div class="stats">
 <div class="stat"><b>{{ usd(run.cost_usd) or "–" }}</b><span>cost</span></div>
@@ -44,12 +45,9 @@
 <div class="stat"><b>{{ usage.tool_calls }}</b><span>tool calls, {{ attempts | length }} {{ "attempt" if attempts | length == 1 else "attempts" }}</span></div>
 </div>
 
-<div class="card">
+<details class="block">
+<summary>Commits, prompt, trees and docs</summary>
 <dl class="kv">
-<dt>Trigger</dt><dd>{{ run.trigger }}</dd>
-<dt>Model</dt><dd>{{ run.model }}, effort {{ run.effort }}</dd>
-<dt>Started</dt><dd>{{ run.started_at | when }}</dd>
-<dt>Finished</dt><dd>{{ run.finished_at | when }}</dd>
 <dt>Head</dt><dd><code>{{ run.head_sha }}</code></dd>
 <dt>Base</dt><dd><code>{{ run.base_sha }}</code></dd>
 <dt>Prompt SHA-256</dt><dd><code>{{ run.prompt_sha }}</code></dd>
@@ -57,7 +55,7 @@
 <dt>Docs</dt><dd class="fields">{{ run.docs | fields }}</dd>
 <dt>Cuts</dt><dd>{{ "none" if run.cuts in (None, "[]") else run.cuts | compact }}</dd>
 </dl>
-</div>
+</details>
 
 <h2>Output</h2>
 {% if said %}
@@ -89,9 +87,9 @@
 </details>
 <div>
 <div class="sections" data-find="the input">
-<p class="muted">The exact user message, {{ "{:,}".format(run.input | length) }} characters, split at each section header.</p>
+<p class="muted">The exact user message, {{ "{:,}".format(run.input | length) }} characters, split at each section header. A long section starts closed.</p>
 {% for s in sections %}
-<details class="block section" id="{{ s.id }}" open>
+<details class="block section" id="{{ s.id }}"{% if s.short %} open{% endif %}>
 <summary><span class="kind">{{ s.kind }}</span> {{ s.title }} <span class="muted">{{ "{:,}".format(s.text | length) }} characters</span>{% if s.text %} {{ copy(s.id ~ "-text") }}{% endif %}</summary>
 {% if s.header %}<p class="header">{{ s.header }}</p>{% endif %}
 {% if s.text %}<pre id="{{ s.id }}-text"{% if s.kind == "file" %} class="code"{% endif %}>{{ s.text }}</pre>{% else %}<p class="muted">Empty.</p>{% endif %}

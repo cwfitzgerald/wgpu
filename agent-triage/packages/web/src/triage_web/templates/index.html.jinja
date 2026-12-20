@@ -1,12 +1,12 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, formula, empty, weight_mini, chips %}
+{% from "macros.html.jinja" import pr_link, formula, factor_legend, empty, weight_mini, chips %}
 {% block main %}
 <h1>Open PRs</h1>
-<p class="lead">Open PRs with a classification, highest weight first. A draw gives a PR to a reviewer with a chance in proportion to its weight. The five small bars of each weight are its factors: {{ FACTORS | join(", ") }}; a factor above 1 pushes the weight up (green), a factor below 1 pulls it down (amber). Point at a bar to see its value.</p>
+<p class="lead">Highest weight first. A draw picks a PR with a chance in proportion to its weight.</p>
 {% if prs %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="PRs">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Type</th><th role="columnheader">Impact</th><th role="columnheader">Labels</th><th role="columnheader">Weight</th></tr></thead>
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Type</th><th role="columnheader">Impact</th><th role="columnheader" class="num">Size</th><th role="columnheader" class="num">Wait</th><th role="columnheader">Labels</th>{% if maintainer %}<th role="columnheader">Reviewer</th>{% endif %}<th role="columnheader">Weight</th></tr></thead>
 <tbody role="rowgroup">
 {% for p in prs %}
 <tr role="row">
@@ -14,7 +14,10 @@
 <td role="cell" data-label="Author">{{ p.author }}</td>
 <td role="cell" data-label="Type">{{ p.type }} <span class="muted">({{ p.type_source }})</span></td>
 <td role="cell" data-label="Impact">{{ p.impact }} <span class="muted">({{ p.impact_source }})</span></td>
-<td role="cell" data-label="Labels">{% if p.labels %}{{ chips(p.labels, colors.get(p.repo, {})) }}{% endif %}</td>
+<td role="cell" data-label="Size" class="num" data-sort="{{ p.inputs.size }}">{{ plural(p.inputs.size, "line") }}</td>
+<td role="cell" data-label="Wait" class="num" data-sort="{{ p.inputs.days }}">{{ p.inputs.days | days }}</td>
+<td role="cell" data-label="Labels" class="tags">{% if p.labels %}{{ chips(p.labels, colors.get(p.repo, {})) }}{% endif %}</td>
+{% if maintainer %}<td role="cell" data-label="Reviewer">{% for a in held.get((p.repo, p.number), []) %}{{ a.reviewer }}{% if a.state != "active" %} <span class="muted">({{ a.state }})</span>{% endif %}{{ ", " if not loop.last }}{% endfor %}</td>{% endif %}
 <td role="cell" data-label="Weight" data-sort="{{ p.weight }}">{{ weight_mini(public_tiles(p, settings), p.weight, prs[0].weight) }}</td>
 </tr>
 {% endfor %}
@@ -24,6 +27,10 @@
 {% else %}
 {% call empty() %}No PR has a classification yet.{% if maintainer %} Run <code>triage-overseer poll</code>.{% endif %}{% endcall %}
 {% endif %}
-<h2>Formula</h2>
+<details class="block">
+<summary>How the weight works</summary>
+<p>The five small bars of each weight are its factors: {{ FACTORS | join(", ") }}. Point at a bar to see its value. Size is the changed lines without the tests and the generated files; wait is the time since the PR became ready.</p>
+{{ factor_legend() }}
 {{ formula(settings) }}
+</details>
 {% endblock %}

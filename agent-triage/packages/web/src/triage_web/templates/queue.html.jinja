@@ -1,31 +1,30 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, draw_link, status_badge, empty, board, slot_legend, assignment_actions, KIND with context %}
+{% from "macros.html.jinja" import pr_link, kind_link, empty, board, slot_legend, assignment_actions, KIND with context %}
 {% block title %}My queue{% endblock %}
 {% block main %}
 <h1>My queue</h1>
 <div class="boards" data-live="board">{{ board(me) }}</div>
-{{ slot_legend() }}
 {% if not me.write %}<p class="muted">You have no write access: each pick gets a co-reviewer with write access.</p>{% endif %}
 <div class="actions">
 <button class="primary" type="button" data-draw="/queue/one-more">One more</button>
 <button type="button" data-draw="/queue/fill">Fill my queue<span data-live="free">{% if me.free > 0 %} ({{ me.free }}){% endif %}</span></button>
 </div>
 <div class="draw-result" role="status"></div>
-<p class="muted">"One more" draws 1 PR, also at or over the limit. "Fill my queue" draws one PR for each free slot.</p>
 <h2>Assignments</h2>
 <div data-live="assignments">
 {% if me.queue %}
 <div class="scroll">
 <table class="cards" role="table">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Type</th><th role="columnheader">State</th><th role="columnheader">Kind</th><th role="columnheader">Draw</th><th role="columnheader">Active since</th><th role="columnheader" class="num">Weight</th><th role="columnheader">Change</th></tr></thead>
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Type</th><th role="columnheader" class="num">Size</th><th role="columnheader" class="num">Wait</th><th role="columnheader">Kind</th><th role="columnheader">Active since</th><th role="columnheader" class="num">Weight</th><th role="columnheader">Change</th></tr></thead>
 <tbody role="rowgroup">
 {% for a in me.queue %}
 <tr role="row">
 <td role="cell" class="head title">{{ pr_link(a.repo, a.number, a.title) }}{% if a.summary %}<p class="said">{{ a.summary }}</p>{% endif %}</td>
+<td role="cell" data-label="Author">{{ a.author }}</td>
 <td role="cell" data-label="Type">{{ a.type }}</td>
-<td role="cell" data-label="State">{{ status_badge(a.state) }}</td>
-<td role="cell" data-label="Kind">{{ KIND[a.kind][1] }}</td>
-<td role="cell" data-label="Draw">{% if a.draw_id %}{{ draw_link(a.draw_id) }}{% endif %}</td>
+<td role="cell" data-label="Size" class="num">{% if a.size is not none %}{{ plural(a.size, "line") }}{% endif %}</td>
+<td role="cell" data-label="Wait" class="num">{{ a.ready_at | age }}</td>
+<td role="cell" data-label="Kind">{{ kind_link(KIND[a.kind][1], a.draw_id) }}{% if a.state != "active" %}, {{ a.state }}{% endif %}</td>
 <td role="cell" data-label="Active since" class="nowrap">{{ a.active_since | when }}</td>
 <td role="cell" data-label="Weight" class="num">{{ a.weight | num }}</td>
 <td role="cell" data-label="Change">{{ assignment_actions(a, logins) }}</td>
@@ -38,4 +37,9 @@
 {% call empty() %}Your queue is empty. Press "One more" or "Fill my queue" to draw PRs now.{% endcall %}
 {% endif %}
 </div>
+<details class="block">
+<summary>How this works</summary>
+<p>Each slot is one active assignment. "One more" draws 1 PR, also at or over the limit. "Fill my queue" draws one PR for each free slot. A reviewed PR uses no slot until a new review request.</p>
+{{ slot_legend() }}
+</details>
 {% endblock %}

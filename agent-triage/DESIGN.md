@@ -1019,6 +1019,10 @@ assignment buttons of maintainer pages, and the "Log out" button. `triage-web --
 app with uvicorn on `127.0.0.1`, or on the address of `--host`, and trusts the proxy headers only
 from `127.0.0.1`. Deployment is not set up.
 
+Pages do not cut text. Long text wraps. Long or secondary content, such as help text, raw JSON, the
+facts of a PR and old audit rows, is in a closed `<details>` whose summary tells what it holds and
+how much.
+
 ### Access
 
 - Login is a GitHub OAuth App with no scopes, with `state` and PKCE (`S256`). The redirect URI is
@@ -1071,42 +1075,44 @@ fixed origin: `path`, `model` or `both`. A PR with no `ok` run, or with an injec
 the facts only. No model free text (reasons, findings, quotes, summary, transcript), no confidence,
 no security field, no run, no queue and no draw. Free text can reveal a security problem.
 
-A label shows as a chip in the color of the label on GitHub, from the `label` table. The page puts
+A label shows as a chip in the color of the label on GitHub, from the `label` table, where the
+names compare by `config.label_key` (case and runs of spaces ignored). The page puts
 the 6 hex digits in `data-color`, and the script sets them as a CSS custom property
 (`style.setProperty`, which the CSP allows), with dark or light text by the lightness of the
 color. Without the script or a color, the chip is neutral. A word in the chip, not the color, gives
 the origin.
 
-| Route                                     | Who        | Content                                                                                                                                                                                                                                                                                     |
-| ----------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /`                                   | all        | Public: the open non-draft PRs with an `ok` run and no injection, highest weight first, each with its public view; the formula and the current settings. Maintainer: also links to the pages below.                                                                                         |
-| `GET /pr/{owner}/{name}/{number}`         | all        | Public: the public view. Maintainer, in this order: the output of the newest `ok` run as on the run page, the priority, the assignments with their buttons, the labels, `run_state` and the pool rule that fails, a row for each run with a link to its page, the facts and the audit rows. |
-| `POST /pr/{owner}/{name}/{number}/assign` | maintainer | `triage_assigner.assign` of the PR to the `reviewer` of the body. Answers `{"ok": true, "assignment": <id>}`, or 422 with the error as `errors.assignment`.                                                                                                                                 |
-| `GET /runs`                               | maintainer | The newest 500 runs: the PR with its title, the state, the trigger, the model and effort, the start, the wall time, the cost, the tokens of all attempts (input and output), and the error.                                                                                                 |
-| `GET /run/{id}`                           | maintainer | See "Run page".                                                                                                                                                                                                                                                                             |
-| `GET /queue`                              | maintainer | Own queue as slots, own last and next draw, the two draw buttons, and each assignment with the type and the summary of the newest `ok` run of its PR, and its buttons.                                                                                                                      |
-| `POST /queue/one-more`                    | maintainer | A `one_more` draw for oneself. Answers `{"ok": true, "draw": <id>, "picks": [{"repo", "number", "co_reviewer"}]}`, or 422 with the error as `errors.draw`.                                                                                                                                  |
-| `POST /queue/fill`                        | maintainer | A `fill` draw for oneself. Answers as `/queue/one-more`.                                                                                                                                                                                                                                    |
-| `POST /assignment/{id}/give-back`         | maintainer | `triage_assigner.give_back` of the assignment. Answers `{"ok": true}`, or 422 with the error as `errors.assignment`.                                                                                                                                                                        |
-| `POST /assignment/{id}/move`              | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body. Answers as `give-back`.                                                                                                                                                                                             |
-| `GET /queues`                             | maintainer | The system state: the pool size, the open PRs that wait for a run by trigger, the runs in progress. Each reviewer: slots, marks and draws (see below).                                                                                                                                      |
-| `GET /me`, `POST /me`                     | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused` (`"0"` or `"1"`). A POST answers `{"ok": true}`.                                                                                                                                                                        |
-| `GET /settings`, `POST /settings`         | maintainer | Each setting. A POST answers `{"ok": true, "changed": [<key>, ...]}`.                                                                                                                                                                                                                       |
-| `GET /audit`                              | maintainer | The newest 500 audit rows.                                                                                                                                                                                                                                                                  |
-| `GET /draws`, `GET /draws/{id}`           | maintainer | The newest 500 draws. Each draw: the pool with each factor and key, the excluded PRs, the seed, the free slots, the picks, the skips, and whether `replay` gives the picks.                                                                                                                 |
-| `GET /security`                           | maintainer | Open PRs whose newest `ok` run has `security.verdict` true, with the reason.                                                                                                                                                                                                                |
-| `GET /needs-look`                         | maintainer | The "needs a human look" list, with the quote or the last error.                                                                                                                                                                                                                            |
-| `GET /disagreements`                      | maintainer | Open PRs where a human label and the classification do not agree.                                                                                                                                                                                                                           |
-| `GET /login`, `GET /auth/callback`        | all        | The OAuth flow.                                                                                                                                                                                                                                                                             |
-| `POST /logout`                            | all        | Clears the session. Answers `{"ok": true}`.                                                                                                                                                                                                                                                 |
-| `GET /static/style.css`                   | all        | The CSS.                                                                                                                                                                                                                                                                                    |
-| `GET /static/app.js`                      | all        | The script of each page.                                                                                                                                                                                                                                                                    |
+| Route                                     | Who        | Content                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /`                                   | all        | Public: the open non-draft PRs with an `ok` run and no injection, highest weight first, each with its public view; the formula and the current settings in a closed block. Maintainer: also the reviewer of each assignment that is not ended, with its state if not `active`.                                                                                                                                                |
+| `GET /pr/{owner}/{name}/{number}`         | all        | Public: the public view. Maintainer, in this order: the facts of the PR in one line, the assignments that are not ended with their buttons, the ended assignments and the audit rows in a closed block, the output of the newest `ok` run as on the run page, the priority, the labels, `run_state`, the pool rule that fails and a row for each run with a link to its page, and closed blocks of all facts and of the help. |
+| `POST /pr/{owner}/{name}/{number}/assign` | maintainer | `triage_assigner.assign` of the PR to the `reviewer` of the body. Answers `{"ok": true, "assignment": <id>}`, or 422 with the error as `errors.assignment`.                                                                                                                                                                                                                                                                   |
+| `GET /runs`                               | maintainer | The newest 500 runs: the PR with its title, the state, the trigger, the model and effort, the start, the wall time, the cost, the tokens of all attempts (input and output), and the error.                                                                                                                                                                                                                                   |
+| `GET /run/{id}`                           | maintainer | See "Run page".                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `GET /queue`                              | maintainer | Own queue as slots, own last and next draw, the two draw buttons, and each assignment with the author, size and wait of its PR, the type and the summary of the newest `ok` run, and its buttons.                                                                                                                                                                                                                             |
+| `POST /queue/one-more`                    | maintainer | A `one_more` draw for oneself. Answers `{"ok": true, "draw": <id>, "picks": [{"repo", "number", "co_reviewer"}]}`, or 422 with the error as `errors.draw`.                                                                                                                                                                                                                                                                    |
+| `POST /queue/fill`                        | maintainer | A `fill` draw for oneself. Answers as `/queue/one-more`.                                                                                                                                                                                                                                                                                                                                                                      |
+| `POST /assignment/{id}/give-back`         | maintainer | `triage_assigner.give_back` of the assignment. Answers `{"ok": true}`, or 422 with the error as `errors.assignment`.                                                                                                                                                                                                                                                                                                          |
+| `POST /assignment/{id}/move`              | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body. Answers as `give-back`.                                                                                                                                                                                                                                                                                                                               |
+| `GET /queues`                             | maintainer | The system state: the pool size, the open PRs that wait for a run by trigger, the runs in progress. Each reviewer: slots, marks and draws (see below).                                                                                                                                                                                                                                                                        |
+| `GET /me`, `POST /me`                     | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused` (`"0"` or `"1"`). A POST answers `{"ok": true}`.                                                                                                                                                                                                                                                                                                          |
+| `GET /settings`, `POST /settings`         | maintainer | Each setting. A POST answers `{"ok": true, "changed": [<key>, ...]}`.                                                                                                                                                                                                                                                                                                                                                         |
+| `GET /audit`                              | maintainer | The newest 500 audit rows.                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `GET /draws`, `GET /draws/{id}`           | maintainer | The newest 500 draws. Each draw: the pool with each factor and key, the excluded PRs, the seed, the free slots, the picks, the skips, and whether `replay` gives the picks.                                                                                                                                                                                                                                                   |
+| `GET /security`                           | maintainer | Open PRs whose newest `ok` run has `security.verdict` true, with the reason.                                                                                                                                                                                                                                                                                                                                                  |
+| `GET /needs-look`                         | maintainer | The "needs a human look" list, with the quote or the last error.                                                                                                                                                                                                                                                                                                                                                              |
+| `GET /disagreements`                      | maintainer | Open PRs where a human label and the classification do not agree.                                                                                                                                                                                                                                                                                                                                                             |
+| `GET /login`, `GET /auth/callback`        | all        | The OAuth flow.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `POST /logout`                            | all        | Clears the session. Answers `{"ok": true}`.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `GET /static/style.css`                   | all        | The CSS.                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `GET /static/app.js`                      | all        | The script of each page.                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 A maintainer sees the labels in one table: each label of the run (`by_path` and `by_model`), then
 each other label of the PR on GitHub. Each row has the label, its origin (`path`, `model`, `both`,
 or `human` or `not human` for a label only on GitHub), its status (`new`, `virtual`, `skipped`, and
-`on GitHub` with the `human` flag) and the model's reason of a free tag. A closed block tells what
-the marks mean. The run page shows the same table with the labels of the run only.
+`on GitHub`, with the `human` flag for a label of the run) and the model's reason of a free tag. The
+closed "How this works" block of the page tells what the words mean. The run page shows the same
+table with the labels of the run only.
 
 The PR page shows the five factors as tiles that multiply to the weight, each with its value, a bar
 in its range with a mark at 1, and the input that made it. The list of PRs shows each weight with a
@@ -1129,6 +1135,9 @@ GMT+9. The clock and the next scheduled draw of a reviewer on `/queues` and `/qu
 in the time zone of that reviewer, with its name and abbreviation. Values shown raw, such as the
 facts of a PR, the inputs of a priority entry and JSON, stay as stored, in UTC.
 
+The filters `days` and `age` show a time span as hours under 2 days, else as days, such as the wait
+of a PR. `age` counts from a stored time to now.
+
 A setting change is valid only if the value is a finite number, each tier weight is at least 0,
 `queue_limit` is an integer from 0 to 50, `draw_hour` is an integer from 0 to 23, `expire_days` is
 an integer of at least 0, each other setting is above 0, and `author_floor` is at most 1.
@@ -1138,17 +1147,19 @@ A POST takes a number as text of at most 9 digits before and after the point.
 
 The run page shows a run for a reader who wants to know what the model saw and did:
 
-- A header: the PR, the previous and the next run of the PR, the state, the error, the cost, the
-  wall time and the time in the CLI, the tokens of all attempts (input, output, cache write, cache
-  read) and the part of the input that the cache gave, the tool calls, the trigger, the model and
-  effort, the commits, the prompt SHA, the trees, the docs and the cuts.
-- The output of an `ok` run: the summary, a box for each verdict with its confidence and reason,
+- A header: the PR, the previous and the next run of the PR, the state, the trigger, the model and
+  effort, the times, the error, the cost, the wall time and the time in the CLI, the tokens of all
+  attempts (input, output, cache write, cache read) and the part of the input that the cache gave,
+  and the tool calls. The commits, the prompt SHA, the trees, the docs and the cuts are in a closed
+  block.
+- The output of an `ok` run: the summary, a row for each verdict with its confidence and reason,
   the findings (a finding links to its file in the input), the related items, and the labels of
   the run. The output and labels JSON are closed blocks.
 - The input: the system prompt and the schema as closed blocks, then the user message split at each
   section header, with a table of contents. Each section is a `<details>` with its size and a copy
-  button in its summary, then its header line in small text. A file section keeps its lines and
-  scrolls to the side; other sections wrap.
+  button in its summary, then its header line in small text. A section of over 12 lines or 1,500
+  characters starts closed. A file section keeps its lines and scrolls to the side; other sections
+  wrap.
 - Each attempt: its errors first, its cost, time and tokens, the raw output of the CLI as a closed
   block, and the transcript as turns. A tool use shows its arguments, the result of the same id
   (closed if over 12 lines or 1,500 characters), and from the MCP trace the size and the issues and
@@ -1177,8 +1188,12 @@ its `<time>`, else its text; two keys that are numbers compare as numbers.
 
 On `/me`, a button sets the time zone to the zone of the browser, if it is a name of the list and
 not the current zone. On a draw page, the free slots and the settings at the draw are `key: value`
-lines. On a narrow screen, the nav wraps to more lines, each `cards` table shows each row as a
-card, and a `key: value` list puts each value under its key.
+lines. On a narrow screen, each `cards` table shows each row as a card, and a `key: value` list puts
+each value under its key.
+
+The nav shows "PRs", and for a maintainer also "My queue", "Queues", "Runs" and a "More"
+`<details>` with the other maintainer pages, which opens over the page. The script closes an open
+"More" on a click outside it. The login of a maintainer links to `/me`.
 
 Some regions of maintainer pages are live: the system state and the boards of `/queues`, the board,
 the free slots and the assignments of `/queue`, and the run state and the runs of a PR page. Each
@@ -1214,7 +1229,8 @@ with a link to its PR, and a link to the draw page, or the error text of the 422
 updates the live regions of the page.
 
 Each `active` assignment on `/queue` and on a PR page has the assignment buttons (see "Manual
-changes"): "Give back", and a list of the other reviewers with "Move". A `human` assignment has a
+changes") in a closed "Give back or move" block that opens in place: "Give back", and a list of the other
+reviewers with "Move". A `human` assignment has a
 text that sends the user to GitHub instead. A PR page with an open non-draft PR and no assignment
 that is not ended has "Assign to", a list of the reviewers with the logged-in maintainer chosen.
 Any maintainer can change any assignment. "Give back" asks for a second click within 3 s. After a
