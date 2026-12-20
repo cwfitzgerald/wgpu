@@ -204,9 +204,7 @@ def _enum(value, allowed: tuple) -> str:
 
 def _config_labels(cfg: Config, repo: str) -> tuple[set[str], set[str]]:
     """The labels of the free tags and of the path labels of a repository of the config."""
-    found = next((r for r in cfg.repos if r.slug == repo), None)
-    if found is None:
-        return set(), set()
+    found = cfg.repo(repo)
     return {t.label for t in found.free_tags}, {p.label for p in found.path_labels}
 
 
@@ -649,12 +647,17 @@ TOKENS = {
 }
 
 
+def all_input(tokens: dict) -> int:
+    """All input tokens of `tokens`, by the names of `TOKENS`: also the cache writes and reads."""
+    return tokens["input"] + tokens["cache write"] + tokens["cache read"]
+
+
 def usage(attempts: list[dict]) -> dict:
     """The tokens of `TOKENS` summed over the attempts, `read_in`: all input tokens, `cached`: the
     part of them that the cache gave or None, the CLI seconds and the tool calls.
     """
     tokens = {name: sum(a["usage"].get(key, 0) for a in attempts) for key, name in TOKENS.items()}
-    read_in = tokens["input"] + tokens["cache write"] + tokens["cache read"]
+    read_in = all_input(tokens)
     times = [a["duration_ms"] for a in attempts if a["duration_ms"] is not None]
     return {
         "tokens": tokens,
@@ -672,6 +675,7 @@ def pr_href(db, cfg: Config, repo, number) -> str | None:
     `pr` table has the row, else the issue on GitHub, which goes to the PR if it is one. The URL
     holds only the slug of the config and the integer, so no model text goes into it.
     """
+    # Not `cfg.repo`, which raises: an unknown repository gets no link.
     slug = next((r.slug for r in cfg.repos if r.slug == repo), None)
     if slug is None or type(number) is not int or number < 1:
         return None
@@ -967,7 +971,7 @@ def runs(db) -> list[dict]:
     out = []
     for r in rows:
         tokens = {name: r[key] or 0 for key, name in TOKENS.items()}
-        read_in = tokens["input"] + tokens["cache write"] + tokens["cache read"]
+        read_in = all_input(tokens)
         out.append(
             dict(r) | {"seconds": seconds(r), "tokens_in": read_in, "tokens_out": tokens["output"]}
         )
