@@ -77,13 +77,18 @@ async function logout() {
   }
 }
 
-/** Shows each `<time datetime>` under `root` in the time zone of the browser. */
+/**
+ * Shows each `<time datetime>` under `root` in the time zone of the browser. A `time.ago` keeps
+ * its text, such as "5 min ago", and gets the time as its title.
+ */
 function localTimes(root) {
   for (const time of root.querySelectorAll("time[datetime]")) {
     const date = new Date(time.dateTime);
     if (Number.isNaN(date.getTime())) continue;
     const p = Object.fromEntries(TIME.formatToParts(date).map((x) => [x.type, x.value]));
-    time.textContent = `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} ${p.timeZoneName}`;
+    const text = `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} ${p.timeZoneName}`;
+    if (time.classList.contains("ago")) time.title = text;
+    else time.textContent = text;
   }
 }
 

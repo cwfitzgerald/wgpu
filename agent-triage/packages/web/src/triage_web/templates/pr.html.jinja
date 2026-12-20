@@ -42,7 +42,7 @@
 <tr role="row">
 <td role="cell" class="head">{{ a.reviewer }}</td>
 <td role="cell" data-label="State">{{ a.state }}</td>
-<td role="cell" data-label="Kind">{{ kind_link(a.source, a.draw_id) }}{% if a.partner_id %}, partner of {{ a.partner_id }}{% endif %}</td>
+<td role="cell" data-label="Kind">{{ kind_link(a.source, a.draw_id) }}{% if a.partner %}, with {{ a.partner }}{% endif %}</td>
 <td role="cell" data-label="Since" class="nowrap">{{ a.active_since | when }}</td>
 <td role="cell" data-label="Weight" class="num">{{ a.weight | num }}</td>
 <td role="cell" data-label="Change">{{ assignment_actions(a, logins) }}</td>

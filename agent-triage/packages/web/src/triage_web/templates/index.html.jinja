@@ -3,7 +3,7 @@
 {% block main %}
 <h1>Open PRs</h1>
 <p class="lead">Highest weight first. A draw picks a PR with a chance in proportion to its weight.</p>
-<p class="fresh">{% for f in fresh %}<span class="{{ 'stale' if f.stale }}">{% if f.at %}PR list of {{ f.repo }} read {{ f.at | age }} ago, at {{ f.at | when }}{% else %}PR list of {{ f.repo }} not read yet{% endif %}{{ "; stale" if f.stale }}</span>{% endfor %}</p>
+<p class="fresh">{% for f in fresh %}<span>{{ f.repo }}: {% if f.at %}read <time class="ago" datetime="{{ f.at }}" title="{{ f.at | when(zone) }}">{{ f.at | age }} ago</time>{% else %}not read yet{% endif %}{% if f.stale %} <span class="stale">(stale)</span>{% endif %}</span>{% endfor %}</p>
 {% if prs %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="PRs">

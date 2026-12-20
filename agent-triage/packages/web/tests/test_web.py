@@ -717,7 +717,7 @@ def test_settings_validation(client, github, db):
     bad = [
         ("size_half", "abc", "must be a number"),
         ("size_half", "-1", "must be a number"),
-        ("size_half", "0", "Lines for 0.5 must be above 0"),
+        ("size_half", "0", "Changed lines for 0.5 must be above 0"),
         ("draw_hour", "24", "Draw hour must be an integer 0 to 23"),
         ("expire_days", "1.5", "Days to expire must be an integer 0 to 3650"),
         ("max_session_percent", "0", "Session limit (%) must be an integer 1 to 100"),
@@ -766,7 +766,7 @@ def test_one_field_saves(client, github, db, cfg):
     assert save("/settings", {"size_half": "300"}) == (200, {"ok": True, "changed": ["size_half"]})
     assert [tuple(a) for a in audit()[rows:]] == [("size_half", "400.0", "300.0")]
     assert save("/settings", {"size_half": "300"}) == (200, {"ok": True, "changed": []})
-    error = {"errors": {"size_half": "Lines for 0.5 must be above 0"}}
+    error = {"errors": {"size_half": "Changed lines for 0.5 must be above 0"}}
     assert save("/settings", {"size_half": "0"}) == (422, error)
     assert save("/settings", {"size_half": "x"})[0] == 422
     assert assigner.settings(db)["size_half"] == 300 and len(audit()) == rows + 1
@@ -958,17 +958,15 @@ def test_security_flag_is_invisible_on_public_pages(client, db):
 def test_freshness(client, db, cfg):
     cfg.repos.append(Repo("o/other"))
     body = client.get("/").text
-    assert '<span class="stale">PR list of o/r not read yet; stale</span>' in body
+    assert '<span>o/r: not read yet <span class="stale">(stale)</span></span>' in body
     # 3 poll intervals of 10 minutes: 30 minutes is fresh, 31 is stale.
     db.execute("INSERT INTO refresh (repo, at) VALUES ('o/r', '2026-12-17T11:30:00Z')")
     db.execute("INSERT INTO refresh (repo, at) VALUES ('o/other', '2026-12-17T11:29:00Z')")
     body = client.get("/").text
-    assert (
-        '<span class="">PR list of o/r read 30 min ago, at <time datetime="2026-12-17T11:30:00Z">'
-        in body
-    )
-    assert "PR list of o/other read 31 min ago" in body and "31 min ago, at" in body
-    assert body.count("; stale</span>") == 1
+    time = '<time class="ago" datetime="2026-12-17T11:30:00Z" title="2026-12-17 11:30 UTC">'
+    assert f"<span>o/r: read {time}30 min ago</time></span>" in body
+    assert '31 min ago</time> <span class="stale">(stale)</span></span>' in body
+    assert body.count("(stale)") == 1
 
 
 def test_reason_is_invisible_on_public_pages(client, github, db):
@@ -1101,6 +1099,17 @@ def add_assignment(db, number, reviewer, source="draw", state="active") -> int:
         " VALUES (?, ?, ?, ?, ?, '2026-12-16T00:00:00Z', '2026-12-16T00:00:00Z')",
         (REPO, number, reviewer, source, state),
     ).lastrowid
+
+
+def test_pr_page_names_the_partner(client, github, db):
+    add_pr(db, 1)
+    first, second = add_assignment(db, 1, "alice"), add_assignment(db, 1, "Bob", "co")
+    db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (second, first))
+    db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (first, second))
+    log_in(client, github)
+    page = client.get(f"/pr/{REPO}/1").text
+    assert 'data-label="Kind">draw, with Bob</td>' in page
+    assert 'data-label="Kind">co, with alice</td>' in page
 
 
 def test_queue_slots(client, github, db):

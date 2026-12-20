@@ -1256,9 +1256,11 @@ The Jinja filter `when` makes each time: a `<time>` element with the UTC time in
 text is `YYYY-MM-DD HH:MM` and the zone abbreviation, in the time zone of the logged-in maintainer
 (`reviewer.timezone`, set on `/me`), or in UTC for each other user. The script then shows each
 `<time>` in the time zone of the browser, with the short zone name of the browser, such as EST or
-GMT+9. The clock and the next scheduled draw of a reviewer on `/queues` and `/queue` are plain text
-in the time zone of that reviewer, with its name and abbreviation. Values shown raw, such as the
-facts of a PR, the inputs of a priority entry and JSON, stay as stored, in UTC.
+GMT+9. A `<time class="ago">`, such as the read time of a PR list on `/`, keeps its text, such as "5
+min ago", and shows the time as its title. The clock and the next scheduled draw of a reviewer on
+`/queues` and `/queue` are plain text in the time zone of that reviewer, with its name and
+abbreviation. Values shown raw, such as the facts of a PR, the inputs of a priority entry and JSON,
+stay as stored, in UTC.
 
 The filters `days` and `age` show a time span, such as the wait of a PR, as minutes under 1 hour,
 as hours under 2 days, else as days. They round the span to the unit before they choose the unit,

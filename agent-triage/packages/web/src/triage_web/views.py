@@ -30,7 +30,7 @@ LIMIT = 500
 SETTING_GROUPS = [
     (
         "Tiers",
-        "The base weight of each class of PR. 0 takes the class out of the pool.",
+        "The base weight of each kind of PR. 0 takes that kind of PR out of the pool.",
         [
             ("tier_maintainer_bug", "A bug fix by a maintainer."),
             ("tier_maintainer_enhancement", "Each other PR by a maintainer."),
@@ -42,28 +42,47 @@ SETTING_GROUPS = [
     ),
     (
         "Size",
-        "Small PRs first.",
-        [("size_half", "The changed lines that give a size factor of 0.5.")],
+        "Small PRs first. The size factor goes down from 1 as the changed lines go up.",
+        [
+            (
+                "size_half",
+                "A PR with this many changed lines gets a size factor of 0.5. Tests and generated"
+                " files do not count.",
+            )
+        ],
     ),
     (
         "Author",
-        "Contributors with merged PRs first. Maintainers and bots get 1.",
+        "Contributors with more merged PRs first. Maintainers and bots always get 1.",
         [
-            ("author_floor", "The factor of a contributor with no merged PR. 1 turns it off."),
-            ("author_half", "The merged PRs that give the factor halfway from the floor to 1."),
+            (
+                "author_floor",
+                "The author factor of a contributor with no merged PR. 1 turns this factor off.",
+            ),
+            (
+                "author_half",
+                "A contributor with this many merged PRs gets an author factor halfway from the"
+                " new contributor factor to 1.",
+            ),
         ],
     ),
     (
         "Concurrency",
-        "The oldest open PR of a contributor first. Maintainers and bots get 1.",
-        [("concurrency_half", "The PR of rank 1 + this value gets 0.5.")],
+        "The oldest open PR of a contributor first. Maintainers and bots always get 1.",
+        [
+            (
+                "concurrency_half",
+                "The oldest open PR of a contributor gets 1. A PR of the same contributor with"
+                " this many older open PRs gets 0.5.",
+            )
+        ],
     ),
     (
         "Wait",
-        "PRs that wait long first.",
+        "PRs that wait longer first. The wait counts from the time the PR became ready.",
         [
-            ("wait_days", "The days of wait that add 1 to the factor."),
-            ("wait_cap", "The highest factor."),
+            ("wait_days", "The wait factor starts at 1 and goes up by 1 in this many days."),
+            ("wait_cap", "The wait factor stops at this value."),
         ],
     ),
     (
@@ -77,7 +96,8 @@ SETTING_GROUPS = [
             ("draw_hour", "The local hour of the daily scheduled draw of each reviewer."),
             (
                 "expire_days",
-                "An active assignment that is not human ends after this many days. 0: never.",
+                "An active assignment ends after this many days. A human assignment does not"
+                " end. 0 turns this off.",
             ),
         ],
     ),
@@ -87,8 +107,8 @@ SETTING_GROUPS = [
         f" With no usage read, or one over {store.USAGE_STALE_MINUTES} minutes old, the limits are"
         " off.",
         [
-            ("max_session_percent", "The used percent of the session window (5 h)."),
-            ("max_weekly_percent", "The used percent of the weekly window (7 days)."),
+            ("max_session_percent", "The limit of the session window (5 h), in used percent."),
+            ("max_weekly_percent", "The limit of the weekly window (7 days), in used percent."),
         ],
     ),
 ]
@@ -102,12 +122,12 @@ LABELS = {
     "tier_webgpu_enhancement": "WebGPU enhancement",
     "tier_native_bug": "Native bug",
     "tier_native_enhancement": "Native enhancement",
-    "size_half": "Lines for 0.5",
-    "author_floor": "Floor",
+    "size_half": "Changed lines for 0.5",
+    "author_floor": "New contributor factor",
     "author_half": "Merged PRs for halfway",
-    "concurrency_half": "Ranks for 0.5",
-    "wait_days": "Days for +1",
-    "wait_cap": "Highest factor",
+    "concurrency_half": "Older open PRs for 0.5",
+    "wait_days": "Days to add 1",
+    "wait_cap": "Highest wait factor",
     "queue_limit": "Queue limit",
     "draw_hour": "Draw hour",
     "expire_days": "Days to expire",
@@ -420,7 +440,7 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
     """The maintainer part of the PR page: the output of the newest `ok` run, facts, run state,
     pool rule, priority, history.
 
-    `entry` is the result of `weigh`.
+    `entry` is the result of `weigh`. Each assignment has `partner`, the reviewer of its partner.
     """
     repo, number = pr["repo"], pr["number"]
     runs = store.runs(db, repo, number)
@@ -439,6 +459,7 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
     ).fetchall()
     latest = next((r for r in reversed(runs) if r["status"] == "ok"), None)
     held = any(a["state"] != "ended" for a in assignments)
+    reviewers = {a["id"]: a["reviewer"] for a in assignments}
     return {
         "facts": dict(pr),
         "said": model_said(db, cfg, latest),
@@ -449,7 +470,7 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
         "running": any(r["status"] == "running" for r in runs),
         "pool_reason": assigner.pool_reason(db, cfg, repo, number, now),
         "entry": entry,
-        "assignments": [dict(a) for a in assignments],
+        "assignments": [dict(a) | {"partner": reviewers.get(a["partner_id"])} for a in assignments],
         "can_assign": pr["state"] == "open" and not pr["draft"] and not held,
         "audit": [dict(a) for a in audit_rows],
         "runs": [dict(r) | {"seconds": seconds(r)} for r in reversed(runs)],

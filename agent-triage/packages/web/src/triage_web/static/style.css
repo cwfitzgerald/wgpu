@@ -265,7 +265,7 @@ nav a[aria-current="page"] {
   display: block;
 }
 
-.fresh > .stale {
+.fresh .stale {
   color: var(--warn);
   font-weight: 600;
 }
