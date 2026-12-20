@@ -112,12 +112,12 @@ def test_a_repository_with_impact_sets_the_impact(db, cfg, add_pr, add_run, now)
     )
 
 
-def test_no_impact_gives_a_tier_of_0(db, cfg, add_pr, add_run, now):
+def test_no_impact_gives_a_webgpu_tier(db, cfg, add_pr, add_run, now):
     # A run with no `webgpu` field, of a repository with no `impact`.
     e = entry(db, cfg, add_pr(1), add_run(1, webgpu=None), now)
-    assert (e["factors"]["tier"], e["weight"], e["inputs"]["impact"]) == (0, 0, None)
+    assert (e["factors"]["tier"], e["inputs"]["impact"]) == (4, None)
     assert e["inputs"]["disagrees"] is False
-    assert assigner.pool_reason(db, cfg, "o/r", 1, now) == "weight is 0"
+    assert assigner.pool_reason(db, cfg, "o/r", 1, now) is None
     labels = [{"name": "impact: native", "by": "alice", "human": True}]
     e = entry(db, cfg, add_pr(2, labels=labels), add_run(2, webgpu=None), now)
     assert (e["factors"]["tier"], e["inputs"]["impact_source"], e["inputs"]["disagrees"]) == (
@@ -127,3 +127,12 @@ def test_no_impact_gives_a_tier_of_0(db, cfg, add_pr, add_run, now):
     )
     maintainer = add_pr(3, author="alice", author_class="maintainer")
     assert entry(db, cfg, maintainer, add_run(3, webgpu=None), now)["factors"]["tier"] == 6
+
+
+def test_size_floor(db, cfg, add_pr, add_run, now):
+    assigner.set_settings(db, {"size_floor": 0.5}, "alice")
+    tiny, half, big = add_pr(1, size=0), add_pr(2, size=400), add_pr(3, size=40_000)
+    run = add_run(1)
+    assert entry(db, cfg, tiny, run, now)["factors"]["size"] == 1
+    assert entry(db, cfg, half, run, now)["factors"]["size"] == 0.75
+    assert 0.5 < entry(db, cfg, big, run, now)["factors"]["size"] < 0.51

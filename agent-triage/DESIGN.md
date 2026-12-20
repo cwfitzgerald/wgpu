@@ -728,18 +728,20 @@ The type and the impact of a PR:
 - Else the classification sets the value (`source = 'model'`).
 - If a human label and the classification do not agree, `disagrees` is true.
 - If nothing sets the impact (a run with no `webgpu` field, of a repository with no `impact`), the
-  impact is null and the tier of a PR that is not of a maintainer is 0. So its weight is 0, and it
-  is not in the pool.
+  impact is null and a PR that is not of a maintainer gets a `webgpu` tier.
 
-| Factor      | Formula                                                                                                                                                                                                     | Settings (default)                                                                                                                                                       |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| tier        | `tier_<class>_<type>`; class `maintainer` if `author_class` is `maintainer`, else `webgpu` or `native` from the impact                                                                                      | `tier_maintainer_bug` (6), `tier_maintainer_enhancement` (5), `tier_webgpu_bug` (4), `tier_webgpu_enhancement` (3), `tier_native_bug` (2), `tier_native_enhancement` (1) |
-| size        | `1 / (1 + size / size_half)`                                                                                                                                                                                | `size_half` (400)                                                                                                                                                        |
-| author      | contributor: `author_floor + (1 - author_floor) × m / (m + author_half)`, `m = author_merged`; maintainer or bot: 1                                                                                         | `author_floor` (0.5), `author_half` (3)                                                                                                                                  |
-| concurrency | contributor: `1 / (1 + (r - 1) / concurrency_half)`, `r` = rank of the PR among the author's open non-draft PRs of the repository by `ready_at`, oldest first, from 1, ties by number; maintainer or bot: 1 | `concurrency_half` (2)                                                                                                                                                   |
-| wait        | `min(wait_cap, 1 + d / wait_days)`, `d` = days since `ready_at`, a float                                                                                                                                    | `wait_days` (14), `wait_cap` (3)                                                                                                                                         |
+| Factor      | Formula                                                                                                                                                                                                     | Settings (default)                                                                                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| tier        | `tier_<class>_<type>`; class `maintainer` if `author_class` is `maintainer`, else `webgpu` or `native` from the impact, `webgpu` if nothing sets it                                                         | `tier_maintainer_bug` (32), `tier_maintainer_enhancement` (16), `tier_webgpu_bug` (8), `tier_webgpu_enhancement` (4), `tier_native_bug` (2), `tier_native_enhancement` (1) |
+| size        | `size_floor + (1 - size_floor) / (1 + size / size_half)`                                                                                                                                                    | `size_half` (400), `size_floor` (0.5)                                                                                                                                      |
+| author      | contributor: `author_floor + (1 - author_floor) × m / (m + author_half)`, `m = author_merged`; maintainer or bot: 1                                                                                         | `author_floor` (0.5), `author_half` (3)                                                                                                                                    |
+| concurrency | contributor: `1 / (1 + (r - 1) / concurrency_half)`, `r` = rank of the PR among the author's open non-draft PRs of the repository by `ready_at`, oldest first, from 1, ties by number; maintainer or bot: 1 | `concurrency_half` (2)                                                                                                                                                     |
+| wait        | `min(wait_cap, 1 + d / wait_days)`, `d` = days since `ready_at`, a float                                                                                                                                    | `wait_days` (180), `wait_cap` (1.5)                                                                                                                                        |
 
 A bot PR uses the contributor tiers. `trivial` and `serious_fix` do not change the weight.
+
+The default tiers double at each step. The default size and wait factors change a weight by at most
+2× and 1.5×.
 
 ## Pool
 
@@ -1033,11 +1035,11 @@ swap would drop the filter box.
 A setting change is valid only if the value is a finite number, each tier weight is at least 0,
 `queue_limit` is an integer from 0 to 50, `dispatch_hour` is an integer from 0 to 23, `expire_days`
 is an integer from 0 to 3650, `max_session_percent` and `max_weekly_percent` are integers from 1 to
-100, `max_concurrent_runs` is an integer from 1 to 16 (`config.MAX_CONCURRENT_RUNS`, the size of
-the pool of run threads), each other setting is above 0, and `author_floor` is at most 1. `triage_assigner.limit` gives
-these limits, and the form fields take their `min`, `max` and `step` from it. A change of
-`queue_limit` does not change the limit of a reviewer who has a row. A POST takes a number as text
-of at most 9 digits before and after the point.
+100, `max_concurrent_runs` is an integer from 1 to 16 (`config.MAX_CONCURRENT_RUNS`, the size of the
+pool of run threads), `size_floor` is from 0 to 1, each other setting is above 0, and `author_floor`
+is at most 1. `triage_assigner.limit` gives these limits, and the form fields take their `min`,
+`max` and `step` from it. A change of `queue_limit` does not change the limit of a reviewer who has
+a row. A POST takes a number as text of at most 9 digits before and after the point.
 
 A `/settings` POST changes all the settings in its body in one transaction
 (`triage_assigner.set_settings`), or none if one is not valid. Each changed setting writes an

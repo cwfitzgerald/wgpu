@@ -23,6 +23,7 @@ DEFAULTS = {
     "tier_native_bug": 2,
     "tier_native_enhancement": 1,
     "size_half": 400,
+    "size_floor": 0,
     "author_floor": 0.5,
     "author_half": 3,
     "concurrency_half": 2,

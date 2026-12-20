@@ -52,7 +52,18 @@ SETTING_GROUPS = [
     (
         "Size",
         "Large PRs get a lower weight. Tests and generated files do not count as changed lines.",
-        [("size_half", "At this many changed lines, a PR has half the weight of a tiny PR.")],
+        [
+            (
+                "size_half",
+                "At this many changed lines, the size factor is halfway from 1 to the smallest size"
+                " factor.",
+            ),
+            (
+                "size_floor",
+                "The size factor of a very large PR, such as 0.5 for half. 0: no floor. 1 turns"
+                " this off.",
+            ),
+        ],
         ("size", "lines", (10, 100, 500, 2000)),
     ),
     (
@@ -93,12 +104,11 @@ SETTING_GROUPS = [
         [
             (
                 "wait_days",
-                "After this many days, a PR has twice the weight of a new PR; after twice as many"
-                " days, three times.",
+                "The wait factor grows by 1 in this many days, up to the highest wait factor.",
             ),
             ("wait_cap", "The wait factor never goes above this value."),
         ],
-        ("wait", "days", (0, 7, 14, 30, 60)),
+        ("wait", "days", (0, 30, 90, 180, 365)),
     ),
     (
         "Queue and dispatches",
@@ -149,11 +159,12 @@ LABELS = {
     "tier_webgpu_enhancement": "WebGPU enhancement",
     "tier_native_bug": "Native bug",
     "tier_native_enhancement": "Native enhancement",
-    "size_half": "Lines for half weight",
+    "size_half": "Lines for halfway",
+    "size_floor": "Smallest size factor",
     "author_floor": "First-PR weight",
     "author_half": "Merged PRs for halfway",
     "concurrency_half": "Older PRs for half weight",
-    "wait_days": "Days to double",
+    "wait_days": "Days for +1",
     "wait_cap": "Highest wait factor",
     "queue_limit": "Queue limit",
     "dispatch_hour": "Daily dispatch hour",
@@ -366,7 +377,7 @@ def tiles(factors: dict, inputs: dict, settings: dict) -> list[dict]:
         tier = f"{CLASS_NAMES[impact]} {inputs['type']}"
         source = f"impact from {SOURCE_NAMES.get(inputs['impact_source'], 'unknown')}"
     else:
-        tier = f"{inputs['type']}, no impact"
+        tier = f"{CLASS_NAMES['webgpu']} {inputs['type']}"
         source = "nothing sets the impact"
     tier += f"; type from {SOURCE_NAMES.get(inputs['type_source'], 'unknown')}, {source}"
     merged = inputs["author_merged"]

@@ -93,6 +93,7 @@ LIMITS = {
     "dispatch_hour": Limit(0, 23, integer=True),
     "expire_days": Limit(0, 3650, integer=True),
     "author_floor": Limit(0, 1, above=True),
+    "size_floor": Limit(0, 1),
     "max_session_percent": Limit(1, 100, integer=True),
     "max_weekly_percent": Limit(1, 100, integer=True),
     "max_concurrent_runs": Limit(1, MAX_CONCURRENT_RUNS, integer=True),

@@ -32,6 +32,7 @@ DEFAULTS = {
     "tier_native_bug": 2,
     "tier_native_enhancement": 1,
     "size_half": 400,
+    "size_floor": 0,
     "author_floor": 0.5,
     "author_half": 3,
     "concurrency_half": 2,
@@ -719,7 +720,7 @@ def test_rate_limits(cfg, db, github):
 def test_settings_examples(client, github, db):
     """Each factor group shows the factor at a few inputs, as `assigner.priority` computes it."""
     values = {"size_half": 500, "author_floor": 0.5, "author_half": 3}
-    values |= {"concurrency_half": 2, "wait_days": 14, "wait_cap": 3}
+    values |= {"concurrency_half": 2, "wait_days": 180, "wait_cap": 1.5}
     assigner.set_settings(db, values, "alice")
     log_in(client, github)
     page = client.get("/settings").text
@@ -728,7 +729,7 @@ def test_settings_examples(client, github, db):
         " · 100 → ×0.83 · 500 → ×0.50 · 2,000 → ×0.20</p>",
         "Example: 0 merged PRs → ×0.50 · 1 → ×0.62 · 3 → ×0.75 · 10 → ×0.88</p>",
         "Example: 0 older open PRs → ×1.00 · 1 → ×0.67 · 2 → ×0.50 · 4 → ×0.33</p>",
-        "Example: 0 days → ×1.00 · 7 → ×1.50 · 14 → ×2.00 · 30 → ×3.00 · 60 → ×3.00</p>",
+        "Example: 0 days → ×1.00 · 30 → ×1.17 · 90 → ×1.50 · 180 → ×1.50 · 365 → ×1.50</p>",
     ]:
         assert text in page, text
     assigner.set_settings(db, {"size_half": 100}, "alice")
@@ -741,7 +742,7 @@ def test_settings_validation(client, github, db):
     bad = [
         ("size_half", "abc", "must be a number"),
         ("size_half", "-1", "must be a number"),
-        ("size_half", "0", "Lines for half weight must be above 0"),
+        ("size_half", "0", "Lines for halfway must be above 0"),
         ("dispatch_hour", "24", "Daily dispatch hour must be an integer 0 to 23"),
         ("expire_days", "1.5", "Days to take back must be an integer 0 to 3650"),
         ("max_session_percent", "0", "Session limit (%) must be an integer 1 to 100"),
@@ -790,7 +791,7 @@ def test_one_field_saves(client, github, db, cfg):
     assert save("/settings", {"size_half": "300"}) == (200, {"ok": True, "changed": ["size_half"]})
     assert [tuple(a) for a in audit()[rows:]] == [("size_half", "400.0", "300.0")]
     assert save("/settings", {"size_half": "300"}) == (200, {"ok": True, "changed": []})
-    error = {"errors": {"size_half": "Lines for half weight must be above 0"}}
+    error = {"errors": {"size_half": "Lines for halfway must be above 0"}}
     assert save("/settings", {"size_half": "0"}) == (422, error)
     assert save("/settings", {"size_half": "x"})[0] == 422
     assert assigner.settings(db)["size_half"] == 300 and len(audit()) == rows + 1
@@ -1391,7 +1392,7 @@ def test_no_impact_tile(db, cfg):
     settings = assigner.settings(db)
     entry = views.weigh(db, cfg, pr, run, settings, store.now())
     tiles = views.tiles(entry["factors"], entry["inputs"], settings)
-    assert tiles[0]["input"] == "bug, no impact; type from the model, nothing sets the impact"
+    assert tiles[0]["input"] == "WebGPU bug; type from the model, nothing sets the impact"
     assert views.public_tiles(views.public_pr(pr, run, entry, cfg), settings) == tiles
 
 

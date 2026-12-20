@@ -67,7 +67,7 @@ context`. #}
 <dt>tier</dt>
 <dd>From the author and the classification. Maintainer bug {{ s.tier_maintainer_bug | num }}, maintainer enhancement {{ s.tier_maintainer_enhancement | num }}, WebGPU bug {{ s.tier_webgpu_bug | num }}, WebGPU enhancement {{ s.tier_webgpu_enhancement | num }}, native bug {{ s.tier_native_bug | num }}, native enhancement {{ s.tier_native_enhancement | num }}.</dd>
 <dt>size</dt>
-<dd><code>1 / (1 + lines / {{ s.size_half | num }})</code>. Lines are the changed lines less tests and generated files.</dd>
+<dd><code>{{ s.size_floor | num }} + {{ (1 - s.size_floor) | num }} / (1 + lines / {{ s.size_half | num }})</code>. Lines are the changed lines less tests and generated files.</dd>
 <dt>author</dt>
 <dd>Contributor: <code>{{ s.author_floor | num }} + {{ (1 - s.author_floor) | num }} × m / (m + {{ s.author_half | num }})</code>, <code>m</code> = merged PRs of the author. Maintainer or bot: 1.</dd>
 <dt>concurrency</dt>

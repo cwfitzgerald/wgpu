@@ -71,6 +71,8 @@ def test_set_settings(db):
         ("wait_days", "x"),
         ("wait_days", True),
         ("author_floor", 1.5),
+        ("size_floor", -0.1),
+        ("size_floor", 1.5),
         ("queue_limit", 51),
         ("queue_limit", 2.5),
         ("max_session_percent", 0),
@@ -98,7 +100,7 @@ def test_set_settings_is_one_change_and_audits_changed_keys(db):
 
 def test_limits_match_the_checks():
     keys = ("dispatch_hour", "tier_webgpu_bug", "author_floor", "size_half", "expire_days")
-    for key in (*keys, "max_session_percent", "max_weekly_percent"):
+    for key in (*keys, "size_floor", "max_session_percent", "max_weekly_percent"):
         lim = assigner.limit(key)
         assert assigner.check_setting(key, lim.low + (1 if lim.above else 0)) is not None
         if not lim.above:

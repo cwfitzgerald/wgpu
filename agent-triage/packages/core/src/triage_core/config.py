@@ -24,6 +24,7 @@ SETTINGS = (
     "tier_native_bug",
     "tier_native_enhancement",
     "size_half",
+    "size_floor",
     "author_floor",
     "author_half",
     "concurrency_half",

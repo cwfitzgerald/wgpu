@@ -43,7 +43,7 @@ def priority(pr, run, settings: dict, now: datetime, rank: int, cfg) -> dict:
     `run` is the newest `ok` run of the PR. `rank` is the rank of the PR among the open non-draft
     PRs of its author in the repository, from 1. A repository with `impact` sets the impact. With
     no impact from a human label, the config or the model, a PR that is not of a maintainer gets a
-    tier of 0.
+    WebGPU tier.
     """
     output = json.loads(run["output"])
     model = {"type": output["type"]["value"]}
@@ -60,13 +60,13 @@ def priority(pr, run, settings: dict, now: datetime, rank: int, cfg) -> dict:
 
     author_class = pr["author_class"]
     contributor = author_class not in ("maintainer", "bot")
-    tier_class = "maintainer" if author_class == "maintainer" else value.get("impact")
+    tier_class = "maintainer" if author_class == "maintainer" else value.get("impact", "webgpu")
     m = pr["author_merged"] or 0
     days = (now - store.parse(pr["ready_at"])).total_seconds() / 86400
     s = settings
     factors = {
-        "tier": s[f"tier_{tier_class}_{value['type']}"] if tier_class else 0,
-        "size": 1 / (1 + pr["size"] / s["size_half"]),
+        "tier": s[f"tier_{tier_class}_{value['type']}"],
+        "size": s["size_floor"] + (1 - s["size_floor"]) / (1 + pr["size"] / s["size_half"]),
         "author": (
             s["author_floor"] + (1 - s["author_floor"]) * m / (m + s["author_half"])
             if contributor
