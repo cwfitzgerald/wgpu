@@ -1604,12 +1604,14 @@ details.result {
   margin-top: 0.3rem;
 }
 
-details.result > summary {
+details.result > summary,
+details.more > summary {
   cursor: pointer;
   font-size: 0.88rem;
 }
 
-details.result > pre {
+details.result > pre,
+details.more > pre {
   margin-top: 0.3rem;
 }
 

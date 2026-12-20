@@ -513,6 +513,10 @@ def settings_post(page: Page) -> Response:
     return answer(errors, changed=changed)
 
 
+def runs(page: Page) -> Response:
+    return page.render("runs.html.jinja", runs=views.runs(page.db))
+
+
 def audit(page: Page) -> Response:
     return page.render("audit.html.jinja", rows=views.audit(page.db))
 
@@ -585,6 +589,7 @@ def redirect_uri(base_url: str) -> str:
 ROUTES = [
     ("GET", "/", index, ALL),
     ("GET", "/pr/{owner}/{name}/{number:int}", pr, ALL),
+    ("GET", "/runs", runs, MAINTAINER),
     ("GET", "/run/{id:int}", run, MAINTAINER),
     ("GET", "/queue", queue, MAINTAINER),
     ("POST", "/queue/one-more", draw_button("one_more"), MAINTAINER),

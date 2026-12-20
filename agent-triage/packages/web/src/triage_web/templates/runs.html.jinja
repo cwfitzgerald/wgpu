@@ -1,0 +1,32 @@
+{% extends "base.html.jinja" %}
+{% from "macros.html.jinja" import pr_link, run_link, usd, status_badge, empty %}
+{% block title %}Runs{% endblock %}
+{% block main %}
+<h1>Runs</h1>
+<p class="lead">Newest first, at most 500 rows.</p>
+{% if runs %}
+<div class="scroll">
+<table class="cards" role="table" data-filter="runs">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Run</th><th role="columnheader">PR</th><th role="columnheader">State</th><th role="columnheader">Trigger</th><th role="columnheader">Model</th><th role="columnheader">Started</th><th role="columnheader" class="num">Time</th><th role="columnheader" class="num">Cost</th><th role="columnheader" class="num">Tokens</th><th role="columnheader">Error</th></tr></thead>
+<tbody role="rowgroup">
+{% for r in runs %}
+<tr role="row" data-state="{{ r.status }}">
+<td role="cell" class="head">{{ run_link(r.id) }}</td>
+<td role="cell" data-label="PR" class="title">{{ pr_link(r.repo, r.number, r.title) }}</td>
+<td role="cell" data-label="State">{{ status_badge(r.status) }}</td>
+<td role="cell" data-label="Trigger">{{ r.trigger }}</td>
+<td role="cell" data-label="Model" class="nowrap">{{ r.model }}, {{ r.effort }}</td>
+<td role="cell" data-label="Started" class="nowrap">{{ r.started_at | when }}</td>
+<td role="cell" data-label="Time" class="num" data-sort="{{ r.seconds if r.seconds is not none else '' }}">{{ r.seconds | duration }}</td>
+<td role="cell" data-label="Cost" class="num" data-sort="{{ r.cost_usd if r.cost_usd is not none else '' }}">{{ usd(r.cost_usd) }}</td>
+<td role="cell" data-label="Tokens" class="num" data-sort="{{ r.tokens_in }}">{% if r.tokens_in or r.tokens_out %}{{ "{:,}".format(r.tokens_in) }} in<br>{{ "{:,}".format(r.tokens_out) }} out{% endif %}</td>
+<td role="cell" data-label="Error">{% if r.error %}{% set first = r.error.split("\n")[0] %}{% if first == r.error %}{{ r.error }}{% else %}<details class="more"><summary>{{ first }}</summary><pre>{{ r.error }}</pre></details>{% endif %}{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+{% call empty() %}No run yet. Run <code>triage-overseer poll</code>.{% endcall %}
+{% endif %}
+{% endblock %}

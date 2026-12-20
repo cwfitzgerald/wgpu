@@ -804,6 +804,28 @@ def system(db, cfg: Config, now: datetime) -> dict:
     }
 
 
+def runs(db) -> list[dict]:
+    """The newest `LIMIT` runs with the title of the PR, the seconds, and the tokens of `TOKENS`
+    summed over the attempts, as `tokens_in` (all input) and `tokens_out`.
+    """
+    sums = ", ".join(f"sum(json_extract(a.usage, '$.{key}')) AS {key}" for key in TOKENS)
+    rows = db.execute(
+        "SELECT run.id, run.repo, run.number, run.status, run.trigger, run.model, run.effort,"
+        f" run.started_at, run.finished_at, run.cost_usd, run.error, pr.title, {sums}"
+        " FROM run LEFT JOIN pr USING (repo, number) LEFT JOIN attempt a ON a.run_id = run.id"
+        " GROUP BY run.id ORDER BY run.id DESC LIMIT ?",
+        (LIMIT,),
+    )
+    out = []
+    for r in rows:
+        tokens = {name: r[key] or 0 for key, name in TOKENS.items()}
+        read_in = tokens["input"] + tokens["cache write"] + tokens["cache read"]
+        out.append(
+            dict(r) | {"seconds": seconds(r), "tokens_in": read_in, "tokens_out": tokens["output"]}
+        )
+    return out
+
+
 def audit_columns(rows: list[dict]) -> list[str]:
     """The columns of `old`, `new` and `reason` that are not empty in at least one audit row."""
     return [key for key in ("old", "new", "reason") if any(r[key] for r in rows)]

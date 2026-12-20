@@ -104,8 +104,9 @@ function labelColors(root) {
 
 /**
  * Adds a box before the table `target` that hides each row whose text does not hold each word of
- * the box, and shows the count of the rows shown. `data-filter` names the rows. A table with no row
- * shown gets one row that says so, and keeps the widths of its columns.
+ * the box, and shows the count of the rows shown. `data-filter` names the rows. If rows have a
+ * `data-state`, a select also hides each row of another state. A table with no row shown gets one
+ * row that says so, and keeps the widths of its columns.
  */
 function filter(target) {
   const items = [...target.tBodies[0].rows];
@@ -118,7 +119,13 @@ function filter(target) {
   const count = document.createElement("span");
   count.className = "muted";
   count.setAttribute("aria-live", "polite");
-  box.append(input, count);
+  box.append(input);
+  const states = [...new Set(items.map((item) => item.dataset.state).filter(Boolean))];
+  const state = document.createElement("select");
+  state.setAttribute("aria-label", "State");
+  for (const value of ["", ...states.sort()]) state.add(new Option(value || "All states", value));
+  if (states.length) box.append(state);
+  box.append(count);
   (target.closest(".scroll") || target).before(box);
   const heads = [...target.tHead.rows[0].cells];
   const none = target.tBodies[0].insertRow(0);
@@ -132,6 +139,7 @@ function filter(target) {
     const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
     const match = items.map((item) => {
       const text = item.textContent.toLowerCase();
+      if (state.value && item.dataset.state !== state.value) return false;
       return words.every((word) => text.includes(word));
     });
     const shown = match.filter(Boolean).length;
@@ -142,11 +150,12 @@ function filter(target) {
       for (const th of heads) th.style.minWidth = `${th.offsetWidth}px`;
     }
     none.hidden = shown > 0;
-    cell.textContent = `Nothing matches "${input.value.trim()}".`;
+    cell.textContent = "Nothing matches the filter.";
     items.forEach((item, i) => (item.hidden = !match[i]));
     count.textContent = `${shown} of ${items.length} shown`;
   };
   input.addEventListener("input", update);
+  state.addEventListener("change", update);
   update();
 }
 

@@ -1083,7 +1083,15 @@ def test_filter_boxes(client, github, db):
     add_pr(db, 4, labels=[{"name": "type: enhancement", "by": "x", "human": True}])
     add_run(db, 4)
     log_in(client, github)
-    pages = {"/": 1, "/audit": 1, "/draws": 1, "/draws/1": 1, "/needs-look": 1, "/security": 1}
+    pages = {
+        "/": 1,
+        "/runs": 1,
+        "/audit": 1,
+        "/draws": 1,
+        "/draws/1": 1,
+        "/needs-look": 1,
+        "/security": 1,
+    }
     pages |= {"/disagreements": 1, "/me": 0, "/queues": 0, "/settings": 0}
     for path, count in pages.items():
         assert client.get(path).text.count(" data-filter=") == count, path
@@ -1293,6 +1301,27 @@ def test_run_page(client, github, db):
         '<span class="badge bad">failed</span>' in page
         and '<span class="badge ok">ok</span>' in page
     )
+
+
+def test_runs_page(client, github, db):
+    seed_private(db)
+    db.execute("UPDATE run SET error = ? WHERE id = 1", (f"{MARK}first line\nsecond line",))
+    db.execute("UPDATE run SET status = 'running', finished_at = NULL WHERE id = 6")
+    assert client.get("/runs").status_code == 404
+    log_in(client, github, "mallory")
+    assert client.get("/runs").status_code == 404
+    log_in(client, github)
+    page = client.get("/runs").text
+    rows = re.findall(
+        r'<tr role="row" data-state="(\w+)">\n<td role="cell" class="head">(.*?)</td>', page
+    )
+    # Newest first, each with its state and a link to its page.
+    got = [(state, re.sub("<[^>]+>", "", link)) for state, link in rows]
+    states = ["running", "failed", "failed", "ok", "ok", "failed"]
+    assert got == [(state, f"run {6 - i}") for i, state in enumerate(states)]
+    assert f"<summary>{MARK}first line</summary>" in page and "second line" in page
+    assert f'href="/pr/{REPO}/1">{REPO}#1</a> PR 1' in page
+    assert "10 in<br>0 out" in page and "model, medium" in page
 
 
 def test_maintainer_pr_page(client, github, db):
