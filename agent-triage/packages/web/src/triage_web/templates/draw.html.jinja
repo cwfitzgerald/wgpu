@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, run_link, json, inputs_line, empty %}
+{% from "macros.html.jinja" import pr_link, run_link, inputs_line, empty %}
 {% block title %}Draw {{ draw.id }}{% endblock %}
 {% block main %}
 <h1>Draw {{ draw.id }} <span class="badge">{{ draw.kind }}</span></h1>
@@ -12,7 +12,7 @@
 {% if draw.local_date %}<dt>Local date</dt><dd>{{ draw.local_date }}</dd>{% endif %}
 <dt>Seed</dt><dd><code>{{ draw.seed }}</code></dd>
 <dt>Wanted</dt><dd>{{ draw.wanted }}</dd>
-<dt>Free slots of the write reviewers at the start</dt><dd>{{ json(draw.write_free) }}</dd>
+<dt>Free slots of the write reviewers at the start</dt><dd class="fields">{{ draw.write_free | fields }}</dd>
 </dl>
 </div>
 
@@ -46,18 +46,18 @@
 <p class="lead">In pool order. A higher key is drawn first. <code>key = log(u) / weight</code>, <code>u</code> from the seed.</p>
 {% if draw.pool %}
 <div class="scroll">
-<table data-filter="PRs">
-<thead><tr><th>PR</th><th>Author</th><th>Run</th><th class="num">Key</th><th class="num">Weight</th>{% for name in FACTORS %}<th class="num">{{ name }}</th>{% endfor %}<th>Inputs</th></tr></thead>
-<tbody>
+<table class="cards" role="table" data-filter="PRs">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Run</th><th role="columnheader" class="num">Key</th><th role="columnheader" class="num">Weight</th>{% for name in FACTORS %}<th role="columnheader" class="num">{{ name }}</th>{% endfor %}<th role="columnheader">Inputs</th></tr></thead>
+<tbody role="rowgroup">
 {% for e in draw.pool %}
-<tr>
-<td>{{ pr_link(e.repo, e.number) }}</td>
-<td>{{ e.author }}</td>
-<td>{{ run_link(e.run_id) }}</td>
-<td class="num">{{ e.key | num }}</td>
-<td class="num"><b>{{ e.weight | num }}</b></td>
-{% for name in FACTORS %}<td class="num">{{ e.factors[name] | num }}</td>{% endfor %}
-<td class="muted">{{ inputs_line(e.inputs) }}</td>
+<tr role="row">
+<td role="cell" class="head">{{ pr_link(e.repo, e.number) }}</td>
+<td role="cell" data-label="Author">{{ e.author }}</td>
+<td role="cell" data-label="Run">{{ run_link(e.run_id) }}</td>
+<td role="cell" data-label="Key" class="num">{{ e.key | num }}</td>
+<td role="cell" data-label="Weight" class="num"><b>{{ e.weight | num }}</b></td>
+{% for name in FACTORS %}<td role="cell" data-label="{{ name | capitalize }} factor" class="num">{{ e.factors[name] | num }}</td>{% endfor %}
+<td role="cell" data-label="Inputs" class="muted">{{ inputs_line(e.inputs) }}</td>
 </tr>
 {% endfor %}
 </tbody>
@@ -88,6 +88,6 @@
 <h2>Settings at the draw</h2>
 <details class="block">
 <summary>{{ draw.settings | length }} settings</summary>
-<pre>{{ draw.settings | pretty }}</pre>
+<p class="fields">{{ draw.settings | fields }}</p>
 </details>
 {% endblock %}

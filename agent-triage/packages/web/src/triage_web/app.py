@@ -164,13 +164,14 @@ def as_json(value, **options) -> str:
 
 
 def fields(value) -> str:
-    """JSON text as plain text: an object as a `key: value` line for each key, a whole number with
-    no `.0`, text with no quotes. Text that is not JSON stays as it is.
+    """JSON text, or a dict or list, as plain text: an object as a `key: value` line for each key,
+    a whole number with no `.0`, text with no quotes. Text that is not JSON stays as it is.
     """
-    try:
-        value = json.loads(value)
-    except (TypeError, ValueError):
-        return value
+    if not isinstance(value, dict | list):
+        try:
+            value = json.loads(value)
+        except (TypeError, ValueError):
+            return value
 
     def one(v) -> str:
         if isinstance(v, float) and v.is_integer():

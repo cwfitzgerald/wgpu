@@ -123,6 +123,9 @@ maintainer. The pages show the PRs of `var/triage.sqlite`, so run `poll` first.
 To open it from a phone on the same network, add `--host 0.0.0.0` and open
 `http://<address of the computer>:8000/`.
 
+On a page with a long list, "/" goes to the filter box, and a click on a column header sorts the
+rows.
+
 To test the real login:
 
 1. Create a GitHub OAuth App (Settings, Developer settings, OAuth Apps) with the callback URL

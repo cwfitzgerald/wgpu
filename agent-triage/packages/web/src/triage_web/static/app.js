@@ -2,10 +2,12 @@
 // pages need it. It adds:
 //
 // - `localTimes`: each `<time>` element in the time zone of the browser.
-// - `showPage`: the nav scrolls to the item of the page.
 // - `autosave`: each field of a settings form saves by itself, with its state or the error.
+// - `browserZone`: a button that sets the time zone of `/me` to the zone of the browser.
 // - `drawButtons`: each `[data-draw]` button runs a draw and shows its picks.
 // - `filter`: a filter box before each `[data-filter]` table or select.
+// - `sortable`: each header of a `[data-filter]` table sorts the rows.
+// - `slashKey`: the "/" key goes to the first filter or find box.
 // - `live`: each `[data-live]` region is fetched again every `LIVE_EVERY` ms.
 // - `copyButtons`: each `[data-copy]` button copies the text of an element.
 // - `find`: a find box before each `[data-find]` region.
@@ -29,12 +31,14 @@ const TIME = new Intl.DateTimeFormat("en-US", {
 });
 
 localTimes(document);
-showPage();
 const updateLive = live();
 autosave(document.querySelector("form.settings"));
+browserZone();
 drawButtons();
 document.querySelector("[data-logout]")?.addEventListener("click", logout);
 document.querySelectorAll("[data-filter]").forEach(filter);
+document.querySelectorAll("table[data-filter]").forEach(sortable);
+addEventListener("keydown", slashKey);
 copyButtons();
 document.querySelectorAll("[data-find]").forEach(find);
 sections();
@@ -79,18 +83,9 @@ function localTimes(root) {
   }
 }
 
-/** Scrolls the nav, a row that scrolls on a phone, so that the item of the page is in the middle. */
-function showPage() {
-  const nav = document.querySelector("nav");
-  const item = nav?.querySelector("[aria-current]");
-  if (!item) return;
-  const left = item.getBoundingClientRect().left - nav.getBoundingClientRect().left;
-  nav.scrollLeft += left - (nav.clientWidth - item.offsetWidth) / 2;
-}
-
 /**
  * Adds a box before `target`, a table or a select, that hides each row or option whose text does
- * not hold the text of the box, and shows the count of the rows shown. `data-filter` names the rows.
+ * not hold each word of the box, and shows the count of the rows shown. `data-filter` names the rows.
  * A table with no row shown gets one row that says so, and keeps the widths of its columns. A select
  * selects its first option shown. When the focus leaves the box, but not for the select, the select
  * gets a `change` event, so that a form with `autosave` saves the option shown.
@@ -121,8 +116,11 @@ function filter(target) {
     none.hidden = true;
   }
   const update = () => {
-    const text = input.value.trim().toLowerCase();
-    const match = items.map((item) => item.textContent.toLowerCase().includes(text));
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const match = items.map((item) => {
+      const text = item.textContent.toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
     const shown = match.filter(Boolean).length;
     if (none) {
       // Measure the columns before the rows go.
@@ -151,6 +149,52 @@ function filter(target) {
     });
   }
   update();
+}
+
+// Compares text with the numbers in it as numbers, case ignored.
+const COLLATOR = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+/**
+ * Makes each header of `table` a button that sorts the rows by the column, ascending first, then
+ * descending. The key of a cell is its `data-sort`, else the `datetime` of its `<time>`, else its
+ * text. Two keys that are numbers compare as numbers. The row of `filter` stays first.
+ */
+function sortable(table) {
+  const heads = [...table.tHead.rows[0].cells];
+  const body = table.tBodies[0];
+  const key = (cell) =>
+    cell.dataset.sort ?? cell.querySelector("time")?.dateTime ?? cell.textContent.trim();
+  const compare = (a, b) => {
+    const x = a === "" ? NaN : Number(a);
+    const y = b === "" ? NaN : Number(b);
+    return Number.isNaN(x) || Number.isNaN(y) ? COLLATOR.compare(a, b) : x - y;
+  };
+  heads.forEach((head, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "sort";
+    button.append(...head.childNodes);
+    head.append(button);
+    button.addEventListener("click", () => {
+      const up = head.getAttribute("aria-sort") !== "ascending";
+      for (const h of heads) h.removeAttribute("aria-sort");
+      head.setAttribute("aria-sort", up ? "ascending" : "descending");
+      const rows = [...body.rows].filter((row) => row.cells.length === heads.length);
+      const keys = new Map(rows.map((row) => [row, key(row.cells[i])]));
+      rows.sort((a, b) => compare(keys.get(a), keys.get(b)) * (up ? 1 : -1));
+      body.append(...rows);
+    });
+  });
+}
+
+/** Puts the focus in the first filter or find box on "/", if the focus is not in a field. */
+function slashKey(event) {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target.closest?.("input, select, textarea, [contenteditable]")) return;
+  const box = document.querySelector(".filter input, .find input");
+  if (!box) return;
+  event.preventDefault();
+  box.focus();
 }
 
 /**
@@ -242,6 +286,26 @@ function autosave(form) {
   // Enter on a checkbox must not submit the form.
   form.addEventListener("submit", (event) => event.preventDefault());
   for (const field of form.querySelectorAll("[name]")) watch(form, field);
+}
+
+/**
+ * Shows the `[data-zone]` button if the time zone of the browser is an option of the `timezone`
+ * select and is not selected. The button selects it, and `autosave` saves it.
+ */
+function browserZone() {
+  const button = document.querySelector("[data-zone]");
+  const select = document.querySelector("select[name=timezone]");
+  if (!button || !select) return;
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (![...select.options].some((option) => option.value === zone)) return;
+  button.textContent = `Use ${zone}, the zone of this browser`;
+  const update = () => (button.hidden = select.value === zone);
+  button.addEventListener("click", () => {
+    select.value = zone;
+    select.dispatchEvent(new Event("change"));
+  });
+  select.addEventListener("change", update);
+  update();
 }
 
 /** The value of a field as the server takes it; a checkbox gives "1" or "0". */

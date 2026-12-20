@@ -1033,7 +1033,7 @@ no security field, no run, no queue and no draw. Free text can reveal a security
 | `GET /`                            | all        | Public: the open non-draft PRs with an `ok` run and no injection, highest weight first, each with its public view; the formula and the current settings. Maintainer: also links to the pages below.                                                                      |
 | `GET /pr/{owner}/{name}/{number}`  | all        | Public: the public view. Maintainer, in this order: the output of the newest `ok` run as on the run page, the priority, the assignments, the labels, `run_state` and the pool rule that fails, a row for each run with a link to its page, the facts and the audit rows. |
 | `GET /run/{id}`                    | maintainer | See "Run page".                                                                                                                                                                                                                                                          |
-| `GET /queue`                       | maintainer | Own queue as slots, own last and next draw, and the two draw buttons.                                                                                                                                                                                                    |
+| `GET /queue`                       | maintainer | Own queue as slots, own last and next draw, the two draw buttons, and each assignment with the type and the summary of the newest `ok` run of its PR.                                                                                                                    |
 | `POST /queue/one-more`             | maintainer | A `one_more` draw for oneself. Answers `{"ok": true, "draw": <id>, "picks": [{"repo", "number", "co_reviewer"}]}`, or 422 with the error as `errors.draw`.                                                                                                               |
 | `POST /queue/fill`                 | maintainer | A `fill` draw for oneself. Answers as `/queue/one-more`.                                                                                                                                                                                                                 |
 | `GET /queues`                      | maintainer | The system state: the pool size, the open PRs that wait for a run by trigger, the runs in progress. Each reviewer: slots, marks and draws (see below).                                                                                                                   |
@@ -1111,7 +1111,16 @@ hidden character is the `\u{...}` text of `plain`.
 The script adds a filter box before each long list: the PRs of `/`, `/audit`, `/draws`, the pool
 and the excluded PRs of a draw, `/needs-look`, `/security`, `/disagreements`, and the time zones of
 `/me`. Each list has a `data-filter` attribute that names its rows. The box hides each row or option
-whose text does not hold the text of the box, case ignored, and shows the count of the rows shown.
+whose text does not hold each word of the box, case ignored, and shows the count of the rows shown.
+The "/" key puts the focus in the first filter or find box of the page. Each column header of a
+table with a filter box is a button that sorts the rows by that column, ascending, then descending.
+The key of a cell is its `data-sort` attribute (the weight on `/`), else the `datetime` of its
+`<time>`, else its text; two keys that are numbers compare as numbers.
+
+On `/me`, a button sets the time zone to the zone of the browser, if it is a name of the list and
+not the current zone. On a draw page, the free slots and the settings at the draw are `key: value`
+lines. On a narrow screen, the nav wraps to more lines, each `cards` table shows each row as a
+card, and a `key: value` list puts each value under its key.
 
 Some regions of maintainer pages are live: the system state and the boards of `/queues`, the board,
 the free slots and the assignments of `/queue`, and the run state and the runs of a PR page. Each

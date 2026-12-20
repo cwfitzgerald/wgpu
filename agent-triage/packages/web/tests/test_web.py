@@ -770,11 +770,17 @@ def test_draw_buttons_draw_for_the_session_login(client, github, db, monkeypatch
     ]
     page = client.get("/draws/2").text
     assert "gives the stored picks and skips" in page
+    # The free slots and the settings at the draw are `key: value` lines.
+    assert re.search(r'<dd class="fields">(\w+: \d+\n)+\w+: \d+</dd>', page)
+    assert "size_half: 400\n" in page
     queue = client.get("/queue").text
     drawn = picks(1) + picks(2)
     assert len(drawn) == 3
     for p in drawn:
         assert f'class="slot k-draw" href="/pr/{p["repo"]}/{p["number"]}"' in queue
+    # Each assignment shows the summary and the type of the run.
+    row = '<p class="said">summary</p></td>\n<td role="cell" data-label="Type">bug</td>'
+    assert queue.count(row) == 3
     log_in(client, github, "dan")
     post(client, "/queue/one-more")
     assert picks(3)[0]["co_reviewer"] == "Bob"
@@ -1048,6 +1054,9 @@ def test_filter_boxes(client, github, db):
     pages |= {"/disagreements": 1, "/me": 1, "/queues": 0, "/settings": 0}
     for path, count in pages.items():
         assert client.get(path).text.count(" data-filter=") == count, path
+    # The weight sorts by its number; `/me` has the time zone button of the script.
+    assert re.search(r'data-label="Weight" data-sort="[0-9.]+"', client.get("/").text)
+    assert "data-zone hidden" in client.get("/me").text
 
 
 def test_live_regions_are_on_maintainer_pages_only(client, github, db):

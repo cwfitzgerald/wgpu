@@ -250,7 +250,7 @@ nav a[aria-current="page"] {
   margin-bottom: 1.25rem;
 }
 
-/* Phone: the brand and the login on one line, the nav as a row that scrolls. */
+/* Phone: the brand and the login on one line, then the nav on its own lines. */
 @media (max-width: 720px) {
   .bar {
     padding: 0.5rem 0.75rem 0;
@@ -263,13 +263,11 @@ nav a[aria-current="page"] {
   nav {
     order: 4;
     flex-basis: 100%;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding: 0.25rem 2rem 0.5rem 0;
-    scrollbar-width: thin;
-    /* The right edge fades: more items are there. */
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+    padding: 0.25rem 0 0.5rem;
+  }
+
+  nav a {
+    padding: 0.25rem 0.45rem;
   }
 
   .wrap {
@@ -347,6 +345,17 @@ dl.kv dd {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  dl.kv {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  dl.kv dd + dt {
+    margin-top: 0.4rem;
+  }
 }
 
 /* Small stat tiles: a big number and a label. */
@@ -447,6 +456,30 @@ th {
   letter-spacing: 0.03em;
   background: var(--surface-2);
   white-space: nowrap;
+}
+
+/* A header that sorts its table: it looks like the header text. */
+button.sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+th button.sort:hover {
+  background: none;
+  color: var(--text);
+}
+
+th[aria-sort="ascending"] button.sort::after {
+  content: " ▲";
+}
+
+th[aria-sort="descending"] button.sort::after {
+  content: " ▼";
 }
 
 tbody tr:last-child td {
@@ -1307,6 +1340,15 @@ td.change {
 
 .fields {
   white-space: pre-line;
+}
+
+/* The model summary of a PR, under its title. */
+.said {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 /* Run page */

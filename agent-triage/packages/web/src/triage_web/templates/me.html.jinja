@@ -20,7 +20,7 @@
 </optgroup>
 {% endfor %}
 </select></span>
-<p class="help">The scheduled draw comes each day at {{ "%02d:00" | format(hour) }} in this time zone.</p>
+<p class="help">The scheduled draw comes each day at {{ "%02d:00" | format(hour) }} in this time zone. <button class="btn small" type="button" data-zone hidden></button></p>
 </div>
 <div class="field check">
 <label><input type="checkbox" name="paused" value="1"{% if me.paused %} checked{% endif %}> Paused</label>

@@ -724,16 +724,26 @@ def rereviews(db) -> set[int]:
 
 
 def queue(db, login: str, again: set[int]) -> list[dict]:
-    """The assignments of a reviewer that are not ended, with the title of each PR and its kind.
+    """The assignments of a reviewer that are not ended, with the title of each PR, its kind, and
+    the type and the summary of its newest `ok` run.
 
     The kind is the source, or `rereview` for an active assignment whose id is in `again`.
     """
     items = []
     for a in assigner.queue(db, login):
         pr = find_pr(db, a["repo"], a["number"])
+        run = classification(db, a["repo"], a["number"])
+        output = json.loads(run["output"]) if run else {}
         rereview = a["state"] == "active" and a["id"] in again
-        kind = "rereview" if rereview else a["source"]
-        items.append(dict(a) | {"title": pr["title"] if pr else "", "kind": kind})
+        items.append(
+            dict(a)
+            | {
+                "title": pr["title"] if pr else "",
+                "kind": "rereview" if rereview else a["source"],
+                "type": output.get("type", {}).get("value", ""),
+                "summary": output.get("summary", ""),
+            }
+        )
     return items
 
 
