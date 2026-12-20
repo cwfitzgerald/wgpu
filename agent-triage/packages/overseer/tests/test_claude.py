@@ -123,6 +123,7 @@ def test_run_isolates_the_process(fake_cli, monkeypatch):
     monkeypatch.setenv("GH_TOKEN", "secret")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/config")
+    monkeypatch.setenv("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "64000")
     before = "assert os.listdir('.') == []\nassert json.load(sys.stdin) == {'pr': {'number': 1}}\n"
     script = printer(
         init(),
@@ -143,6 +144,7 @@ def test_run_isolates_the_process(fake_cli, monkeypatch):
     [(args, kwargs, config, mode)] = calls
     assert set(kwargs["env"]) <= set(claude.ENV)
     assert "GH_TOKEN" not in kwargs["env"] and kwargs["env"]["CLAUDE_CONFIG_DIR"] == "/config"
+    assert kwargs["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == "64000"
     assert args[args.index("--system-prompt") + 1] == "rules"
     assert args[args.index("--tools") + 1] == ""
     assert json.loads(args[args.index("--json-schema") + 1]) == SCHEMA

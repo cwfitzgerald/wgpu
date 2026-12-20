@@ -468,8 +468,10 @@ The `init` event must list exactly `StructuredOutput` and the tools of the serve
 `harness` as connected. Else the overseer stops the process, and it is a failure of the CLI. A call
 of another tool stops the process, and it is a failure of the PR.
 
-The environment holds only `HOME`, `USER`, `LOGNAME`, `PATH`, `LANG`, `LC_ALL`, `TMPDIR` and
-`CLAUDE_CONFIG_DIR`. The process stops after 10 minutes or 32 MiB of output. The MCP server allows
+The environment holds only `HOME`, `USER`, `LOGNAME`, `PATH`, `LANG`, `LC_ALL`, `TMPDIR`,
+`CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_MAX_OUTPUT_TOKENS` and `MAX_THINKING_TOKENS` (`claude.ENV`). The
+operator can set the last two to raise the output and thinking limits of the CLI, if the output of
+a run is cut. The process stops after 10 minutes or 32 MiB of output. The MCP server allows
 40 tool calls.
 
 The overseer keeps the transcript of each process from its `assistant` and `user` events, in
@@ -1431,14 +1433,15 @@ the keys of `config.SETTINGS`, a config with no `[web]`, and the label clashes o
 
 The environment:
 
-| Variable                                           | Process  | Content                                                                                                     |
-| -------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
-| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of `add_labels`.                                                                 |
-| `GH_READ_TOKEN`                                    | overseer | The token of the MCP server, with public read access only. Without it, the MCP server gets the write token. |
-| `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the OAuth App. Needed.                                                                        |
-| `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, at least 32 characters. Needed.                                              |
-| `TRIAGE_BASE_URL`                                  | web      | Replaces `web.base_url`, for example for a local web UI.                                                    |
-| `TRIAGE_OAUTH_CLIENT_ID`                           | web      | Replaces `web.github_client_id`.                                                                            |
+| Variable                                               | Process  | Content                                                                                                     |
+| ------------------------------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token`     | overseer | The token of the reads and of `add_labels`.                                                                 |
+| `GH_READ_TOKEN`                                        | overseer | The token of the MCP server, with public read access only. Without it, the MCP server gets the write token. |
+| `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, `MAX_THINKING_TOKENS` | overseer | Go to the `claude` process (see "Model process"). Set them to raise the output limits of the CLI.           |
+| `TRIAGE_OAUTH_CLIENT_SECRET`                           | web      | The secret of the OAuth App. Needed.                                                                        |
+| `TRIAGE_SESSION_SECRET`                                | web      | The key of the session cookie, at least 32 characters. Needed.                                              |
+| `TRIAGE_BASE_URL`                                      | web      | Replaces `web.base_url`, for example for a local web UI.                                                    |
+| `TRIAGE_OAUTH_CLIENT_ID`                               | web      | Replaces `web.github_client_id`.                                                                            |
 
 ## Tuning
 

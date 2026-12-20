@@ -25,7 +25,9 @@ STDERR_TAIL = 1000
 ENTRY_LIMIT = 200_000
 TRANSCRIPT_LIMIT = 4_000_000
 # The environment of the process: the variables that the CLI login needs, and no tokens.
-ENV = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR", "CLAUDE_CONFIG_DIR")
+# The output limits of the CLI hold numbers only, so the operator can raise them.
+LIMITS = ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "MAX_THINKING_TOKENS")
+ENV = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR", "CLAUDE_CONFIG_DIR", *LIMITS)
 SERVER = "harness"
 # The tools of `triage_mcp.server`. `tests/test_moats.py` checks that the lists match.
 TOOLS = [
