@@ -369,6 +369,7 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
         ids,
     ).fetchall()
     latest = next((r for r in reversed(runs) if r["status"] == "ok"), None)
+    held = any(a["state"] != "ended" for a in assignments)
     return {
         "facts": dict(pr),
         "said": model_said(db, cfg, latest),
@@ -378,6 +379,7 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
         "pool_reason": assigner.pool_reason(db, cfg, repo, number, now),
         "entry": entry,
         "assignments": [dict(a) for a in assignments],
+        "can_assign": pr["state"] == "open" and not pr["draft"] and not held,
         "audit": [dict(a) for a in audit_rows],
         "runs": [dict(r) | {"seconds": seconds(r)} for r in reversed(runs)],
     }

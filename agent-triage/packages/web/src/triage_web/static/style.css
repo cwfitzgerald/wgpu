@@ -665,6 +665,31 @@ input[type="checkbox"] {
   vertical-align: -0.2rem;
 }
 
+/* The buttons of an assignment change, with the error of the last one. */
+.act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+
+.act select {
+  padding: 0.2rem 0.4rem;
+  font-size: 0.85rem;
+}
+
+.act-error {
+  color: var(--bad);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+button.confirm {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -994,6 +1019,10 @@ form.settings fieldset > .muted {
 
 .slot.k-human {
   --kind: var(--green);
+}
+
+.slot.k-manual {
+  --kind: var(--teal);
 }
 
 .slot.k-rereview {

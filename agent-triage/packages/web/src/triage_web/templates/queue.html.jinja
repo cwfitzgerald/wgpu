@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, draw_link, status_badge, empty, board, slot_legend, KIND with context %}
+{% from "macros.html.jinja" import pr_link, draw_link, status_badge, empty, board, slot_legend, assignment_actions, KIND with context %}
 {% block title %}My queue{% endblock %}
 {% block main %}
 <h1>My queue</h1>
@@ -17,7 +17,7 @@
 {% if me.queue %}
 <div class="scroll">
 <table class="cards" role="table">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Type</th><th role="columnheader">State</th><th role="columnheader">Kind</th><th role="columnheader">Draw</th><th role="columnheader">Active since</th><th role="columnheader" class="num">Weight</th></tr></thead>
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Type</th><th role="columnheader">State</th><th role="columnheader">Kind</th><th role="columnheader">Draw</th><th role="columnheader">Active since</th><th role="columnheader" class="num">Weight</th><th role="columnheader">Change</th></tr></thead>
 <tbody role="rowgroup">
 {% for a in me.queue %}
 <tr role="row">
@@ -28,6 +28,7 @@
 <td role="cell" data-label="Draw">{% if a.draw_id %}{{ draw_link(a.draw_id) }}{% endif %}</td>
 <td role="cell" data-label="Active since" class="nowrap">{{ a.active_since | when }}</td>
 <td role="cell" data-label="Weight" class="num">{{ a.weight | num }}</td>
+<td role="cell" data-label="Change">{{ assignment_actions(a, logins) }}</td>
 </tr>
 {% endfor %}
 </tbody>

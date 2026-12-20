@@ -6,6 +6,7 @@
 // - `autosave`: each field of a settings form saves by itself, with its state or the error.
 // - `browserZone`: a button that sets the time zone of `/me` to the zone of the browser.
 // - `drawButtons`: each `[data-draw]` button runs a draw and shows its picks.
+// - `changeButtons`: each `[data-act]` button gives back, moves or assigns a PR.
 // - `filter`: a filter box before each `[data-filter]` table.
 // - `sortable`: each header of a `[data-filter]` table sorts the rows.
 // - `slashKey`: the "/" key goes to the first filter or find box.
@@ -37,6 +38,7 @@ const updateLive = live();
 autosave(document.querySelector("form.settings"));
 browserZone();
 drawButtons();
+changeButtons();
 document.querySelector("[data-logout]")?.addEventListener("click", logout);
 document.querySelectorAll("[data-filter]").forEach(filter);
 document.querySelectorAll("table[data-filter]").forEach(sortable);
@@ -422,6 +424,43 @@ function drawButtons() {
       updateLive?.();
     });
   }
+}
+
+/**
+ * Makes each `[data-act]` button POST to its URL, with the reviewer of the `select` of its `.act`
+ * box if it has one. A button with `data-confirm` first shows that text, and sends on a second
+ * click within 3 s. The page then loads again, or the box shows the error. The listener is on the
+ * document, so it also works for the buttons of a new live region.
+ */
+function changeButtons() {
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest?.("[data-act]");
+    if (!button || button.disabled) return;
+    if (button.dataset.confirm && !button.classList.contains("confirm")) {
+      const text = button.textContent;
+      button.classList.add("confirm");
+      button.textContent = button.dataset.confirm;
+      setTimeout(() => {
+        button.classList.remove("confirm");
+        button.textContent = text;
+      }, 3000);
+      return;
+    }
+    const box = button.closest(".act");
+    const error = box.querySelector(".act-error");
+    const select = box.querySelector("select");
+    button.disabled = true;
+    error.textContent = "";
+    try {
+      const answer = await post(button.dataset.act, select ? { reviewer: select.value } : {});
+      if (answer.ok) return location.reload();
+      error.textContent =
+        answer.status === 422 ? await errorText(answer) : "Not changed. Load the page again.";
+    } catch {
+      error.textContent = "Not changed. The server did not answer.";
+    }
+    button.disabled = false;
+  });
 }
 
 /** Shows the draw `answer` in `box`: a line for the draw, then a line for each pick. */

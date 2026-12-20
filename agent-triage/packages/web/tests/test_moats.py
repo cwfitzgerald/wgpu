@@ -89,4 +89,4 @@ def test_scripts_come_only_from_the_static_file():
     assert script.count("new DOMParser(") == 1
     assert set(re.findall(r"\bfetch\(([^,)]*)", script)) == {"location.href", "url"}
     posts = set(re.findall(r"\bpost\(([^,)]*)", script))
-    assert posts == {"url", "form.action", "button.dataset.draw", '"/logout"'}
+    assert posts == {"url", "form.action", "button.dataset.draw", "button.dataset.act", '"/logout"'}

@@ -103,11 +103,25 @@
 {%- endmacro %}
 
 {# The letter and the name of each kind of slot. #}
-{% set KIND = {"draw": ("D", "draw"), "co": ("C", "co-review"), "human": ("H", "human"), "rereview": ("R", "re-review")} %}
+{% set KIND = {"draw": ("D", "draw"), "co": ("C", "co-review"), "manual": ("M", "manual"), "human": ("H", "human"), "rereview": ("R", "re-review")} %}
 
 {% macro slot(a, over=False) -%}
 {% set name %}{{ KIND[a.kind][1] }}{{ ", over the limit" if over }}: {{ a.repo }}#{{ a.number }} {{ a.title }}{% endset -%}
 <a class="slot k-{{ a.kind }}{{ " over" if over }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ name }}" aria-label="{{ name }}"><span class="k">{{ KIND[a.kind][0] }}</span><span class="n">{{ a.number }}</span></a>
+{%- endmacro %}
+
+{# The buttons that give back or move an active assignment. `logins` are the reviewers. #}
+{% macro assignment_actions(a, logins) -%}
+{% if a.state == "active" and a.source == "human" -%}
+<span class="muted">GitHub assignee; change it on GitHub</span>
+{%- elif a.state == "active" -%}
+<div class="act">
+<button type="button" class="btn small" data-act="/assignment/{{ a.id }}/give-back" data-confirm="Confirm give back">Give back</button>
+<select aria-label="Move assignment {{ a.id }} to">{% for login in logins if login.lower() != a.reviewer.lower() %}<option>{{ login }}</option>{% endfor %}</select>
+<button type="button" class="btn small" data-act="/assignment/{{ a.id }}/move">Move</button>
+<span class="act-error" role="alert"></span>
+</div>
+{%- endif %}
 {%- endmacro %}
 
 {% macro slot_legend() %}

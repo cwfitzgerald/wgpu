@@ -155,8 +155,9 @@ author, not from the model. A wgpu-native PR is native from the config.
 Each reviewer has one queue for both repositories, with a limit. Once a day, and when a reviewer
 presses "One more" or "Fill my queue", a draw picks PRs from the pool, each with a chance in
 proportion to its weight. A reviewer with no write access gets a co-reviewer with write access on
-each pick. Each draw stores its seed and pool, so it can be replayed. See `DESIGN.md`, "Priority",
-"Pool" and "Assignment".
+each pick. Each draw stores its seed and pool, so it can be replayed. On `/queue` and on a PR page,
+a maintainer can give a PR back to the pool (no later draw gives it to that reviewer again), move
+it to another reviewer, or assign a PR. See `DESIGN.md`, "Priority", "Pool" and "Assignment".
 
 ## Checks
 

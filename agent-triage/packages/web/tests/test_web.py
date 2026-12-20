@@ -1315,3 +1315,53 @@ def test_maintainer_pr_page(client, github, db):
     assert 'href="/run/1"' in page and 'href="/run/2"' in page
     # The runs are rows that link to the run pages, with no output JSON.
     assert '"summary":' not in page and f"{MARK}raw" not in page
+
+
+def test_assignment_changes(client, github, db):
+    for n in (1, 2):
+        add_pr(db, n)
+        add_run(db, n)
+    a = add_assignment(db, 1, "alice")
+    human = add_assignment(db, 2, "Bob", "human")
+    log_in(client, github, "Bob")
+    token = csrf(client)
+    queue = client.get("/queue").text
+    assert "GitHub assignee; change it on GitHub" in queue and "data-act" not in queue
+    page = client.get(f"/pr/{REPO}/1").text
+    assert f'data-act="/assignment/{a}/give-back"' in page and "/1/assign" not in page
+    page = client.get(f"/pr/{REPO}/2").text
+    assert "GitHub assignee; change it on GitHub" in page
+    # Any maintainer may move any assignment; the audit row has the acting login.
+    r = post(client, f"/assignment/{a}/move", {"reviewer": "bob"}, token)
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert f"Move assignment {a} to" in client.get("/queue").text
+    post(client, f"/assignment/{a}/move", {"reviewer": "dan"}, token)
+    rows = db.execute("SELECT reviewer, source FROM assignment ORDER BY id").fetchall()
+    assert [tuple(x) for x in rows] == [("dan", "draw"), ("Bob", "human"), ("alice", "co")]
+    r = post(client, f"/assignment/{a}/give-back", {}, token)
+    assert r.json() == {"ok": True}
+    actors = db.execute("SELECT DISTINCT actor FROM audit WHERE kind = 'assignment'").fetchall()
+    assert [x[0] for x in actors] == ["Bob"]
+    # The PR has no open assignment: the page offers "Assign to", with the login first chosen.
+    page = client.get(f"/pr/{REPO}/1").text
+    assert f'data-act="/pr/{REPO}/1/assign"' in page and "<option selected>Bob</option>" in page
+    r = post(client, f"/pr/{REPO}/1/assign", {"reviewer": "alice"}, token)
+    new = r.json()["assignment"]
+    assert db.execute("SELECT source FROM assignment WHERE id = ?", (new,)).fetchone()[0] == (
+        "manual"
+    )
+    # Refusals are a 422 with the message.
+    for path, body, message in [
+        (f"/assignment/{human}/give-back", {}, "comes from a GitHub assignee"),
+        (f"/assignment/{a}/move", {"reviewer": "Bob"}, f"assignment {a} is ended, not active"),
+        (f"/assignment/{new}/move", {"reviewer": "eve"}, "eve is not a reviewer"),
+        ("/assignment/99/give-back", {}, "no assignment 99"),
+        (f"/pr/{REPO}/1/assign", {"reviewer": "Bob"}, "active assignment of alice"),
+    ]:
+        r = post(client, path, body, token)
+        assert r.status_code == 422 and message in r.json()["errors"]["assignment"], path
+    # No CSRF token, no change.
+    assert post(client, f"/assignment/{new}/give-back", {}, "wrong").status_code == 403
+    assert db.execute("SELECT state FROM assignment WHERE id = ?", (new,)).fetchone()[0] == (
+        "active"
+    )

@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import audit_heads, model_said, label_table, audit_cells, factor_tiles, json, run_link, draw_link, usd, status_badge, empty, chips %}
+{% from "macros.html.jinja" import assignment_actions, audit_heads, model_said, label_table, audit_cells, factor_tiles, json, run_link, draw_link, usd, status_badge, empty, chips %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block main %}
 <p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
@@ -50,16 +50,17 @@
 {% if private.assignments %}
 <div class="scroll">
 <table class="cards" role="table">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">Id</th><th role="columnheader">Reviewer</th><th role="columnheader">Source</th><th role="columnheader">Draw</th><th role="columnheader">Partner</th><th role="columnheader">State</th><th role="columnheader">Created</th><th role="columnheader">Active since</th><th role="columnheader">Ended</th><th role="columnheader" class="num">Weight</th></tr></thead>
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Id</th><th role="columnheader">Reviewer</th><th role="columnheader">State</th><th role="columnheader">Change</th><th role="columnheader">Source</th><th role="columnheader">Draw</th><th role="columnheader">Partner</th><th role="columnheader">Created</th><th role="columnheader">Active since</th><th role="columnheader">Ended</th><th role="columnheader" class="num">Weight</th></tr></thead>
 <tbody role="rowgroup">
 {% for a in private.assignments %}
 <tr role="row">
 <td role="cell" class="head">Assignment {{ a.id }}</td>
 <td role="cell" data-label="Reviewer">{{ a.reviewer }}</td>
+<td role="cell" data-label="State">{{ status_badge(a.state) }}</td>
+<td role="cell" data-label="Change">{{ assignment_actions(a, logins) }}</td>
 <td role="cell" data-label="Source">{{ a.source }}</td>
 <td role="cell" data-label="Draw">{% if a.draw_id %}{{ draw_link(a.draw_id) }}{% endif %}</td>
 <td role="cell" data-label="Partner">{{ a.partner_id }}</td>
-<td role="cell" data-label="State">{{ status_badge(a.state) }}</td>
 <td role="cell" data-label="Created" class="nowrap">{{ a.created_at | when }}</td>
 <td role="cell" data-label="Active since" class="nowrap">{{ a.active_since | when }}</td>
 <td role="cell" data-label="Ended">{% if a.ended_at %}{{ a.ended_at | when }} ({{ a.end_reason }}){% endif %}</td>
@@ -71,6 +72,13 @@
 </div>
 {% else %}
 {% call empty() %}No assignment.{% endcall %}
+{% endif %}
+{% if private.can_assign %}
+<div class="act">
+<label>Assign to <select>{% for login in logins %}<option{{ " selected" if login == maintainer }}>{{ login }}</option>{% endfor %}</select></label>
+<button type="button" class="btn small" data-act="/pr/{{ pr.repo }}/{{ pr.number }}/assign">Assign</button>
+<span class="act-error" role="alert"></span>
+</div>
 {% endif %}
 
 <h2>Labels</h2>

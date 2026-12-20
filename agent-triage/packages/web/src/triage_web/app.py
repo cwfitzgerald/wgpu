@@ -355,7 +355,12 @@ def pr(page: Page) -> Response:
         private = views.pr_private(page.db, page.cfg, row, entry, now)
     colors = views.label_colors(page.db).get(row["repo"], {})
     return page.render(
-        "pr.html.jinja", pr=public, private=private, settings=settings, colors=colors
+        "pr.html.jinja",
+        pr=public,
+        private=private,
+        settings=settings,
+        colors=colors,
+        logins=logins(page.cfg),
     )
 
 
@@ -371,7 +376,47 @@ def queue(page: Page) -> Response:
     me = assigner.reviewer(page.db, page.cfg, page.maintainer)
     hour = int(assigner.settings(page.db)["draw_hour"])
     board = views.board(page.db, me, store.now(), views.rereviews(page.db), hour)
-    return page.render("queue.html.jinja", me=board)
+    return page.render("queue.html.jinja", me=board, logins=logins(page.cfg))
+
+
+def logins(cfg: Config) -> list[str]:
+    """The logins of `[[reviewer]]`, the choices of a move or an assign."""
+    return [r.login for r in cfg.reviewers]
+
+
+def give_back(page: Page) -> Response:
+    try:
+        assigner.give_back(
+            page.db, page.cfg, page.request.path_params["id"], page.maintainer, store.now()
+        )
+    except ValueError as e:
+        return answer({"assignment": str(e)})
+    return answer({})
+
+
+def move(page: Page) -> Response:
+    """Move an assignment to the reviewer of the body."""
+    to = page.body.get("reviewer", "")
+    try:
+        assigner.move(
+            page.db, page.cfg, page.request.path_params["id"], to, page.maintainer, store.now()
+        )
+    except ValueError as e:
+        return answer({"assignment": str(e)})
+    return answer({})
+
+
+def assign(page: Page) -> Response:
+    """Assign the PR to the reviewer of the body. The answer has the id of the assignment."""
+    p = page.request.path_params
+    repo, to = f"{p['owner']}/{p['name']}", page.body.get("reviewer", "")
+    try:
+        new_id = assigner.assign(
+            page.db, page.cfg, repo, p["number"], to, page.maintainer, store.now()
+        )
+    except ValueError as e:
+        return answer({"assignment": str(e)})
+    return answer({}, assignment=new_id)
 
 
 def draw_button(kind: str):
@@ -544,6 +589,9 @@ ROUTES = [
     ("GET", "/queue", queue, MAINTAINER),
     ("POST", "/queue/one-more", draw_button("one_more"), MAINTAINER),
     ("POST", "/queue/fill", draw_button("fill"), MAINTAINER),
+    ("POST", "/assignment/{id:int}/give-back", give_back, MAINTAINER),
+    ("POST", "/assignment/{id:int}/move", move, MAINTAINER),
+    ("POST", "/pr/{owner}/{name}/{number:int}/assign", assign, MAINTAINER),
     ("GET", "/queues", queues, MAINTAINER),
     ("GET", "/me", me, MAINTAINER),
     ("POST", "/me", me_post, MAINTAINER),
