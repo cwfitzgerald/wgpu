@@ -101,6 +101,14 @@ def test_rule_5_expiry_ends_the_partner(db, cfg, add_pr, now):
     assert reason(db, co) == [f"partner of assignment {main}, which ended as expired"]
 
 
+def test_rule_5_at_the_highest_expire_days(db, cfg, add_pr, now):
+    add_pr(1)
+    a = assign(db, 1)
+    assigner.set_settings(db, {"expire_days": assigner.limit("expire_days").high}, "a")
+    assigner.sync(db, cfg, now)
+    assert get(db, a)["state"] == "active"
+
+
 def test_rules_3_then_4_in_one_sync(db, cfg, add_pr, now):
     review = {"by": "alice", "at": "2026-12-13T00:00:00Z", "state": "COMMENTED"}
     ask = {"by": "carol", "reviewer": "alice", "at": "2026-12-14T00:00:00Z"}

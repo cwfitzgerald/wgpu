@@ -1263,7 +1263,7 @@ of a PR. `age` counts from a stored time to now.
 
 A setting change is valid only if the value is a finite number, each tier weight is at least 0,
 `queue_limit` is an integer from 0 to 50, `draw_hour` is an integer from 0 to 23, `expire_days` is
-an integer of at least 0, `max_session_percent` and `max_weekly_percent` are integers from 1 to
+an integer from 0 to 3650, `max_session_percent` and `max_weekly_percent` are integers from 1 to
 100, each other setting is above 0, and `author_floor` is at most 1.
 `triage_assigner.limit` gives these limits, and the fields of the form take their `min`, `max` and
 `step` from it. A change of `queue_limit` does not change the limit of a reviewer who has a row.

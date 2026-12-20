@@ -117,6 +117,7 @@ def test_limits_match_the_checks():
         ("draw_hour", 24),
         ("wait_cap", True),
         ("queue_limit", -1),
+        ("expire_days", 10**9),
     ],
 )
 def test_init_refuses_bad_defaults(cfg, db, key, value):

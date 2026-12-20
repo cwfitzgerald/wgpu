@@ -88,7 +88,7 @@ class Limit:
 LIMITS = {
     "queue_limit": Limit(0, 50, integer=True),
     "draw_hour": Limit(0, 23, integer=True),
-    "expire_days": Limit(0, integer=True),
+    "expire_days": Limit(0, 3650, integer=True),
     "author_floor": Limit(0, 1, above=True),
     "max_session_percent": Limit(1, 100, integer=True),
     "max_weekly_percent": Limit(1, 100, integer=True),

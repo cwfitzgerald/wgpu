@@ -719,7 +719,7 @@ def test_settings_validation(client, github, db):
         ("size_half", "-1", "must be a number"),
         ("size_half", "0", "Lines for 0.5 must be above 0"),
         ("draw_hour", "24", "Draw hour must be an integer 0 to 23"),
-        ("expire_days", "1.5", "Days to expire must be an integer at least 0"),
+        ("expire_days", "1.5", "Days to expire must be an integer 0 to 3650"),
         ("max_session_percent", "0", "Session limit (%) must be an integer 1 to 100"),
         ("max_weekly_percent", "101", "Weekly limit (%) must be an integer 1 to 100"),
         ("bogus", "1", "unknown setting bogus"),
