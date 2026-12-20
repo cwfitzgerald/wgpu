@@ -929,9 +929,13 @@ def test_fill_all(client, github, db, cfg):
         add_pr(db, n)
         add_run(db, n)
     assigner.set_reviewer(db, cfg, "Bob", paused=True, actor="test")
+    # The sync runs first: it ends the assignment of a login that is not a reviewer.
+    gone = add_assignment(db, 1, "gone")
     log_in(client, github, "alice")
     assert 'data-dispatch="/queues/fill-all"' in client.get("/queues").text
     r = post(client, "/queues/fill-all", {}, csrf(client))
+    row = db.execute("SELECT state, end_reason FROM assignment WHERE id = ?", (gone,)).fetchone()
+    assert tuple(row) == ("ended", "removed")
     got = r.json()["dispatches"]
     rows = db.execute("SELECT id, reviewer, actor, kind FROM dispatch").fetchall()
     assert {d["reviewer"] for d in got} == {r["reviewer"] for r in rows} == {"alice", "dan"}

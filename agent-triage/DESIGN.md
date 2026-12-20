@@ -975,33 +975,33 @@ swap would drop the filter box.
 
 ### Routes
 
-| Route                                     | Who        | Content                                                                                                                |
-| ----------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `GET /`                                   | all        | The open PRs: the classified ones by weight, then the others. A `refresh` time older than 3 × `poll_minutes` is stale. |
-| `GET /pr/{owner}/{name}/{number}`         | all        | The public view; a maintainer also sees the output, assignments, runs and `run_state`.                                 |
-| `POST /pr/{owner}/{name}/{number}/assign` | maintainer | `triage_assigner.assign` of the PR to the `reviewer` of the body.                                                      |
-| `POST /pr/{owner}/{name}/{number}/triage` | maintainer | `triage_assigner.request_run`: a `request` row and an `audit` row (kind `request`).                                    |
-| `GET /runs`                               | maintainer | The newest 500 runs.                                                                                                   |
-| `GET /run/{id}`                           | maintainer | One run: the exact system prompt, input and schema, the output, the transcript, the trace.                             |
-| `GET /queue`                              | maintainer | Own queue, own last and next dispatch, and the dispatch and assignment buttons.                                        |
-| `POST /queue/one-more`                    | maintainer | A `one_more` dispatch for oneself.                                                                                     |
-| `POST /queue/fill`                        | maintainer | A `fill` dispatch for oneself.                                                                                         |
-| `POST /assignment/{id}/give-back`         | maintainer | `triage_assigner.give_back` of the assignment.                                                                         |
-| `POST /assignment/{id}/move`              | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body.                                                |
-| `GET /queues`                             | maintainer | The system state, the Claude subscription use and the usage limits, and each reviewer.                                 |
-| `POST /queues/fill-all`                   | maintainer | A `fill` dispatch for each reviewer that is not paused, in a random order, by the logged-in maintainer.                |
-| `POST /queues/{login}/fill`               | maintainer | A `fill` dispatch for a reviewer that is not paused, by the logged-in maintainer.                                      |
-| `GET /me`, `POST /me`                     | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused` (`"0"` or `"1"`).                                  |
-| `GET /settings`, `POST /settings`         | maintainer | Each setting.                                                                                                          |
-| `GET /audit`                              | maintainer | The newest 500 audit rows.                                                                                             |
-| `GET /dispatches`, `GET /dispatches/{id}` | maintainer | The newest 500 dispatches; one dispatch with all its stored data and its replay result.                                |
-| `GET /security`                           | maintainer | Open PRs whose newest `ok` run has `security.verdict` true.                                                            |
-| `GET /needs-look`                         | maintainer | The "needs a human look" list.                                                                                         |
-| `GET /disagreements`                      | maintainer | Open PRs where a human label and the classification do not agree.                                                      |
-| `GET /login`, `GET /auth/callback`        | all        | The OAuth flow.                                                                                                        |
-| `POST /logout`                            | all        | Clears the session.                                                                                                    |
-| `GET /static/style.css`                   | all        | The CSS.                                                                                                               |
-| `GET /static/app.js`                      | all        | The script of each page.                                                                                               |
+| Route                                     | Who        | Content                                                                                                                         |
+| ----------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /`                                   | all        | The open PRs: the classified ones by weight, then the others. A `refresh` time older than 3 × `poll_minutes` is stale.          |
+| `GET /pr/{owner}/{name}/{number}`         | all        | The public view; a maintainer also sees the output, assignments, runs and `run_state`.                                          |
+| `POST /pr/{owner}/{name}/{number}/assign` | maintainer | `triage_assigner.assign` of the PR to the `reviewer` of the body.                                                               |
+| `POST /pr/{owner}/{name}/{number}/triage` | maintainer | `triage_assigner.request_run`: a `request` row and an `audit` row (kind `request`).                                             |
+| `GET /runs`                               | maintainer | The newest 500 runs.                                                                                                            |
+| `GET /run/{id}`                           | maintainer | One run: the exact system prompt, input and schema, the output, the transcript, the trace.                                      |
+| `GET /queue`                              | maintainer | Own queue, own last and next dispatch, and the dispatch and assignment buttons.                                                 |
+| `POST /queue/one-more`                    | maintainer | A `one_more` dispatch for oneself.                                                                                              |
+| `POST /queue/fill`                        | maintainer | A `fill` dispatch for oneself.                                                                                                  |
+| `POST /assignment/{id}/give-back`         | maintainer | `triage_assigner.give_back` of the assignment.                                                                                  |
+| `POST /assignment/{id}/move`              | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body.                                                         |
+| `GET /queues`                             | maintainer | The system state, the Claude subscription use and the usage limits, and each reviewer.                                          |
+| `POST /queues/fill-all`                   | maintainer | The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in a random order, by the logged-in maintainer. |
+| `POST /queues/{login}/fill`               | maintainer | A `fill` dispatch for a reviewer that is not paused, by the logged-in maintainer.                                               |
+| `GET /me`, `POST /me`                     | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused` (`"0"` or `"1"`).                                           |
+| `GET /settings`, `POST /settings`         | maintainer | Each setting.                                                                                                                   |
+| `GET /audit`                              | maintainer | The newest 500 audit rows.                                                                                                      |
+| `GET /dispatches`, `GET /dispatches/{id}` | maintainer | The newest 500 dispatches; one dispatch with all its stored data and its replay result.                                         |
+| `GET /security`                           | maintainer | Open PRs whose newest `ok` run has `security.verdict` true.                                                                     |
+| `GET /needs-look`                         | maintainer | The "needs a human look" list.                                                                                                  |
+| `GET /disagreements`                      | maintainer | Open PRs where a human label and the classification do not agree.                                                               |
+| `GET /login`, `GET /auth/callback`        | all        | The OAuth flow.                                                                                                                 |
+| `POST /logout`                            | all        | Clears the session.                                                                                                             |
+| `GET /static/style.css`                   | all        | The CSS.                                                                                                                        |
+| `GET /static/app.js`                      | all        | The script of each page.                                                                                                        |
 
 ### Settings
 

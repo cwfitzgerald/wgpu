@@ -500,10 +500,11 @@ def fill_for(page: Page) -> Response:
 
 
 def fill_all(page: Page) -> Response:
-    """A `fill` dispatch for each reviewer that is not paused, in a random order, so that no
-    reviewer always gets the first choice of the pool. The answer has each dispatch with its
-    reviewer and picks.
+    """The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in a random
+    order, so that no reviewer always gets the first choice of the pool. The answer has each
+    dispatch with its reviewer and picks.
     """
+    assigner.sync(page.db, page.cfg, store.now())
     logins = [r["login"] for r in assigner.reviewers(page.db, page.cfg) if not r["paused"]]
     random.SystemRandom().shuffle(logins)
     out = []
