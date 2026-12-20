@@ -316,6 +316,22 @@ def test_add_labels_sends_only_labels_of_the_config(cfg, setup, caplog):
     assert labels[-1] == (SLUG, "PR_1", ["bug"])
 
 
+def test_a_failed_label_write_keeps_the_output(cfg, db, setup, monkeypatch, caplog):
+    answers, _, _ = setup
+    answers.append(([], result(output_value())))
+
+    def add_labels(*args):
+        raise GraphQLError("no")
+
+    monkeypatch.setattr(github, "add_labels", add_labels)
+    run(db, cfg, apply=True)
+    [row] = runs(db)
+    # The run is ok, so it does not count toward `max_failures`, and the next poll adds the labels.
+    assert row["status"] == "ok" and json.loads(row["output"]) is not None
+    assert json.loads(row["labels"])["applied"] is False
+    assert "o/r#1: label write failed: GraphQLError('no')" in caplog.text
+
+
 def test_the_run_stores_the_exact_prompt_and_message(cfg, db, setup, monkeypatch):
     answers, _, _ = setup
     answers.append(([], result(output_value())))

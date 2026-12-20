@@ -264,6 +264,8 @@ poll of the daemon or of `poll` makes the run.
 - A network error, an HTTP 401, 403 or 429 from GitHub, a GraphQL `RATE_LIMITED` error or a
   missing program stops the poll. If it comes before the run row, it writes no run; else the run
   ends as `failed`. `poll` and `triage` exit; the daemon logs it and sleeps.
+- An error of the label write of a run with `--apply`, of any kind, is logged, and the run ends as
+  `ok` (see "Runs", step 7).
 - When an error stops the poll, no more runs start. The runs in flight finish (they are not
   stopped, except at Ctrl-C), then the error raises: an error of the poll thread, else the first
   error of a run in hand-out order. Each other error of a run in flight is logged.
@@ -360,7 +362,9 @@ For one run:
 5. One `claude -p` process (see "Model process"). Invalid output gets one more process. Each
    process is an `attempt` row.
 6. Validation (see "Output").
-7. The labels (see "Labels"). With `--apply`, `add_labels` adds them.
+7. The labels (see "Labels"). With `--apply`, `add_labels` adds them. If the write fails, the
+   overseer logs the error and the run stays `ok` with `labels.applied` false, so step 2 of the
+   next poll with `--apply` tries again.
 8. The `run` row gets `status = 'ok'` or `'failed'`, the output, the labels and the cost.
 
 ## Input
