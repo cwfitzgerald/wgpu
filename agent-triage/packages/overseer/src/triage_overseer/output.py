@@ -11,16 +11,17 @@ RELATIONS = ["duplicate", "superseded_by", "supersedes", "fixes", "related"]
 TYPES = ["bug", "enhancement"]
 CONFIDENCE = ["low", "medium", "high"]
 
-# The caps of the texts, in characters, and of the lists.
+# The caps of the texts, in characters, and of the lists. They are far above the length that the
+# prompt asks for, so they stop only runaway text.
 CAPS = {
-    "finding": 160,
-    "quote": 160,
-    "security": 160,
-    "related": 160,
-    "reason": 100,
-    "tag": 160,
-    "drop": 160,
-    "summary": 140,
+    "finding": 2000,
+    "quote": 2000,
+    "security": 2000,
+    "related": 2000,
+    "reason": 2000,
+    "tag": 2000,
+    "drop": 2000,
+    "summary": 1000,
 }
 MAX_FINDINGS = 3
 MAX_RELATED = 5

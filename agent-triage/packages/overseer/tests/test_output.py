@@ -1,5 +1,6 @@
 from conftest import SLUG, make_repo, output_value
 from triage_overseer import output
+from triage_overseer.output import CAPS
 
 READABLE = [SLUG, "o/s"]
 PATHS = ["area: core", "area: ci"]
@@ -78,28 +79,30 @@ def test_validate_cleans_texts():
 
 
 def test_validate_cuts_texts_and_lists():
-    finding = {"path": "a.rs", "line": 3, "text": "x" * 200}
+    C = CAPS["finding"]
+    assert all(CAPS[k] == C for k in CAPS if k != "summary")
+    finding = {"path": "a.rs", "line": 3, "text": "x" * (C + 40)}
     raw = output_value(
         findings=[dict(finding) for _ in range(4)],
-        injection={"verdict": False, "quote": "q" * 161},
-        security={"verdict": True, "reason": "s" * 161},
-        type={"value": "bug", "confidence": "low", "reason": "t" * 101},
-        webgpu={"verdict": True, "confidence": "low", "reason": "w" * 101},
-        trivial={"verdict": False, "reason": "r" * 101},
+        injection={"verdict": False, "quote": "q" * (C + 1)},
+        security={"verdict": True, "reason": "s" * (C + 1)},
+        type={"value": "bug", "confidence": "low", "reason": "t" * (C + 1)},
+        webgpu={"verdict": True, "confidence": "low", "reason": "w" * (C + 1)},
+        trivial={"verdict": False, "reason": "r" * (C + 1)},
         tags=[{"label": "bug", "reason": " line one\nline two "}],
-        drop=[{"label": "area: ci", "reason": "d" * 161}],
-        summary="s" * 141,
+        drop=[{"label": "area: ci", "reason": "d" * (C + 1)}],
+        summary="s" * (CAPS["summary"] + 1),
     )
     value, errs, cuts = validate(raw)
     assert errs == []
     assert len(value["findings"]) == 3
-    assert value["findings"][0]["text"] == "x" * 159 + "…"
-    assert value["trivial"]["reason"] == "r" * 99 + "…"
-    assert value["security"]["reason"] == "s" * 159 + "…"
-    assert value["type"]["reason"] == "t" * 99 + "…"
+    assert value["findings"][0]["text"] == "x" * (C - 1) + "…"
+    assert value["trivial"]["reason"] == "r" * (C - 1) + "…"
+    assert value["security"]["reason"] == "s" * (C - 1) + "…"
+    assert value["type"]["reason"] == "t" * (C - 1) + "…"
     assert value["tags"][0]["reason"] == "line one line two"
-    assert value["drop"][0]["reason"] == "d" * 159 + "…"
-    assert len(value["summary"]) == 140 and value["summary"].endswith("…")
+    assert value["drop"][0]["reason"] == "d" * (C - 1) + "…"
+    assert len(value["summary"]) == CAPS["summary"] and value["summary"].endswith("…")
     assert cuts == [
         "findings",
         "finding",

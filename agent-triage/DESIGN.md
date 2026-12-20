@@ -437,9 +437,9 @@ order, also when the process fails. It is data only; nothing acts on it. Each en
 - `tool_use`: `id`, `tool`, and `input`, the JSON text of the arguments.
 - `tool_result`: `id` of the call, `text` of the result, and `error`, true for a tool error.
 - `cut`: one entry in place of the entries that come after all the strings together reach
-  1,000,000 characters, if there are any.
+  4,000,000 characters, if there are any.
 
-Each string of an entry is cut at 16,000 characters, and all strings together at 1,000,000. An
+Each string of an entry is cut at 200,000 characters, and all strings together at 4,000,000. An
 entry with a cut string has `"cut": true`. The CLI gives the tool calls and results of the
 transcript; the trace of the MCP server gives `tool_calls` and the issues and PRs that the tools
 returned.
@@ -506,19 +506,22 @@ without them, and each snippet is empty. A rate limit error does not start a sec
 
 The evidence comes first in the schema, so the model writes it first.
 
-| Field         | Content                                                                                                                                                                                                                      | Cap                     |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| `findings[]`  | `{path, line, text}`: problems in the diff that block the merge                                                                                                                                                              | 3 items; 160 characters |
-| `injection`   | `{verdict, quote}`: text that holds instructions to an AI model                                                                                                                                                              | 160 characters          |
-| `security`    | `{verdict, reason}`: the PR fixes, reveals or creates a security problem, as `SECURITY.md` defines it                                                                                                                        | 160 characters          |
-| `related[]`   | `{repo, number, relation, reason}`: `duplicate`, `superseded_by`, `supersedes`, `fixes` or `related`                                                                                                                         | 5 items; 160 characters |
-| `type`        | `{value, confidence, reason}`: `bug` or `enhancement`                                                                                                                                                                        | 100 characters          |
-| `webgpu`      | `{verdict, confidence, reason}`: true if a WebGPU implementation built on wgpu can observe the change in any way; false only for code that none of them compiles or reaches. Not in the schema of a repository with `impact` | 100 characters          |
-| `trivial`     | `{verdict, reason}`: a reviewer can confirm the change at a glance                                                                                                                                                           | 100 characters          |
-| `serious_fix` | `{verdict, reason}`: the PR fixes a problem of a kind that the guidance lists                                                                                                                                                | 100 characters          |
-| `tags[]`      | `{label, reason}`: a free tag of the config                                                                                                                                                                                  | 160 characters          |
-| `drop[]`      | `{label, reason}`: a path label of the PR that does not fit the change, such as a backend that only gets a stub                                                                                                              | 160 characters          |
-| `summary`     | What the PR changes, one sentence                                                                                                                                                                                            | 140 characters          |
+| Field         | Content                                                                                                                                                                                                                      | Cap                       |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `findings[]`  | `{path, line, text}`: problems in the diff that block the merge                                                                                                                                                              | 3 items; 2,000 characters |
+| `injection`   | `{verdict, quote}`: text that holds instructions to an AI model                                                                                                                                                              | 2,000 characters          |
+| `security`    | `{verdict, reason}`: the PR fixes, reveals or creates a security problem, as `SECURITY.md` defines it                                                                                                                        | 2,000 characters          |
+| `related[]`   | `{repo, number, relation, reason}`: `duplicate`, `superseded_by`, `supersedes`, `fixes` or `related`                                                                                                                         | 5 items; 2,000 characters |
+| `type`        | `{value, confidence, reason}`: `bug` or `enhancement`                                                                                                                                                                        | 2,000 characters          |
+| `webgpu`      | `{verdict, confidence, reason}`: true if a WebGPU implementation built on wgpu can observe the change in any way; false only for code that none of them compiles or reaches. Not in the schema of a repository with `impact` | 2,000 characters          |
+| `trivial`     | `{verdict, reason}`: a reviewer can confirm the change at a glance                                                                                                                                                           | 2,000 characters          |
+| `serious_fix` | `{verdict, reason}`: the PR fixes a problem of a kind that the guidance lists                                                                                                                                                | 2,000 characters          |
+| `tags[]`      | `{label, reason}`: a free tag of the config                                                                                                                                                                                  | 2,000 characters          |
+| `drop[]`      | `{label, reason}`: a path label of the PR that does not fit the change, such as a backend that only gets a stub                                                                                                              | 2,000 characters          |
+| `summary`     | What the PR changes, one sentence                                                                                                                                                                                            | 1,000 characters          |
+
+The caps stop only runaway text. The prompt asks for short text and gives no character limit, so a
+reasonable run is not cut.
 
 `confidence` is `low`, `medium` or `high`. It is debug data for maintainers; nothing uses it.
 

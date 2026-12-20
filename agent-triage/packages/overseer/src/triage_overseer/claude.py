@@ -22,8 +22,8 @@ MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 # The end of stderr that the overseer keeps for the error message.
 STDERR_TAIL = 1000
 # The limits of the transcript: characters of each string of an entry, and of all strings.
-ENTRY_LIMIT = 16_000
-TRANSCRIPT_LIMIT = 1_000_000
+ENTRY_LIMIT = 200_000
+TRANSCRIPT_LIMIT = 4_000_000
 # The environment of the process: the variables that the CLI login needs, and no tokens.
 ENV = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR", "CLAUDE_CONFIG_DIR")
 SERVER = "harness"
