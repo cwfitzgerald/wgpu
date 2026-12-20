@@ -70,7 +70,8 @@ The design assumes that a PR author steers the model. These hold even then:
 - The one GitHub write is `add_labels`, only with `--apply`. It sends only labels of the config,
   never a virtual label, never a label that changes a CI guard or the merge
   (`config.FORBIDDEN_LABELS`), and only the path labels when the model saw an injection.
-- The web process uses no GitHub token and starts no model run.
+- The web process uses no GitHub token and starts no model run. Its "Triage now" button only
+  writes a request, and the daemon makes the run.
 - Private fields stay private: the security flag, the reasons and all model text are on maintainer
   pages only. Public pages get fixed values.
 - A run budget caps the retry and head runs per hour and per day. First runs have no budget: each PR
@@ -123,6 +124,10 @@ uv run triage-web --port 8000 --dev-login <your login>
 Then open `http://127.0.0.1:8000/`. The login must be in `[[reviewer]]`. Dev login skips the OAuth
 App and the secrets, and logs in each request as that login: each request that reaches the port is a
 maintainer. The pages show the PRs of `var/triage.sqlite`, so run `poll` first.
+
+`/` lists each open PR: the classified PRs by weight, then the others, with the time of the last
+PR list read. "Triage now" on a PR asks for a run of it in any state; the daemon or the next `poll`
+makes the run.
 
 To open it from a phone on the same network, add `--host 0.0.0.0` and open
 `http://<address of the computer>:8000/`.

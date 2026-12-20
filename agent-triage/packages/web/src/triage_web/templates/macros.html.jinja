@@ -40,6 +40,12 @@
 {% if text %}{% set first = text.split("\n")[0] %}{% if first == text %}{{ text }}{% else %}<details class="more"><summary>{{ first }}</summary><pre>{{ text }}</pre></details>{% endif %}{% endif %}
 {%- endmacro %}
 
+{# The run request of a PR: the pending request, or the button that makes one. Import it `with
+context`. #}
+{% macro run_request(repo, number, request) -%}
+{% if request %}Requested by {{ request.actor }} at {{ request.at | when }}; the daemon runs it at its next pass.{% else %}<div class="act"><button type="button" class="btn small" data-act="/pr/{{ repo }}/{{ number }}/triage">Triage now</button><span class="act-error" role="alert"></span></div>{% endif %}
+{%- endmacro %}
+
 {% macro empty() -%}
 <p class="empty">{{ caller() }}</p>
 {%- endmacro %}

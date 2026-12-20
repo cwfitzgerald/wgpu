@@ -118,7 +118,9 @@ def test_dry_run_prints_the_exact_prompt_and_message(cfg, db, calls, monkeypatch
     doc = document.build(cfg, make_repo(), pr_node(), diff, {}, [], {}, {})
     given = []
 
-    def prepare(db, cfg, client, slug, n):
+    def prepare(db, cfg, client, slug, n, draft):
+        # Like `triage`, a dry run takes a draft.
+        assert draft
         given.append(store.open_files(db, slug))
         with pytest.raises(sqlite3.OperationalError, match="readonly"):
             db.execute("DELETE FROM run")
@@ -143,7 +145,9 @@ def test_dry_run_with_no_database_has_no_overlap(cfg, calls, monkeypatch):
     for f in cfg.var.glob("triage.sqlite*"):
         f.unlink()
     given = []
-    monkeypatch.setattr(triage, "prepare", lambda db, *args: given.append(db) or {"doc": None})
+    monkeypatch.setattr(
+        triage, "prepare", lambda db, *args, **kw: given.append(db) or {"doc": None}
+    )
     monkeypatch.setattr(document, "message", lambda doc: "")
     cli.main(["triage", SLUG, "1", "--dry-run"])
     assert given == [None] and not store.path(cfg).exists()

@@ -53,7 +53,7 @@ def _dry_run(cfg, client, args) -> None:
     """Print the system prompt and the user message that a run would give the model."""
     db = store.read_only(store.path(cfg))
     try:
-        p = triage.prepare(db, cfg, client, args.repo, args.number)
+        p = triage.prepare(db, cfg, client, args.repo, args.number, draft=True)
     finally:
         if db:
             db.close()

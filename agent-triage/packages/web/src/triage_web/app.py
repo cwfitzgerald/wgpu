@@ -3,7 +3,8 @@
 Each route goes through `guard`, which applies the rate limits, the access of the route table and
 the CSRF check of each POST. A POST sends a JSON object of text values and gets a JSON answer.
 `Headers` adds the security headers to each response. The process uses no GitHub token and starts
-no model run; its only network calls are the two OAuth calls.
+no model run: it can only write a `request` row, which the daemon reads. Its only network calls
+are the two OAuth calls.
 
 With `--dev-login LOGIN`, each request is logged in as `LOGIN` with no OAuth.
 """
@@ -364,9 +365,10 @@ def index(page: Page) -> Response:
     now = store.now()
     prs, others = views.index(page.db, page.cfg, settings, now)
     colors = views.label_colors(page.db)
-    held, reasons = {}, {}
+    held, reasons, requests = {}, {}, {}
     if page.maintainer:
         held = views.holders(page.db)
+        requests = store.requests(page.db)
         for v in others:
             pr = views.find_pr(page.db, v["repo"], v["number"])
             reasons[v["repo"], v["number"]] = views.not_classified(page.db, page.cfg, pr, now)
@@ -375,6 +377,7 @@ def index(page: Page) -> Response:
         prs=prs,
         others=others,
         reasons=reasons,
+        requests=requests,
         fresh=views.freshness(page.db, page.cfg, now),
         settings=settings,
         colors=colors,
@@ -457,6 +460,17 @@ def assign(page: Page) -> Response:
     except ValueError as e:
         return answer({"assignment": str(e)})
     return answer({}, assignment=new_id)
+
+
+def request_run(page: Page) -> Response:
+    """Ask the daemon for a `manual` run of the PR. This process starts no run."""
+    p = page.request.path_params
+    repo = f"{p['owner']}/{p['name']}"
+    try:
+        assigner.request_run(page.db, page.cfg, repo, p["number"], page.maintainer, store.now())
+    except ValueError as e:
+        return answer({"run": str(e)})
+    return answer({})
 
 
 def draw_button(kind: str):
@@ -637,6 +651,7 @@ ROUTES = [
     ("POST", "/assignment/{id:int}/give-back", give_back, MAINTAINER),
     ("POST", "/assignment/{id:int}/move", move, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/assign", assign, MAINTAINER),
+    ("POST", "/pr/{owner}/{name}/{number:int}/triage", request_run, MAINTAINER),
     ("GET", "/queues", queues, MAINTAINER),
     ("GET", "/me", me, MAINTAINER),
     ("POST", "/me", me_post, MAINTAINER),

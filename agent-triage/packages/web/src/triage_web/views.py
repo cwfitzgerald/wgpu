@@ -426,6 +426,9 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
     repo, number = pr["repo"], pr["number"]
     runs = store.runs(db, repo, number)
     trigger, reason = store.run_state(pr, runs, cfg, now)
+    request = db.execute(
+        "SELECT * FROM request WHERE repo = ? AND number = ?", (repo, number)
+    ).fetchone()
     assignments = db.execute(
         "SELECT * FROM assignment WHERE repo = ? AND number = ? ORDER BY id", (repo, number)
     ).fetchall()
@@ -443,6 +446,8 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
         "labels": run_labels(latest, json.loads(pr["labels"])),
         "trigger": trigger,
         "run_reason": reason,
+        "request": request and dict(request),
+        "running": any(r["status"] == "running" for r in runs),
         "pool_reason": assigner.pool_reason(db, cfg, repo, number, now),
         "entry": entry,
         "assignments": [dict(a) for a in assignments],

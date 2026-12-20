@@ -380,8 +380,9 @@ def test_failures(cfg, db, setup, monkeypatch):
     monkeypatch.setattr(github, "pull_request", lambda *a: pr_node(state="CLOSED"))
     with pytest.raises(triage.Failed, match="not open"):
         run(db, cfg)
-    monkeypatch.setattr(github, "pull_request", lambda *a: pr_node(isDraft=True))
-    with pytest.raises(triage.Failed, match="not open"):
+    draft = setup[2] | {"isDraft": True}
+    monkeypatch.setattr(github, "pull_request", lambda *a: draft)
+    with pytest.raises(triage.Failed, match="draft"):
         run(db, cfg)
     rows = runs(db)
     assert [r["error"] for r in rows] == [
@@ -389,13 +390,17 @@ def test_failures(cfg, db, setup, monkeypatch):
         "cli: ClaudeError: Not logged in",
         # A network error after the start of the run ends it.
         "ConnectError: down",
-        "the PR is not open and ready for review",
-        "the PR is not open and ready for review",
+        "the PR is not open",
+        "the PR is a draft",
     ]
     assert {r["status"] for r in rows} == {"failed"}
     # A run that failed before the model process has no prompt and no input.
     assert rows[3]["system_prompt"] is None and rows[3]["input"] is None
     assert rows[3]["head_sha"] == rows[0]["head_sha"]
+    # A manual run classifies a draft.
+    answers.append(([], result(output_value())))
+    assert runs(db)[-1]["id"] < run(db, cfg, trigger="manual")
+    assert runs(db)[-1]["status"] == "ok"
 
 
 @pytest.mark.parametrize("error", [claude.Stopped, KeyboardInterrupt])

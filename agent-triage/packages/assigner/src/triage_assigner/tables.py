@@ -64,8 +64,8 @@ CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY,
   at TEXT NOT NULL,
   actor TEXT NOT NULL,             -- a login, 'daemon' or 'config'
-  kind TEXT NOT NULL CHECK (kind IN ('setting', 'reviewer', 'assignment')),
-  subject TEXT NOT NULL,           -- setting key, reviewer login, or assignment id
+  kind TEXT NOT NULL CHECK (kind IN ('setting', 'reviewer', 'assignment', 'request')),
+  subject TEXT NOT NULL,           -- setting key, reviewer login, assignment id, or owner/name#n
   old TEXT,                        -- JSON
   new TEXT,                        -- JSON
   reason TEXT                      -- for an assignment: the rule and the fact

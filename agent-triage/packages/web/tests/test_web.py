@@ -915,7 +915,7 @@ def test_index_groups(client, github, db):
     titles = re.findall(r"[A-Z]+PR\b", bottom)
     assert titles == ["INJECTEDPR", "NEWPR", "FAILEDPR", "DRAFTPR"]
     assert "(draft)" in bottom and "CLOSEDPR" not in body
-    assert bottom.count('<td role="cell" data-label="State">Not classified</td>') == 4
+    assert bottom.count('data-label="State" class="nowrap">Not classified</td>') == 4
     assert "run " not in bottom and "first line" not in bottom
     # A maintainer sees the reason and the run.
     log_in(client, github)
@@ -970,12 +970,13 @@ def test_freshness(client, db, cfg):
 
 def test_reason_is_invisible_on_public_pages(client, github, db):
     """PRs of the second group that differ only in private state give the same public pages."""
-    numbers = [101, 202, 303, 404]
+    numbers = [101, 202, 303, 404, 505]
     for n in numbers:
         add_pr(db, n, title="Same title")
     add_run(db, 202, status="failed", text=MARK)
     add_run(db, 303, out=output(MARK, injection={"verdict": True, "quote": "q"}), text=MARK)
     add_run(db, 404, status="running", text=MARK)
+    db.execute("INSERT INTO request VALUES (?, 505, 'alice', '2026-12-17T00:00:00Z')", (REPO,))
 
     def normal(body: str) -> str:
         for n in numbers:
@@ -987,7 +988,7 @@ def test_reason_is_invisible_on_public_pages(client, github, db):
         assert len(pages) == 1 and MARK not in pages.pop()
         body = client.get("/").text
         rows = re.findall(r"<tr role=\"row\">\n<td.*?</tr>", body, re.S)
-        assert len(rows) == 4 and len({normal(r) for r in rows}) == 1
+        assert len(rows) == 5 and len({normal(r) for r in rows}) == 1
         assert MARK not in body
 
     check()
@@ -1545,6 +1546,59 @@ def test_assignment_changes(client, github, db):
     assert db.execute("SELECT state FROM assignment WHERE id = ?", (new,)).fetchone()[0] == (
         "active"
     )
+
+
+def test_run_request(client, github, db):
+    add_pr(db, 1, draft=1)
+    add_pr(db, 2)
+    add_run(db, 2)
+    add_pr(db, 3)
+    add_run(db, 3, status="running")
+    add_pr(db, 4, state="closed")
+    path = f"/pr/{REPO}/1/triage"
+    assert post(client, path, token="").status_code == 404
+    log_in(client, github, "Bob")
+    token = csrf(client)
+    page = client.get(f"/pr/{REPO}/1").text
+    assert f'data-act="{path}"' in page and "Triage now" in page
+    assert post(client, path, {}, "wrong").status_code == 403
+    assert db.execute("SELECT count(*) FROM request").fetchone()[0] == 0
+    # A draft and a classified PR take a request; it shows on the PR page and the list.
+    for n in (1, 2):
+        r = post(client, f"/pr/{REPO}/{n}/triage", {}, token)
+        assert r.status_code == 200 and r.json() == {"ok": True}
+    rows = db.execute("SELECT repo, number, actor, at FROM request ORDER BY number").fetchall()
+    assert [tuple(x) for x in rows] == [
+        (REPO, 1, "Bob", "2026-12-17T12:00:00Z"),
+        (REPO, 2, "Bob", "2026-12-17T12:00:00Z"),
+    ]
+    audit = db.execute("SELECT actor, kind, subject FROM audit WHERE kind = 'request'").fetchall()
+    assert [tuple(x) for x in audit] == [
+        ("Bob", "request", f"{REPO}#1"),
+        ("Bob", "request", f"{REPO}#2"),
+    ]
+    page = client.get(f"/pr/{REPO}/1").text
+    assert "Requested by Bob at" in page and "the daemon runs it at its next pass" in page
+    assert f'data-act="{path}"' not in page
+    bottom = client.get("/").text.split("<h2>Not classified</h2>")[1]
+    assert "Requested by Bob" in bottom and f'data-act="/pr/{REPO}/3/triage"' not in bottom
+    # Refusals are a 422 with the message, and change nothing.
+    for n, message in [
+        (1, "Bob requested a run at 2026-12-17T12:00:00Z"),
+        (3, "run 2 is running"),
+        (4, "the PR is closed"),
+        (99, f"no PR {REPO}#99"),
+    ]:
+        r = post(client, f"/pr/{REPO}/{n}/triage", {}, token)
+        assert r.status_code == 422 and message in r.json()["errors"]["run"], n
+    assert db.execute("SELECT count(*) FROM request").fetchone()[0] == 2
+    # The web process starts no run.
+    assert db.execute("SELECT count(*) FROM run").fetchone()[0] == 2
+    assert f'data-act="/pr/{REPO}/3/triage"' not in client.get(f"/pr/{REPO}/3").text
+    assert "Triage now" not in client.get(f"/pr/{REPO}/4").text
+    # The request is private.
+    client.cookies.clear()
+    assert "Bob" not in client.get("/").text and "Bob" not in client.get(f"/pr/{REPO}/1").text
 
 
 def test_label_table_matches_github_labels_as_label_key():

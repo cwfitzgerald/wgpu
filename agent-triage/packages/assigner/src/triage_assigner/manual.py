@@ -1,4 +1,4 @@
-"""The changes that a maintainer makes to assignments: give back, move and assign.
+"""The changes that a maintainer makes: give back, move and assign, and the run requests.
 
 Each function runs in one `BEGIN IMMEDIATE` transaction and writes an `audit` row with the login of
 the maintainer for each change. It raises `ValueError` with a message for the user if it refuses,
@@ -95,6 +95,38 @@ def assign(
         if not to.write:
             audit(db, at, actor, "assignment", co, None, assignment(db, co), why)
     return new_id
+
+
+def request_run(
+    db: sqlite3.Connection, cfg, repo: str, number: int, actor: str, now: datetime
+) -> None:
+    """Ask for a `manual` run of an open PR of the config, whatever its other state.
+
+    The daemon makes the run at its next poll. A PR with a `running` run or a request is refused.
+    """
+    at = store.ts(now)
+    with store.write(db):
+        pr = _pr(db, repo, number)
+        if pr is None or repo not in {r.slug for r in cfg.repos}:
+            raise ValueError(f"no PR {repo}#{number}")
+        if pr["state"] != "open":
+            raise ValueError(f"the PR is {pr['state']}")
+        running = db.execute(
+            "SELECT id FROM run WHERE repo = ? AND number = ? AND status = 'running'",
+            (repo, number),
+        ).fetchone()
+        if running:
+            raise ValueError(f"run {running['id']} is running")
+        old = db.execute(
+            "SELECT actor, at FROM request WHERE repo = ? AND number = ?", (repo, number)
+        ).fetchone()
+        if old:
+            raise ValueError(f"{old['actor']} requested a run at {old['at']}")
+        db.execute(
+            "INSERT INTO request (repo, number, actor, at) VALUES (?, ?, ?, ?)",
+            (repo, number, actor, at),
+        )
+        audit(db, at, actor, "request", f"{repo}#{number}", None, None, f"run requested by {actor}")
 
 
 def _pr(db, repo: str, number: int) -> sqlite3.Row | None:

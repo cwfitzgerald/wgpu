@@ -17,8 +17,8 @@ from .config import Config
 log = logging.getLogger(__name__)
 
 
-# The run order of the triggers.
-TRIGGER_RANK = {"first": 0, "retry": 1, "head": 2}
+# The run order of the triggers. A `manual` run of the daemon comes from a `request` row.
+TRIGGER_RANK = {"manual": 0, "first": 1, "retry": 2, "head": 3}
 # The triggers that the run budget limits and counts.
 BUDGETED = ("retry", "head")
 # The most runs that one daemon loop hands out.
@@ -99,15 +99,21 @@ def _check_usage(db: sqlite3.Connection, now: datetime) -> bool:
 def due(db: sqlite3.Connection, cfg: Config, now: datetime) -> list[tuple[sqlite3.Row, str]]:
     """Return each PR that is due for a run, with the trigger, in run order.
 
-    The order is by trigger (`TRIGGER_RANK`), then by ready time, oldest first.
+    A PR with a `request` row and no `running` run is due for a `manual` run. The order is by
+    trigger (`TRIGGER_RANK`), then by request time for `manual` and by ready time for the others,
+    oldest first.
     """
+    requests = store.requests(db)
     out = []
     for pr in store.open_prs(db, cfg):
-        trigger, _ = store.run_state(pr, store.runs(db, pr["repo"], pr["number"]), cfg, now)
-        if trigger:
-            out.append((pr, trigger))
-    out.sort(key=lambda d: (TRIGGER_RANK[d[1]], d[0]["ready_at"], d[0]["repo"], d[0]["number"]))
-    return out
+        key = (pr["repo"], pr["number"])
+        runs = store.runs(db, *key)
+        if key in requests and not any(r["status"] == "running" for r in runs):
+            out.append((pr, "manual", requests[key]["at"]))
+        elif trigger := store.run_state(pr, runs, cfg, now)[0]:
+            out.append((pr, trigger, pr["ready_at"]))
+    out.sort(key=lambda d: (TRIGGER_RANK[d[1]], d[2], d[0]["repo"], d[0]["number"]))
+    return [(pr, trigger) for pr, trigger, _ in out]
 
 
 def apply_stored(db: sqlite3.Connection, cfg: Config, client: github.Client) -> None:
@@ -235,6 +241,8 @@ def _run_one(cfg, client, read_token, slug, number, trigger, apply) -> None:
     """Make one run in a worker thread, on its own database connection.
 
     Log `triage.Failed`. Raise each other error. Raise `claude.Stopped` if `claude.STOP` is set.
+    After a `manual` run that ended as `ok` or with `triage.Failed`, delete the `request` row of
+    the PR. After another error, the row stays, and the next poll tries again.
     """
     if claude.STOP.is_set():
         raise claude.Stopped
@@ -243,8 +251,12 @@ def _run_one(cfg, client, read_token, slug, number, trigger, apply) -> None:
             run_id = triage.run(db, cfg, client, read_token, slug, number, trigger, apply)
         except triage.Failed as e:
             log.warning("run failed: %r", str(e))
-            return
-    log.info("%s#%d: run %d (%s)", slug, number, run_id, trigger)
+            run_id = None
+        if trigger == "manual":
+            with store.write(db):
+                db.execute("DELETE FROM request WHERE repo = ? AND number = ?", (slug, number))
+    if run_id is not None:
+        log.info("%s#%d: run %d (%s)", slug, number, run_id, trigger)
 
 
 def daemon(

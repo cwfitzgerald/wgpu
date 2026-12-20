@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import error_text, kind_link, assignment_actions, audit_heads, model_said, label_table, label_words, audit_cells, factor_tiles, factor_legend, json, run_link, usd, status_badge, empty, chips %}
+{% from "macros.html.jinja" import error_text, kind_link, assignment_actions, audit_heads, model_said, label_table, label_words, audit_cells, factor_tiles, factor_legend, json, run_link, usd, status_badge, empty, chips, run_request with context %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block main %}
 <p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
@@ -134,6 +134,7 @@
 <h2>Runs</h2>
 <dl class="kv state" data-live="run-state">
 <dt>Due run</dt><dd>{{ private.trigger or "none" }}{% if private.run_reason %} <span class="muted">({{ private.run_reason }})</span>{% endif %}</dd>
+{% if f.state == "open" and not private.running %}<dt>Request</dt><dd>{{ run_request(pr.repo, pr.number, private.request) }}</dd>{% endif %}
 <dt>Pool</dt><dd>{{ private.pool_reason or "in the pool" }}</dd>
 </dl>
 <div data-live="runs">

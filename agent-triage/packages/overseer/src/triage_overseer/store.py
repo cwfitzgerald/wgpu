@@ -60,6 +60,15 @@ CREATE TABLE IF NOT EXISTS refresh (
   at TEXT NOT NULL                 -- start of the last PR facts refresh with no outage
 );
 
+CREATE TABLE IF NOT EXISTS request (
+  repo TEXT NOT NULL,
+  number INTEGER NOT NULL,
+  actor TEXT NOT NULL,             -- the maintainer that asked for the run
+  at TEXT NOT NULL,
+  PRIMARY KEY (repo, number),
+  FOREIGN KEY (repo, number) REFERENCES pr (repo, number)
+);
+
 CREATE TABLE IF NOT EXISTS run (
   id INTEGER PRIMARY KEY,
   repo TEXT NOT NULL,
@@ -185,6 +194,11 @@ def open_files(db: sqlite3.Connection, slug: str) -> list[dict]:
     query = "SELECT number, title, draft, author, files FROM pr WHERE repo = ? AND state = 'open'"
     rows = db.execute(query, (slug,)).fetchall()
     return [dict(r) | {"draft": bool(r["draft"]), "files": json.loads(r["files"])} for r in rows]
+
+
+def requests(db: sqlite3.Connection) -> dict[tuple[str, int], sqlite3.Row]:
+    """Return the `request` rows by `(repo, number)`."""
+    return {(r["repo"], r["number"]): r for r in db.execute("SELECT * FROM request")}
 
 
 def read_only(path: Path) -> sqlite3.Connection | None:

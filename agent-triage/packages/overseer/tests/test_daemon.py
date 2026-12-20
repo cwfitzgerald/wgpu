@@ -57,6 +57,43 @@ def test_due_order(cfg, db):
     assert due == [(2, "first"), (1, "first"), (4, "retry"), (3, "head")]
 
 
+def request(db, number, at):
+    db.execute(
+        "INSERT INTO request (repo, number, actor, at) VALUES (?, ?, 'alice', ?)",
+        (SLUG, number, at),
+    )
+
+
+def test_requested_runs_go_first(cfg, db):
+    add_pr(db, 1, ready_at="2026-12-16T01:00:00Z")
+    for n in (2, 3, 4):
+        add_pr(db, n, draft=int(n == 2))
+    add_run(db, 3)
+    add_run(db, 4, status="running")
+    # A draft and a classified PR get a manual run, the oldest request first. A PR with a running
+    # run waits.
+    request(db, 2, "2026-12-17T02:00:00Z")
+    request(db, 3, "2026-12-17T01:00:00Z")
+    request(db, 4, "2026-12-17T00:00:00Z")
+    due = [(pr["number"], trigger) for pr, trigger in daemon.due(db, cfg, NOW)]
+    assert due == [(3, "manual"), (2, "manual"), (1, "first")]
+
+
+def test_a_manual_run_deletes_its_request(cfg, db, fakes):
+    for n in (1, 2, 3):
+        add_pr(db, n)
+        request(db, n, "2026-12-17T00:00:00Z")
+    fakes.fail = {2}
+    fakes.stop = {3}
+    with pytest.raises(claude.ClaudeError):
+        daemon.poll(db, cfg, None, "t", apply=False)
+    assert fakes.runs == [(1, "manual", False), (2, "manual", False), (3, "manual", False)]
+    # An error that stops the poll keeps the request.
+    assert [r["number"] for r in db.execute("SELECT number FROM request")] == [3]
+    # Manual runs have no budget and do not count.
+    assert daemon.budget(db, cfg, NOW) is None
+
+
 def test_poll_runs_each_due_pr(cfg, db, fakes, caplog):
     for n in (1, 2, 3):
         add_pr(db, n)

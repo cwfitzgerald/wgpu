@@ -278,9 +278,16 @@ def stored_docs(cfg: Config) -> dict[str, str]:
 
 
 def prepare(
-    db: sqlite3.Connection | None, cfg: Config, client: github.Client, slug: str, number: int
+    db: sqlite3.Connection | None,
+    cfg: Config,
+    client: github.Client,
+    slug: str,
+    number: int,
+    draft: bool = False,
 ) -> dict:
     """Read the PR, fetch its commits and return `{pr, base, context, diff, doc, docs}`.
+
+    A PR that is not open fails, and a draft fails unless `draft` is true.
 
     `base` is the commit of the base branch that the fetch got. `docs` is the version of each doc
     that the tools can read. The overlapping PRs come from the open `pr` rows of `db`; with no
@@ -288,8 +295,10 @@ def prepare(
     """
     repo = cfg.repo(slug)
     pr = github.pull_request(client, slug, number)
-    if pr is None or pr["state"] != "OPEN" or pr["isDraft"]:
-        raise Failed("the PR is not open and ready for review")
+    if pr is None or pr["state"] != "OPEN":
+        raise Failed("the PR is not open")
+    if pr["isDraft"] and not draft:
+        raise Failed("the PR is a draft")
     git_dir, base = git.fetch_pr(cfg.var, slug, number, pr["baseRefName"])
     head = pr["headRefOid"]
     if base is None or not git.has_commits(git_dir, [head]):
@@ -324,7 +333,7 @@ def prepare(
 def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
     slug, number = pr_row["repo"], pr_row["number"]
     repo = cfg.repo(slug)
-    p = prepare(db, cfg, client, slug, number)
+    p = prepare(db, cfg, client, slug, number, draft=trigger == "manual")
     pr, diff, doc = p["pr"], p["diff"], p["doc"]
     state["head_sha"] = pr["headRefOid"]
     system = system_prompt(cfg, repo)
