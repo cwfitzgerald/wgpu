@@ -1315,25 +1315,27 @@ td.change {
   white-space: nowrap;
 }
 
-.tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-  margin-bottom: 0.4rem;
+details.block > summary [data-copy] {
+  float: right;
+  margin: -0.15rem 0 0 0.5rem;
 }
 
-.tools .btn {
-  margin-left: auto;
-}
-
-code.header {
-  background: none;
-  padding: 0;
+/* The header line of an input section, as the model saw it. */
+p.header {
+  font-family: var(--mono);
+  font-size: 0.78rem;
   color: var(--muted);
   overflow-wrap: anywhere;
-  min-width: 0;
+}
+
+details.block > p.header {
+  margin-bottom: -0.35rem;
+}
+
+/* Code keeps its lines: the box scrolls to the side. */
+pre.code {
+  white-space: pre;
+  overflow-wrap: normal;
 }
 
 .summary {

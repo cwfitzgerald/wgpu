@@ -5,8 +5,8 @@
 {# A closed block of text with its size and a copy button. `id` names the text. #}
 {% macro block(name, text, id, note="", open=False) -%}
 <details class="block"{% if open %} open{% endif %}>
-<summary>{{ name }} <span class="muted">{{ note }}{% if text %}{% if note %} · {% endif %}{{ "{:,}".format(text | length) }} characters{% endif %}</span></summary>
-{% if text %}<div class="tools">{{ copy(id) }}</div><pre id="{{ id }}">{{ text }}</pre>{% else %}<p class="muted">None.</p>{% endif %}
+<summary>{{ name }} <span class="muted">{{ note }}{% if text %}{% if note %} · {% endif %}{{ "{:,}".format(text | length) }} characters{% endif %}</span>{% if text %} {{ copy(id) }}{% endif %}</summary>
+{% if text %}<pre id="{{ id }}">{{ text }}</pre>{% else %}<p class="muted">None.</p>{% endif %}
 </details>
 {%- endmacro %}
 
@@ -88,9 +88,9 @@
 <p class="muted">The exact user message, {{ "{:,}".format(run.input | length) }} characters, split at each section header.</p>
 {% for s in sections %}
 <details class="block section" id="{{ s.id }}" open>
-<summary><span class="kind">{{ s.kind }}</span> {{ s.title }} <span class="muted">{{ "{:,}".format(s.text | length) }} characters</span></summary>
-<div class="tools">{% if s.header %}<code class="header">{{ s.header }}</code> {% endif %}{{ copy(s.id ~ "-text") }}</div>
-{% if s.text %}<pre id="{{ s.id }}-text">{{ s.text }}</pre>{% else %}<p class="muted">Empty.</p>{% endif %}
+<summary><span class="kind">{{ s.kind }}</span> {{ s.title }} <span class="muted">{{ "{:,}".format(s.text | length) }} characters</span>{% if s.text %} {{ copy(s.id ~ "-text") }}{% endif %}</summary>
+{% if s.header %}<p class="header">{{ s.header }}</p>{% endif %}
+{% if s.text %}<pre id="{{ s.id }}-text"{% if s.kind == "file" %} class="code"{% endif %}>{{ s.text }}</pre>{% else %}<p class="muted">Empty.</p>{% endif %}
 </details>
 {% endfor %}
 </div>
@@ -104,7 +104,7 @@
 {% set aid = "a" ~ a.n %}
 <section class="attempt{% if a.errors %} failed{% endif %}">
 <h2>Attempt {{ a.n }} {% if a.errors %}<span class="badge bad">failed</span>{% else %}<span class="badge ok">ok</span>{% endif %}</h2>
-<p class="muted">{{ usd(a.cost_usd) }}{% if a.duration_ms is not none %} · {{ (a.duration_ms / 1000) | duration }}{% endif %}{% for key, value in a.usage | dictsort %} · <code>{{ key }}</code> {{ "{:,}".format(value) }}{% endfor %}</p>
+<p class="muted">{{ usd(a.cost_usd) }}{% if a.duration_ms is not none %} · {{ (a.duration_ms / 1000) | duration }}{% endif %}{% for name, value in a.tokens.items() %} · {{ "{:,}".format(value) }} {{ name }}{% endfor %}</p>
 {% if a.errors %}
 <div class="error">
 <p><b>{{ a.errors | length }} {{ "error" if a.errors | length == 1 else "errors" }}</b></p>

@@ -1091,9 +1091,10 @@ The run page shows a run for a reader who wants to know what the model saw and d
   the findings (a finding links to its file in the input), the related items, and the labels of
   the run. The output and labels JSON are closed blocks.
 - The input: the system prompt and the schema as closed blocks, then the user message split at each
-  section header, with a table of contents. Each section is a `<details>` with its header line, its
-  size and a copy button.
-- Each attempt: its errors first, its usage, the raw output of the CLI if it differs from the
+  section header, with a table of contents. Each section is a `<details>` with its size and a copy
+  button in its summary, then its header line in small text. A file section keeps its lines and
+  scrolls to the side; other sections wrap.
+- Each attempt: its errors first, its tokens by the names of the header, the raw output of the CLI if it differs from the
   validated output, and the transcript as turns. A tool use shows its arguments, the result of the
   same id (closed if over 12 lines or 1,500 characters), and from the MCP trace the size, the issues
   and PRs it gave, and a server error that the result does not hold. The first MCP call of the same

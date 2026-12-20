@@ -389,7 +389,9 @@ function showDraw(box, answer) {
  */
 function copyButtons() {
   for (const button of document.querySelectorAll("[data-copy]")) {
-    button.addEventListener("click", async () => {
+    button.addEventListener("click", async (event) => {
+      // A button in a `<summary>` does not open or close its `<details>`.
+      event.preventDefault();
       const target = document.getElementById(button.dataset.copy);
       if (!target) return;
       const name = button.textContent;
@@ -483,8 +485,10 @@ function find(region) {
     // The text can be in a box that scrolls, such as a `<pre>`: scroll the box to the match.
     const box = range.startContainer.parentElement;
     box.scrollIntoView({ block: "center" });
-    box.scrollTop +=
-      range.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2;
+    const match = range.getBoundingClientRect();
+    const edge = box.getBoundingClientRect();
+    box.scrollTop += match.top - edge.top - box.clientHeight / 2;
+    box.scrollLeft += match.left - edge.left - box.clientWidth / 2;
     show();
   }
 

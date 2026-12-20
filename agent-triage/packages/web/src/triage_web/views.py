@@ -410,6 +410,9 @@ def run_page(db, cfg: Config, run_id: int) -> dict | None:
         for key in ("errors", "transcript", "tool_calls", "usage"):
             attempt[key] = json.loads(a[key] or "null")
         attempt["usage"] = attempt["usage"] or {}
+        attempt["tokens"] = {
+            name: attempt["usage"][key] for key, name in TOKENS.items() if key in attempt["usage"]
+        }
         attempt["turns"], attempt["unmatched"] = conversation(
             attempt["transcript"], attempt["tool_calls"], lambda r, n: pr_href(db, cfg, r, n)
         )

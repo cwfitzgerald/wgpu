@@ -848,7 +848,7 @@ def test_maintainer_pages(client, github, db):
         "toolerror",
     ]:
         assert f"{MARK}{field}" in page, field
-    assert "input_tokens" in page
+    assert "· 5 input</p>" in page
     assert f"{MARK}injection" in client.get("/needs-look").text
     assert "PR 3" in client.get("/needs-look").text
     assert f"{MARK}security" in client.get("/security").text
@@ -1221,6 +1221,9 @@ def test_run_page(client, github, db):
     assert page.count("&lt;script&gt;alert(1)&lt;/script&gt;\\u{202e}") >= 4
     assert f'href="/run/{first}"' in page and f'href="/run/{last}"' in page
     assert 'href="#in-1"' in page and 'id="in-2"' in page and 'data-find="the input"' in page
+    # A file keeps its lines; other sections wrap.
+    assert '<pre id="in-2-text" class="code">' in page and '<pre id="in-1-text">' in page
+    assert '<p class="header">===== triage:body =====</p>' in page
     assert '<span class="badge bad">error</span>' in page and "1,000,000 characters" in page
     assert (
         '<span class="badge bad">failed</span>' in page
