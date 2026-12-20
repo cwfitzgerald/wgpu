@@ -189,9 +189,16 @@ def _finish(db, run_id: int, values: dict) -> None:
         )
 
 
-def _attempt(db, run_id: int, n: int, trace: list[dict], **values) -> None:
-    row = {"run_id": run_id, "n": n, "tool_calls": store.json_text(trace), "notes": "[]"} | values
-    store.insert(db, "attempt", row)
+def _attempt(
+    db, run_id: int, n: int, trace: list[dict], transcript: claude.Transcript, **values
+) -> None:
+    row = {
+        "run_id": run_id,
+        "n": n,
+        "transcript": store.json_text(transcript.entries),
+        "tool_calls": store.json_text(trace),
+    }
+    store.insert(db, "attempt", row | values)
 
 
 def pins(cfg: Config, repo: Repo, git_dir: Path, base: str) -> dict[str, tuple[Tree, str]]:
@@ -347,12 +354,14 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
         # Invalid output gets one more process with the same input.
         for n in (1, 2):
             trace_file.unlink(missing_ok=True)
+            transcript = claude.Transcript()
             try:
                 result = claude.run(
-                    system, text, schema, cfg.model, cfg.effort, server_args, read_token
+                    system, text, schema, cfg.model, cfg.effort, server_args, read_token, transcript
                 )
             except claude.ClaudeError as e:
-                _attempt(db, run_id, n, _trace(trace_file), errors=store.json_text([str(e)]))
+                errors = store.json_text([str(e)])
+                _attempt(db, run_id, n, _trace(trace_file), transcript, errors=errors)
                 raise
             trace = _trace(trace_file)
             seen = {(i["repo"], i["number"]) for t in trace for i in t["items"]}
@@ -362,9 +371,9 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
                 run_id,
                 n,
                 trace,
+                transcript,
                 raw_output=store.json_text(result.output),
                 errors=store.json_text(errors),
-                notes=store.json_text(result.notes),
                 usage=store.json_text(result.usage),
                 cost_usd=result.cost_usd,
                 duration_ms=result.duration_ms,

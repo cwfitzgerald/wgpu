@@ -50,8 +50,11 @@
 <h3>Errors</h3>
 {% for e in a.errors %}<pre class="inline">{{ e }}</pre>{% else %}<p class="muted">None.</p>{% endfor %}
 {{ block("Raw output", a.raw_output | pretty if a.raw_output else "", note="as the CLI gave it") }}
-<h3>Notes</h3>
-{% for note in a.notes %}<pre class="inline">{{ note }}</pre>{% else %}<p class="muted">None.</p>{% endfor %}
+<h3>Transcript</h3>
+{% for e in a.transcript %}
+<p class="muted">{{ e.kind }}{% if e.tool %} {{ e.tool }}{% endif %}{% if e.error %} (error){% endif %}{% if e.cut %} (cut){% endif %}</p>
+{% if e.kind != "cut" %}<pre class="inline">{{ e.input if e.kind == "tool_use" else e.text }}</pre>{% endif %}
+{% else %}<p class="muted">None.</p>{% endfor %}
 <h3>Tool calls</h3>
 {% if a.tool_calls %}
 <div class="scroll">

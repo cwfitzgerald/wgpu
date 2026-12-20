@@ -27,6 +27,18 @@ def assistant(*blocks):
     return event("assistant", message={"content": list(blocks)})
 
 
+def user(*blocks):
+    return event("user", message={"role": "user", "content": list(blocks)})
+
+
+def tool_use(id, input, name=TOOL):
+    return {"type": "tool_use", "id": id, "name": name, "input": input}
+
+
+def tool_result(id, content, is_error=False):
+    return {"type": "tool_result", "tool_use_id": id, "content": content, "is_error": is_error}
+
+
 def result(**fields):
     base = {
         "subtype": "success",
@@ -93,7 +105,7 @@ def printer(*events, before="") -> str:
     return f"import json, os, sys\n{before}\nsys.stdout.write({text!r})"
 
 
-def run(**over):
+def run(transcript=None, **over):
     args = {
         "system": "rules",
         "message": json.dumps({"pr": {"number": 1}}),
@@ -102,6 +114,7 @@ def run(**over):
         "effort": "medium",
         "server_args": ["--limit", "40"],
         "token": "gh-secret",
+        "transcript": transcript or claude.Transcript(),
     }
     return claude.run(**args | over)
 
@@ -122,7 +135,6 @@ def test_run_isolates_the_process(fake_cli, monkeypatch):
     out = run()
     assert out == claude.Result(
         output=OUTPUT,
-        notes=["Reading.", "Done."],
         usage={"input_tokens": 5, "output_tokens": 7},
         model="claude-sonnet-5-5",
         cost_usd=0.5,
@@ -161,6 +173,66 @@ def test_run_errors(fake_cli, events, error, match):
     with pytest.raises(error, match=match) as raised:
         run()
     assert (error is claude.TaskError) == isinstance(raised.value, claude.TaskError)
+
+
+def test_run_keeps_the_transcript_in_order(fake_cli):
+    script = printer(
+        init(),
+        assistant({"type": "thinking", "thinking": "Hmm.", "signature": "x"}),
+        assistant({"type": "thinking", "thinking": "", "signature": "x"}),
+        assistant({"type": "text", "text": "Reading."}, tool_use("t1", {"path": "a.rs"})),
+        user(tool_result("t1", [{"type": "text", "text": "fn a() {}"}, {"type": "image"}])),
+        assistant(tool_use("t2", {"path": "b.rs"})),
+        user(tool_result("t2", "no file 'b.rs' in head", is_error=True)),
+        assistant({"type": "text", "text": "Done."}),
+        user({"type": "text", "text": "ignored"}),
+        event("user", message={"content": "ignored"}),
+        result(),
+    )
+    fake_cli(script)
+    transcript = claude.Transcript()
+    run(transcript)
+    assert transcript.entries == [
+        {"kind": "thinking", "text": "Hmm."},
+        {"kind": "text", "text": "Reading."},
+        {"kind": "tool_use", "id": "t1", "tool": TOOL, "input": '{"path": "a.rs"}'},
+        {"kind": "tool_result", "id": "t1", "text": "fn a() {}\n[image block]", "error": False},
+        {"kind": "tool_use", "id": "t2", "tool": TOOL, "input": '{"path": "b.rs"}'},
+        {"kind": "tool_result", "id": "t2", "text": "no file 'b.rs' in head", "error": True},
+        {"kind": "text", "text": "Done."},
+    ]
+
+
+def test_run_keeps_the_transcript_of_a_failure(fake_cli):
+    """A refused tool call stops the process, and the transcript shows it."""
+    fake_cli(printer(init(), assistant(tool_use("t1", {"command": "ls"}, name="Bash")), result()))
+    transcript = claude.Transcript()
+    with pytest.raises(claude.TaskError, match="tool Bash"):
+        run(transcript)
+    assert transcript.entries == [
+        {"kind": "tool_use", "id": "t1", "tool": "Bash", "input": '{"command": "ls"}'}
+    ]
+
+
+def test_transcript_caps(monkeypatch):
+    monkeypatch.setattr(claude, "ENTRY_LIMIT", 10)
+    monkeypatch.setattr(claude, "TRANSCRIPT_LIMIT", 25)
+    transcript = claude.Transcript()
+    for e in [
+        assistant({"type": "text", "text": "a" * 12}),
+        assistant({"type": "text", "text": "b" * 5}),
+        user(tool_result("t", "c" * 20)),
+        assistant({"type": "text", "text": "d"}),
+        assistant({"type": "text", "text": "e"}),
+    ]:
+        transcript.add(e)
+    assert transcript.entries == [
+        {"kind": "text", "text": "a" * 10, "cut": True},
+        {"kind": "text", "text": "b" * 5},
+        # The id takes 1 of the last 10 characters.
+        {"kind": "tool_result", "id": "t", "text": "c" * 9, "cut": True, "error": False},
+        {"kind": "cut"},
+    ]
 
 
 def test_run_exit_code_and_timeout(fake_cli):

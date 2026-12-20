@@ -21,6 +21,9 @@ EXIT_GRACE = 2
 MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 # The end of stderr that the overseer keeps for the error message.
 STDERR_TAIL = 1000
+# The limits of the transcript: characters of each string of an entry, and of all strings.
+ENTRY_LIMIT = 16_000
+TRANSCRIPT_LIMIT = 1_000_000
 # The environment of the process: the variables that the CLI login needs, and no tokens.
 ENV = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR", "CLAUDE_CONFIG_DIR")
 SERVER = "harness"
@@ -62,8 +65,6 @@ class Stopped(BaseException):
 class Result:
     output: object
     """The structured output, which the caller validates."""
-    notes: list[str]
-    """The text that the model wrote between its tool calls."""
     usage: dict
     model: str
     cost_usd: float | None
@@ -119,6 +120,75 @@ def server_config(server_args: list[str], token: str) -> dict:
             }
         }
     }
+
+
+class Transcript:
+    """The ordered text, thinking, tool calls and tool results of one process.
+
+    Each string of an entry is cut at `ENTRY_LIMIT` characters, and all strings together at
+    `TRANSCRIPT_LIMIT`. An entry with a cut string has `"cut": true`. After the total limit, one
+    entry `{"kind": "cut"}` replaces the rest. The text is hostile: it is data only.
+    """
+
+    def __init__(self) -> None:
+        self.entries: list[dict] = []
+        self.left = TRANSCRIPT_LIMIT
+
+    def add(self, event: dict) -> None:
+        """Add the entries of an `assistant` or `user` event. Ignore other events and blocks."""
+        kind = event.get("type")
+        message = event.get("message")
+        blocks = message.get("content") if isinstance(message, dict) else None
+        if kind not in ("assistant", "user") or not isinstance(blocks, list):
+            return
+        for b in blocks:
+            if not isinstance(b, dict):
+                continue
+            match (kind, b.get("type")):
+                case ("assistant", "text"):
+                    self._entry("text", text=_text(b.get("text")))
+                case ("assistant", "thinking") if b.get("thinking"):
+                    self._entry("thinking", text=_text(b.get("thinking")))
+                case ("assistant", "tool_use"):
+                    use, tool = _text(b.get("id")), _text(b.get("name"))
+                    self._entry("tool_use", id=use, tool=tool, input=_text(b.get("input")))
+                case ("user", "tool_result"):
+                    use, error = _text(b.get("tool_use_id")), b.get("is_error") is True
+                    self._entry("tool_result", id=use, text=_content(b.get("content")), error=error)
+
+    def _entry(self, kind: str, **fields) -> None:
+        if self.left <= 0:
+            if self.entries[-1:] != [{"kind": "cut"}]:
+                self.entries.append({"kind": "cut"})
+            return
+        entry = {"kind": kind}
+        for key, value in fields.items():
+            if isinstance(value, str):
+                kept = value[: min(ENTRY_LIMIT, self.left)]
+                self.left -= len(kept)
+                if len(kept) < len(value):
+                    entry["cut"] = True
+                value = kept
+            entry[key] = value
+        self.entries.append(entry)
+
+
+def _text(value) -> str:
+    """`value` if it is a string, else its JSON text."""
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, ensure_ascii=False) if value is not None else ""
+
+
+def _content(content) -> str:
+    """The text of the content of a tool result: a string, or a list of blocks."""
+    if not isinstance(content, list):
+        return _text(content)
+    return "\n".join(
+        _text(c.get("text")) if c.get("type") == "text" else f"[{_text(c.get('type'))} block]"
+        for c in content
+        if isinstance(c, dict)
+    )
 
 
 def check(event: dict, seen: dict) -> None:
@@ -226,17 +296,18 @@ def run(
     effort: str,
     server_args: list[str],
     token: str,
+    transcript: Transcript,
     timeout: float = TIMEOUT,
 ) -> Result:
     """Run one process on the user message `message` in an empty directory with the environment
-    `ENV`.
+    `ENV`. Add its events to `transcript`, also when it fails.
 
     Raise `ClaudeError` if the CLI fails, and `TaskError` if it fails only on this input. Raise
     `Stopped` when `STOP` is set.
     """
     if STOP.is_set():
         raise Stopped
-    seen, notes, stderr = {}, [], bytearray()
+    seen, stderr = {}, bytearray()
     env = {k: os.environ[k] for k in ENV if k in os.environ}
     with (
         tempfile.TemporaryDirectory(prefix="triage-overseer-") as directory,
@@ -260,9 +331,9 @@ def run(
         )
         try:
             for event in _events(process, stderr, timeout):
+                # Before `check`, so that the transcript shows a refused tool call.
+                transcript.add(event)
                 check(event, seen)
-                if event.get("type") == "assistant":
-                    notes += [b["text"] for b in _blocks(event) if b.get("type") == "text"]
             code = process.wait(timeout=EXIT_GRACE)
         except subprocess.TimeoutExpired as error:
             raise ClaudeError("Claude closed its output and did not exit") from error
@@ -289,7 +360,6 @@ def run(
     duration = result.get("duration_ms")
     return Result(
         output=result["structured_output"],
-        notes=notes,
         usage={k: v for k, v in result.get("usage", {}).items() if isinstance(v, int)},
         model=next(iter(result.get("modelUsage") or {}), model),
         cost_usd=float(cost) if isinstance(cost, int | float) else None,

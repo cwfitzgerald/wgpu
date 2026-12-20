@@ -402,7 +402,7 @@ def run_page(db, run_id: int) -> dict | None:
     attempts = []
     for a in db.execute("SELECT * FROM attempt WHERE run_id = ? ORDER BY n", (run_id,)):
         attempt = dict(a)
-        for key in ("errors", "notes", "tool_calls"):
+        for key in ("errors", "transcript", "tool_calls"):
             attempt[key] = json.loads(a[key])
         attempts.append(attempt)
     return {"run": dict(run), "attempts": attempts}

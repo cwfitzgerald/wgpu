@@ -31,7 +31,7 @@ uv run triage-overseer triage gfx-rs/wgpu 1234 --dry-run
 ```
 
 After a run, the run page of the web UI (`/run/{id}`) shows the exact system prompt, the input, the
-raw output and each tool call.
+raw output, and the transcript of the model: its text, each tool call and each tool result.
 
 ## What you can change
 

@@ -119,8 +119,9 @@ def setup(cfg, db, work, monkeypatch):
     monkeypatch.setattr(git, "fetch_pr", lambda var, slug, n, ref: (work / ".git", base))
     answers, labels = [], []
 
-    def run(system, message, schema, model, effort, server_args, token):
-        """Write the trace lines of the answer, then return or raise its result."""
+    def run(system, message, schema, model, effort, server_args, token, transcript):
+        """Write the trace lines of the answer, add a note to `transcript`, then return or raise
+        its result."""
         assert token == TOKEN and '"number": 1,' in message
         context = Path(server_args[server_args.index("--context") + 1]).read_text()
         assert Context.load(context) == Context(
@@ -136,6 +137,7 @@ def setup(cfg, db, work, monkeypatch):
         path = server_args[server_args.index("--trace") + 1]
         with open(path, "a") as f:
             f.writelines(json.dumps(t) + "\n" for t in trace)
+        transcript.add({"type": "assistant", "message": {"content": [NOTE]}})
         if isinstance(result, BaseException):
             raise result
         return result
@@ -153,7 +155,6 @@ def setup(cfg, db, work, monkeypatch):
 def result(value, cost=0.25):
     return claude.Result(
         output=value,
-        notes=["Reading core."],
         usage={"input_tokens": 5},
         model="claude-opus-5-5",
         cost_usd=cost,
@@ -161,6 +162,7 @@ def result(value, cost=0.25):
     )
 
 
+NOTE = {"type": "text", "text": "Reading core."}
 TRACE = [
     {"tool": "search_github", "args": {}, "chars": 10, "items": [{"repo": "o/s", "number": 3}]},
     {"tool": "read_file", "args": {}, "chars": 0, "items": [], "error": "no file"},
@@ -225,7 +227,7 @@ def test_run_stores_the_run(cfg, db, work, setup):
         "n": 1,
         "raw_output": json.dumps(output_value(tags=tags, related=[RELATED, INVENTED])),
         "errors": "[]",
-        "notes": '["Reading core."]',
+        "transcript": '[{"kind": "text", "text": "Reading core."}]',
         "tool_calls": json.dumps(TRACE),
         "usage": '{"input_tokens": 5}',
         "cost_usd": 0.25,
@@ -337,6 +339,7 @@ def test_failures(cfg, db, setup, monkeypatch):
     # The trace of a process that failed is kept.
     [attempt] = attempts(db, runs(db)[0]["id"])
     assert json.loads(attempt["tool_calls"]) == TRACE and attempt["raw_output"] is None
+    assert json.loads(attempt["transcript"]) == [{"kind": "text", "text": "Reading core."}]
     answers.append(([], claude.ClaudeError("Not logged in")))
     with pytest.raises(claude.ClaudeError) as raised:
         run(db, cfg)

@@ -192,14 +192,25 @@ def add_run(db, number, *, status="ok", out=None, text="", head="h", repo=REPO, 
     ).lastrowid
     for n in (1, 2):
         db.execute(
-            "INSERT INTO attempt (run_id, n, raw_output, errors, notes, tool_calls, usage,"
+            "INSERT INTO attempt (run_id, n, raw_output, errors, transcript, tool_calls, usage,"
             " cost_usd, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, 0.25, 1000)",
             (
                 run_id,
                 n,
                 json.dumps({"summary": f"{text}raw"}),
                 json.dumps([f"{text}schema error"]),
-                json.dumps([f"{text}note"]),
+                json.dumps(
+                    [
+                        {"kind": "text", "text": f"{text}note"},
+                        {
+                            "kind": "tool_use",
+                            "id": "1",
+                            "tool": "read_file",
+                            "input": f"{text}toolinput",
+                        },
+                        {"kind": "tool_result", "id": "1", "text": f"{text}result", "error": True},
+                    ]
+                ),
                 json.dumps(
                     [
                         {
@@ -822,7 +833,17 @@ def test_maintainer_pages(client, github, db):
     for text in ["Run state", "active assignment of Bob", "All inputs", f"{MARK}audit"]:
         assert text in page, text
     page = client.get("/run/2").text
-    for field in ["system prompt", "input", "schema", "raw", "note", "arg", "toolerror"]:
+    for field in [
+        "system prompt",
+        "input",
+        "schema",
+        "raw",
+        "note",
+        "toolinput",
+        "result",
+        "arg",
+        "toolerror",
+    ]:
         assert f"{MARK}{field}" in page, field
     assert "input_tokens" in page
     assert f"{MARK}injection" in client.get("/needs-look").text

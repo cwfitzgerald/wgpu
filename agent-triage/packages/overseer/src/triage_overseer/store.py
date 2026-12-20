@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS attempt (
   n INTEGER NOT NULL,              -- 1 or 2
   raw_output TEXT,                 -- structured_output as the CLI gave it
   errors TEXT NOT NULL,            -- ["schema error", ...]
-  notes TEXT NOT NULL,             -- ["text of the model between tool calls", ...]
+  transcript TEXT NOT NULL,        -- [{"kind", ...}], see "Model process"
   tool_calls TEXT NOT NULL,        -- [{"tool", "args", "chars", "items", "error"}]
   usage TEXT,                      -- {"token kind": count}
   cost_usd REAL,
