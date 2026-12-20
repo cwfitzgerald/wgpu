@@ -284,6 +284,30 @@ def assignment(db: sqlite3.Connection, assignment_id: int) -> dict:
     return dict(db.execute("SELECT * FROM assignment WHERE id = ?", (assignment_id,)).fetchone())
 
 
+def insert_assignment(db: sqlite3.Connection, pr, login: str, source: str, at: str, **cols) -> int:
+    """Insert an active assignment of `pr` (a `repo` and a `number`) and return its id.
+
+    `created_at` and `active_since` are `at`. `cols` sets other columns, or overrides them.
+    """
+    row = {"repo": pr["repo"], "number": pr["number"], "reviewer": login, "source": source}
+    row |= {"state": "active", "created_at": at, "active_since": at} | cols
+    sql = f"INSERT INTO assignment ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})"
+    return db.execute(sql, tuple(row.values())).lastrowid
+
+
+def open_assignments(db: sqlite3.Connection, repo: str, number: int) -> list[sqlite3.Row]:
+    """The assignments of a PR that are not ended, oldest first."""
+    return db.execute(
+        "SELECT * FROM assignment WHERE repo = ? AND number = ? AND state != 'ended' ORDER BY id",
+        (repo, number),
+    ).fetchall()
+
+
+def find_pr_row(db: sqlite3.Connection, repo: str, number: int) -> sqlite3.Row | None:
+    """The `pr` row of a PR, or None."""
+    return db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (repo, number)).fetchone()
+
+
 def queue(db: sqlite3.Connection, login: str) -> list[sqlite3.Row]:
     """The assignments of a reviewer that are not ended, oldest first."""
     return db.execute(

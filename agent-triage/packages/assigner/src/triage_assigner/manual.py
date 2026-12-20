@@ -13,7 +13,14 @@ from triage_overseer import store
 from .draw import co_reviewer
 from .pool import given_back
 from .sync import change, end
-from .tables import assignment, audit, reviewers
+from .tables import (
+    assignment,
+    audit,
+    find_pr_row,
+    insert_assignment,
+    open_assignments,
+    reviewers,
+)
 
 
 def give_back(db: sqlite3.Connection, assignment_id: int, actor: str, now: datetime) -> None:
@@ -39,7 +46,7 @@ def move(
     at = store.ts(now)
     with store.write(db):
         a = _active(db, assignment_id)
-        pr = _pr(db, a["repo"], a["number"])
+        pr = find_pr_row(db, a["repo"], a["number"])
         to = _target(db, cfg, pr, login)
         if a["source"] == "co" and not to.write:
             raise ValueError(f"{to.login} has no write access, so cannot co-review")
@@ -71,22 +78,18 @@ def assign(
     """
     at = store.ts(now)
     with store.write(db):
-        pr = _pr(db, repo, number)
+        pr = find_pr_row(db, repo, number)
         if pr is None or repo not in {r.slug for r in cfg.repos}:
             raise ValueError(f"no PR {repo}#{number}")
         if pr["state"] != "open":
             raise ValueError(f"the PR is {pr['state']}")
         if pr["draft"]:
             raise ValueError("the PR is a draft")
-        held = db.execute(
-            "SELECT reviewer, state FROM assignment WHERE repo = ? AND number = ?"
-            " AND state != 'ended' ORDER BY id LIMIT 1",
-            (repo, number),
-        ).fetchone()
+        held = open_assignments(db, repo, number)
         if held:
-            raise ValueError(f"the PR has a {held['state']} assignment of {held['reviewer']}")
+            raise ValueError(f"the PR has a {held[0]['state']} assignment of {held[0]['reviewer']}")
         to = _target(db, cfg, pr, login)
-        new_id = _insert(db, pr, to.login, "manual", at)
+        new_id = insert_assignment(db, pr, to.login, "manual", at)
         if not to.write:
             co, why = _add_co(db, cfg, assignment(db, new_id), pr, at)
             db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (co, new_id))
@@ -106,7 +109,7 @@ def request_run(
     """
     at = store.ts(now)
     with store.write(db):
-        pr = _pr(db, repo, number)
+        pr = find_pr_row(db, repo, number)
         if pr is None or repo not in {r.slug for r in cfg.repos}:
             raise ValueError(f"no PR {repo}#{number}")
         if pr["state"] != "open":
@@ -127,10 +130,6 @@ def request_run(
             (repo, number, actor, at),
         )
         audit(db, at, actor, "request", f"{repo}#{number}", None, None, f"run requested by {actor}")
-
-
-def _pr(db, repo: str, number: int) -> sqlite3.Row | None:
-    return db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (repo, number)).fetchone()
 
 
 def _active(db, assignment_id: int) -> dict:
@@ -154,22 +153,10 @@ def _target(db, cfg, pr, login: str):
         raise ValueError(f"{login} is not a reviewer of the config")
     if r.login.lower() == pr["author"].lower():
         raise ValueError(f"{r.login} wrote the PR")
-    held = db.execute(
-        "SELECT 1 FROM assignment WHERE repo = ? AND number = ? AND reviewer = ?"
-        " AND state != 'ended'",
-        (pr["repo"], pr["number"], r.login),
-    ).fetchone()
-    if held:
+    held = open_assignments(db, pr["repo"], pr["number"])
+    if any(a["reviewer"].lower() == r.login.lower() for a in held):
         raise ValueError(f"{r.login} already has an assignment of the PR")
     return r
-
-
-def _insert(db, pr, login: str, source: str, at: str, partner_id: int | None = None) -> int:
-    return db.execute(
-        "INSERT INTO assignment (repo, number, reviewer, source, partner_id, state, created_at,"
-        " active_since) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)",
-        (pr["repo"], pr["number"], login, source, partner_id, at, at),
-    ).lastrowid
 
 
 def _add_co(db, cfg, a: dict, pr, at: str, skip: set[str] = frozenset()) -> tuple[int, str]:
@@ -179,18 +166,15 @@ def _add_co(db, cfg, a: dict, pr, at: str, skip: set[str] = frozenset()) -> tupl
     is not a choice. Returns the id and the audit reason. The caller sets `partner_id` of `a`.
     """
     free = {r["login"]: r["free"] for r in reviewers(db, cfg) if r["write"] and not r["paused"]}
-    holders = db.execute(
-        "SELECT lower(reviewer) FROM assignment WHERE repo = ? AND number = ? AND state != 'ended'",
-        (pr["repo"], pr["number"]),
-    )
-    skip = skip | given_back(db, pr["repo"], pr["number"]) | {r[0] for r in holders}
+    holders = {x["reviewer"].lower() for x in open_assignments(db, pr["repo"], pr["number"])}
+    skip = skip | given_back(db, pr["repo"], pr["number"]) | holders
     co = co_reviewer(free, pr["author"], skip)
     if co is None:
         raise ValueError(
             f"{a['reviewer']} has no write access, and no write reviewer has a free slot to"
             " co-review"
         )
-    co_id = _insert(db, pr, co, "co", at, partner_id=a["id"])
+    co_id = insert_assignment(db, pr, co, "co", at, partner_id=a["id"])
     reason = (
         f"co-reviewer of assignment {a['id']}, as {a['reviewer']} has no write access; most free"
         f" slots of the write reviewers, {free[co]}"

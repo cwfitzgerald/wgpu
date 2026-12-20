@@ -1010,8 +1010,8 @@ counts, and no `ok` run on it.
 
 ### Draw
 
-`triage_assigner.draw(db, cfg, reviewer, kind, actor, now)`, in one `BEGIN IMMEDIATE` transaction,
-for a reviewer of the config:
+`triage_assigner.draw(db, cfg, login, kind, actor, now)`, in one `BEGIN IMMEDIATE` transaction,
+for the reviewer `login` of the config:
 
 1. `wanted`: `fill` and `scheduled`: `max(0, free)`; `one_more`: 1, also at or over the limit.
 2. The pool for the reviewer: the pool less the PRs that the reviewer wrote or gave back, sorted

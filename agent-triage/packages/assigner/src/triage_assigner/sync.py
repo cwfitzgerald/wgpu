@@ -8,7 +8,15 @@ from triage_overseer import store
 
 from .pool import rank
 from .priority import priority
-from .tables import assignment, audit, find_reviewer_row, settings
+from .tables import (
+    assignment,
+    audit,
+    find_pr_row,
+    find_reviewer_row,
+    insert_assignment,
+    open_assignments,
+    settings,
+)
 
 ACTOR = "daemon"
 
@@ -30,10 +38,6 @@ def sync(db: sqlite3.Connection, cfg, now: datetime) -> None:
             _unassigned(db, at)
 
 
-def _pr(db, repo: str, number: int) -> sqlite3.Row | None:
-    return db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (repo, number)).fetchone()
-
-
 def _rules(db, cfg, assignment_id: int, s: dict, now: datetime, at: str) -> None:
     """The `removed` rule and rules 1 to 5 for one assignment.
 
@@ -45,7 +49,7 @@ def _rules(db, cfg, assignment_id: int, s: dict, now: datetime, at: str) -> None
     if cfg.reviewer(a["reviewer"]) is None:
         end(db, a, "removed", f"removed: {a['reviewer']} is not in [[reviewer]]", at)
         return
-    pr = _pr(db, a["repo"], a["number"])
+    pr = find_pr_row(db, a["repo"], a["number"])
     if pr is None:
         return
     if pr["state"] in ("closed", "merged"):
@@ -104,18 +108,10 @@ def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
             r = cfg.reviewer(x["login"])
             if not x["human"] or r is None or r.login.lower() == pr["author"].lower():
                 continue
-            held = db.execute(
-                "SELECT 1 FROM assignment WHERE repo = ? AND number = ? AND reviewer = ?"
-                " AND state != 'ended'",
-                (pr["repo"], pr["number"], r.login),
-            ).fetchone()
-            if held:
+            held = open_assignments(db, pr["repo"], pr["number"])
+            if any(a["reviewer"].lower() == r.login.lower() for a in held):
                 continue
-            new_id = db.execute(
-                "INSERT INTO assignment (repo, number, reviewer, source, state, created_at,"
-                " active_since) VALUES (?, ?, ?, 'human', 'active', ?, ?)",
-                (pr["repo"], pr["number"], r.login, at, x["at"] or at),
-            ).lastrowid
+            new_id = insert_assignment(db, pr, r.login, "human", at, active_since=x["at"] or at)
             if x["at"]:
                 reason = f"rule 6: GitHub assignee, set by {x['by']} at {x['at']}"
             else:
@@ -157,7 +153,7 @@ def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str
 
 def _weight(db, cfg, a, s: dict, now: datetime) -> float:
     """The current weight of the PR of an assignment, or 0 if it has no `ok` run."""
-    pr = _pr(db, a["repo"], a["number"])
+    pr = find_pr_row(db, a["repo"], a["number"])
     run = store.classification(db, a["repo"], a["number"])
     if pr is None or run is None:
         return 0
@@ -170,7 +166,7 @@ def _unassigned(db, at: str) -> None:
         "SELECT * FROM assignment WHERE source = 'human' AND state != 'ended' ORDER BY id"
     ).fetchall()
     for a in rows:
-        pr = _pr(db, a["repo"], a["number"])
+        pr = find_pr_row(db, a["repo"], a["number"])
         if pr is None:
             continue
         logins = {x["login"].lower() for x in json.loads(pr["assignees"])}

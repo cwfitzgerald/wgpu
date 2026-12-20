@@ -7,7 +7,7 @@ from datetime import datetime
 from triage_overseer import store
 
 from .priority import priority
-from .tables import settings
+from .tables import find_pr_row, open_assignments, settings
 
 
 def rank(db: sqlite3.Connection, pr) -> int:
@@ -53,13 +53,9 @@ def check(db: sqlite3.Connection, cfg, pr, s: dict, now: datetime) -> tuple:
         return "no ok run", None
     if json.loads(run["output"])["injection"]["verdict"]:
         return f"run {run['id']} has an injection verdict", None
-    held = db.execute(
-        "SELECT reviewer, state FROM assignment WHERE repo = ? AND number = ? AND state != 'ended'"
-        " ORDER BY id LIMIT 1",
-        (pr["repo"], pr["number"]),
-    ).fetchone()
+    held = open_assignments(db, pr["repo"], pr["number"])
     if held:
-        return f"{held['state']} assignment of {held['reviewer']}", None
+        return f"{held[0]['state']} assignment of {held[0]['reviewer']}", None
     if not cfg.simulate_no_assignments:
         assignees = json.loads(pr["assignees"])
         if assignees:
@@ -116,7 +112,7 @@ def pool(db: sqlite3.Connection, cfg, now: datetime) -> list[dict]:
 
 def pool_reason(db: sqlite3.Connection, cfg, repo: str, number: int, now: datetime) -> str | None:
     """The first pool rule that the PR fails, as a short text, or None if it is in the pool."""
-    pr = db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (repo, number)).fetchone()
+    pr = find_pr_row(db, repo, number)
     if pr is None:
         return "no PR facts"
     return check(db, cfg, pr, settings(db), now)[0]

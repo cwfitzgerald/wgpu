@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from triage_overseer import store
 
 from .pool import scan
-from .tables import assignment, audit, reviewers, settings
+from .tables import assignment, audit, insert_assignment, reviewer, reviewers, settings
 
 KINDS = ("scheduled", "one_more", "fill")
 
@@ -72,7 +72,7 @@ def replay(row) -> tuple[list[dict], list[dict]]:
 def draw(
     db: sqlite3.Connection,
     cfg,
-    reviewer: str,
+    login: str,
     kind: str,
     actor: str,
     now: datetime,
@@ -87,9 +87,7 @@ def draw(
         raise ValueError(f"unknown draw kind {kind}")
     with store.write(db):
         everyone = reviewers(db, cfg)
-        me = next((r for r in everyone if r["login"].lower() == reviewer.lower()), None)
-        if me is None:
-            raise ValueError(f"{reviewer} is not a reviewer of the config")
+        me = reviewer(db, cfg, login)
         wanted = 1 if kind == "one_more" else max(0, me["free"])
         entries, excluded = scan(db, cfg, now, me["login"])
         if seed is None:
@@ -131,10 +129,11 @@ def draw(
         for pick in picks:
             weight, key = weights[(pick["repo"], pick["number"])]
             reason = f"draw {draw_id} ({kind}): key {key:.4g}, weight {weight:.4g}"
-            main = _insert(db, pick, me["login"], "draw", draw_id, at, weight)
+            cols = {"draw_id": draw_id, "weight": weight}
+            main = insert_assignment(db, pick, me["login"], "draw", at, **cols)
             co = None
             if pick["co_reviewer"] is not None:
-                co = _insert(db, pick, pick["co_reviewer"], "co", draw_id, at, weight)
+                co = insert_assignment(db, pick, pick["co_reviewer"], "co", at, **cols)
                 db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (co, main))
                 db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (main, co))
             audit(db, at, actor, "assignment", main, None, assignment(db, main), reason)
@@ -146,15 +145,6 @@ def draw(
                 )
                 audit(db, at, actor, "assignment", co, None, assignment(db, co), reason)
     return draw_id
-
-
-def _insert(db, pick: dict, login: str, source: str, draw_id: int, at: str, weight: float) -> int:
-    """Insert one active assignment of a pick and return its id."""
-    return db.execute(
-        "INSERT INTO assignment (repo, number, reviewer, source, draw_id, state, created_at,"
-        " active_since, weight) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)",
-        (pick["repo"], pick["number"], login, source, draw_id, at, at, weight),
-    ).lastrowid
 
 
 def scheduled_draws(db: sqlite3.Connection, cfg, now: datetime) -> list[int]:
