@@ -407,9 +407,7 @@ def logins(cfg: Config) -> list[str]:
 
 def give_back(page: Page) -> Response:
     try:
-        assigner.give_back(
-            page.db, page.cfg, page.request.path_params["id"], page.maintainer, store.now()
-        )
+        assigner.give_back(page.db, page.request.path_params["id"], page.maintainer, store.now())
     except ValueError as e:
         return answer({"assignment": str(e)})
     return answer({})

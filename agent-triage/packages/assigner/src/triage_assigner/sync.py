@@ -43,16 +43,16 @@ def _rules(db, cfg, assignment_id: int, s: dict, now: datetime, at: str) -> None
     if a["state"] == "ended":
         return
     if cfg.reviewer(a["reviewer"]) is None:
-        _end(db, a, "removed", f"removed: {a['reviewer']} is not in [[reviewer]]", at)
+        end(db, a, "removed", f"removed: {a['reviewer']} is not in [[reviewer]]", at)
         return
     pr = _pr(db, a["repo"], a["number"])
     if pr is None:
         return
     if pr["state"] in ("closed", "merged"):
-        _end(db, a, pr["state"], f"rule 1: PR is {pr['state']}", at)
+        end(db, a, pr["state"], f"rule 1: PR is {pr['state']}", at)
         return
     if pr["draft"]:
-        _end(db, a, "draft", "rule 2: PR is a draft", at)
+        end(db, a, "draft", "rule 2: PR is a draft", at)
         return
     login = a["reviewer"].lower()
     own = [x for x in json.loads(pr["reviews"]) if x["by"].lower() == login]
@@ -60,21 +60,21 @@ def _rules(db, cfg, assignment_id: int, s: dict, now: datetime, at: str) -> None
     state, since = a["state"], a["active_since"]
     if state == "active" and review_at and review_at > since:
         state = "reviewed"
-        _change(db, a, {"state": state}, f"rule 3: review at {review_at}", at)
+        change(db, a, {"state": state}, f"rule 3: review at {review_at}", at)
     if state == "reviewed":
         asks = [q for q in json.loads(pr["requests"]) if q["reviewer"].lower() == login]
         after = review_at or since
         if asks and asks[-1]["at"] > after:
             state, since = "active", asks[-1]["at"]
             reason = f"rule 4: review request at {since} after review at {after}"
-            _change(db, a, {"state": state, "active_since": since}, reason, at)
+            change(db, a, {"state": state, "active_since": since}, reason, at)
     days = s["expire_days"]
     expired = days > 0 and now - store.parse(since) > timedelta(days=days)
     if state == "active" and a["source"] != "human" and expired:
-        _end(db, a, "expired", f"rule 5: active since {since}, over {days} days", at)
+        end(db, a, "expired", f"rule 5: active since {since}, over {days} days", at)
 
 
-def _change(db, a: dict, new: dict, reason: str, at: str, actor: str = ACTOR) -> None:
+def change(db, a: dict, new: dict, reason: str, at: str, actor: str = ACTOR) -> None:
     """Set columns of an assignment and write the audit row."""
     old = {k: a[k] for k in new}
     sets = ", ".join(f"{k} = ?" for k in new)
@@ -83,15 +83,15 @@ def _change(db, a: dict, new: dict, reason: str, at: str, actor: str = ACTOR) ->
     a.update(new)
 
 
-def _end(db, a: dict, end_reason: str, reason: str, at: str, actor: str = ACTOR) -> None:
+def end(db, a: dict, end_reason: str, reason: str, at: str, actor: str = ACTOR) -> None:
     """End an assignment, and its partner if the end reason is in `PARTNER_ENDS`."""
     new = {"state": "ended", "ended_at": at, "end_reason": end_reason}
-    _change(db, a, new, reason, at, actor)
+    change(db, a, new, reason, at, actor)
     if end_reason in PARTNER_ENDS and a["partner_id"] is not None:
         partner = assignment(db, a["partner_id"])
         if partner["state"] != "ended":
             why = f"partner of assignment {a['id']}, which ended as {end_reason}"
-            _end(db, partner, "partner", why, at, actor)
+            end(db, partner, "partner", why, at, actor)
 
 
 def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
@@ -130,7 +130,7 @@ def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str
     """Rule 6: end active `draw` and `co` assignments of an over-limit reviewer as `returned`.
 
     `draw` assignments go first, then `co`. In each, the lowest current weight goes first; ties by
-    the newest assignment.
+    the newest assignment. The `co` of a `manual` assignment stays, as its end ends the partner.
     """
     limit = find_reviewer_row(db, login)["queue_limit"]
     active = db.execute(
@@ -139,7 +139,12 @@ def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str
     over = len(active) - limit
     if over <= 0:
         return
-    bot = [a for a in active if a["source"] in ("draw", "co")]
+    bot = [
+        a
+        for a in active
+        if a["source"] == "draw"
+        or (a["source"] == "co" and assignment(db, a["partner_id"])["source"] != "manual")
+    ]
     weighed = [(a["source"] == "co", _weight(db, cfg, a, s, now), -a["id"]) for a in bot]
     for _, weight, minus_id in sorted(weighed)[:over]:
         a = assignment(db, -minus_id)
@@ -147,7 +152,7 @@ def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str
             f"rule 6: {login} is over the limit {limit} after human assignment {human_id};"
             f" draw before co, lowest current weight first; {a['source']}, weight {weight:.4g}"
         )
-        _end(db, a, "returned", reason, at)
+        end(db, a, "returned", reason, at)
 
 
 def _weight(db, cfg, a, s: dict, now: datetime) -> float:
@@ -171,4 +176,4 @@ def _unassigned(db, at: str) -> None:
         logins = {x["login"].lower() for x in json.loads(pr["assignees"])}
         if a["reviewer"].lower() not in logins:
             reason = f"rule 7: {a['reviewer']} is not an assignee of the PR"
-            _end(db, dict(a), "unassigned", reason, at)
+            end(db, dict(a), "unassigned", reason, at)

@@ -1374,6 +1374,9 @@ def test_assignment_changes(client, github, db):
     assert "GitHub assignee; change it on GitHub" in queue and "data-act" not in queue
     page = client.get(f"/pr/{REPO}/1").text
     assert f'data-act="/assignment/{a}/give-back"' in page and "/1/assign" not in page
+    # app.js sends the select of the `.act` box of a button: the give back box has none.
+    [box] = re.findall(r'<div class="act">(?:(?!</div>).)*give-back.*?</div>', page, re.S)
+    assert "<select" not in box
     page = client.get(f"/pr/{REPO}/2").text
     assert "GitHub assignee; change it on GitHub" in page
     # Any maintainer may move any assignment; the audit row has the acting login.
@@ -1410,3 +1413,10 @@ def test_assignment_changes(client, github, db):
     assert db.execute("SELECT state FROM assignment WHERE id = ?", (new,)).fetchone()[0] == (
         "active"
     )
+
+
+def test_label_table_matches_github_labels_as_label_key():
+    run = {"id": 1, "labels": json.dumps({"by_path": ["area: Core"]}), "output": "{}"}
+    got = views.run_labels(run, [{"name": "area:  core", "by": "x", "human": True}])
+    [row] = got["labels"]
+    assert row["label"] == "area: Core" and row["human"] is True

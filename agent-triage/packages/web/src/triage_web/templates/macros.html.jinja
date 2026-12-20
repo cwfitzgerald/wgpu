@@ -130,8 +130,11 @@ are the reviewers. #}
 <summary>Give back or move</summary>
 <div class="act">
 <button type="button" class="btn small" data-act="/assignment/{{ a.id }}/give-back" data-confirm="Confirm give back">Give back</button>
-<span class="move"><select aria-label="Move assignment {{ a.id }} to">{% for login in logins if login.lower() != a.reviewer.lower() %}<option>{{ login }}</option>{% endfor %}</select>
-<button type="button" class="btn small" data-act="/assignment/{{ a.id }}/move">Move</button></span>
+<span class="act-error" role="alert"></span>
+</div>
+<div class="act">
+<select aria-label="Move assignment {{ a.id }} to">{% for login in logins if login.lower() != a.reviewer.lower() %}<option>{{ login }}</option>{% endfor %}</select>
+<button type="button" class="btn small" data-act="/assignment/{{ a.id }}/move">Move</button>
 <span class="act-error" role="alert"></span>
 </div>
 </details>

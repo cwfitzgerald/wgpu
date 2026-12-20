@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 
 import pytest
 
@@ -35,7 +36,7 @@ def pool_of(db, cfg, now, login):
 def test_give_back_excludes_the_pr_for_that_reviewer(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1])
     a = assigner.assign(db, cfg, "o/r", 1, "alice", "Bob", now)
-    assigner.give_back(db, cfg, a, "alice", now)
+    assigner.give_back(db, a, "alice", now)
     assert rows(db) == [(1, "alice", "manual", "ended", "given_back", None)]
     assert audits(db) == [(a, "Bob", "assigned by Bob"), (a, "alice", "given back by alice")]
     # Back in the pool, but not for alice.
@@ -51,7 +52,7 @@ def test_give_back_of_a_co_ends_the_pick_and_no_later_co(db, cfg, add_pr, add_ru
     assigner.draw(db, cfg, "dan", "one_more", "dan", now, seed=1)
     _, co = (a["id"] for a in db.execute("SELECT id FROM assignment ORDER BY id"))
     assert rows(db)[1][1] == "alice"
-    assigner.give_back(db, cfg, co, "alice", now)
+    assigner.give_back(db, co, "alice", now)
     assert [r[3:5] for r in rows(db)] == [("ended", "partner"), ("ended", "given_back")]
     # dan draws it again; alice has the most free slots but gave it back.
     assigner.draw(db, cfg, "dan", "one_more", "dan", now, seed=1)
@@ -65,7 +66,7 @@ def test_refusals(db, cfg, add_pr, add_run, now):
     add_pr(5, author="Bob")
     a = assigner.assign(db, cfg, "o/r", 1, "alice", "alice", now)
     cases = [
-        (lambda: assigner.give_back(db, cfg, 99, "alice", now), "no assignment 99"),
+        (lambda: assigner.give_back(db, 99, "alice", now), "no assignment 99"),
         (lambda: assigner.assign(db, cfg, "o/r", 2, "eve", "alice", now), "eve is not a reviewer"),
         (lambda: assigner.assign(db, cfg, "o/r", 3, "alice", "a", now), "the PR is closed"),
         (lambda: assigner.assign(db, cfg, "o/r", 4, "alice", "a", now), "the PR is a draft"),
@@ -78,9 +79,9 @@ def test_refusals(db, cfg, add_pr, add_run, now):
     for call, message in cases:
         with pytest.raises(ValueError, match=message):
             call()
-    assigner.give_back(db, cfg, a, "alice", now)
+    assigner.give_back(db, a, "alice", now)
     with pytest.raises(ValueError, match=f"assignment {a} is ended, not active"):
-        assigner.give_back(db, cfg, a, "alice", now)
+        assigner.give_back(db, a, "alice", now)
     assert len(audits(db)) == 2
 
 
@@ -91,7 +92,7 @@ def test_human_assignments_change_only_on_github(db, cfg, add_pr, now):
         " VALUES ('o/r', 1, 'alice', 'human', 'active', 'x', 'x')"
     )
     for call in (
-        lambda: assigner.give_back(db, cfg, 1, "alice", now),
+        lambda: assigner.give_back(db, 1, "alice", now),
         lambda: assigner.move(db, cfg, 1, "Bob", "alice", now),
     ):
         with pytest.raises(ValueError, match="GitHub assignee"):
@@ -116,26 +117,57 @@ def test_move_keeps_the_row_and_resets_active_since(db, cfg, add_pr, add_run, no
 def test_move_adds_or_ends_the_co_reviewer(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1])
     assigner.draw(db, cfg, "alice", "one_more", "alice", now)
-    # To dan, who has no write access: a co-reviewer with the most free slots, ties by login.
+    # To dan, who has no write access: a co-reviewer with the most free slots, ties by login, and
+    # not alice, from whom the PR moved.
     assigner.move(db, cfg, 1, "dan", "x", now)
     assert rows(db) == [
         (1, "dan", "draw", "active", None, 2),
-        (1, "alice", "co", "active", None, 1),
+        (1, "Bob", "co", "active", None, 1),
     ]
     cfg.reviewers.append(Reviewer("eve", write=False))
     with pytest.raises(ValueError, match="eve has no write access, so cannot co-review"):
         assigner.move(db, cfg, 2, "eve", "x", now)
+    # The co moves to alice; dan keeps the PR.
+    assigner.move(db, cfg, 2, "alice", "x", now)
+    assert [r[1] for r in rows(db)] == ["dan", "alice"]
     with pytest.raises(ValueError, match="alice already has an assignment"):
         assigner.move(db, cfg, 1, "alice", "x", now)
-    # The co moves to Bob; dan keeps the PR.
-    assigner.move(db, cfg, 2, "Bob", "x", now)
-    assert [r[1] for r in rows(db)] == ["dan", "Bob"]
-    # Back to alice, a write reviewer: the co ends.
-    assigner.move(db, cfg, 1, "alice", "x", now)
+    # To Bob, a write reviewer: the co ends.
+    assigner.move(db, cfg, 1, "Bob", "x", now)
     assert rows(db) == [
-        (1, "alice", "draw", "active", None, 2),
-        (1, "Bob", "co", "ended", "partner", 1),
+        (1, "Bob", "draw", "active", None, 2),
+        (1, "alice", "co", "ended", "partner", 1),
     ]
+
+
+def test_move_resets_the_clock_of_the_partner(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, [1, 2])
+    assigner.set_settings(db, {"expire_days": 2}, "a")
+    cfg.reviewers.append(Reviewer("eve", write=False))
+    assigner.init(db, cfg)
+    main = assigner.assign(db, cfg, "o/r", 1, "dan", "a", now)
+    co = assigner.assign(db, cfg, "o/r", 2, "dan", "a", now) + 1
+    later = now + timedelta(days=1.5)
+    # The main moves and its co stays; the co moves and its main stays.
+    assigner.move(db, cfg, main, "eve", "a", later)
+    assigner.move(db, cfg, co, "alice", "a", later)
+    since = [a["active_since"] for a in db.execute("SELECT * FROM assignment ORDER BY id")]
+    assert since == ["2026-12-19T00:00:00Z"] * 4
+    assigner.sync(db, cfg, now + timedelta(days=2.5))
+    assert [r[3] for r in rows(db)] == ["active"] * 4
+
+
+def test_move_and_assign_audit_the_partner_link(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, [1, 2])
+    a = assigner.assign(db, cfg, "o/r", 1, "dan", "x", now)
+    new = [json.loads(r[0]) for r in db.execute("SELECT new FROM audit WHERE kind = 'assignment'")]
+    assert [(n["id"], n["partner_id"]) for n in new] == [(a, a + 1), (a + 1, a)]
+    assigner.draw(db, cfg, "alice", "one_more", "alice", now)
+    assigner.move(db, cfg, a + 2, "dan", "x", now)
+    old, new = db.execute(
+        "SELECT old, new FROM audit WHERE subject = ? ORDER BY id DESC", (str(a + 2),)
+    ).fetchone()
+    assert (json.loads(old), json.loads(new)) == ({"partner_id": None}, {"partner_id": a + 3})
 
 
 def test_assign_to_a_reviewer_with_no_write_access(db, cfg, add_pr, add_run, now):
@@ -158,7 +190,7 @@ def test_sync_keeps_manual_changes(db, cfg, add_pr, add_run, now):
     request = {"by": "carol", "reviewer": "alice", "at": "2026-12-17T13:00:00Z"}
     prs(add_pr, add_run, [1, 2, 3], requests=[request])
     gone = assigner.assign(db, cfg, "o/r", 1, "alice", "alice", now)
-    assigner.give_back(db, cfg, gone, "alice", now)
+    assigner.give_back(db, gone, "alice", now)
     assigner.assign(db, cfg, "o/r", 2, "Bob", "alice", now)
     assigner.sync(db, cfg, now)
     # A review request does not bring back a PR that the reviewer gave back.
@@ -172,4 +204,21 @@ def test_sync_keeps_manual_changes(db, cfg, add_pr, add_run, now):
         ("manual", "ended"),
         ("manual", "active"),
         ("human", "active"),
+    ]
+
+
+def test_sync_keeps_the_co_of_a_manual_assignment_over_the_limit(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, [1])
+    a = assigner.assign(db, cfg, "o/r", 1, "dan", "dan", now)
+    assert rows(db)[1][1:3] == ("alice", "co")
+    # A GitHub assignee puts alice over her limit; her only bot row is the co of a manual one.
+    cfg.simulate_no_assignments = False
+    assigner.set_reviewer(db, cfg, "alice", queue_limit=1, actor="a")
+    assignee = {"login": "alice", "by": "c", "at": "2026-12-17T00:00:00Z", "human": True}
+    prs(add_pr, add_run, [2], assignees=[assignee])
+    assigner.sync(db, cfg, now)
+    assert rows(db) == [
+        (1, "dan", "manual", "active", None, a + 1),
+        (1, "alice", "co", "active", None, a),
+        (2, "alice", "human", "active", None, None),
     ]

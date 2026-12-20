@@ -725,7 +725,7 @@ input[type="checkbox"] {
   vertical-align: -0.2rem;
 }
 
-/* The buttons of an assignment change, with the error of the last one. */
+/* The controls of one change: a button, its select if any, and its error. */
 .act {
   display: flex;
   flex-wrap: wrap;
@@ -752,11 +752,6 @@ details.change > summary {
   color: var(--accent);
   font-size: 0.9rem;
   white-space: nowrap;
-}
-
-details.change .move {
-  display: inline-flex;
-  gap: 0.35rem;
 }
 
 dl.kv.state {

@@ -415,23 +415,28 @@ def run_labels(run, github: list[dict] = ()) -> dict:
     reasons = {
         t.get("label"): t.get("reason") for t in output.get("tags", []) if isinstance(t, dict)
     }
-    on = {x["name"]: x["human"] for x in github}
+    # Matched as `label_key` matches: case and spaces ignored.
+    on = {label_key(x["name"]): x for x in github}
     ran = origins(found.get("by_path", []), found.get("by_model", []))
     flag = {True: ["on GitHub (human)"], False: ["on GitHub (not human)"], None: []}
     items = [
         item
-        | {"reason": reasons.get(item["label"]), "human": on.get(item["label"])}
+        | {
+            "reason": reasons.get(item["label"]),
+            "human": on.get(label_key(item["label"]), {}).get("human"),
+        }
         | {m: item["label"] in found.get(m, []) for m in MARKS}
         for item in ran
     ]
     for item in items:
         item["status"] = [m for m in MARKS if item[m]] + flag[item["human"]]
     items += [
-        {"label": name, "origin": "human" if human else "bot", "reason": None, "human": human}
+        {"label": x["name"], "origin": "human" if x["human"] else "bot", "reason": None}
+        | {"human": x["human"]}
         | dict.fromkeys(MARKS, False)
         | {"status": ["on GitHub"]}
-        for name, human in on.items()
-        if name not in {x["label"] for x in ran}
+        for key, x in on.items()
+        if key not in {label_key(i["label"]) for i in ran}
     ]
     return {
         "run_id": run["id"] if run else None,

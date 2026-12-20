@@ -955,13 +955,14 @@ function runs in one `BEGIN IMMEDIATE` transaction, writes an `audit` row with t
 maintainer for each change, and refuses with a message, with no change, if a rule fails. Nothing
 writes to GitHub.
 
-- `give_back(db, cfg, id, actor, now)`: end the assignment as `given_back`; its partner ends as
+- `give_back(db, id, actor, now)`: end the assignment as `given_back`; its partner ends as
   `partner`. The PR goes back to the pool, and no later draw gives it to that reviewer.
 - `move(db, cfg, id, login, actor, now)`: give the assignment to the reviewer `login`, also over its
-  limit. The row keeps its id, source and draw; `active_since` becomes the time of the move. A `co`
-  assignment moves only to a write reviewer. For another assignment, a move to a write reviewer
-  ends its co-reviewer as `partner`, and a move to a reviewer with no write access adds one. A move
-  does not keep the PR from the old reviewer in later draws.
+  limit. The row keeps its id, source and draw; its `active_since`, and that of its partner if
+  active, becomes the time of the move. A `co` assignment moves only to a write reviewer. For
+  another assignment, a move to a write reviewer ends its co-reviewer as `partner`, and a move to a
+  reviewer with no write access adds one. A move does not keep the PR from the old reviewer in later
+  draws.
 - `assign(db, cfg, repo, number, login, actor, now)`: give an open non-draft PR of the config with
   no assignment that is not ended to the reviewer `login`, also over its limit
   (`source = 'manual'`). It also assigns a PR that is not in the pool for another reason, and a PR
@@ -969,9 +970,9 @@ writes to GitHub.
 
 The target is a reviewer of the config that did not write the PR and has no open assignment of it.
 A co-reviewer that `move` or `assign` adds is the one that step 6 of a draw picks, less the write
-reviewers that hold an assignment of the PR; if there is none, the change is refused. A `human`
-assignment follows the GitHub assignees, so these functions refuse it: change the assignee on
-GitHub.
+reviewers that hold an assignment of the PR and, for a move, less the old reviewer; if there is
+none, the change is refused. A `human` assignment follows the GitHub assignees, so these functions
+refuse it: change the assignee on GitHub.
 
 ### Sync
 
@@ -995,7 +996,7 @@ If `simulate_no_assignments` is false, also:
    the assign event, else the time of the sync. The rules above apply to the new row first. If it
    is still `active` and the `free` of that reviewer is below 0, end their active `draw`, then
    `co`, assignments as `returned`, lowest current weight first, ties by newest assignment, until
-   `free` is 0 or none are left.
+   `free` is 0 or none are left. The `co` of a `manual` assignment is not returned.
 7. A `human` assignment whose reviewer is no longer an assignee of the PR ends (`unassigned`).
 
 The bot does not change a `human` assignment in any other way, and does not add a co-reviewer to
