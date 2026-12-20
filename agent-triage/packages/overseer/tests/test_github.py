@@ -18,6 +18,20 @@ def test_open_prs_reads_each_page():
     assert [v["after"] for _, v in client.calls] == [None, "c1"]
 
 
+def test_labels_reads_each_page():
+    def labels(nodes, more, cursor="c"):
+        info = {"hasNextPage": more, "endCursor": cursor}
+        return {"repository": {"labels": {"pageInfo": info, "nodes": nodes}}}
+
+    a, b = {"name": "bug", "color": "d73a4a"}, {"name": "docs", "color": "0075ca"}
+    client = FakeClient(labels([a], True, "c1"), labels([b], False))
+    assert github.labels(client, "o/r") == [a, b]
+    assert client.calls == [
+        (github.LABELS, {"owner": "o", "name": "r", "after": None}),
+        (github.LABELS, {"owner": "o", "name": "r", "after": "c1"}),
+    ]
+
+
 def files(paths, more, cursor="c"):
     nodes = [{"path": p, "additions": 1, "deletions": 0} for p in paths]
     return {"pageInfo": {"hasNextPage": more, "endCursor": cursor}, "nodes": nodes}

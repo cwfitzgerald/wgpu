@@ -44,6 +44,13 @@ CREATE TABLE IF NOT EXISTS pr (
   PRIMARY KEY (repo, number)
 );
 
+CREATE TABLE IF NOT EXISTS label (
+  repo TEXT NOT NULL,              -- owner/name
+  name TEXT NOT NULL,
+  color TEXT NOT NULL,             -- 6 hex digits, lower case, no #
+  PRIMARY KEY (repo, name)
+);
+
 CREATE TABLE IF NOT EXISTS run (
   id INTEGER PRIMARY KEY,
   repo TEXT NOT NULL,

@@ -1,6 +1,7 @@
 """The PR facts: the `pr` table that the priority and the pool read. See DESIGN.md, "PR facts"."""
 
 import logging
+import re
 import sqlite3
 from datetime import datetime
 
@@ -34,6 +35,8 @@ COLUMNS = (
     "updated_at",
     "seen_at",
 )
+# A label color of GitHub that the `label` table keeps.
+COLOR = re.compile(r"[0-9A-Fa-f]{6}")
 # The failed PR reads of one repository that, with more than half failed, stop the poll.
 OUTAGE_ERRORS = 3
 
@@ -169,16 +172,42 @@ def _batched(slug: str, what: str, keys: list, args: list, size: int, read) -> d
 
 
 def refresh(db: sqlite3.Connection, cfg: Config, client: github.Client, now: datetime) -> None:
-    """Refresh the `pr` rows of each repository of the config: step 1 of a poll.
+    """Refresh the `pr` rows and the `label` rows of each repository of the config: step 1 of a
+    poll.
 
     An error of one PR that `github.stops` does not match is logged, and the PR keeps its old row.
-    If at least `OUTAGE_ERRORS` reads of a repository fail, and more than half, raise `Outage`.
+    The same goes for the label read of a repository and its old rows. If at least
+    `OUTAGE_ERRORS` reads of a repository fail, and more than half, raise `Outage`.
     """
     viewer = github.viewer(client)
     for repo in cfg.repos:
         reads, failed = _refresh_repo(db, cfg, client, repo, viewer, now)
         if failed >= OUTAGE_ERRORS and failed * 2 > reads:
             raise Outage(f"{repo.slug}: {failed} of {reads} PR reads failed")
+        try:
+            refresh_labels(db, client, repo.slug)
+        except Exception as e:
+            if github.stops(e):
+                raise
+            log.warning("%s: label read failed: %r", repo.slug, e)
+
+
+def refresh_labels(db: sqlite3.Connection, client: github.Client, slug: str) -> None:
+    """Replace the `label` rows of a repository with its labels on GitHub.
+
+    A label whose color is not 6 hex digits gets no row.
+    """
+    rows = {
+        store.clean(x["name"]): x["color"].lower()
+        for x in github.labels(client, slug)
+        if isinstance(x["color"], str) and COLOR.fullmatch(x["color"])
+    }
+    with store.write(db):
+        db.execute("DELETE FROM label WHERE repo = ?", (slug,))
+        db.executemany(
+            "INSERT INTO label (repo, name, color) VALUES (?, ?, ?)",
+            [(slug, name, color) for name, color in rows.items()],
+        )
 
 
 def _refresh_repo(

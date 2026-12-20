@@ -2,6 +2,7 @@
 // pages need it. It adds:
 //
 // - `localTimes`: each `<time>` element in the time zone of the browser.
+// - `labelColors`: each label chip in the color of the label on GitHub.
 // - `autosave`: each field of a settings form saves by itself, with its state or the error.
 // - `browserZone`: a button that sets the time zone of `/me` to the zone of the browser.
 // - `drawButtons`: each `[data-draw]` button runs a draw and shows its picks.
@@ -31,6 +32,7 @@ const TIME = new Intl.DateTimeFormat("en-US", {
 });
 
 localTimes(document);
+labelColors(document);
 const updateLive = live();
 autosave(document.querySelector("form.settings"));
 browserZone();
@@ -80,6 +82,21 @@ function localTimes(root) {
     if (Number.isNaN(date.getTime())) continue;
     const p = Object.fromEntries(TIME.formatToParts(date).map((x) => [x.type, x.value]));
     time.textContent = `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} ${p.timeZoneName}`;
+  }
+}
+
+/**
+ * Gives each `[data-color]` chip under `root` the color of its label, 6 hex digits, with dark or
+ * light text by the lightness of the color, as GitHub does.
+ */
+function labelColors(root) {
+  for (const chip of root.querySelectorAll("[data-color]")) {
+    const hex = chip.dataset.color;
+    if (!/^[0-9a-f]{6}$/.test(hex)) continue;
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const light = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.453;
+    chip.style.setProperty("--label", `#${hex}`);
+    chip.style.setProperty("--label-text", light ? "#1f2328" : "#ffffff");
   }
 }
 
@@ -244,6 +261,7 @@ function live() {
       if (inUse(region)) continue;
       region.replaceWith(fresh);
       localTimes(fresh);
+      labelColors(fresh);
       changed = true;
     }
     if (changed) stamp();

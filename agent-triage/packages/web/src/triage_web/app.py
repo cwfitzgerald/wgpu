@@ -336,7 +336,8 @@ def guard(handler, who: str):
 def index(page: Page) -> Response:
     settings = assigner.settings(page.db)
     prs = views.index(page.db, page.cfg, settings, store.now())
-    return page.render("index.html.jinja", prs=prs, settings=settings)
+    colors = views.label_colors(page.db)
+    return page.render("index.html.jinja", prs=prs, settings=settings, colors=colors)
 
 
 def pr(page: Page) -> Response:
@@ -352,14 +353,18 @@ def pr(page: Page) -> Response:
     private = None
     if page.maintainer:
         private = views.pr_private(page.db, page.cfg, row, entry, now)
-    return page.render("pr.html.jinja", pr=public, private=private, settings=settings)
+    colors = views.label_colors(page.db).get(row["repo"], {})
+    return page.render(
+        "pr.html.jinja", pr=public, private=private, settings=settings, colors=colors
+    )
 
 
 def run(page: Page) -> Response:
     data = views.run_page(page.db, page.cfg, page.request.path_params["id"])
     if data is None:
         return page.error(404, "Not found.")
-    return page.render("run.html.jinja", **data)
+    colors = views.label_colors(page.db).get(data["run"]["repo"], {})
+    return page.render("run.html.jinja", colors=colors, **data)
 
 
 def queue(page: Page) -> Response:

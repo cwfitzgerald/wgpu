@@ -14,7 +14,7 @@
 <dl class="kv">
 <dt>Type</dt><dd>{{ pr.type }} <span class="muted">({{ pr.type_source }})</span></dd>
 <dt>Impact</dt><dd>{{ pr.impact }} <span class="muted">({{ pr.impact_source }})</span></dd>
-<dt>Labels</dt><dd>{% if pr.labels %}{{ chips(pr.labels) }}{% else %}<span class="muted">none</span>{% endif %}</dd>
+<dt>Labels</dt><dd>{% if pr.labels %}{{ chips(pr.labels, colors) }}{% else %}<span class="muted">none</span>{% endif %}</dd>
 </dl>
 </div>
 <h2>Priority</h2>
@@ -78,13 +78,13 @@
 {% set rl = private.labels %}
 {% if rl %}
 <p class="muted">From {{ run_link(rl.run_id) }}.</p>
-{{ run_label_list(rl) }}
+{{ run_label_list(rl, colors) }}
 {% else %}
 <p class="muted">No ok run.</p>
 {% endif %}
 <h3>On GitHub</h3>
 {% if private.github_labels %}
-<p class="chips">{% for x in private.github_labels %}{{ chip(x.name, "human" if x.human else "bot") }}{% endfor %}</p>
+<p class="chips">{% for x in private.github_labels %}{{ chip(x.name, "human" if x.human else "bot", colors) }}{% endfor %}</p>
 {% else %}
 <p class="muted">No label.</p>
 {% endif %}

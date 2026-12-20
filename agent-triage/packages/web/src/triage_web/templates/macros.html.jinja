@@ -152,13 +152,15 @@ Next: {% if r.next_draw is none %}none, paused{% elif r.next_draw.due %}due now,
 {# The fixed text of each label origin. #}
 {% set ORIGIN = {"path": "path", "model": "model", "both": "path + model", "human": "human", "bot": "not human"} %}
 
-{# A label with its origin. `marks` are fixed words after the label. #}
-{% macro chip(label, origin, marks=()) -%}
-<span class="chip o-{{ origin }}"><span class="o">{{ ORIGIN[origin] }}</span><span class="l">{{ label }}</span>{% for m in marks %}<span class="m">{{ m }}</span>{% endfor %}</span>
+{# A label with its origin. `colors` maps a label to its color on GitHub; app.js shows it.
+`marks` are fixed words after the label. #}
+{% macro chip(label, origin, colors, marks=()) -%}
+{%- set color = colors.get(label) -%}
+<span class="chip"{% if color %} data-color="{{ color }}"{% endif %}><span class="o">{{ ORIGIN[origin] }}</span><span class="l">{{ label }}</span>{% for m in marks %}<span class="m">{{ m }}</span>{% endfor %}</span>
 {%- endmacro %}
 
-{% macro chips(labels) -%}
-<span class="chips">{% for x in labels %}{{ chip(x.label, x.origin) }}{% endfor %}</span>
+{% macro chips(labels, colors) -%}
+<span class="chips">{% for x in labels %}{{ chip(x.label, x.origin, colors) }}{% endfor %}</span>
 {%- endmacro %}
 
 {# The output of an ok run from `views.model_said`: the summary, the verdicts, the findings and
@@ -194,12 +196,12 @@ the related items. A finding links to its file in the input of the page, if `anc
 {% endmacro %}
 
 {# The labels of `views.run_labels` with their origin, marks and reasons. #}
-{% macro run_label_list(rl) %}
+{% macro run_label_list(rl, colors) %}
 {% if rl.withheld %}<p><span class="badge bad">withheld</span> The run has an injection verdict: no model label goes on.</p>{% endif %}
 {% if rl.labels %}
 <ul class="labels">
 {% for x in rl.labels %}
-<li>{{ chip(x.label, x.origin, (["virtual"] if x.virtual else []) + (["skipped"] if x.skipped else []) + (["new"] if x.new else [])) }}{% if x.reason %} <span class="muted">{{ x.reason }}</span>{% endif %}</li>
+<li>{{ chip(x.label, x.origin, colors, (["virtual"] if x.virtual else []) + (["skipped"] if x.skipped else []) + (["new"] if x.new else [])) }}{% if x.reason %} <span class="muted">{{ x.reason }}</span>{% endif %}</li>
 {% endfor %}
 </ul>
 {% else %}

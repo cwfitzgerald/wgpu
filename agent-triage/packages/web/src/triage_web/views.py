@@ -178,6 +178,14 @@ def _config_labels(cfg: Config, repo: str) -> tuple[set[str], set[str]]:
     return {t.label for t in found.free_tags}, {p.label for p in found.path_labels}
 
 
+def label_colors(db) -> dict[str, dict[str, str]]:
+    """The color of each label on GitHub, as 6 hex digits, by repository and label name."""
+    out = {}
+    for r in db.execute("SELECT repo, name, color FROM label"):
+        out.setdefault(r["repo"], {})[r["name"]] = r["color"]
+    return out
+
+
 def origins(by_path, by_model) -> list[dict]:
     """Each label of `by_path` and `by_model` once, by label, with its origin: `path`, `model` or
     `both`.

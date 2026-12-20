@@ -86,6 +86,18 @@ query($owner: String!, $name: String!, $after: String) {
 }
 """
 
+# The labels of a repository.
+LABELS = """
+query($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    labels(first: 100, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes { name color }
+    }
+  }
+}
+"""
+
 # One page of the changed files of a PR, in `files`.
 FILE_PAGE = "pageInfo { hasNextPage endCursor } nodes { path additions deletions }"
 
@@ -263,6 +275,18 @@ def open_prs(client: Client, slug: str) -> list[dict]:
     while True:
         page = client.run(OPEN_PRS, owner=owner, name=name, after=after)
         page = page["repository"]["pullRequests"]
+        out += page["nodes"]
+        if not page["pageInfo"]["hasNextPage"]:
+            return out
+        after = page["pageInfo"]["endCursor"]
+
+
+def labels(client: Client, slug: str) -> list[dict]:
+    """Return `{name, color}` of each label of a repository."""
+    owner, name = slug.split("/")
+    out, after = [], None
+    while True:
+        page = client.run(LABELS, owner=owner, name=name, after=after)["repository"]["labels"]
         out += page["nodes"]
         if not page["pageInfo"]["hasNextPage"]:
             return out

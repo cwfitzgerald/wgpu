@@ -131,8 +131,9 @@ def number(node_id):
 class Routes:
     """A GitHub client that answers each fixed query from tables, and keeps the calls."""
 
-    def __init__(self, listed, nodes, states, merged):
+    def __init__(self, listed, nodes, states, merged, labels=()):
         self.listed, self.nodes, self.states, self.merged = listed, nodes, states, merged
+        self.labels = list(labels)
         self.calls = []
 
     def run(self, query, **v):
@@ -142,6 +143,9 @@ class Routes:
         if query == github.OPEN_PRS:
             info = {"hasNextPage": False, "endCursor": None}
             return {"repository": {"pullRequests": {"pageInfo": info, "nodes": self.listed}}}
+        if query == github.LABELS:
+            info = {"hasNextPage": False, "endCursor": None}
+            return {"repository": {"labels": {"pageInfo": info, "nodes": self.labels}}}
         if query == github.FACTS:
             return {"repository": {"pullRequest": self.nodes.get(v["number"])}}
         if query == github.FACTS_BY_ID:
@@ -195,7 +199,8 @@ def test_refresh(cfg, db, monkeypatch):
     rows = {r["number"]: r for r in db.execute("SELECT * FROM pr")}
     # Not #1: its `updatedAt` did not change. Not #6: it is not open and not listed. #7 does not
     # exist: it gets no row.
-    assert [v for q, v in client.calls if q not in (github.VIEWER, github.OPEN_PRS)] == [
+    skip = (github.VIEWER, github.OPEN_PRS, github.LABELS)
+    assert [v for q, v in client.calls if q not in skip] == [
         {"ids": ["PR_2", "PR_4"]},
         {"ids": ["PR_5", "PR_7"]},
         {
@@ -220,6 +225,37 @@ def test_refresh(cfg, db, monkeypatch):
     # The merged count of an author is read once per poll, and never for a bot.
     assert [rows[n]["author_merged"] for n in (2, 4, 5)] == [2, 7, None]
     assert rows[5]["author_class"] == "bot" and rows[2]["updated_at"] == "u2"
+
+
+def test_refresh_keeps_the_labels_with_a_valid_color(cfg, db, caplog):
+    db.execute(
+        "INSERT INTO label VALUES (?, 'gone', '000000'), ('x/y', 'other', '111111')", (SLUG,)
+    )
+    labels = [
+        {"name": "area: core", "color": "D4C5F9"},
+        {"name": "bad", "color": "red"},
+        {"name": "short", "color": "fff"},
+        {"name": "styled", "color": "ffffff;x"},
+        {"name": "none", "color": None},
+    ]
+    facts.refresh(db, cfg, Routes([], {}, {}, {}, labels), NOW)
+    rows = db.execute("SELECT repo, name, color FROM label ORDER BY repo").fetchall()
+    # The rows of the repository are replaced. The rows of another stay.
+    assert [tuple(r) for r in rows] == [(SLUG, "area: core", "d4c5f9"), ("x/y", "other", "111111")]
+
+
+class NoLabels(Routes):
+    def run(self, query, **v):
+        if query == github.LABELS:
+            raise GraphQLError("x")
+        return super().run(query, **v)
+
+
+def test_a_failed_label_read_keeps_the_old_rows(cfg, db, caplog):
+    db.execute("INSERT INTO label VALUES (?, 'bug', 'd73a4a')", (SLUG,))
+    facts.refresh(db, cfg, NoLabels([], {}, {}, {}), NOW)
+    assert [r[0] for r in db.execute("SELECT name FROM label")] == ["bug"]
+    assert "o/r: label read failed" in caplog.text
 
 
 def test_refresh_pr(cfg, db):

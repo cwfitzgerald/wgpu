@@ -403,6 +403,24 @@ def test_label_origins_on_the_maintainer_page(client, github, db):
     assert '<span class="o">not human</span><span class="l">ci</span>' in page
 
 
+def test_label_chips_have_the_color_of_github(client, github, db):
+    add_pr(db, 1)
+    labels = {"by_path": ["area: core"], "by_model": ["crash"], "new": []}
+    run_id = add_run(db, 1, labels=labels)
+    db.execute(
+        "INSERT INTO label VALUES (?, 'area: core', 'd4c5f9'), ('o/s', 'crash', '000000')", (REPO,)
+    )
+    core = '<span class="chip" data-color="d4c5f9"><span class="o">path</span>'
+    # A label of another repository gives no color.
+    crash = '<span class="chip"><span class="o">model</span><span class="l">crash</span>'
+    for url in ("/", f"/pr/{REPO}/1"):
+        page = client.get(url).text
+        assert core in page and crash in page, url
+    log_in(client, github)
+    for url in (f"/pr/{REPO}/1", f"/run/{run_id}"):
+        assert '<span class="chip" data-color="d4c5f9">' in client.get(url).text, url
+
+
 def test_native_repository_pages(client, github, cfg, db):
     tags = [t for t in cfg.repos[0].tags if not (t.field or "").startswith("webgpu.")]
     cfg.repos.append(Repo("o/n", tags=tags, impact="native"))

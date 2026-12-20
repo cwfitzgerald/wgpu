@@ -1234,7 +1234,8 @@ svg.factors {
   }
 }
 
-/* Labels: a chip with a fixed origin mark. */
+/* Labels: a chip with its origin and the color of the label on GitHub. app.js sets `--label` and
+   `--label-text` from `data-color`. */
 
 .chips {
   display: inline-flex;
@@ -1248,10 +1249,9 @@ p.chips {
 }
 
 .chip {
-  --origin: var(--flat);
   display: inline-flex;
   align-items: stretch;
-  border: 1px solid var(--origin);
+  border: 1px solid var(--label, var(--border-strong));
   border-radius: 999px;
   overflow: hidden;
   font-size: 0.8rem;
@@ -1261,10 +1261,9 @@ p.chips {
 }
 
 .chip .o {
-  background: var(--origin);
-  color: var(--surface);
+  background: var(--surface-2);
+  color: var(--muted);
   padding: 0 0.45rem;
-  font-weight: 700;
   font-size: 0.7rem;
   letter-spacing: 0.02em;
   display: inline-flex;
@@ -1273,40 +1272,21 @@ p.chips {
 
 .chip .l {
   padding: 0 0.55rem 0 0.45rem;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--label, var(--surface));
+  color: var(--label-text, var(--text));
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .chip .m {
   padding: 0 0.45rem;
-  border-left: 1px dashed var(--origin);
+  border-left: 1px dashed var(--border-strong);
   color: var(--muted);
   background: var(--surface);
   font-size: 0.72rem;
   display: inline-flex;
   align-items: center;
-}
-
-.chip.o-path {
-  --origin: var(--blue);
-}
-
-.chip.o-model {
-  --origin: var(--violet);
-}
-
-.chip.o-both {
-  --origin: var(--teal);
-}
-
-.chip.o-human {
-  --origin: var(--green);
-}
-
-.chip.o-bot {
-  --origin: var(--muted);
 }
 
 ul.labels {

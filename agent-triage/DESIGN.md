@@ -619,10 +619,13 @@ The `pr` table holds the facts that the priority and the pool need. Each poll:
    merged PRs of the author in the repository (search `is:pr is:merged author:LOGIN`). Not for
    bots, and not for a login that is not a plain login. One read gets 20 authors: the query has
    20 fixed searches, and `@include` turns off each unused one.
+5. Reads the labels of each repository (name and color) and replaces the `label` rows of the
+   repository. A label whose color is not 6 hex digits gets no row. The web UI shows each label in
+   its color.
 
 A batch read that fails with an error that does not stop the poll (see "Errors") is logged, and
-the refresh reads each of its PRs or authors alone. A PR that does not exist is a null node in the
-answer. `facts.refresh_pr` (`triage`) does not batch.
+the refresh reads each of its PRs or authors alone. A failed label read is logged, and the old
+`label` rows stay. A PR that does not exist is a null node in the answer. `facts.refresh_pr` (`triage`) does not batch.
 
 Definitions:
 
@@ -671,6 +674,13 @@ CREATE TABLE IF NOT EXISTS pr (
   updated_at TEXT NOT NULL,        -- updatedAt of GitHub
   seen_at TEXT NOT NULL,           -- the poll that last read the facts
   PRIMARY KEY (repo, number)
+);
+
+CREATE TABLE IF NOT EXISTS label (
+  repo TEXT NOT NULL,              -- owner/name
+  name TEXT NOT NULL,
+  color TEXT NOT NULL,             -- 6 hex digits, lower case, no #
+  PRIMARY KEY (repo, name)
 );
 
 CREATE TABLE IF NOT EXISTS run (
@@ -1026,6 +1036,12 @@ are the free tags of the run and the path labels (`by_path`) that are in the con
 fixed origin: `path`, `model` or `both`. A PR with no `ok` run, or with an injection verdict, gets
 the facts only. No model free text (reasons, findings, quotes, summary, transcript), no confidence,
 no security field, no run, no queue and no draw. Free text can reveal a security problem.
+
+A label shows as a chip in the color of the label on GitHub, from the `label` table. The page puts
+the 6 hex digits in `data-color`, and the script sets them as a CSS custom property
+(`style.setProperty`, which the CSP allows), with dark or light text by the lightness of the
+color. Without the script or a color, the chip is neutral. A word in the chip, not the color, gives
+the origin.
 
 | Route                              | Who        | Content                                                                                                                                                                                                                                                                  |
 | ---------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
