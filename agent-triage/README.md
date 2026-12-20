@@ -69,8 +69,7 @@ The design assumes that a PR author steers the model. These hold even then:
 - The one GitHub write is `add_labels`, only with `--apply`. It sends only labels of the config,
   never a virtual label, never a label that changes a CI guard or the merge
   (`config.FORBIDDEN_LABELS`), and only the path labels when the model saw an injection.
-- The web process has no GitHub token and starts no model run. If `GH_TOKEN`, `GITHUB_TOKEN` or
-  `GH_READ_TOKEN` is set, it starts again without them.
+- The web process uses no GitHub token and starts no model run.
 - Private fields stay private: the security flag, the reasons and all model text are on maintainer
   pages only. Public pages get fixed values.
 - A run budget caps the retry and head runs per hour and per day. First runs have no budget: each PR

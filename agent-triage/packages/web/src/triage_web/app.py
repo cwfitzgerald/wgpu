@@ -2,7 +2,7 @@
 
 Each route goes through `guard`, which applies the rate limits, the access of the route table and
 the CSRF check of each POST. A POST sends a JSON object of text values and gets a JSON answer.
-`Headers` adds the security headers to each response. The process holds no GitHub token and starts
+`Headers` adds the security headers to each response. The process uses no GitHub token and starts
 no model run; its only network calls are the two OAuth calls.
 
 With `--dev-login LOGIN`, each request is logged in as `LOGIN` with no OAuth.
@@ -11,12 +11,10 @@ With `--dev-login LOGIN`, each request is logged in as `LOGIN` with no OAuth.
 import argparse
 import ipaddress
 import json
-import logging
 import os
 import re
 import secrets
 import sqlite3
-import sys
 import unicodedata
 import zoneinfo
 from dataclasses import dataclass
@@ -53,8 +51,6 @@ HEADERS = [
     (b"x-content-type-options", b"nosniff"),
     (b"referrer-policy", b"same-origin"),
 ]
-# The GitHub tokens, which the web process does not hold.
-TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN", "GH_READ_TOKEN")
 OAUTH_PATHS = ("/login", "/auth/callback")
 MAX_BODY_BYTES = 16 * 1024
 # Path ids above this get 404: SQLite integers stop at 2^63 - 1.
@@ -583,16 +579,12 @@ class Headers:
 def create_app(
     cfg: Config, db_path: Path, *, env=os.environ, http=auth.http, dev_login: str | None = None
 ) -> Headers:
-    """The ASGI app. Raises `SystemExit` if a secret is missing or `env` holds a GitHub token.
+    """The ASGI app. Raises `SystemExit` if a secret is missing.
 
     `TRIAGE_BASE_URL` and `TRIAGE_OAUTH_CLIENT_ID` replace `web.base_url` and
     `web.github_client_id` of the config. `http` sends the two OAuth requests; tests replace it.
     With `dev_login`, a login in `[[reviewer]]`, the app needs no secret and has no OAuth routes.
     """
-    if any(name in env for name in TOKEN_VARIABLES):
-        raise SystemExit(
-            f"the web process holds no GitHub token: unset {', '.join(TOKEN_VARIABLES)}"
-        )
     if dev_login is not None:
         dev_login = reviewer_login(cfg, dev_login)
         if dev_login is None:
@@ -642,14 +634,7 @@ def create_app(
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Serve the app. If the environment holds a GitHub token, start the process again with
-    `sys.argv` (not `argv`) and with no token in the environment.
-    """
-    found = [name for name in TOKEN_VARIABLES if name in os.environ]
-    if found:
-        logging.getLogger(__name__).warning("Starting again without %s.", ", ".join(found))
-        env = {k: v for k, v in os.environ.items() if k not in TOKEN_VARIABLES}
-        os.execve(sys.executable, [sys.executable, *sys.argv], env)
+    """Serve the app."""
     parser = argparse.ArgumentParser(prog="triage-web", description="Serve the web UI.")
     parser.add_argument("--host", default="127.0.0.1", help="the address to listen on")
     parser.add_argument("--port", type=int, default=8000, help="the port")

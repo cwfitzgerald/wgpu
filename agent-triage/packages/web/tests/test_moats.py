@@ -5,7 +5,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 from starlette.testclient import TestClient
 
 from triage_overseer import config
@@ -35,33 +34,6 @@ def serve(monkeypatch, cfg) -> list:
     return calls
 
 
-@pytest.mark.parametrize("name", ["GH_TOKEN", "GITHUB_TOKEN", "GH_READ_TOKEN"])
-def test_web_holds_no_token(tmp_path, monkeypatch, name):
-    cfg = config_with_alice(tmp_path)
-    for value in ("", "token"):
-        with pytest.raises(SystemExit, match=name):
-            web.create_app(cfg, tmp_path / "db", env=ENV | {name: value})
-
-    # `main` starts the process again with no token in the environment.
-    calls = serve(monkeypatch, cfg)
-    execs = []
-
-    def execve(path, args, env):
-        execs.append((path, args, env))
-        raise SystemExit
-
-    monkeypatch.setattr(web.os, "execve", execve)
-    monkeypatch.setattr(web.sys, "argv", ["triage-web", "--port", "1"])
-    monkeypatch.setenv(name, "token")
-    monkeypatch.setenv("OTHER", "x")
-    with pytest.raises(SystemExit):
-        web.main(["--port", "1"])
-    [(path, args, env)] = execs
-    assert path == sys.executable and args == [sys.executable, "triage-web", "--port", "1"]
-    assert env["OTHER"] == "x" and not set(web.TOKEN_VARIABLES) & set(env)
-    assert calls == []
-
-
 def test_web_imports_no_model():
     code = "import sys, triage_web.app; print(*(m for m in sys.modules if 'triage' in m))"
     run = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
@@ -74,8 +46,6 @@ def test_web_imports_no_model():
 
 
 def test_no_variable_turns_dev_login_on(tmp_path, monkeypatch):
-    for name in web.TOKEN_VARIABLES:
-        monkeypatch.delenv(name, raising=False)
     for name, value in ENV.items():
         monkeypatch.setenv(name, value)
     for name in ("TRIAGE_DEV_LOGIN", "TRIAGE_DEV", "DEV_LOGIN", "DEV"):
@@ -87,8 +57,6 @@ def test_no_variable_turns_dev_login_on(tmp_path, monkeypatch):
 
 
 def test_host_sets_the_listen_address(tmp_path, monkeypatch):
-    for name in web.TOKEN_VARIABLES:
-        monkeypatch.delenv(name, raising=False)
     calls = serve(monkeypatch, config_with_alice(tmp_path))
     web.main(["--port", "1", "--dev-login", "alice"])
     web.main(["--port", "1", "--dev-login", "alice", "--host", "0.0.0.0"])
