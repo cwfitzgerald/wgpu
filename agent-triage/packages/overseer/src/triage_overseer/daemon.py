@@ -241,8 +241,8 @@ def _run_one(cfg, client, read_token, slug, number, trigger, apply) -> None:
     """Make one run in a worker thread, on its own database connection.
 
     Log `triage.Failed`. Raise each other error. Raise `claude.Stopped` if `claude.STOP` is set.
-    After a `manual` run that ended as `ok` or with `triage.Failed`, delete the `request` row of
-    the PR. After another error, the row stays, and the next poll tries again.
+    After a `manual` run, delete the `request` row of the PR, also if the run raised, so that a
+    request gives one run.
     """
     if claude.STOP.is_set():
         raise claude.Stopped
@@ -252,9 +252,10 @@ def _run_one(cfg, client, read_token, slug, number, trigger, apply) -> None:
         except triage.Failed as e:
             log.warning("run failed: %r", str(e))
             run_id = None
-        if trigger == "manual":
-            with store.write(db):
-                db.execute("DELETE FROM request WHERE repo = ? AND number = ?", (slug, number))
+        finally:
+            if trigger == "manual":
+                with store.write(db):
+                    db.execute("DELETE FROM request WHERE repo = ? AND number = ?", (slug, number))
     if run_id is not None:
         log.info("%s#%d: run %d (%s)", slug, number, run_id, trigger)
 

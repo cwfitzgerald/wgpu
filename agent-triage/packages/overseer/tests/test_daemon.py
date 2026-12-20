@@ -88,10 +88,15 @@ def test_a_manual_run_deletes_its_request(cfg, db, fakes):
     with pytest.raises(claude.ClaudeError):
         daemon.poll(db, cfg, None, "t", apply=False)
     assert fakes.runs == [(1, "manual", False), (2, "manual", False), (3, "manual", False)]
-    # An error that stops the poll keeps the request.
-    assert [r["number"] for r in db.execute("SELECT number FROM request")] == [3]
+    # An error that stops the poll deletes the request too, so a request gives one run.
+    assert db.execute("SELECT * FROM request").fetchall() == []
     # Manual runs have no budget and do not count.
     assert daemon.budget(db, cfg, NOW) is None
+    # The next poll makes no manual run: the failed PRs are `retry`.
+    fakes.runs.clear()
+    fakes.stop = set()
+    daemon.poll(db, cfg, None, "t", apply=False)
+    assert fakes.runs == [(1, "retry", False), (2, "retry", False), (3, "retry", False)]
 
 
 def test_poll_runs_each_due_pr(cfg, db, fakes, caplog):

@@ -311,8 +311,8 @@ So each open PR that is not a draft gets a first run, also a PR of the backlog.
 
 A PR with a `request` row (see "Web") and no `running` run is due for a run with
 `trigger = 'manual'`, in any other state: also a draft, or a PR whose current head has an `ok` run.
-After the run ends as `ok` or `failed` with `triage.Failed`, the daemon deletes the row. After an
-error that stops the poll, the row stays, and the next poll tries again.
+When the run ends, in any way, the daemon deletes the row, so a request gives one run. If an error
+stops the poll before the run has a row, the request is gone with no run.
 
 Due runs go in this order: by trigger (`manual`, `first`, `retry`, `head`), then by request time
 for `manual` and by ready time for the others, oldest first.
