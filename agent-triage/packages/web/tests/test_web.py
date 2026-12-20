@@ -1454,7 +1454,7 @@ def test_run_page(client, github, db):
     # A file keeps its lines; other sections wrap.
     assert '<pre id="in-2-text" class="code">' in page and '<pre id="in-1-text">' in page
     assert '<p class="header">===== triage:body =====</p>' in page
-    assert '<span class="badge bad">error</span>' in page and "1,000,000 characters" in page
+    assert '<span class="badge bad">error</span>' in page and "reached its size limit" in page
     assert (
         '<span class="badge bad">failed</span>' in page
         and '<span class="badge ok">ok</span>' in page

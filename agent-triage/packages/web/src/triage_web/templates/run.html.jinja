@@ -137,7 +137,7 @@
 {% elif t.kind == "result" %}
 <div class="turn tool"><div class="who">result of an unknown call</div>{{ result(t.result, tid) }}</div>
 {% elif t.kind == "cut" %}
-<p class="error">The transcript stops here: its text reached 1,000,000 characters.</p>
+<p class="error">The transcript stops here: it reached its size limit.</p>
 {% endif %}
 {% else %}
 {% call empty() %}No transcript.{% endcall %}
