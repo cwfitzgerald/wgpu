@@ -8,8 +8,7 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-import triage_assigner as assigner
-from triage_overseer import config, store
+from triage_overseer import config
 from triage_overseer.config import Config, Reviewer, Web
 from triage_web import app as web
 
@@ -25,10 +24,10 @@ def test_web_has_no_token_and_no_model(tmp_path, name):
         defaults={},
         web=Web("https://t", "c"),
     )
-    web.create_app(cfg, tmp_path / "db", env=ENV)
     for value in ("", "token"):
-        with pytest.raises(SystemExit, match=name):
-            web.create_app(cfg, tmp_path / "db", env=ENV | {name: value})
+        env = ENV | {name: value, "OTHER": "x"}
+        web.create_app(cfg, tmp_path / "db", env=env)
+        assert env == ENV | {"OTHER": "x"}
 
     code = "import sys, triage_web.app; print(*(m for m in sys.modules if 'triage' in m))"
     run = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
@@ -38,52 +37,6 @@ def test_web_has_no_token_and_no_model(tmp_path, name):
     overseer = {m for m in loaded if m.startswith("triage_overseer")}
     assert overseer == {"triage_overseer", "triage_overseer.store", "triage_overseer.config"}
     assert "triage_web.app" in loaded and "triage_assigner" in loaded
-
-
-def test_dev_login_is_loopback_only(tmp_path, monkeypatch):
-    cfg = Config(
-        root=tmp_path,
-        repos=[],
-        readable=[],
-        defaults={"queue_limit": 3, "draw_hour": 3},
-        web=Web("https://t", "c"),
-        reviewers=[Reviewer("alice")],
-    )
-    db = store.connect(store.path(cfg))
-    store.init(db)
-    assigner.init(db, cfg)
-    db.close()
-    app = web.create_app(cfg, store.path(cfg), env={}, dev_login="alice")
-
-    def get(peer: str, host: str, headers=None) -> int:
-        client = TestClient(app, base_url="http://127.0.0.1:8000", client=(peer, 1))
-        return client.get("/queue", headers={"host": host} | (headers or {})).status_code
-
-    for host in ("127.0.0.1:8000", "localhost", "[::1]:8000"):
-        assert get("127.0.0.1", host) == 200
-        assert get("203.0.113.5", host) == 403
-    assert get("::1", "localhost:8000") == 200
-    for host in ("triage.example.org", "127.0.0.1.example.org", "localhost:8000.example.org", ""):
-        assert get("127.0.0.1", host) == 403
-    for name in ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP", "Via"):
-        assert get("127.0.0.1", "127.0.0.1:8000", {name: "127.0.0.1"}) == 403
-
-    # A valid CSRF token does not help a peer that is not loopback.
-    local = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 1))
-    token = re.search(r'name="csrf" value="([^"]+)"', local.get("/queue").text).group(1)
-    remote = TestClient(app, base_url="http://127.0.0.1:8000", client=("203.0.113.5", 1))
-    remote.cookies = local.cookies
-    form = {"csrf": token, "queue_limit": "4"}
-    assert remote.post("/settings", data=form).status_code == 403
-    assert local.post("/settings", data=form, follow_redirects=False).status_code == 303
-
-    # `main` binds 127.0.0.1 and, with dev login, trusts no proxy header.
-    calls = []
-    monkeypatch.setattr(config, "find", lambda: None)
-    monkeypatch.setattr(config, "load", lambda path: cfg)
-    monkeypatch.setattr(web.uvicorn, "run", lambda app, **kw: calls.append(kw))
-    web.main(["--port", "1", "--dev-login", "alice"])
-    assert [(c["host"], c["proxy_headers"]) for c in calls] == [("127.0.0.1", False)]
 
 
 def test_no_variable_turns_dev_login_on(tmp_path, monkeypatch):
@@ -99,12 +52,14 @@ def test_no_variable_turns_dev_login_on(tmp_path, monkeypatch):
         monkeypatch.setenv(name, value)
     for name in ("TRIAGE_DEV_LOGIN", "TRIAGE_DEV", "DEV_LOGIN", "DEV"):
         monkeypatch.setenv(name, "alice")
-    apps = []
+    calls = []
     monkeypatch.setattr(config, "find", lambda: None)
     monkeypatch.setattr(config, "load", lambda path: cfg)
-    monkeypatch.setattr(web.uvicorn, "run", lambda app, **kw: apps.append(app))
+    monkeypatch.setattr(web.uvicorn, "run", lambda app, **kw: calls.append((app, kw["host"])))
     web.main(["--port", "1"])
-    client = TestClient(apps[0], base_url="http://127.0.0.1:8000", client=("127.0.0.1", 1))
+    web.main(["--port", "1", "--host", "0.0.0.0"])
+    assert [host for _, host in calls] == ["127.0.0.1", "0.0.0.0"]
+    client = TestClient(calls[0][0], base_url="http://127.0.0.1:8000", client=("127.0.0.1", 1))
     assert client.get("/queue").status_code == 404
 
 

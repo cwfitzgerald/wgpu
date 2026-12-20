@@ -122,13 +122,13 @@ parentheses.
 | One write: `add_labels`, only with `--apply`. No label removal, comment, close, approval or assignee change                                                                                                                                                                                                                                                                                                                                | `triage_overseer.github`, `triage_overseer.triage`             | (overseer) `test_github::test_add_labels`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`                                                                                                                                                                                             |
 | `--apply` refuses a token whose login is a reviewer, so a label of the overseer never counts as human                                                                                                                                                                                                                                                                                                                                      | `triage_overseer.cli`                                          | `test_cli::test_apply_refuses_the_token_of_a_reviewer`                                                                                                                                                                                                                                                                  |
 | Run budget: no `retry` or `head` run over `max_runs_per_hour` or `max_runs_per_day`, counted from the `retry` and `head` runs of the `run` table less the `interrupted` and `cli: ` runs, which `max_failures` caps per PR in `retriage_hours`. `first` and `manual` runs have no budget and do not count; the bound of `first` runs is one per PR. Runs in flight count. At most `max_concurrent_runs` `claude` processes run at one time | `triage_overseer.daemon`                                       | `test_daemon::test_budget_stops_retry_and_head_runs`, `test_daemon::test_first_runs_have_no_budget_and_max_runs_stops`, `test_daemon::test_a_pr_that_breaks_the_cli_waits_after_max_failures`, `test_daemon::test_the_budget_counts_runs_in_flight`, `test_daemon::test_runs_are_made_with_max_concurrent_runs_at_once` |
-| The web process has no GitHub token and cannot start a model run: it refuses to start if `GH_TOKEN`, `GITHUB_TOKEN` or `GH_READ_TOKEN` is set, and importing `triage_web.app` loads no module of `triage_mcp` and none of `triage_overseer` other than `store` and `config`                                                                                                                                                                | `triage_web.app`                                               | (web) `test_moats::test_web_has_no_token_and_no_model`                                                                                                                                                                                                                                                                  |
+| The web process has no GitHub token and cannot start a model run: it removes `GH_TOKEN`, `GITHUB_TOKEN` and `GH_READ_TOKEN` from its environment at start, and importing `triage_web.app` loads no module of `triage_mcp` and none of `triage_overseer` other than `store` and `config`                                                                                                                                                    | `triage_web.app`                                               | (web) `test_moats::test_web_has_no_token_and_no_model`                                                                                                                                                                                                                                                                  |
 | Private fields stay private: public pages get a view with fixed values and labels of the config only, never the security field, a confidence, a reason, a finding, a quote, the summary or run text                                                                                                                                                                                                                                        | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_no_model_text`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                                                                                            |
 | The security verdict is invisible on public pages: two PRs that differ only in it give the same public pages                                                                                                                                                                                                                                                                                                                               | `triage_web.views.public_pr`                                   | `test_web::test_security_flag_is_invisible_on_public_pages`                                                                                                                                                                                                                                                             |
 | Maintainer routes give 404 to each other user; the login is checked against `[[reviewer]]` at each request                                                                                                                                                                                                                                                                                                                                 | `triage_web.app.guard`                                         | `test_web::test_maintainer_routes_refuse_others`, `test_web::test_removed_maintainer_loses_access`                                                                                                                                                                                                                      |
 | All text on a page is escaped: Jinja2 autoescape. Scripts come only from `static/app.js`: the CSP has `script-src 'self'`, no template has an inline script or an `on*` attribute, the script puts text into the page only with `textContent`, with no `eval`, and the one HTML it adds is a `[data-live]` region from a fetch of the same page, parsed by `DOMParser`                                                                     | `triage_web.app`, `static/app.js`                              | `test_web::test_model_text_is_escaped`, `test_web::test_headers`, (web) `test_moats::test_scripts_come_only_from_the_static_file`                                                                                                                                                                                       |
 | Each POST needs the CSRF token of the session                                                                                                                                                                                                                                                                                                                                                                                              | `triage_web.app`                                               | `test_web::test_post_without_csrf_fails`                                                                                                                                                                                                                                                                                |
-| Dev login: only the `--dev-login` flag turns it on; each request needs a loopback peer, a loopback `Host` and no proxy header; uvicorn trusts no proxy header                                                                                                                                                                                                                                                                              | `triage_web.app.guard`, `main`                                 | (web) `test_moats::test_dev_login_is_loopback_only`, (web) `test_moats::test_no_variable_turns_dev_login_on`                                                                                                                                                                                                            |
+| Dev login: only the `--dev-login` flag turns it on, and its login must be in `[[reviewer]]`                                                                                                                                                                                                                                                                                                                                                | `triage_web.app.main`, `create_app`                            | (web) `test_moats::test_no_variable_turns_dev_login_on`, `test_web::test_dev_login_startup_refusals`                                                                                                                                                                                                                    |
 | Draws are replayable: the seed, the pool with each weight, and the free slots are stored; `replay(draw)` gives the stored picks                                                                                                                                                                                                                                                                                                            | `triage_assigner.draw`                                         | `test_draw::test_replay_gives_the_same_picks`                                                                                                                                                                                                                                                                           |
 
 ### Not in the table
@@ -173,6 +173,8 @@ parentheses.
   model's own judgment, and it can miss.
 - The security verdict is the model's judgment. It can miss a problem. It is a hint for
   maintainers, not a review.
+- Dev login has no authentication. Each request that reaches the port is a maintainer: with
+  `--host 0.0.0.0`, each host of the network.
 - The public view shows the free tags, the path labels and the weight. A tag such as `tag: crash` on
   a PR that the model flags as a security problem is public. The PR itself is public on GitHub.
 - The overseer reads the last 100 timeline events of each kind that it uses. A PR with more loses
@@ -958,8 +960,9 @@ that names the rule and the fact, for example `rule 3: review at 2026-12-17T10:0
 A Starlette app, with Jinja2 templates (autoescape on), one CSS file and one script,
 `static/app.js`, with no library and no build step. Each button is a form with a POST. Each page
 loads the script and works without it. `triage-web --port N` serves the app with uvicorn on
-`127.0.0.1`, and trusts the proxy headers only from `127.0.0.1` (none with dev login). No option
-changes the address. Deployment is not set up.
+`127.0.0.1`, or on the address of `--host`, and trusts the proxy headers only from `127.0.0.1`.
+Deployment is not set up. At start, the process removes `GH_TOKEN`, `GITHUB_TOKEN` and
+`GH_READ_TOKEN` from its environment and logs a line that names them.
 
 ### Access
 
@@ -970,20 +973,17 @@ changes the address. Deployment is not set up.
   gets the public view, and a 404 on a maintainer route. The process reads `[[reviewer]]` at
   start, so a change of the list needs a restart of the web process.
 - The session is a cookie signed with `TRIAGE_SESSION_SECRET` (Starlette `SessionMiddleware`),
-  `HttpOnly; Secure; SameSite=Lax`. It ends `session_hours` after the login, also if it is in use.
-  It holds the login, the login time, the CSRF token, and during login the state and the PKCE
-  verifier.
+  `HttpOnly; SameSite=Lax`, and `Secure` if the base URL starts with `https://`. It ends
+  `session_hours` after the login, also if it is in use. It holds the login, the login time, the
+  CSRF token, and during login the state and the PKCE verifier.
 - Dev login, for local development: `triage-web --dev-login LOGIN`. Only this flag turns it on; no
   variable and no config key does. `LOGIN` must be in `[[reviewer]]`, else the process does not
   start. Each request is logged in as `LOGIN`. The process needs no OAuth App, no
   `TRIAGE_OAUTH_CLIENT_SECRET` and no `TRIAGE_SESSION_SECRET`: it makes a random session key at
-  start. `/login` and `/auth/callback` give 404. `guard` gives 403 to a request whose peer address
-  is not loopback, whose `Host` is not `127.0.0.1`, `localhost` or `[::1]` (any port), or that has a
-  `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Real-IP` or `Via` header, which a reverse
-  proxy usually adds. uvicorn trusts no proxy header in this mode. The session holds only the CSRF
-  token, and the cookie is not `Secure`, because Safari drops a `Secure` cookie over http. Each page
-  shows a banner and no "Log out" button, and the process logs a warning at start. The CSRF check,
-  the headers and the route access stay the same.
+  start. `/login` and `/auth/callback` give 404. Each request that reaches the port is a
+  maintainer, also from another host. The session holds only the CSRF token, and the cookie is not
+  `Secure`, so it works over http. The pages have no "Log out" button. The CSRF check, the headers
+  and the route access stay the same.
 - Each POST, also a POST of the script, needs the CSRF token of the session in a form field. A body
   that is not a urlencoded form of at most 16 KiB and 20 fields gets 403.
 - All model text is hostile: the model read attacker-controlled PR text. It is escaped and shown as
@@ -1102,9 +1102,8 @@ field sends one save at a time, and does not send again a value that the server 
 value saves after the save in flight. The save puts server text into the page only with
 `textContent`.
 
-Each page is HTML with `Cache-Control: no-store`, also the error pages. Two answers are plain text:
-the dev login 403 for a request that is not loopback, and the answer of a save with
-`Accept: text/plain`.
+Each page is HTML with `Cache-Control: no-store`, also the error pages. One answer is plain text:
+the answer of a save with `Accept: text/plain`.
 
 ### Rate limits
 

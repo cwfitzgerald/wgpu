@@ -69,8 +69,8 @@ The design assumes that a PR author steers the model. These hold even then:
 - The one GitHub write is `add_labels`, only with `--apply`. It sends only labels of the config,
   never a virtual label, never a label that changes a CI guard or the merge
   (`config.FORBIDDEN_LABELS`), and only the path labels when the model saw an injection.
-- The web process has no GitHub token and starts no model run. It refuses to start if `GH_TOKEN`,
-  `GITHUB_TOKEN` or `GH_READ_TOKEN` is set.
+- The web process has no GitHub token and starts no model run. At start it removes `GH_TOKEN`,
+  `GITHUB_TOKEN` and `GH_READ_TOKEN` from its environment.
 - Private fields stay private: the security flag, the reasons and all model text are on maintainer
   pages only. Public pages get fixed values.
 - A run budget caps the retry and head runs per hour and per day. First runs have no budget: each PR
@@ -91,7 +91,7 @@ uv run triage-overseer triage gfx-rs/wgpu 1234    # one run, prints the output a
 uv run triage-overseer poll                       # refresh the PR facts, make the due runs
 uv run triage-overseer poll --max-runs 3          # the same, but at most 3 runs
 uv run triage-overseer daemon                     # poll (10 runs at most), assign, sleep; repeat
-uv run triage-web --port 8000                     # the web UI on 127.0.0.1
+uv run triage-web --port 8000                     # the web UI on 127.0.0.1 (--host to change)
 ```
 
 `poll`, `daemon` and `triage` take `--apply` to add labels on GitHub. `--apply` refuses the token
@@ -116,13 +116,12 @@ when no run is due, when the run budget stops the due runs, and after an error.
 uv run triage-web --port 8000 --dev-login <your login>
 ```
 
-Do not use `--dev-login` on a machine with other users or behind a reverse proxy: each request that
-reaches the port is a maintainer.
-
 Then open `http://127.0.0.1:8000/`. The login must be in `[[reviewer]]`. Dev login skips the OAuth
-App and the secrets, and logs in each request as that login. It answers only requests from loopback
-with a `Host` of `127.0.0.1`, `localhost` or `[::1]` and no proxy header. The pages show the PRs of
-`var/triage.sqlite`, so run `poll` first.
+App and the secrets, and logs in each request as that login: each request that reaches the port is a
+maintainer. The pages show the PRs of `var/triage.sqlite`, so run `poll` first.
+
+To open it from a phone on the same network, add `--host 0.0.0.0` and open
+`http://<address of the computer>:8000/`.
 
 To test the real login:
 
@@ -141,9 +140,7 @@ To test the real login:
 3. Open `http://127.0.0.1:8000/`, the host of `TRIAGE_BASE_URL`: a session cookie of `localhost`
    does not go to `127.0.0.1`.
 
-The session cookie of the real login is `Secure`. Chrome and Firefox keep it on `127.0.0.1` and
-`localhost` over http; Safari does not, so the login fails there. The dev login cookie is not
-`Secure`, so it works in Safari too.
+The session cookie is `Secure` only if the base URL starts with `https://`.
 
 ## How priority and assignment work
 

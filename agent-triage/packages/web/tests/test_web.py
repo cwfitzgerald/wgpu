@@ -429,6 +429,9 @@ def test_environment_sets_the_base_url_and_the_client_id(cfg, db, github):
     app = web.create_app(cfg, store.path(cfg), env=env, http=github)
     with TestClient(app, base_url="https://testserver") as client:
         query = log_in(client, github)
+        # The cookie is `Secure` only for an https base URL.
+        cookie = client.get("/login", follow_redirects=False).headers["set-cookie"].lower()
+        assert "httponly" in cookie and "secure" not in cookie
     callback = "http://127.0.0.1:8000/auth/callback"
     assert query["client_id"] == ["local"] and query["redirect_uri"] == [callback]
     data = github.calls[0][3]
@@ -860,16 +863,16 @@ def test_startup_refusals(cfg, env, message):
 
 
 def dev_client(cfg, login="alice") -> TestClient:
-    """A client of the app with dev login, from a loopback peer, with no secret set."""
+    """A client of the app with dev login, from a LAN peer, with no secret set."""
     cfg.web.public_per_ip_per_minute = 10_000
     app = web.create_app(cfg, store.path(cfg), env={}, dev_login=login)
-    return TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
+    return TestClient(app, base_url="http://192.168.1.20:8000", client=("192.168.1.30", 50000))
 
 
 def test_dev_login(cfg, db):
     seed_private(db)
     with dev_client(cfg, "ALICE") as client:
-        # Not `Secure`: Safari drops a `Secure` cookie over http.
+        # Not `Secure`: browsers drop a `Secure` cookie over http.
         cookie = client.get("/").headers["set-cookie"].lower()
         assert "httponly" in cookie and "secure" not in cookie
         for method, path, who in paths():
@@ -877,9 +880,7 @@ def test_dev_login(cfg, db):
                 assert client.get(path).status_code == 200, path
         assert client.get("/run/1").status_code == 200
         assert f"{MARK}excluded" in client.get("/draws/1").text
-        page = client.get("/queue").text
-        assert "Dev login as alice. No authentication. Loopback only." in page
-        assert "Log out" not in page
+        assert "Log out" not in client.get("/queue").text
         assert client.get("/login").status_code == 404
         assert client.get("/auth/callback").status_code == 404
         # Dev login does not remove the CSRF check.
@@ -887,16 +888,9 @@ def test_dev_login(cfg, db):
         assert assigner.settings(db)["size_half"] == 400
 
 
-def test_no_banner_without_dev_login(client, github):
-    log_in(client, github)
-    assert "Dev login" not in client.get("/queue").text
-
-
 def test_dev_login_startup_refusals(cfg):
     with pytest.raises(SystemExit, match="--dev-login"):
         web.create_app(cfg, store.path(cfg), env={}, dev_login="mallory")
-    with pytest.raises(SystemExit, match="GH_TOKEN"):
-        web.create_app(cfg, store.path(cfg), env={"GH_TOKEN": "t"}, dev_login="alice")
 
 
 def add_assignment(db, number, reviewer, source="draw", state="active") -> int:

@@ -162,16 +162,6 @@ pre.inline {
 
 /* Page frame */
 
-.dev {
-  margin: 0;
-  padding: 0.4rem 1rem;
-  background: var(--warn-soft);
-  color: var(--warn);
-  border-bottom: 1px solid var(--warn);
-  font-weight: 600;
-  font-size: 0.9rem;
-}
-
 .top {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
