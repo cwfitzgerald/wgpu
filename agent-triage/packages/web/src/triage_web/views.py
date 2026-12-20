@@ -526,15 +526,18 @@ def usage(attempts: list[dict]) -> dict:
 
 
 def pr_href(db, cfg: Config, repo, number) -> str | None:
-    """The PR page of an issue or PR that model or tool output names, or None.
+    """The link of an issue or PR that model or tool output names, or None.
 
-    Only a repository of the config with an integer number and a `pr` row gets a link, so no model
-    text goes into a URL.
+    Only a repository of the config with a positive integer number gets a link: its PR page if the
+    `pr` table has the row, else the issue on GitHub, which goes to the PR if it is one. The URL
+    holds only the slug of the config and the integer, so no model text goes into it.
     """
-    slugs = {r.slug for r in cfg.repos}
-    if repo not in slugs or type(number) is not int or find_pr(db, repo, number) is None:
+    slug = next((r.slug for r in cfg.repos if r.slug == repo), None)
+    if slug is None or type(number) is not int or number < 1:
         return None
-    return f"/pr/{repo}/{number}"
+    if find_pr(db, slug, number) is None:
+        return f"https://github.com/{slug}/issues/{number}"
+    return f"/pr/{slug}/{number}"
 
 
 # The colour of each verdict that is true. A false verdict has none.

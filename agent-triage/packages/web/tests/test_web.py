@@ -1189,7 +1189,7 @@ def test_conversation_pairs_uses_results_and_calls():
     assert [i["href"] for i in free[0]["items"]] == [f"/pr/{REPO}/5", None]
 
 
-def test_model_output_links_only_known_prs(db, cfg):
+def test_model_output_links_only_config_repos(db, cfg):
     add_pr(db, 1)
     add_pr(db, 9)
     out = output(
@@ -1198,12 +1198,14 @@ def test_model_output_links_only_known_prs(db, cfg):
             {"repo": REPO, "number": 8, "relation": "related", "reason": "r"},
             {"repo": "o/s", "number": 9, "relation": "related", "reason": "r"},
             {"repo": REPO, "number": "9", "relation": "related", "reason": "r"},
+            {"repo": REPO, "number": 0, "relation": "related", "reason": "r"},
         ],
         findings=[{"path": "src/x.rs", "line": 2, "text": "t"}],
     )
     run = db.execute("SELECT * FROM run WHERE id = ?", (add_run(db, 1, out=out),)).fetchone()
     said = views.model_said(db, cfg, run, {"src/x.rs": "in-4"})
-    assert [r["href"] for r in said["related"]] == [f"/pr/{REPO}/9", None, None, None]
+    hrefs = [f"/pr/{REPO}/9", f"https://github.com/{REPO}/issues/8", None, None, None]
+    assert [r["href"] for r in said["related"]] == hrefs
     assert said["findings"][0]["anchor"] == "in-4"
     names = {v["name"]: (v["value"], v["tone"]) for v in said["verdicts"]}
     assert names == {
