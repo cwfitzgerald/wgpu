@@ -167,7 +167,8 @@ def make_runs(
     """Steps 2 and 3 of a poll: with `apply`, apply the stored labels; then make the due runs.
 
     Hand out at most `max_runs` runs, or no limit if None, with at most `cfg.max_concurrent_runs`
-    in flight. No run starts while the usage limits hold the runs (`usage_hold`). Return True if
+    in flight. First delete the `request` rows of PRs that are not open: they never run. No run
+    starts while the usage limits hold the runs (`usage_hold`). Return True if
     it stopped at `max_runs` and a due run remains. After an error that is not `triage.Failed`,
     hand out no more runs, wait for the runs in flight, and raise the error of this thread, else
     the first error of a run in hand-out order. An error of this thread that is not an
@@ -176,6 +177,11 @@ def make_runs(
     claude.STOP.clear()
     if apply:
         apply_stored(db, cfg, client)
+    with store.write(db):
+        db.execute(
+            "DELETE FROM request WHERE NOT EXISTS (SELECT 1 FROM pr WHERE pr.repo = request.repo"
+            " AND pr.number = request.number AND pr.state = 'open')"
+        )
     limit = cfg.max_concurrent_runs
     # The rows with a higher id are of the runs of this call, which `budgeted` counts.
     last_id = db.execute("SELECT coalesce(max(id), 0) FROM run").fetchone()[0]

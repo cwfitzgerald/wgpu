@@ -99,6 +99,16 @@ def test_a_manual_run_deletes_its_request(cfg, db, fakes):
     assert fakes.runs == [(1, "retry", False), (2, "retry", False), (3, "retry", False)]
 
 
+def test_a_poll_deletes_the_requests_of_prs_that_are_not_open(cfg, db, fakes):
+    for n, state in ((1, "open"), (2, "closed"), (3, "merged")):
+        add_pr(db, n, state=state)
+        request(db, n, "2026-12-17T00:00:00Z")
+    daemon.make_runs(db, cfg, None, "t", False, None)
+    # #2 and #3 get no run, and their requests are gone.
+    assert fakes.runs == [(1, "manual", False)]
+    assert store.requests(db) == {}
+
+
 def test_poll_runs_each_due_pr(cfg, db, fakes, caplog):
     for n in (1, 2, 3):
         add_pr(db, n)
