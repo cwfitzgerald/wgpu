@@ -47,6 +47,7 @@
 <p class="muted">Limiter off: no usage reading.</p>
 {% endif %}
 </section>
+<div class="actions"><button type="button" data-dispatch="/queues/fill-all">Fill all queues</button></div>
 <div class="dispatch-result" role="status"></div>
 <div class="boards" data-live="boards">
 {% for r in reviewers %}{{ board(r, fill=True) }}{% endfor %}

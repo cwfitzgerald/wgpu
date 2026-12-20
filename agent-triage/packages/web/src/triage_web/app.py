@@ -8,6 +8,7 @@ import argparse
 import ipaddress
 import json
 import os
+import random
 import re
 import secrets
 import sqlite3
@@ -498,6 +499,23 @@ def fill_for(page: Page) -> Response:
     return _dispatch(page, login["login"], "fill")
 
 
+def fill_all(page: Page) -> Response:
+    """A `fill` dispatch for each reviewer that is not paused, in a random order, so that no
+    reviewer always gets the first choice of the pool. The answer has each dispatch with its
+    reviewer and picks.
+    """
+    logins = [r["login"] for r in assigner.reviewers(page.db, page.cfg) if not r["paused"]]
+    random.SystemRandom().shuffle(logins)
+    out = []
+    for login in logins:
+        dispatch_id = assigner.dispatch(
+            page.db, page.cfg, login, "fill", page.maintainer, store.now()
+        )
+        row = page.db.execute("SELECT picks FROM dispatch WHERE id = ?", (dispatch_id,)).fetchone()
+        out.append({"dispatch": dispatch_id, "reviewer": login, "picks": json.loads(row["picks"])})
+    return answer({}, dispatches=out)
+
+
 def _dispatch(page: Page, login: str, kind: str) -> Response:
     """Run a dispatch of `kind` for `login`. The answer has its id and picks."""
     try:
@@ -673,6 +691,7 @@ ROUTES = [
     ("POST", "/pr/{owner}/{name}/{number:int}/assign", assign, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/triage", request_run, MAINTAINER),
     ("GET", "/queues", queues, MAINTAINER),
+    ("POST", "/queues/fill-all", fill_all, MAINTAINER),
     ("POST", "/queues/{login}/fill", fill_for, MAINTAINER),
     ("GET", "/me", me, MAINTAINER),
     ("POST", "/me", me_post, MAINTAINER),

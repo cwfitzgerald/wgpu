@@ -465,24 +465,31 @@ function changeButtons() {
   });
 }
 
-/** Shows the dispatch `answer` in `box`: a line for the dispatch, then a line for each pick. */
+/**
+ * Shows the dispatch `answer` in `box`: a line for each dispatch (of `answer.dispatches`, if it has
+ * them), then a line for each pick.
+ */
 function showDispatch(box, answer) {
   box.className = "dispatch-result notice";
-  const head = document.createElement("p");
-  const link = document.createElement("a");
-  link.href = `/dispatches/${answer.dispatch}`;
-  link.textContent = `Dispatch ${answer.dispatch}`;
-  const n = answer.picks.length;
-  head.append(link, n ? `: ${n} ${n === 1 ? "pick" : "picks"}.` : ": no pick.");
-  box.replaceChildren(head);
-  for (const pick of answer.picks) {
-    const line = document.createElement("p");
-    const a = document.createElement("a");
-    a.href = `/pr/${pick.repo}/${pick.number}`;
-    a.textContent = `${pick.repo}#${pick.number}`;
-    line.append(a);
-    if (pick.co_reviewer) line.append(`, co-reviewer ${pick.co_reviewer}`);
-    box.append(line);
+  box.replaceChildren();
+  for (const one of answer.dispatches ?? [answer]) {
+    const head = document.createElement("p");
+    const link = document.createElement("a");
+    link.href = `/dispatches/${one.dispatch}`;
+    link.textContent = `Dispatch ${one.dispatch}`;
+    const n = one.picks.length;
+    if (one.reviewer) head.append(`${one.reviewer}: `);
+    head.append(link, n ? `: ${n} ${n === 1 ? "pick" : "picks"}.` : ": no pick.");
+    box.append(head);
+    for (const pick of one.picks) {
+      const line = document.createElement("p");
+      const a = document.createElement("a");
+      a.href = `/pr/${pick.repo}/${pick.number}`;
+      a.textContent = `${pick.repo}#${pick.number}`;
+      line.append(a);
+      if (pick.co_reviewer) line.append(`, co-reviewer ${pick.co_reviewer}`);
+      box.append(line);
+    }
   }
 }
 

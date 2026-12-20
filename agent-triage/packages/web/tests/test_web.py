@@ -924,6 +924,27 @@ def test_fill_for_a_reviewer(client, github, db, cfg):
     assert 'data-dispatch="/queues/Bob/fill"' not in client.get("/queues").text
 
 
+def test_fill_all(client, github, db, cfg):
+    for n in range(1, 6):
+        add_pr(db, n)
+        add_run(db, n)
+    assigner.set_reviewer(db, cfg, "Bob", paused=True, actor="test")
+    log_in(client, github, "alice")
+    assert 'data-dispatch="/queues/fill-all"' in client.get("/queues").text
+    r = post(client, "/queues/fill-all", {}, csrf(client))
+    got = r.json()["dispatches"]
+    rows = db.execute("SELECT id, reviewer, actor, kind FROM dispatch").fetchall()
+    assert {d["reviewer"] for d in got} == {r["reviewer"] for r in rows} == {"alice", "dan"}
+    assert {(r["actor"], r["kind"]) for r in rows} == {("alice", "fill")}
+    assert all(
+        d["picks"]
+        == json.loads(
+            db.execute("SELECT picks FROM dispatch WHERE id = ?", (d["dispatch"],)).fetchone()[0]
+        )
+        for d in got
+    )
+
+
 def test_huge_ids_give_404(client, github):
     log_in(client, github)
     big = "9" * 19
