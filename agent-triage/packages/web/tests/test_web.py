@@ -1222,3 +1222,25 @@ def test_run_page(client, github, db):
         '<span class="badge bad">failed</span>' in page
         and '<span class="badge ok">ok</span>' in page
     )
+
+
+def test_maintainer_pr_page(client, github, db):
+    seed_private(db)
+    log_in(client, github)
+    page = client.get(f"/pr/{REPO}/1").text
+    heads = re.findall(r"<h2>([^<]+)</h2>", page)
+    assert heads == [
+        "What the model said",
+        "Priority",
+        "Assignments",
+        "Labels",
+        "Run state",
+        "Runs",
+        "Facts",
+        "Audit",
+    ]
+    assert f'<p class="summary">{MARK}summary</p>' in page and "the newest ok run" in page
+    assert f"{MARK}finding" in page and f"{MARK}error" in page
+    assert 'href="/run/1"' in page and 'href="/run/2"' in page
+    # The runs are rows that link to the run pages, with no output JSON.
+    assert '"summary":' not in page and f"{MARK}raw" not in page

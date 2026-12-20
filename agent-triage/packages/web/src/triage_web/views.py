@@ -343,7 +343,8 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> list[dict]:
 
 
 def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
-    """The maintainer part of the PR page: facts, run state, pool rule, priority, history.
+    """The maintainer part of the PR page: the output of the newest `ok` run, facts, run state,
+    pool rule, priority, history.
 
     `entry` is the result of `weigh`.
     """
@@ -359,9 +360,11 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
         f" ({', '.join('?' * len(ids))}) ORDER BY id",
         ids,
     ).fetchall()
+    latest = next((r for r in reversed(runs) if r["status"] == "ok"), None)
     return {
         "facts": dict(pr),
-        "labels": run_labels(next((r for r in reversed(runs) if r["status"] == "ok"), None)),
+        "said": model_said(db, cfg, latest),
+        "labels": run_labels(latest),
         "github_labels": json.loads(pr["labels"]),
         "trigger": trigger,
         "run_reason": reason,
@@ -369,7 +372,7 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
         "entry": entry,
         "assignments": [dict(a) for a in assignments],
         "audit": [dict(a) for a in audit_rows],
-        "runs": [dict(r) for r in reversed(runs)],
+        "runs": [dict(r) | {"seconds": seconds(r)} for r in reversed(runs)],
     }
 
 

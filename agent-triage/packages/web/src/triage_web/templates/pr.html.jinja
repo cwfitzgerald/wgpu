@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import audit_heads, audit_cells, factor_tiles, json, run_link, draw_link, usd, status_badge, empty, chip, chips %}
+{% from "macros.html.jinja" import audit_heads, model_said, run_label_list, audit_cells, factor_tiles, json, run_link, draw_link, usd, status_badge, empty, chip, chips %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block main %}
 <p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
@@ -7,6 +7,7 @@
 {% set url = github_url(pr.repo, pr.number) %}
 <p>By {{ pr.author }}{% if url %} · <a href="{{ url }}">The PR on GitHub</a>{% endif %}</p>
 
+{% if not private %}
 {% if pr.classified %}
 <h2>Classification</h2>
 <div class="card">
@@ -16,49 +17,22 @@
 <dt>Labels</dt><dd>{% if pr.labels %}{{ chips(pr.labels) }}{% else %}<span class="muted">none</span>{% endif %}</dd>
 </dl>
 </div>
-{% if not (private and private.entry) %}
 <h2>Priority</h2>
 {{ factor_tiles(public_tiles(pr, settings), pr.weight) }}
-{% endif %}
 {% else %}
 {% call empty() %}No public classification.{% endcall %}
 {% endif %}
 
-{% if private %}
-<h2>Labels</h2>
+{% else %}
+<h2>What the model said</h2>
+{% if private.said %}
 <div class="card">
-{% set rl = private.labels %}
-{% if rl %}
-<p class="muted">From {{ run_link(rl.run_id) }}.{% if rl.withheld %} <span class="badge bad">withheld</span> The run has an injection verdict: no model label goes on.{% endif %}</p>
-{% if rl.labels %}
-<ul class="labels">
-{% for x in rl.labels %}
-<li>{{ chip(x.label, x.origin, (["virtual"] if x.virtual else []) + (["skipped"] if x.skipped else []) + (["new"] if x.new else [])) }}{% if x.reason %} <span class="muted">{{ x.reason }}</span>{% endif %}</li>
-{% endfor %}
-</ul>
-{% else %}
-<p class="muted">The run gave no label.</p>
-{% endif %}
-{% else %}
-<p class="muted">No ok run.</p>
-{% endif %}
-<h3>On GitHub</h3>
-{% if private.github_labels %}
-<p class="chips">{% for x in private.github_labels %}{{ chip(x.name, "human" if x.human else "bot") }}{% endfor %}</p>
-{% else %}
-<p class="muted">No label.</p>
-{% endif %}
-<p class="legend"><span><b>path</b>: a changed file matches a path label of the config.</span><span><b>model</b>: the model chose it, or its type or impact field selects it.</span><span><b>new</b>: the run would add it.</span><span><b>virtual</b>: never goes to GitHub.</span><span><b>skipped</b>: the PR has a label of the same field.</span></p>
+<p class="muted">From {{ run_link(private.said.run_id) }}, the newest ok run.</p>
+{{ model_said(private.said) }}
 </div>
-
-<h2>Run state</h2>
-<div class="card" data-live="run-state">
-<dl class="kv">
-<dt>Due run</dt><dd>{% if private.trigger %}<span class="badge info">{{ private.trigger }}</span>{% else %}none{% endif %}</dd>
-<dt>Reason</dt><dd>{{ private.run_reason }}</dd>
-<dt>Pool</dt><dd>{% if private.pool_reason %}{{ private.pool_reason }}{% else %}<span class="badge ok">in the pool</span>{% endif %}</dd>
-</dl>
-</div>
+{% else %}
+{% call empty() %}No ok run.{% endcall %}
+{% endif %}
 
 {% if private.entry %}
 <h2>Priority</h2>
@@ -99,6 +73,69 @@
 {% call empty() %}No assignment.{% endcall %}
 {% endif %}
 
+<h2>Labels</h2>
+<div class="card">
+{% set rl = private.labels %}
+{% if rl %}
+<p class="muted">From {{ run_link(rl.run_id) }}.</p>
+{{ run_label_list(rl) }}
+{% else %}
+<p class="muted">No ok run.</p>
+{% endif %}
+<h3>On GitHub</h3>
+{% if private.github_labels %}
+<p class="chips">{% for x in private.github_labels %}{{ chip(x.name, "human" if x.human else "bot") }}{% endfor %}</p>
+{% else %}
+<p class="muted">No label.</p>
+{% endif %}
+<p class="legend"><span><b>path</b>: a changed file matches a path label of the config.</span><span><b>model</b>: the model chose it, or its type or impact field selects it.</span><span><b>new</b>: the run would add it.</span><span><b>virtual</b>: never goes to GitHub.</span><span><b>skipped</b>: the PR has a label of the same field.</span></p>
+</div>
+
+<h2>Run state</h2>
+<div class="card" data-live="run-state">
+<dl class="kv">
+<dt>Due run</dt><dd>{% if private.trigger %}<span class="badge info">{{ private.trigger }}</span>{% else %}none{% endif %}</dd>
+<dt>Reason</dt><dd>{{ private.run_reason }}</dd>
+<dt>Pool</dt><dd>{% if private.pool_reason %}{{ private.pool_reason }}{% else %}<span class="badge ok">in the pool</span>{% endif %}</dd>
+</dl>
+</div>
+
+<h2>Runs</h2>
+<div data-live="runs">
+{% if private.runs %}
+<div class="scroll">
+<table class="cards" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Run</th><th role="columnheader">State</th><th role="columnheader">Trigger</th><th role="columnheader">Head</th><th role="columnheader">Started</th><th role="columnheader" class="num">Time</th><th role="columnheader" class="num">Cost</th><th role="columnheader">Error</th></tr></thead>
+<tbody role="rowgroup">
+{% for r in private.runs %}
+<tr role="row">
+<td role="cell" class="head">{{ run_link(r.id) }}</td>
+<td role="cell" data-label="State">{{ status_badge(r.status) }}</td>
+<td role="cell" data-label="Trigger">{{ r.trigger }}</td>
+<td role="cell" data-label="Head"><code>{{ r.head_sha[:10] }}</code></td>
+<td role="cell" data-label="Started" class="nowrap">{{ r.started_at | when }}</td>
+<td role="cell" data-label="Time" class="num">{{ r.seconds | duration }}</td>
+<td role="cell" data-label="Cost" class="num">{{ usd(r.cost_usd) }}</td>
+<td role="cell" data-label="Error">{{ r.error }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+{% call empty() %}No run.{% endcall %}
+{% endif %}
+</div>
+
+<h2>Facts</h2>
+<div class="card">
+<dl class="kv">
+{% for key, value in private.facts.items() %}
+<dt>{{ key }}</dt>
+<dd>{% if key in ("labels", "assignees", "reviews", "requests") %}{{ json(value) }}{% else %}{{ value }}{% endif %}</dd>
+{% endfor %}
+</dl>
+</div>
 <h2>Audit</h2>
 {% if private.audit %}
 {% set columns = audit_columns(private.audit) %}
@@ -121,36 +158,5 @@
 {% call empty() %}No audit row.{% endcall %}
 {% endif %}
 
-<h2>Runs</h2>
-<div data-live="runs">
-{% for r in private.runs %}
-<div class="card">
-<h3><a href="/run/{{ r.id }}">Run {{ r.id }}</a> {{ status_badge(r.status) }}</h3>
-<dl class="kv">
-<dt>Trigger</dt><dd>{{ r.trigger }}</dd>
-<dt>Head</dt><dd><code>{{ r.head_sha }}</code></dd>
-<dt>Started</dt><dd>{{ r.started_at | when }}</dd>
-<dt>Finished</dt><dd>{{ r.finished_at | when }}</dd>
-<dt>Model</dt><dd>{{ r.model }} ({{ r.effort }})</dd>
-<dt>Cost</dt><dd>{{ usd(r.cost_usd) }}</dd>
-</dl>
-{% if r.error %}<p class="error">{{ r.error }}</p>{% endif %}
-{% if r.output %}<details class="block"><summary>Output</summary><pre>{{ r.output | pretty }}</pre></details>{% endif %}
-{% if r.labels %}<details class="block"><summary>Labels</summary><pre>{{ r.labels | pretty }}</pre></details>{% endif %}
-</div>
-{% else %}
-{% call empty() %}No run.{% endcall %}
-{% endfor %}
-</div>
-
-<h2>Facts</h2>
-<div class="card">
-<dl class="kv">
-{% for key, value in private.facts.items() %}
-<dt>{{ key }}</dt>
-<dd>{% if key in ("labels", "assignees", "reviews", "requests") %}{{ json(value) }}{% else %}{{ value }}{% endif %}</dd>
-{% endfor %}
-</dl>
-</div>
 {% endif %}
 {% endblock %}
