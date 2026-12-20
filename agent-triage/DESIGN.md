@@ -855,7 +855,8 @@ CREATE TABLE IF NOT EXISTS draw (
   seed INTEGER NOT NULL,           -- secrets.randbits(63)
   wanted INTEGER NOT NULL,
   settings TEXT NOT NULL,          -- {"key": value} of each setting
-  write_free TEXT NOT NULL,        -- {"login": free} of each write reviewer that can co-review
+  write_free TEXT NOT NULL,        -- {"login": free} of each write reviewer that is not paused,
+                                   -- and of the drawing reviewer if it has write access
   pool TEXT NOT NULL,              -- [pool entry], in pool order; see "Priority"
   excluded TEXT NOT NULL,          -- [{"repo", "number", "reason"}], open non-draft PRs not in pool
   picks TEXT NOT NULL,             -- [{"repo", "number", "co_reviewer"}]
