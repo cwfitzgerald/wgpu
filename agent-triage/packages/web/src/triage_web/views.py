@@ -334,20 +334,6 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
     return view
 
 
-# The `run` columns that `public_pr`, `assigner.priority` and the maintainer lists read. With
-# `GROUP BY`, SQLite takes each bare column from the row that has `max(run.id)`.
-RUN_COLUMNS = "run.repo, run.number, max(run.id) AS id, run.output, run.labels"
-
-
-def classification(db, repo: str, number: int) -> sqlite3.Row | None:
-    """The `RUN_COLUMNS` of the newest `ok` run of a PR, or None."""
-    return db.execute(
-        f"SELECT {RUN_COLUMNS} FROM run WHERE repo = ? AND number = ? AND status = 'ok'"
-        " GROUP BY repo, number",
-        (repo, number),
-    ).fetchone()
-
-
 def weigh(db, cfg: Config, pr, run: sqlite3.Row | None, settings: dict, now: datetime):
     """The priority entry of a PR with its classification `run`, or None if `run` is None."""
     if run is None:
@@ -431,8 +417,10 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], l
     The first group holds each PR that `public_pr` classifies, highest weight first. The second
     group holds each other open PR, newest `ready_at` first.
     """
+    # With `GROUP BY`, SQLite takes each bare column from the row that has `max(run.id)`.
     runs = db.execute(
-        f"SELECT {RUN_COLUMNS} FROM run JOIN pr USING (repo, number)"
+        "SELECT run.repo, run.number, max(run.id) AS id, run.output, run.labels"
+        " FROM run JOIN pr USING (repo, number)"
         " WHERE run.status = 'ok' AND pr.state = 'open'"
         " GROUP BY run.repo, run.number"
     )
@@ -889,7 +877,7 @@ def queue(db, login: str, again: set[int]) -> list[dict]:
     items = []
     for a in assigner.queue(db, login):
         pr = find_pr(db, a["repo"], a["number"])
-        run = classification(db, a["repo"], a["number"])
+        run = store.classification(db, a["repo"], a["number"])
         output = json.loads(run["output"]) if run else {}
         rereview = a["state"] == "active" and a["id"] in again
         items.append(
@@ -1072,7 +1060,7 @@ def security(db, cfg: Config) -> list[dict]:
     """Open PRs whose classification has a security verdict, with the reason."""
     out = []
     for pr in store.open_prs(db, cfg):
-        run = classification(db, pr["repo"], pr["number"])
+        run = store.classification(db, pr["repo"], pr["number"])
         if run is None:
             continue
         found = json.loads(run["output"])["security"]
@@ -1086,7 +1074,7 @@ def disagreements(db, cfg: Config, now: datetime) -> list[dict]:
     settings = assigner.settings(db)
     out = []
     for pr in store.open_prs(db, cfg):
-        run = classification(db, pr["repo"], pr["number"])
+        run = store.classification(db, pr["repo"], pr["number"])
         entry = weigh(db, cfg, pr, run, settings, now)
         if entry is None or not entry["inputs"]["disagrees"]:
             continue

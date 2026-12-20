@@ -397,7 +397,7 @@ def pr(page: Page) -> Response:
         return page.error(404, "Not found.")
     now = store.now()
     settings = assigner.settings(page.db)
-    run = views.classification(page.db, row["repo"], row["number"])
+    run = store.classification(page.db, row["repo"], row["number"])
     entry = views.weigh(page.db, page.cfg, row, run, settings, now)
     public = views.public_pr(row, run, entry, page.cfg)
     private = None

@@ -376,7 +376,7 @@ def test_public_pr_is_an_allowlist(db, cfg):
     }
     add_run(db, 1, text=MARK, labels=labels)
     pr = db.execute("SELECT * FROM pr").fetchone()
-    run = views.classification(db, REPO, 1)
+    run = store.classification(db, REPO, 1)
     entry = views.weigh(db, cfg, pr, run, assigner.settings(db), store.now())
     view = views.public_pr(pr, run, entry, cfg)
     assert MARK not in json.dumps(view)
@@ -389,7 +389,7 @@ def test_public_pr_is_an_allowlist(db, cfg):
     assert view["labels"][1] == {"label": "crash", "origin": "both"}
     # A path label that the model dropped is not public.
     db.execute("UPDATE run SET labels = ?", (json.dumps(labels | {"dropped": ["area: core"]}),))
-    run = views.classification(db, REPO, 1)
+    run = store.classification(db, REPO, 1)
     assert views.public_pr(pr, run, entry, cfg)["labels"] == [{"label": "crash", "origin": "both"}]
     assert {k for x in view["labels"] for k in x} == {"label", "origin"}
     assert {x["origin"] for x in view["labels"]} <= {"path", "model", "both"}
@@ -496,7 +496,7 @@ def test_native_repository_pages(client, github, cfg, db):
     del out["webgpu"]
     add_run(db, 1, out=out, repo="o/n")
     pr = views.find_pr(db, "o/n", 1)
-    run = views.classification(db, "o/n", 1)
+    run = store.classification(db, "o/n", 1)
     entry = views.weigh(db, cfg, pr, run, assigner.settings(db), store.now())
     view = views.public_pr(pr, run, entry, cfg)
     assert (view["impact"], view["impact_source"], view["factors"]["tier"]) == (
@@ -1207,7 +1207,7 @@ def test_priority_tiles(client, db, cfg):
     add_pr(db, 1)
     add_run(db, 1)
     pr = views.find_pr(db, REPO, 1)
-    run = views.classification(db, REPO, 1)
+    run = store.classification(db, REPO, 1)
     entry = views.weigh(db, cfg, pr, run, assigner.settings(db), store.now())
     tiles = views.tiles(entry["factors"], entry["inputs"], assigner.settings(db))
     got = {t["name"]: (t["value"], t["input"], t["pull"], t["bar"]) for t in tiles}
@@ -1305,7 +1305,7 @@ def test_no_impact_tile(db, cfg):
     del out["webgpu"]
     add_run(db, 1, out=out)
     pr = views.find_pr(db, REPO, 1)
-    run = views.classification(db, REPO, 1)
+    run = store.classification(db, REPO, 1)
     settings = assigner.settings(db)
     entry = views.weigh(db, cfg, pr, run, settings, store.now())
     tiles = views.tiles(entry["factors"], entry["inputs"], settings)

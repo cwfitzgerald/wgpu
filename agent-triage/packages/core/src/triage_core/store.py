@@ -227,8 +227,14 @@ def read_only(path: Path) -> sqlite3.Connection | None:
 
 
 def classification(db: sqlite3.Connection, repo: str, number: int) -> sqlite3.Row | None:
-    """Return the classification of a PR: its newest `ok` run, on any head."""
-    query = "SELECT * FROM run WHERE repo = ? AND number = ? AND status = 'ok' ORDER BY id DESC"
+    """Return the classification of a PR: its newest `ok` run, on any head.
+
+    The row has the columns that the readers of a classification use, not the large texts.
+    """
+    query = (
+        "SELECT id, repo, number, head_sha, status, output, labels FROM run"
+        " WHERE repo = ? AND number = ? AND status = 'ok' ORDER BY id DESC"
+    )
     return db.execute(query, (repo, number)).fetchone()
 
 

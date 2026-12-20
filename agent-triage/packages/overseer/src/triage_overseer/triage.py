@@ -289,20 +289,6 @@ def pins(cfg: Config, repo: Repo, git_dir: Path, base: str) -> dict[str, tuple[T
     return out
 
 
-def trees(
-    cfg: Config, repo: Repo, pr: dict, git_dir: Path, base: str
-) -> dict[str, tuple[Tree, str]]:
-    """Return the trees that the tools can read, with a description of each, by name.
-
-    `base` is the commit of the base branch that the fetch got.
-    """
-    out = {
-        "base": (Tree(git_dir, base), f"{repo.slug} at the tip of {pr['baseRefName']}"),
-        "head": (Tree(git_dir, pr["headRefOid"]), "the head of the PR"),
-    }
-    return out | pins(cfg, repo, git_dir, base)
-
-
 def stored_docs(cfg: Config) -> dict[str, str]:
     """Return the version of each doc of the config that the store has, by name."""
     db = mcp_docs.connect(docs.store_path(cfg.var))
@@ -345,19 +331,22 @@ def prepare(
     others = store.open_files(db, slug) if db else []
     changed = [f for f in diff["changed"] if document.file_class(repo, f) != "generated"]
     overlap = document.overlapping(number, changed, others)
-    found = trees(cfg, repo, pr, git_dir, base)
+    trees = {
+        "base": (Tree(git_dir, base), f"{repo.slug} at the tip of {pr['baseRefName']}"),
+        "head": (Tree(git_dir, head), "the head of the PR"),
+    } | pins(cfg, repo, git_dir, base)
     versions = stored_docs(cfg)
     context = Context(
         slug=slug,
         number=number,
         readable=cfg.readable,
-        trees={name: t for name, (t, _) in found.items()},
+        trees={name: t for name, (t, _) in trees.items()},
         checks={c["name"]: c["job"] for c in checks if c["job"] is not None},
         store=str(docs.store_path(cfg.var)),
         docs=sorted(versions),
     )
     ci = document.ci_facts(pr, checks)
-    descriptions = {name: text for name, (_, text) in found.items()}
+    descriptions = {name: text for name, (_, text) in trees.items()}
     doc_descriptions = {d.name: d.description for d in cfg.docs if d.name in versions}
     doc = document.build(cfg, repo, pr, diff, ci, overlap, descriptions, doc_descriptions)
     if refs := document.references(cfg, doc):

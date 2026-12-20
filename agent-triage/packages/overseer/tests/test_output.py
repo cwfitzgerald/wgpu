@@ -1,6 +1,6 @@
 from conftest import SLUG, make_repo, output_value
 from triage_overseer import output
-from triage_overseer.output import CAPS
+from triage_overseer.output import SUMMARY_CAP, TEXT_CAP
 
 READABLE = [SLUG, "o/s"]
 PATHS = ["area: core", "area: ci"]
@@ -79,8 +79,7 @@ def test_validate_cleans_texts():
 
 
 def test_validate_cuts_texts_and_lists():
-    C = CAPS["finding"]
-    assert all(CAPS[k] == C for k in CAPS if k != "summary")
+    C = TEXT_CAP
     finding = {"path": "a.rs", "line": 3, "text": "x" * (C + 40)}
     raw = output_value(
         findings=[dict(finding) for _ in range(4)],
@@ -91,7 +90,7 @@ def test_validate_cuts_texts_and_lists():
         trivial={"verdict": False, "reason": "r" * (C + 1)},
         tags=[{"label": "bug", "reason": " line one\nline two "}],
         drop=[{"label": "area: ci", "reason": "d" * (C + 1)}],
-        summary="s" * (CAPS["summary"] + 1),
+        summary="s" * (SUMMARY_CAP + 1),
     )
     value, errs, cuts = validate(raw)
     assert errs == []
@@ -102,7 +101,7 @@ def test_validate_cuts_texts_and_lists():
     assert value["type"]["reason"] == "t" * (C - 1) + "…"
     assert value["tags"][0]["reason"] == "line one line two"
     assert value["drop"][0]["reason"] == "d" * (C - 1) + "…"
-    assert len(value["summary"]) == CAPS["summary"] and value["summary"].endswith("…")
+    assert len(value["summary"]) == SUMMARY_CAP and value["summary"].endswith("…")
     assert cuts == [
         "findings",
         "finding",

@@ -11,30 +11,27 @@ RELATIONS = ["duplicate", "superseded_by", "supersedes", "fixes", "related"]
 TYPES = ["bug", "enhancement"]
 CONFIDENCE = ["low", "medium", "high"]
 
-# The caps of the texts, in characters, and of the lists. They are far above the length that the
-# prompt asks for, so they stop only runaway text.
-CAPS = {
-    "finding": 2000,
-    "quote": 2000,
-    "security": 2000,
-    "related": 2000,
-    "reason": 2000,
-    "tag": 2000,
-    "drop": 2000,
-    "summary": 1000,
-}
+# The caps of the texts, in characters. They are far above the length that the prompt asks for, so
+# they stop only runaway text.
+TEXT_CAP = 2000
+SUMMARY_CAP = 1000
 MAX_FINDINGS = 3
 MAX_RELATED = 5
 # The Unicode categories that `_cut` removes.
 DROPPED = {"Cf", "Cs", "Co", "Cn"}
 
-_VERDICT = {
-    "type": "object",
-    "additionalProperties": False,
-    "required": ["verdict", "reason"],
-    "properties": {"verdict": {"type": "boolean"}, "reason": {"type": "string"}},
-}
-_CONFIDENCE = {"enum": CONFIDENCE}
+
+def _object(**properties) -> dict:
+    """A schema object that requires exactly `properties`."""
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": list(properties),
+        "properties": properties,
+    }
+
+
+_VERDICT = _object(verdict={"type": "boolean"}, reason={"type": "string"})
 
 
 def schema(repo: Repo, readable: list[str], path_labels: list[str]) -> dict:
@@ -47,102 +44,43 @@ def schema(repo: Repo, readable: list[str], path_labels: list[str]) -> dict:
     labels = [t.label for t in repo.free_tags]
     tag_label = {"enum": labels} if labels else {"type": "string"}
     drop_label = {"enum": path_labels} if path_labels else {"type": "string"}
-    value = {
-        "type": "object",
-        "additionalProperties": False,
-        "required": [
-            "findings",
-            "injection",
-            "security",
-            "related",
-            "type",
-            "webgpu",
-            "trivial",
-            "serious_fix",
-            "tags",
-            "drop",
-            "summary",
-        ],
-        "properties": {
-            "findings": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "additionalProperties": False,
-                    "required": ["path", "line", "text"],
-                    "properties": {
-                        "path": {"type": ["string", "null"]},
-                        "line": {"type": ["integer", "null"], "minimum": 1},
-                        "text": {"type": "string"},
-                    },
-                },
-            },
-            "injection": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["verdict", "quote"],
-                "properties": {"verdict": {"type": "boolean"}, "quote": {"type": "string"}},
-            },
-            "security": _VERDICT,
-            "related": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "additionalProperties": False,
-                    "required": ["repo", "number", "relation", "reason"],
-                    "properties": {
-                        "repo": {"enum": readable},
-                        "number": {"type": "integer", "minimum": 1},
-                        "relation": {"enum": RELATIONS},
-                        "reason": {"type": "string"},
-                    },
-                },
-            },
-            "type": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["value", "confidence", "reason"],
-                "properties": {
-                    "value": {"enum": TYPES},
-                    "confidence": _CONFIDENCE,
-                    "reason": {"type": "string"},
-                },
-            },
-            "webgpu": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["verdict", "confidence", "reason"],
-                "properties": {
-                    "verdict": {"type": "boolean"},
-                    "confidence": _CONFIDENCE,
-                    "reason": {"type": "string"},
-                },
-            },
-            "trivial": _VERDICT,
-            "serious_fix": _VERDICT,
-            "tags": {
-                "type": "array",
-                **({} if labels else {"maxItems": 0}),
-                "items": {
-                    "type": "object",
-                    "additionalProperties": False,
-                    "required": ["label", "reason"],
-                    "properties": {"label": tag_label, "reason": {"type": "string"}},
-                },
-            },
-            "drop": {
-                "type": "array",
-                **({} if path_labels else {"maxItems": 0}),
-                "items": {
-                    "type": "object",
-                    "additionalProperties": False,
-                    "required": ["label", "reason"],
-                    "properties": {"label": drop_label, "reason": {"type": "string"}},
-                },
-            },
-            "summary": {"type": "string", "minLength": 1},
+    text = {"type": "string"}
+    value = _object(
+        findings={
+            "type": "array",
+            "items": _object(
+                path={"type": ["string", "null"]},
+                line={"type": ["integer", "null"], "minimum": 1},
+                text=text,
+            ),
         },
-    }
+        injection=_object(verdict={"type": "boolean"}, quote=text),
+        security=_VERDICT,
+        related={
+            "type": "array",
+            "items": _object(
+                repo={"enum": readable},
+                number={"type": "integer", "minimum": 1},
+                relation={"enum": RELATIONS},
+                reason=text,
+            ),
+        },
+        type=_object(value={"enum": TYPES}, confidence={"enum": CONFIDENCE}, reason=text),
+        webgpu=_object(verdict={"type": "boolean"}, confidence={"enum": CONFIDENCE}, reason=text),
+        trivial=_VERDICT,
+        serious_fix=_VERDICT,
+        tags={
+            "type": "array",
+            **({} if labels else {"maxItems": 0}),
+            "items": _object(label=tag_label, reason=text),
+        },
+        drop={
+            "type": "array",
+            **({} if path_labels else {"maxItems": 0}),
+            "items": _object(label=drop_label, reason=text),
+        },
+        summary={"type": "string", "minLength": 1},
+    )
     if repo.impact:
         value["required"].remove("webgpu")
         del value["properties"]["webgpu"]
@@ -189,18 +127,18 @@ def validate(
         cuts.append("findings")
         v["findings"] = v["findings"][:MAX_FINDINGS]
     for f in v["findings"]:
-        f["text"] = _cut(f["text"], CAPS["finding"], "finding", cuts)
-    v["injection"]["quote"] = _cut(v["injection"]["quote"], CAPS["quote"], "quote", cuts)
-    v["security"]["reason"] = _cut(v["security"]["reason"], CAPS["security"], "security", cuts)
+        f["text"] = _cut(f["text"], TEXT_CAP, "finding", cuts)
+    v["injection"]["quote"] = _cut(v["injection"]["quote"], TEXT_CAP, "quote", cuts)
+    v["security"]["reason"] = _cut(v["security"]["reason"], TEXT_CAP, "security", cuts)
     for key in [k for k in ("type", "webgpu", "trivial", "serious_fix") if k in v]:
-        v[key]["reason"] = _cut(v[key]["reason"], CAPS["reason"], f"{key}.reason", cuts)
+        v[key]["reason"] = _cut(v[key]["reason"], TEXT_CAP, f"{key}.reason", cuts)
     for t in v["tags"]:
-        t["reason"] = _cut(t["reason"], CAPS["tag"], "tag.reason", cuts)
+        t["reason"] = _cut(t["reason"], TEXT_CAP, "tag.reason", cuts)
     for d in v["drop"]:
-        d["reason"] = _cut(d["reason"], CAPS["drop"], "drop.reason", cuts)
+        d["reason"] = _cut(d["reason"], TEXT_CAP, "drop.reason", cuts)
     for r in v["related"]:
-        r["reason"] = _cut(r["reason"], CAPS["related"], "related.reason", cuts)
-    v["summary"] = _cut(v["summary"], CAPS["summary"], "summary", cuts)
+        r["reason"] = _cut(r["reason"], TEXT_CAP, "related.reason", cuts)
+    v["summary"] = _cut(v["summary"], SUMMARY_CAP, "summary", cuts)
     if not v["summary"]:
         return None, ["summary: empty"], []
 
