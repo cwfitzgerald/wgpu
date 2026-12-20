@@ -180,10 +180,24 @@ def test_draw_refuses_and_rolls_back(db, cfg, add_pr, add_run, now):
     with pytest.raises(ValueError):
         assigner.draw(db, cfg, "alice", "more", "alice", now)
     assigner.draw(db, cfg, "alice", "scheduled", "daemon", now)
-    with pytest.raises(Exception, match="UNIQUE"):
-        assigner.draw(db, cfg, "alice", "scheduled", "daemon", now)
     assert db.execute("SELECT count(*) FROM draw").fetchone()[0] == 1
     assert db.execute("SELECT count(*) FROM assignment").fetchone()[0] == 1
+    assert not db.in_transaction
+
+
+def test_scheduled_draw_checks_in_its_transaction(db, cfg, now):
+    # `now` is 12:00 UTC: 12:00 for alice and 07:00 for dan.
+    assert assigner.draw(db, cfg, "alice", "scheduled", "daemon", now) is not None
+    assert assigner.draw(db, cfg, "alice", "scheduled", "daemon", now) is None
+    # A new time zone gives the same local date: no second draw and no UNIQUE error.
+    assigner.set_reviewer(db, cfg, "alice", timezone="Europe/Paris", actor="a")
+    assert assigner.draw(db, cfg, "alice", "scheduled", "daemon", now) is None
+    assigner.set_settings(db, {"draw_hour": 8}, "a")
+    assert assigner.draw(db, cfg, "dan", "scheduled", "daemon", now) is None
+    assigner.set_settings(db, {"draw_hour": 7}, "a")
+    assigner.set_reviewer(db, cfg, "dan", paused=True, actor="a")
+    assert assigner.draw(db, cfg, "dan", "scheduled", "daemon", now) is None
+    assert db.execute("SELECT count(*) FROM draw").fetchone()[0] == 1
     assert not db.in_transaction
 
 

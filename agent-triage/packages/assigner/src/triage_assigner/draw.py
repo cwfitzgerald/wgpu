@@ -78,16 +78,29 @@ def draw(
     now: datetime,
     *,
     seed: int | None = None,
-) -> int:
+) -> int | None:
     """Run one draw for a reviewer of the config and return the id of its `draw` row.
 
-    `seed` is for tests; else it is `secrets.randbits(63)`.
+    A `scheduled` draw runs only if the reviewer is not paused, its local time is at or after
+    `draw_hour`, and it has no scheduled draw for its local date; else it returns None. `seed` is
+    for tests; else it is `secrets.randbits(63)`.
     """
     if kind not in KINDS:
         raise ValueError(f"unknown draw kind {kind}")
     with store.write(db):
         everyone = reviewers(db, cfg)
         me = reviewer(db, cfg, login)
+        s = settings(db)
+        local_date = None
+        if kind == "scheduled":
+            local = now.astimezone(ZoneInfo(me["timezone"]))
+            local_date = local.date().isoformat()
+            done = db.execute(
+                "SELECT 1 FROM draw WHERE kind = 'scheduled' AND reviewer = ? AND local_date = ?",
+                (me["login"], local_date),
+            ).fetchone()
+            if me["paused"] or local.hour < s["draw_hour"] or done:
+                return None
         wanted = 1 if kind == "one_more" else max(0, me["free"])
         entries, excluded = scan(db, cfg, now, me["login"])
         if seed is None:
@@ -101,9 +114,6 @@ def draw(
         keys, picks, skips = choose(entries, seed, wanted, me["write"], write_free)
         for e, key in zip(entries, keys, strict=True):
             e["key"] = key
-        local_date = None
-        if kind == "scheduled":
-            local_date = now.astimezone(ZoneInfo(me["timezone"])).date().isoformat()
         at = store.ts(now)
         draw_id = db.execute(
             "INSERT INTO draw (reviewer, actor, at, kind, local_date, seed, wanted, settings,"
@@ -117,7 +127,7 @@ def draw(
                 local_date,
                 seed,
                 wanted,
-                json.dumps(settings(db)),
+                json.dumps(s),
                 json.dumps(write_free),
                 json.dumps(entries),
                 json.dumps(excluded),
@@ -148,23 +158,6 @@ def draw(
 
 
 def scheduled_draws(db: sqlite3.Connection, cfg, now: datetime) -> list[int]:
-    """Run the `scheduled` draw of each reviewer that is not paused and is due; return the ids.
-
-    A reviewer is due if its local time is at or after `draw_hour` and it has no scheduled draw
-    for its local date.
-    """
-    hour = int(settings(db)["draw_hour"])
-    ids = []
-    for r in reviewers(db, cfg):
-        if r["paused"]:
-            continue
-        local = now.astimezone(ZoneInfo(r["timezone"]))
-        if local.hour < hour:
-            continue
-        done = db.execute(
-            "SELECT 1 FROM draw WHERE kind = 'scheduled' AND reviewer = ? AND local_date = ?",
-            (r["login"], local.date().isoformat()),
-        ).fetchone()
-        if not done:
-            ids.append(draw(db, cfg, r["login"], "scheduled", "daemon", now))
-    return ids
+    """Run the `scheduled` draw of each reviewer of the config; return the ids of those that ran."""
+    ids = (draw(db, cfg, r.login, "scheduled", "daemon", now) for r in cfg.reviewers)
+    return [i for i in ids if i is not None]

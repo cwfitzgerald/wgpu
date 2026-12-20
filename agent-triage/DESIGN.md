@@ -1048,7 +1048,8 @@ example, weights 1, 2 and 5 with two picks give a PR inclusion chances of about 
 
 - `scheduled_draws(db, cfg, now)`: for each reviewer of the config that is not paused, if the local
   time in its time zone is at or after `draw_hour` and it has no scheduled draw for the local date,
-  run a `scheduled` draw. A day that the daemon misses gets no draw later.
+  run a `scheduled` draw. A day that the daemon misses gets no draw later. `draw` makes these
+  checks in its own transaction, and returns None with no change if one fails.
 - "One more" and "Fill my queue" in the web UI run a `one_more` or a `fill` draw for the logged-in
   reviewer, also when paused.
 
