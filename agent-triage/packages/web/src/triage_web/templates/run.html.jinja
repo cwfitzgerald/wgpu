@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, run_link, usd, status_badge, empty, model_said, run_label_list %}
+{% from "macros.html.jinja" import pr_link, run_link, usd, status_badge, empty, model_said, label_table %}
 {% block title %}Run {{ run.id }}{% endblock %}
 
 {# A button that copies the text of the element with id `target`. #}
@@ -65,7 +65,7 @@
 {{ model_said(said) }}
 {% if labels %}
 <h3>Labels</h3>
-{{ run_label_list(labels, colors) }}
+{{ label_table(labels, colors) }}
 {% endif %}
 </div>
 {% else %}

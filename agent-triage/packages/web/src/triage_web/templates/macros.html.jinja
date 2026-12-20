@@ -151,16 +151,17 @@ Next: {% if r.next_draw is none %}none, paused{% elif r.next_draw.due %}due now,
 
 {# The fixed text of each label origin. #}
 {% set ORIGIN = {"path": "path", "model": "model", "both": "path + model", "human": "human", "bot": "not human"} %}
+{% set MARKS = ("new", "virtual", "skipped") %}
 
-{# A label with its origin. `colors` maps a label to its color on GitHub; app.js shows it.
-`marks` are fixed words after the label. #}
-{% macro chip(label, origin, colors, marks=()) -%}
+{# A label in its color on GitHub, with its origin if `origin` is set. `colors` maps a label to
+its color; app.js shows it. #}
+{% macro chip(label, colors, origin=None) -%}
 {%- set color = colors.get(label) -%}
-<span class="chip"{% if color %} data-color="{{ color }}"{% endif %}><span class="o">{{ ORIGIN[origin] }}</span><span class="l">{{ label }}</span>{% for m in marks %}<span class="m">{{ m }}</span>{% endfor %}</span>
+<span class="chip"{% if color %} data-color="{{ color }}"{% endif %}>{% if origin %}<span class="o">{{ ORIGIN[origin] }}</span>{% endif %}<span class="l">{{ label }}</span></span>
 {%- endmacro %}
 
 {% macro chips(labels, colors) -%}
-<span class="chips">{% for x in labels %}{{ chip(x.label, x.origin, colors) }}{% endfor %}</span>
+<span class="chips">{% for x in labels %}{{ chip(x.label, colors, x.origin) }}{% endfor %}</span>
 {%- endmacro %}
 
 {# The output of an ok run from `views.model_said`: the summary, the verdicts, the findings and
@@ -195,16 +196,39 @@ the related items. A finding links to its file in the input of the page, if `anc
 {% endif %}
 {% endmacro %}
 
-{# The labels of `views.run_labels` with their origin, marks and reasons. #}
-{% macro run_label_list(rl, colors) %}
+{# The label table of `views.run_labels`: each label with its origin, its status and the model's
+reason. #}
+{% macro label_table(rl, colors) %}
 {% if rl.withheld %}<p><span class="badge bad">withheld</span> The run has an injection verdict: no model label goes on.</p>{% endif %}
 {% if rl.labels %}
-<ul class="labels">
+<div class="scroll">
+<table class="cards labels" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Label</th><th role="columnheader">Origin</th><th role="columnheader">Status</th><th role="columnheader">Reason</th></tr></thead>
+<tbody role="rowgroup">
 {% for x in rl.labels %}
-<li>{{ chip(x.label, x.origin, colors, (["virtual"] if x.virtual else []) + (["skipped"] if x.skipped else []) + (["new"] if x.new else [])) }}{% if x.reason %} <span class="muted">{{ x.reason }}</span>{% endif %}</li>
+<tr role="row">
+<td role="cell" class="head">{{ chip(x.label, colors) }}</td>
+<td role="cell" data-label="Origin">{{ ORIGIN[x.origin] }}</td>
+<td role="cell" data-label="Status">{% for m in MARKS if x[m] %}<span class="badge{{ ' info' if m == 'new' }}">{{ m }}</span> {% endfor %}{% if x.human is not none %}<span class="badge">on GitHub</span> <span class="muted">{{ "human" if x.human else "not human" }}</span>{% endif %}</td>
+<td role="cell" data-label="Reason">{{ x.reason or "" }}</td>
+</tr>
 {% endfor %}
-</ul>
+</tbody>
+</table>
+</div>
+<details class="block">
+<summary>What the marks mean</summary>
+<dl class="kv">
+<dt>path</dt><dd>A changed file matches a path label of the config.</dd>
+<dt>model</dt><dd>The model chose it, or its type or impact field selects it.</dd>
+<dt>human, not human</dt><dd>A person, or not a person, added it on GitHub.</dd>
+<dt>new</dt><dd>The run would add it.</dd>
+<dt>virtual</dt><dd>It never goes to GitHub.</dd>
+<dt>skipped</dt><dd>The PR has a label of the same field.</dd>
+<dt>on GitHub</dt><dd>The PR has it now.</dd>
+</dl>
+</details>
 {% else %}
-<p class="muted">The run gave no label.</p>
+<p class="muted">No label.</p>
 {% endif %}
 {% endmacro %}

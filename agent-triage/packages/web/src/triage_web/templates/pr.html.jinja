@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import audit_heads, model_said, run_label_list, audit_cells, factor_tiles, json, run_link, draw_link, usd, status_badge, empty, chip, chips %}
+{% from "macros.html.jinja" import audit_heads, model_said, label_table, audit_cells, factor_tiles, json, run_link, draw_link, usd, status_badge, empty, chips %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block main %}
 <p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
@@ -74,22 +74,9 @@
 {% endif %}
 
 <h2>Labels</h2>
-<div class="card">
 {% set rl = private.labels %}
-{% if rl %}
-<p class="muted">From {{ run_link(rl.run_id) }}.</p>
-{{ run_label_list(rl, colors) }}
-{% else %}
-<p class="muted">No ok run.</p>
-{% endif %}
-<h3>On GitHub</h3>
-{% if private.github_labels %}
-<p class="chips">{% for x in private.github_labels %}{{ chip(x.name, "human" if x.human else "bot", colors) }}{% endfor %}</p>
-{% else %}
-<p class="muted">No label.</p>
-{% endif %}
-<p class="legend"><span><b>path</b>: a changed file matches a path label of the config.</span><span><b>model</b>: the model chose it, or its type or impact field selects it.</span><span><b>new</b>: the run would add it.</span><span><b>virtual</b>: never goes to GitHub.</span><span><b>skipped</b>: the PR has a label of the same field.</span></p>
-</div>
+<p class="muted">{% if rl.run_id %}From {{ run_link(rl.run_id) }}, and the labels of the PR on GitHub.{% else %}No ok run: the labels of the PR on GitHub only.{% endif %}</p>
+{{ label_table(rl, colors) }}
 
 <h2>Run state</h2>
 <div class="card" data-live="run-state">

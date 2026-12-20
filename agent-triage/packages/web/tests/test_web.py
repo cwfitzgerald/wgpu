@@ -396,11 +396,26 @@ def test_label_origins_on_the_maintainer_page(client, github, db):
     assert '<span class="o">human' not in public and '"l">ci<' not in public
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
-    crash = '<span class="l">crash</span><span class="m">new</span></span>'
-    assert f'{crash} <span class="muted">{MARK}tag' in page
-    assert '<span class="l">type: bug</span><span class="m">skipped</span>' in page
-    assert '<span class="o">human</span><span class="l">type: bug</span>' in page
-    assert '<span class="o">not human</span><span class="l">ci</span>' in page
+    table = re.search(r'<table class="cards labels".*?</table>', page, re.S)[0]
+    rows = re.findall(r'<td role="cell" class="head">(.*?)</tr>', table, re.S)
+    cells = ["|".join(filter(None, (t.strip() for t in re.split("<[^>]+>", r)))) for r in rows]
+    # The run labels, then each other label on GitHub. Each status is fixed words.
+    assert cells == [
+        "area: core|path|new",
+        f"crash|model|new|{MARK}tag",
+        "type: bug|model|skipped|on GitHub|human",
+        "ci|not human|on GitHub|not human",
+    ]
+
+
+def test_label_table_without_a_run():
+    got = views.run_labels(None, [{"name": "bug", "by": "x", "human": True}])
+    row = {"label": "bug", "origin": "human", "reason": None, "human": True}
+    assert got == {
+        "run_id": None,
+        "labels": [row | dict.fromkeys(views.MARKS, False)],
+        "withheld": False,
+    }
 
 
 def test_label_chips_have_the_color_of_github(client, github, db):

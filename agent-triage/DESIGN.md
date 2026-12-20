@@ -1064,9 +1064,11 @@ the origin.
 | `GET /static/style.css`            | all        | The CSS.                                                                                                                                                                                                                                                                 |
 | `GET /static/app.js`               | all        | The script of each page.                                                                                                                                                                                                                                                 |
 
-A maintainer also sees each label of the run (`by_path` and `by_model`) with its origin, the model's
-reason of each free tag, the `new`, `virtual` and `skipped` marks, and the labels of the PR on
-GitHub with their `human` flag.
+A maintainer sees the labels in one table: each label of the run (`by_path` and `by_model`), then
+each other label of the PR on GitHub. Each row has the label, its origin (`path`, `model`, `both`,
+or `human` or `not human` for a label only on GitHub), its status (`new`, `virtual`, `skipped`, and
+`on GitHub` with the `human` flag) and the model's reason of a free tag. A closed block tells what
+the marks mean. The run page shows the same table with the labels of the run only.
 
 The PR page shows the five factors as tiles that multiply to the weight, each with its value, a bar
 in its range with a mark at 1, and the input that made it. The list of PRs shows each weight with a

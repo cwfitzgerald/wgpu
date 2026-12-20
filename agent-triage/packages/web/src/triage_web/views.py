@@ -372,8 +372,7 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
     return {
         "facts": dict(pr),
         "said": model_said(db, cfg, latest),
-        "labels": run_labels(latest),
-        "github_labels": json.loads(pr["labels"]),
+        "labels": run_labels(latest, json.loads(pr["labels"])),
         "trigger": trigger,
         "run_reason": reason,
         "pool_reason": assigner.pool_reason(db, cfg, repo, number, now),
@@ -384,25 +383,42 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
     }
 
 
-def run_labels(run) -> dict | None:
-    """The labels of an `ok` run with their origin, and for maintainers the model's reason of each
-    free tag and the marks of `run.labels`. None if `run` is None.
+# The marks of `run.labels` that the label table shows.
+MARKS = ("new", "virtual", "skipped")
+
+
+def run_labels(run, github: list[dict] = ()) -> dict:
+    """The label table of a run or a PR, for maintainers.
+
+    First each label of the `ok` run `run`, if not None, with its origin, the model's reason of a
+    free tag and the marks of `run.labels`. Then each other label of `github`, the labels of the
+    PR on GitHub, with the origin `human` or `bot`. A label of `github` has its `human` flag; each
+    other label has `human` None.
     """
-    if run is None:
-        return None
-    found = json.loads(run["labels"] or "{}")
-    output = json.loads(run["output"])
+    found = json.loads(run["labels"] or "{}") if run else {}
+    output = json.loads(run["output"]) if run else {}
     reasons = {
         t.get("label"): t.get("reason") for t in output.get("tags", []) if isinstance(t, dict)
     }
-    marks = ("virtual", "skipped", "new")
+    on = {x["name"]: x["human"] for x in github}
+    ran = origins(found.get("by_path", []), found.get("by_model", []))
     items = [
         item
-        | {"reason": reasons.get(item["label"])}
-        | {m: item["label"] in found.get(m, []) for m in marks}
-        for item in origins(found.get("by_path", []), found.get("by_model", []))
+        | {"reason": reasons.get(item["label"]), "human": on.get(item["label"])}
+        | {m: item["label"] in found.get(m, []) for m in MARKS}
+        for item in ran
     ]
-    return {"run_id": run["id"], "labels": items, "withheld": found.get("withheld") is True}
+    items += [
+        {"label": name, "origin": "human" if human else "bot", "reason": None, "human": human}
+        | dict.fromkeys(MARKS, False)
+        for name, human in on.items()
+        if name not in {x["label"] for x in ran}
+    ]
+    return {
+        "run_id": run["id"] if run else None,
+        "labels": items,
+        "withheld": found.get("withheld") is True,
+    }
 
 
 def run_page(db, cfg: Config, run_id: int) -> dict | None:

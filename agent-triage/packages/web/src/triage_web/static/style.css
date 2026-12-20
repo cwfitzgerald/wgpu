@@ -1271,7 +1271,7 @@ p.chips {
 }
 
 .chip .l {
-  padding: 0 0.55rem 0 0.45rem;
+  padding: 0 0.55rem;
   background: var(--label, var(--surface));
   color: var(--label-text, var(--text));
   font-weight: 600;
@@ -1279,26 +1279,8 @@ p.chips {
   text-overflow: ellipsis;
 }
 
-.chip .m {
-  padding: 0 0.45rem;
-  border-left: 1px dashed var(--border-strong);
-  color: var(--muted);
-  background: var(--surface);
-  font-size: 0.72rem;
-  display: inline-flex;
-  align-items: center;
-}
-
-ul.labels {
-  list-style: none;
-  padding: 0;
-  margin: 0.25rem 0;
-  display: grid;
-  gap: 0.35rem;
-}
-
-ul.labels li {
-  overflow-wrap: anywhere;
+table.labels td.head {
+  white-space: nowrap;
 }
 
 code.json {
