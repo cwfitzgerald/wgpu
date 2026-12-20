@@ -127,6 +127,15 @@ def test_add_labels():
     assert client.calls == []
 
 
+def test_pr_labels():
+    nodes = {"nodes": [{"name": "a"}, {"name": "b"}]}
+    client = FakeClient({"node": {"labels": nodes}}, {"node": None})
+    assert github.pr_labels(client, "PR_1") == ["a", "b"]
+    assert github.pr_labels(client, "PR_1") == []
+    assert client.calls[0] == (github.PR_LABELS, {"id": "PR_1"})
+    assert "mutation" not in github.PR_LABELS
+
+
 def test_pull_request_reads_each_page_of_checks():
     def rollup(oid, names, more):
         page = {"pageInfo": {"hasNextPage": more, "endCursor": f"after-{names[-1]}"}}

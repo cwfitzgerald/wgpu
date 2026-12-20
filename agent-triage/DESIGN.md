@@ -647,7 +647,8 @@ The labels of a run (`run.labels`):
 and the path labels, never a label of `config.FORBIDDEN_LABELS`: `firefox: triaged`,
 `changelog: released entry changed`, `merge: rebase`, `queue: queued` and `queue: dequeued`. These
 change a CI guard or the merge. Labels compare with case and runs of spaces ignored.
-It reads the current labels of the PR again: it drops a field tag if the PR has a label of the same
+Just before the write, it reads the current labels of the PR from GitHub (`github.pr_labels`, at
+most 100): it drops a field tag if the PR has a label of the same
 field, and each label that the PR has. The overseer never removes a label.
 
 The config refuses a label of `config.FORBIDDEN_LABELS` in a tag or path label, two tags with the

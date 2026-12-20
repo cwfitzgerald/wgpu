@@ -99,21 +99,22 @@ def add_labels(
     slug: str,
     node_id: str,
     new: list[str],
-    pr_labels: list[str],
 ) -> list[str]:
     """Add the labels of `new` that the config allows and the PR does not have. Return the missing.
 
-    `pr_labels` are the current labels of the PR. The config allows the tags that are not virtual
-    and the path labels, never one of `FORBIDDEN_LABELS`. A field tag does not go on if the PR has
-    a label of the same field. Labels compare by `config.label_key`.
+    The config allows the tags that are not virtual and the path labels, never one of
+    `FORBIDDEN_LABELS`. A field tag does not go on if the PR has a label of the same field. The
+    labels of the PR are read from GitHub just before the write. Labels compare by
+    `config.label_key`.
     """
     repo = cfg.repo(slug)
     allowed = {label_key(t.label): t.label for t in repo.tags if not t.virtual}
     allowed |= {label_key(p.label): p.label for p in repo.path_labels}
     for label in FORBIDDEN_LABELS:
         allowed.pop(label_key(label), None)
-    have = {label_key(label) for label in pr_labels}
-    on_pr = repo.fields_on(pr_labels)
+    current = github.pr_labels(client, node_id)
+    have = {label_key(label) for label in current}
+    on_pr = repo.fields_on(current)
     have |= {
         label_key(t.label) for t in repo.tags if t.field and t.field.partition(".")[0] in on_pr
     }
@@ -400,9 +401,7 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
     found |= {"applied": apply, "missing": []}
     if apply:
         try:
-            found["missing"] = add_labels(
-                cfg, client, slug, pr["id"], found["new"], doc["pr"]["labels"]
-            )
+            found["missing"] = add_labels(cfg, client, slug, pr["id"], found["new"])
         except Exception as e:
             # `daemon.apply_stored` tries again at the next poll with `--apply`.
             log.warning("%s#%d: label write failed: %r", slug, number, e)

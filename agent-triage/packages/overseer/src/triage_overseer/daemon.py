@@ -130,8 +130,7 @@ def apply_stored(db: sqlite3.Connection, cfg: Config, client: github.Client) -> 
             found = json.loads(run["labels"])
             if found["applied"]:
                 continue
-            have = [label["name"] for label in json.loads(pr["labels"])]
-            missing = triage.add_labels(cfg, client, pr["repo"], pr["node_id"], found["new"], have)
+            missing = triage.add_labels(cfg, client, pr["repo"], pr["node_id"], found["new"])
             found |= {"applied": True, "missing": missing}
             with store.write(db):
                 db.execute(

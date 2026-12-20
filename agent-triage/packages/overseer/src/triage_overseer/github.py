@@ -392,6 +392,19 @@ def viewer(client: Client) -> str:
     return client.run(VIEWER)["viewer"]["login"]
 
 
+PR_LABELS = """
+query($id: ID!) {
+  node(id: $id) { ... on PullRequest { labels(first: 100) { nodes { name } } } }
+}
+"""
+
+
+def pr_labels(client: Client, pr_id: str) -> list[str]:
+    """Return the current labels of the PR, at most 100."""
+    node = client.run(PR_LABELS, id=pr_id)["node"]
+    return [label["name"] for label in node["labels"]["nodes"]] if node else []
+
+
 def add_labels(client: Client, slug: str, pr_id: str, labels: list[str]) -> list[str]:
     """Add the labels that exist in the repository to the PR. Return the labels that do not."""
     if not labels:
