@@ -893,29 +893,32 @@ def test_no_slash_redirect(client):
     assert r.status_code == 404 and "location" not in r.headers
 
 
-def test_index_groups(client, github, db):
-    # A classified draft and each PR with no public classification go to the second group.
+def test_index_groups(client, github, db, cfg):
+    # A classified draft and each PR with no public classification go to the second group, newest
+    # first over all repositories.
+    cfg.repos.append(Repo("o/other"))
     add_pr(db, 1, title="LIGHT", size=5000)
     add_run(db, 1)
     add_pr(db, 2, title="HEAVY")
     add_run(db, 2)
-    add_pr(db, 3, draft=1, title="DRAFTPR")
+    add_pr(db, 3, draft=1, title="DRAFTPR", ready_at="2026-12-15T00:00:00Z")
     add_run(db, 3)
-    add_pr(db, 4, title="FAILEDPR")
+    add_pr(db, 4, title="FAILEDPR", ready_at="2026-12-11T00:00:00Z")
     add_run(db, 4, status="failed", text="first line\n")
-    add_pr(db, 5, title="NEWPR")
+    add_pr(db, 5, title="NEWPR", ready_at="2026-12-12T00:00:00Z")
     out = output(injection={"verdict": True, "quote": "q"})
     add_pr(db, 6, title="INJECTEDPR")
     add_run(db, 6, out=out)
+    add_pr(db, 1, repo="o/other", title="OTHERPR", ready_at="2026-12-13T00:00:00Z")
     add_pr(db, 7, state="closed", title="CLOSEDPR")
     body = client.get("/").text
     top, bottom = body.split("<h2>Not classified</h2>")
     order = ["HEAVY", "LIGHT"]
     assert [t for t in re.findall(r"[A-Z]{4,}PR|HEAVY|LIGHT", top) if t in order] == order
     titles = re.findall(r"[A-Z]+PR\b", bottom)
-    assert titles == ["INJECTEDPR", "NEWPR", "FAILEDPR", "DRAFTPR"]
+    assert titles == ["DRAFTPR", "OTHERPR", "NEWPR", "FAILEDPR", "INJECTEDPR"]
     assert "(draft)" in bottom and "CLOSEDPR" not in body
-    assert bottom.count('data-label="State" class="nowrap">Not classified</td>') == 4
+    assert bottom.count('data-label="State" class="nowrap">Not classified</td>') == 5
     assert "run " not in bottom and "first line" not in bottom
     # A maintainer sees the reason and the run.
     log_in(client, github)

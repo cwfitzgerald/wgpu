@@ -363,7 +363,7 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], l
     """The public view of each open PR of the config, in two groups.
 
     The first group holds each PR that `public_pr` classifies, highest weight first. The second
-    group holds each other open PR, by repository, newest first.
+    group holds each other open PR, newest `ready_at` first.
     """
     runs = db.execute(
         f"SELECT {RUN_COLUMNS} FROM run JOIN pr USING (repo, number)"
@@ -372,12 +372,11 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], l
     )
     by_pr = {(r["repo"], r["number"]): r for r in runs}
     classified, others = [], []
-    for pr in store.open_prs(db, cfg):
+    for pr in sorted(store.open_prs(db, cfg), key=lambda p: p["ready_at"], reverse=True):
         run = by_pr.get((pr["repo"], pr["number"]))
         view = public_pr(pr, run, weigh(db, cfg, pr, run, settings, now), cfg)
         (classified if view["classified"] else others).append(view)
     classified.sort(key=lambda v: -v["weight"])
-    others.sort(key=lambda v: (v["repo"], -v["number"]))
     return classified, others
 
 
