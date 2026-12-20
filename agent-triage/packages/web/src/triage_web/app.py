@@ -181,6 +181,18 @@ def fields(value) -> str:
     return one(value)
 
 
+def duration(value) -> str:
+    """Seconds as `12.3 s`, `4 min 12 s` or `1 h 3 min`; nothing for None."""
+    if value is None:
+        return ""
+    if value < 60:
+        return f"{value:.1f} s"
+    minutes, rest = divmod(round(value), 60)
+    if minutes < 60:
+        return f"{minutes} min {rest} s"
+    return f"{minutes // 60} h {minutes % 60} min"
+
+
 def number(value) -> str:
     return f"{value:.4g}" if isinstance(value, int | float) else ""
 
@@ -224,6 +236,7 @@ def templates() -> jinja2.Environment:
     env.globals["tiles"] = views.tiles
     env.globals["public_tiles"] = views.public_tiles
     env.globals["audit_columns"] = views.audit_columns
+    env.filters["duration"] = duration
     return env
 
 
@@ -344,7 +357,7 @@ def pr(page: Page) -> Response:
 
 
 def run(page: Page) -> Response:
-    data = views.run_page(page.db, page.request.path_params["id"])
+    data = views.run_page(page.db, page.cfg, page.request.path_params["id"])
     if data is None:
         return page.error(404, "Not found.")
     return page.render("run.html.jinja", **data)

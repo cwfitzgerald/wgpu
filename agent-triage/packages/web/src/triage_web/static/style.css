@@ -1308,3 +1308,282 @@ td.change {
 .fields {
   white-space: pre-line;
 }
+
+/* Run page */
+
+.run-nav a {
+  white-space: nowrap;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+
+.tools .btn {
+  margin-left: auto;
+}
+
+code.header {
+  background: none;
+  padding: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.summary {
+  font-size: 1.1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.verdicts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.verdict {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 0.45rem 0.65rem;
+  overflow-wrap: anywhere;
+}
+
+.verdict.info {
+  border-left-color: var(--accent);
+}
+
+.verdict.ok {
+  border-left-color: var(--ok);
+}
+
+.verdict.warn {
+  border-left-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.verdict.bad {
+  border-left-color: var(--bad);
+  background: var(--bad-soft);
+}
+
+.verdict .name {
+  font-weight: 600;
+}
+
+.verdict .head .muted,
+.verdict .reason {
+  font-size: 0.88rem;
+}
+
+ul.findings {
+  margin: 0.25rem 0;
+  padding-left: 1.2rem;
+  overflow-wrap: anywhere;
+}
+
+ul.findings li + li {
+  margin-top: 0.3rem;
+}
+
+/* The input: a table of contents beside the sections; above them on a narrow screen. */
+.input {
+  display: grid;
+  grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+details.toc {
+  position: sticky;
+  top: 0.5rem;
+  max-height: calc(100vh - 1rem);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+details.toc > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+details.toc ol {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+}
+
+details.toc li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.1rem 0;
+}
+
+details.toc li a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+details.toc li.k-thread-comment {
+  padding-left: 0.8rem;
+}
+
+.kind {
+  font-family: var(--mono);
+  font-size: 0.8em;
+  color: var(--muted);
+}
+
+details.section > summary {
+  overflow-wrap: anywhere;
+}
+
+.find {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  padding: 0.4rem 0;
+  background: var(--bg);
+}
+
+.find input {
+  flex: 1 1 12rem;
+  max-width: 22rem;
+}
+
+::highlight(find) {
+  background: var(--warn-soft);
+  color: var(--text);
+}
+
+::highlight(find-current) {
+  background: var(--amber);
+  color: var(--surface);
+}
+
+@media (max-width: 900px) {
+  .input {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  details.toc {
+    position: static;
+    max-height: 60vh;
+  }
+}
+
+/* The transcript of an attempt. */
+.attempt.failed > h2 {
+  color: var(--bad);
+}
+
+.turns {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.turn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.turn .who {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.turn.tool .who {
+  font-family: var(--mono);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+
+.turn.text {
+  border-left: 3px solid var(--accent);
+}
+
+.turn.thinking > summary {
+  cursor: pointer;
+}
+
+.say {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 36rem;
+  overflow: auto;
+}
+
+.turn.thinking .say {
+  color: var(--muted);
+  margin-top: 0.4rem;
+}
+
+dl.args {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.1rem 0.75rem;
+  margin: 0.3rem 0;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+
+dl.args dt {
+  color: var(--muted);
+}
+
+dl.args dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.turn .call {
+  font-size: 0.85rem;
+  margin: 0.2rem 0;
+  overflow-wrap: anywhere;
+}
+
+details.result {
+  margin-top: 0.3rem;
+}
+
+details.result > summary {
+  cursor: pointer;
+  font-size: 0.88rem;
+}
+
+details.result > pre {
+  margin-top: 0.3rem;
+}
+
+details.error-result > pre {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+}

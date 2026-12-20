@@ -160,3 +160,54 @@ Next: {% if r.next_draw is none %}none, paused{% elif r.next_draw.due %}due now,
 {% macro chips(labels) -%}
 <span class="chips">{% for x in labels %}{{ chip(x.label, x.origin) }}{% endfor %}</span>
 {%- endmacro %}
+
+{# The output of an ok run from `views.model_said`: the summary, the verdicts, the findings and
+the related items. A finding links to its file in the input of the page, if `anchor` is set. #}
+{% macro model_said(s) %}
+<p class="summary">{{ s.summary }}</p>
+<div class="verdicts">
+{% for v in s.verdicts %}
+<div class="verdict{% if v.tone %} {{ v.tone }}{% endif %}">
+<div class="head"><span class="name">{{ v.name }}</span> <span class="badge{% if v.tone %} {{ v.tone }}{% endif %}">{{ v.value }}</span>{% if v.confidence %} <span class="muted">{{ v.confidence }} confidence</span>{% endif %}</div>
+{% if v.reason %}<div class="reason">{{ v.reason }}</div>{% endif %}
+</div>
+{% endfor %}
+</div>
+<h3>Findings</h3>
+{% if s.findings %}
+<ul class="findings">
+{% for f in s.findings %}
+<li>{% if f.path %}{% set place %}{{ f.path }}{% if f.line is not none %}:{{ f.line }}{% endif %}{% endset %}{% if f.anchor %}<a href="#{{ f.anchor }}"><code>{{ place }}</code></a>{% else %}<code>{{ place }}</code>{% endif %} {% endif %}{{ f.text }}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="muted">None.</p>
+{% endif %}
+{% if s.related %}
+<h3>Related</h3>
+<ul class="findings">
+{% for r in s.related %}
+<li><span class="badge">{{ r.relation }}</span> {% if r.href %}<a class="pr-ref" href="{{ r.href }}">{{ r.repo }}#{{ r.number }}</a>{% else %}<span class="pr-ref">{{ r.repo }}#{{ r.number }}</span>{% endif %} {{ r.reason }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
+
+{# The labels of `views.run_labels` with their origin, marks and reasons. #}
+{% macro run_label_list(rl) %}
+{% if rl.withheld %}<p><span class="badge bad">withheld</span> The run has an injection verdict: no model label goes on.</p>{% endif %}
+{% if rl.labels %}
+<ul class="labels">
+{% for x in rl.labels %}
+<li>{{ chip(x.label, x.origin, (["virtual"] if x.virtual else []) + (["skipped"] if x.skipped else []) + (["new"] if x.new else [])) }}{% if x.reason %} <span class="muted">{{ x.reason }}</span>{% endif %}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="muted">The run gave no label.</p>
+{% endif %}
+{% endmacro %}
+
+{# A button that copies the text of the element with id `target`. #}
+{% macro copy(target) -%}
+<button class="btn small" type="button" data-copy="{{ target }}">Copy</button>
+{%- endmacro %}

@@ -841,7 +841,6 @@ def test_maintainer_pages(client, github, db):
         "note",
         "toolinput",
         "result",
-        "arg",
         "toolerror",
     ]:
         assert f"{MARK}{field}" in page, field
@@ -1074,3 +1073,152 @@ def test_no_impact_tile(db, cfg):
     tiles = views.tiles(entry["factors"], entry["inputs"], settings)
     assert tiles[0]["input"] == "bug, no impact; type from the model, nothing sets the impact"
     assert views.public_tiles(views.public_pr(pr, run, entry, cfg), settings) == tiles
+
+
+def test_input_sections():
+    text = (
+        "===== triage:facts =====\n"
+        '{"a": 1}\n'
+        "===== triage:body =====\n"
+        "Body ===== triage:body ===== in a line\n"
+        '===== triage:review {"at": "t", "author": "eve", "state": "APPROVED"} =====\n'
+        '===== triage:thread {"path": "a.rs", "line": 3} =====\n'
+        '===== triage:file {"path": "src/x.rs", "class": "source"} =====\n'
+        "+x\n"
+        "===== triage:end =====\n"
+    )
+    got = [
+        (s["id"], s["kind"], s["title"], s["text"], s["path"]) for s in views.input_sections(text)
+    ]
+    assert got == [
+        ("in-1", "facts", "", '{"a": 1}\n', None),
+        ("in-2", "body", "", "Body ===== triage:body ===== in a line\n", None),
+        ("in-3", "review", "eve, approved", "", None),
+        ("in-4", "thread", "a.rs:3", "", None),
+        ("in-5", "file", "src/x.rs", "+x\n", "src/x.rs"),
+    ]
+    assert views.input_sections("===== triage:file {bad =====\nx\n")[0]["title"] == ""
+    assert [s["kind"] for s in views.input_sections("no header\n")] == ["start"]
+    assert views.input_sections("") == []
+
+
+def test_usage():
+    attempts = [
+        {
+            "usage": {"input_tokens": 10, "cache_read_input_tokens": 30, "output_tokens": 5},
+            "cost_usd": 0.5,
+            "duration_ms": 1500,
+            "tool_calls": [{}, {}],
+        },
+        {"usage": {"cache_creation_input_tokens": 60}, "cost_usd": None, "duration_ms": None},
+    ]
+    attempts[1]["tool_calls"] = []
+    got = views.usage(attempts)
+    assert got["tokens"] == {"input": 10, "output": 5, "cache write": 60, "cache read": 30}
+    assert (got["cached"], got["cost"], got["seconds"], got["tool_calls"]) == (0.3, 0.5, 1.5, 2)
+    assert views.usage([])["cached"] is None
+
+
+def test_conversation_pairs_uses_results_and_calls():
+    transcript = [
+        {"kind": "thinking", "text": "plan"},
+        {"kind": "tool_use", "id": "a", "tool": "mcp__harness__grep", "input": '{"pattern": "x"}'},
+        {"kind": "tool_use", "id": "b", "tool": "mcp__harness__grep", "input": '{"pattern": "y"}'},
+        {"kind": "tool_result", "id": "b", "text": "y\n" * 20, "error": False},
+        {"kind": "tool_result", "id": "a", "text": "boom", "error": True},
+        {"kind": "tool_result", "id": "z", "text": "lost", "error": False},
+        {"kind": "tool_use", "id": "c", "tool": "StructuredOutput", "input": '{"summary": "s"}'},
+        {"kind": "cut"},
+    ]
+    calls = [
+        {"tool": "grep", "args": {"pattern": "y", "context": 0}, "chars": 40, "items": []},
+        {"tool": "grep", "args": {"pattern": "x", "context": 0}, "chars": 0, "error": "boom"},
+        {
+            "tool": "search_github",
+            "args": {"query": "q"},
+            "chars": 9,
+            "items": [{"repo": REPO, "number": 5}, {"repo": "x/y", "number": 6}],
+        },
+    ]
+    href = lambda repo, number: f"/pr/{repo}/{number}" if repo == REPO else None  # noqa: E731
+    turns, free = views.conversation(transcript, calls, href)
+    assert [t["kind"] for t in turns] == ["thinking", "tool", "tool", "result", "tool", "cut"]
+    a, b = turns[1], turns[2]
+    assert (a["tool"], a["args"], a["call"]["error"]) == ("grep", [("pattern", "x")], "boom")
+    assert (a["result"]["text"], a["result"]["error"], a["result"]["short"]) == ("boom", True, True)
+    assert (b["call"]["chars"], b["result"]["lines"], b["result"]["short"]) == (40, 21, False)
+    assert turns[3]["result"]["text"] == "lost"
+    assert (turns[4]["tool"], turns[4]["args"], turns[4]["result"]) == (
+        "StructuredOutput",
+        None,
+        None,
+    )
+    assert [i["href"] for i in free[0]["items"]] == [f"/pr/{REPO}/5", None]
+
+
+def test_model_output_links_only_known_prs(db, cfg):
+    add_pr(db, 1)
+    add_pr(db, 9)
+    out = output(
+        related=[
+            {"repo": REPO, "number": 9, "relation": "fixes", "reason": "r"},
+            {"repo": REPO, "number": 8, "relation": "related", "reason": "r"},
+            {"repo": "o/s", "number": 9, "relation": "related", "reason": "r"},
+            {"repo": REPO, "number": "9", "relation": "related", "reason": "r"},
+        ],
+        findings=[{"path": "src/x.rs", "line": 2, "text": "t"}],
+    )
+    run = db.execute("SELECT * FROM run WHERE id = ?", (add_run(db, 1, out=out),)).fetchone()
+    said = views.model_said(db, cfg, run, {"src/x.rs": "in-4"})
+    assert [r["href"] for r in said["related"]] == [f"/pr/{REPO}/9", None, None, None]
+    assert said["findings"][0]["anchor"] == "in-4"
+    names = {v["name"]: (v["value"], v["tone"]) for v in said["verdicts"]}
+    assert names == {
+        "type": ("bug", "info"),
+        "impact": ("webgpu", "info"),
+        "injection": ("no", ""),
+        "security": ("yes", "bad"),
+        "serious fix": ("no", ""),
+        "trivial": ("no", ""),
+    }
+
+
+def test_run_page(client, github, db):
+    evil = "<script>alert(1)</script>‮"
+    add_pr(db, 1)
+    first = add_run(db, 1, status="failed")
+    run_id = add_run(db, 1)
+    last = add_run(db, 1)
+    message = (
+        "===== triage:body =====\n"
+        f"{evil}\n"
+        '===== triage:file {"path": "' + evil[:-1] + '"} =====\n'
+        "+x\n"
+    )
+    db.execute("UPDATE run SET input = ? WHERE id = ?", (message, run_id))
+    transcript = [
+        {
+            "kind": "tool_use",
+            "id": "a",
+            "tool": "mcp__harness__grep",
+            "input": json.dumps({"p": evil}),
+        },
+        {"kind": "tool_result", "id": "a", "text": evil, "error": True},
+        {"kind": "text", "text": evil, "cut": True},
+        {"kind": "cut"},
+    ]
+    db.execute(
+        "UPDATE attempt SET transcript = ?, errors = '[]' WHERE run_id = ? AND n = 2",
+        (json.dumps(transcript), run_id),
+    )
+    log_in(client, github)
+    page = client.get(f"/run/{run_id}").text
+    assert "<script>alert" not in page and "‮" not in page
+    assert page.count("&lt;script&gt;alert(1)&lt;/script&gt;\\u{202e}") >= 4
+    assert f'href="/run/{first}"' in page and f'href="/run/{last}"' in page
+    assert 'href="#in-1"' in page and 'id="in-2"' in page and 'data-find="the input"' in page
+    assert '<span class="badge bad">error</span>' in page and "1,000,000 characters" in page
+    assert (
+        '<span class="badge bad">failed</span>' in page
+        and '<span class="badge ok">ok</span>' in page
+    )

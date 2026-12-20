@@ -1,81 +1,158 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, json, usd, status_badge, empty %}
+{% from "macros.html.jinja" import pr_link, run_link, usd, status_badge, empty, model_said, run_label_list, copy %}
 {% block title %}Run {{ run.id }}{% endblock %}
 
-{% macro block(name, text, open=False, note="") -%}
+{# A closed block of text with its size and a copy button. `id` names the text. #}
+{% macro block(name, text, id, note="", open=False) -%}
 <details class="block"{% if open %} open{% endif %}>
 <summary>{{ name }} <span class="muted">{{ note }}{% if text %}{% if note %} · {% endif %}{{ "{:,}".format(text | length) }} characters{% endif %}</span></summary>
-{% if text %}<pre>{{ text }}</pre>{% else %}<p class="muted">None.</p>{% endif %}
+{% if text %}<div class="tools">{{ copy(id) }}</div><pre id="{{ id }}">{{ text }}</pre>{% else %}<p class="muted">None.</p>{% endif %}
 </details>
 {%- endmacro %}
 
+{# A tool result: open if short. #}
+{% macro result(r, id) -%}
+<details class="result{% if r.error %} error-result{% endif %}"{% if r.short %} open{% endif %}>
+<summary>{% if r.error %}<span class="badge bad">error</span>{% else %}Result{% endif %} <span class="muted">{{ r.lines }} {{ "line" if r.lines == 1 else "lines" }}, {{ "{:,}".format(r.text | length) }} characters</span>{% if r.cut %} <span class="badge warn">cut</span>{% endif %}</summary>
+<pre id="{{ id }}">{{ r.text }}</pre>
+</details>
+{%- endmacro %}
+
+{# The MCP side of a tool call: the size of the result, the issues and PRs it gave, a server error. #}
+{% macro call_info(c, result_text="") -%}
+<span class="muted">Server: {{ "{:,}".format(c.chars or 0) }} characters{% if c.get("items") %}, gave{% for i in c["items"] %} {% if i.href %}<a class="pr-ref" href="{{ i.href }}">{{ i.repo }}#{{ i.number }}</a>{% else %}{{ i.repo }}#{{ i.number }}{% endif %}{% endfor %}{% endif %}</span>
+{%- if c.get("error") and c.get("error") not in result_text %} <span class="badge bad">server error</span> <code>{{ c.get("error") }}</code>{% endif %}
+{%- endmacro %}
+
 {% block main %}
-<p class="muted">{{ pr_link(run.repo, run.number) }}</p>
+<p class="muted run-nav">{{ pr_link(run.repo, run.number) }}
+{% if before %} · <a href="/run/{{ before }}">← run {{ before }}</a>{% endif %}
+{% if after %} · <a href="/run/{{ after }}">run {{ after }} →</a>{% endif %}</p>
 <h1>Run {{ run.id }} {{ status_badge(run.status) }}</h1>
+{% if run.error %}<p class="error">{{ run.error }}</p>{% endif %}
+
+<div class="stats">
+<div class="stat"><b>{{ usd(run.cost_usd) or "–" }}</b><span>cost</span></div>
+<div class="stat"><b>{{ seconds | duration or "–" }}</b><span>wall time{% if usage.seconds is not none %}, {{ usage.seconds | duration }} in the CLI{% endif %}</span></div>
+<div class="stat"><b>{{ "{:,}".format(usage.tokens.input + usage.tokens["cache write"] + usage.tokens["cache read"]) }}</b><span>input tokens: {{ "{:,}".format(usage.tokens.input) }} new, {{ "{:,}".format(usage.tokens["cache write"]) }} cache write, {{ "{:,}".format(usage.tokens["cache read"]) }} cache read</span></div>
+<div class="stat"><b>{{ "{:,}".format(usage.tokens.output) }}</b><span>output tokens</span></div>
+<div class="stat"><b>{% if usage.cached is not none %}{{ (usage.cached * 100) | round | int }}%{% else %}–{% endif %}</b><span>input from the cache</span></div>
+<div class="stat"><b>{{ usage.tool_calls }}</b><span>tool calls, {{ attempts | length }} {{ "attempt" if attempts | length == 1 else "attempts" }}</span></div>
+</div>
+
 <div class="card">
 <dl class="kv">
 <dt>Trigger</dt><dd>{{ run.trigger }}</dd>
-<dt>Head</dt><dd><code>{{ run.head_sha }}</code></dd>
-<dt>Base</dt><dd><code>{{ run.base_sha }}</code></dd>
+<dt>Model</dt><dd>{{ run.model }}, effort {{ run.effort }}</dd>
 <dt>Started</dt><dd>{{ run.started_at | when }}</dd>
 <dt>Finished</dt><dd>{{ run.finished_at | when }}</dd>
-<dt>Model</dt><dd>{{ run.model }} ({{ run.effort }})</dd>
+<dt>Head</dt><dd><code>{{ run.head_sha }}</code></dd>
+<dt>Base</dt><dd><code>{{ run.base_sha }}</code></dd>
 <dt>Prompt SHA-256</dt><dd><code>{{ run.prompt_sha }}</code></dd>
-<dt>Cost</dt><dd>{{ usd(run.cost_usd) }}</dd>
-<dt>Trees</dt><dd>{{ json(run.trees) }}</dd>
-<dt>Docs</dt><dd>{{ json(run.docs) }}</dd>
-<dt>Cuts</dt><dd>{{ json(run.cuts) }}</dd>
+<dt>Trees</dt><dd class="fields">{{ run.trees | fields }}</dd>
+<dt>Docs</dt><dd class="fields">{{ run.docs | fields }}</dd>
+<dt>Cuts</dt><dd>{{ "none" if run.cuts in (None, "[]") else run.cuts | compact }}</dd>
 </dl>
 </div>
-{% if run.error %}<p class="error">{{ run.error }}</p>{% endif %}
 
-<h2>Result</h2>
-{{ block("Output", run.output | pretty if run.output else "", open=True, note="validated") }}
-{{ block("Labels", run.labels | pretty if run.labels else "", open=True) }}
-
-<h2>What the model got</h2>
-{{ block("System prompt", run.system_prompt, note="exact text") }}
-{{ block("Input", run.input, note="the exact user message") }}
-{{ block("Schema", run.schema | pretty if run.schema else "", note="indented here for reading") }}
-
-{% for a in attempts %}
-<h2>Attempt {{ a.n }}</h2>
+<h2>Output</h2>
+{% if said %}
 <div class="card">
-<dl class="kv">
-<dt>Cost</dt><dd>{{ usd(a.cost_usd) }}</dd>
-<dt>Duration</dt><dd>{% if a.duration_ms is not none %}{{ (a.duration_ms / 1000) | num }} s{% endif %}</dd>
-<dt>Usage</dt><dd>{{ json(a.usage) }}</dd>
-</dl>
-</div>
-<h3>Errors</h3>
-{% for e in a.errors %}<pre class="inline">{{ e }}</pre>{% else %}<p class="muted">None.</p>{% endfor %}
-{{ block("Raw output", a.raw_output | pretty if a.raw_output else "", note="as the CLI gave it") }}
-<h3>Transcript</h3>
-{% for e in a.transcript %}
-<p class="muted">{{ e.kind }}{% if e.tool %} {{ e.tool }}{% endif %}{% if e.error %} (error){% endif %}{% if e.cut %} (cut){% endif %}</p>
-{% if e.kind != "cut" %}<pre class="inline">{{ e.input if e.kind == "tool_use" else e.text }}</pre>{% endif %}
-{% else %}<p class="muted">None.</p>{% endfor %}
-<h3>Tool calls</h3>
-{% if a.tool_calls %}
-<div class="scroll">
-<table class="cards" role="table">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">#</th><th role="columnheader">Tool</th><th role="columnheader">Arguments</th><th role="columnheader" class="num">Characters</th><th role="columnheader">Items</th><th role="columnheader">Error</th></tr></thead>
-<tbody role="rowgroup">
-{% for c in a.tool_calls %}
-<tr role="row">
-<td role="cell" class="head">{{ loop.index }}</td>
-<td role="cell" data-label="Tool">{{ c.tool }}</td>
-<td role="cell" data-label="Arguments">{{ json(c.args) }}</td>
-<td role="cell" data-label="Characters" class="num">{{ c.chars }}</td>
-<td role="cell" data-label="Items">{% if c.get("items") is not none %}{{ json(c.get("items")) }}{% endif %}</td>
-<td role="cell" data-label="Error">{% if c.get("error") %}<pre class="inline">{{ c.get("error") }}</pre>{% endif %}</td>
-</tr>
-{% endfor %}
-</tbody>
-</table>
+{{ model_said(said) }}
+{% if labels %}
+<h3>Labels</h3>
+{{ run_label_list(labels) }}
+{% endif %}
 </div>
 {% else %}
-{% call empty() %}No tool call.{% endcall %}
+{% call empty() %}No validated output.{% endcall %}
 {% endif %}
+{{ block("Output JSON", run.output | pretty if run.output else "", "output", note="validated") }}
+{{ block("Labels JSON", run.labels | pretty if run.labels else "", "labels") }}
+
+<h2>Input</h2>
+{{ block("System prompt", run.system_prompt, "system", note="exact text") }}
+{{ block("Schema", run.schema | pretty if run.schema else "", "schema", note="indented here for reading") }}
+{% if sections %}
+<div class="input">
+<details class="toc" open>
+<summary>Sections <span class="muted">{{ sections | length }}</span></summary>
+<ol>
+{% for s in sections %}
+<li class="k-{{ s.kind }}"><a href="#{{ s.id }}"><span class="kind">{{ s.kind }}</span> {{ s.title }}</a> <span class="muted">{{ "{:,}".format(s.text | length) }}</span></li>
+{% endfor %}
+</ol>
+</details>
+<div>
+<div class="sections" data-find="the input">
+<p class="muted">The exact user message, {{ "{:,}".format(run.input | length) }} characters, split at each section header.</p>
+{% for s in sections %}
+<details class="block section" id="{{ s.id }}" open>
+<summary><span class="kind">{{ s.kind }}</span> {{ s.title }} <span class="muted">{{ "{:,}".format(s.text | length) }} characters</span></summary>
+<div class="tools">{% if s.header %}<code class="header">{{ s.header }}</code> {% endif %}{{ copy(s.id ~ "-text") }}</div>
+{% if s.text %}<pre id="{{ s.id }}-text">{{ s.text }}</pre>{% else %}<p class="muted">Empty.</p>{% endif %}
+</details>
+{% endfor %}
+</div>
+</div>
+</div>
+{% else %}
+{% call empty() %}No input.{% endcall %}
+{% endif %}
+
+{% for a in attempts %}
+{% set aid = "a" ~ a.n %}
+<section class="attempt{% if a.errors %} failed{% endif %}">
+<h2>Attempt {{ a.n }} {% if a.errors %}<span class="badge bad">failed</span>{% else %}<span class="badge ok">ok</span>{% endif %}</h2>
+<p class="muted">{{ usd(a.cost_usd) }}{% if a.duration_ms is not none %} · {{ (a.duration_ms / 1000) | duration }}{% endif %}{% for key, value in a.usage | dictsort %} · <code>{{ key }}</code> {{ "{:,}".format(value) }}{% endfor %}</p>
+{% if a.errors %}
+<div class="error">
+<p><b>{{ a.errors | length }} {{ "error" if a.errors | length == 1 else "errors" }}</b></p>
+{% for e in a.errors %}<pre class="inline">{{ e }}</pre>{% endfor %}
+</div>
+{% endif %}
+{% if a.raw_output and a.same_output %}
+<p class="muted">The raw output of the CLI is the same as the validated output.</p>
+{% else %}
+{{ block("Raw output", a.raw_output | pretty if a.raw_output else "", aid ~ "-raw", note="as the CLI gave it") }}
+{% endif %}
+
+<h3>Transcript</h3>
+<div class="turns">
+{% for t in a.turns %}
+{% set tid = aid ~ "-t" ~ loop.index %}
+{% if t.kind == "text" %}
+<div class="turn text"><div class="who">model{% if t.cut %} <span class="badge warn">cut</span>{% endif %}</div><div class="say">{{ t.text }}</div></div>
+{% elif t.kind == "thinking" %}
+<details class="turn thinking"><summary><span class="who">thinking</span> <span class="muted">{{ "{:,}".format(t.text | length) }} characters</span>{% if t.cut %} <span class="badge warn">cut</span>{% endif %}</summary><div class="say">{{ t.text }}</div></details>
+{% elif t.kind == "tool" %}
+<div class="turn tool">
+<div class="who">{{ t.tool }}{% if t.cut %} <span class="badge warn">cut</span>{% endif %}</div>
+{% if t.args is not none %}
+<dl class="args">{% for k, v in t.args %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
+{% else %}
+<details class="result"{% if t.tool != "StructuredOutput" %} open{% endif %}><summary>Input <span class="muted">{{ "{:,}".format(t.input | length) }} characters</span></summary><pre>{{ t.input | pretty }}</pre></details>
+{% endif %}
+{% if t.call %}<p class="call">{{ call_info(t.call, t.result.text if t.result else "") }}</p>{% endif %}
+{% if t.result %}{{ result(t.result, tid) }}{% else %}<p class="muted">No result.</p>{% endif %}
+</div>
+{% elif t.kind == "result" %}
+<div class="turn tool"><div class="who">result of an unknown call</div>{{ result(t.result, tid) }}</div>
+{% elif t.kind == "cut" %}
+<p class="error">The transcript stops here: its text reached 1,000,000 characters.</p>
+{% endif %}
+{% else %}
+{% call empty() %}No transcript.{% endcall %}
+{% endfor %}
+</div>
+{% if a.unmatched %}
+<h3>Tool calls not in the transcript</h3>
+<ul class="findings">
+{% for c in a.unmatched %}
+<li><b>{{ c.tool }}</b> <code class="json">{{ c.args | compact }}</code> {{ call_info(c) }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+</section>
 {% endfor %}
 {% endblock %}

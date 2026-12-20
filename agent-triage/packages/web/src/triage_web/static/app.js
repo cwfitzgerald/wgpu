@@ -7,6 +7,10 @@
 // - `drawButtons`: each `[data-draw]` button runs a draw and shows its picks.
 // - `filter`: a filter box before each `[data-filter]` table or select.
 // - `live`: each `[data-live]` region is fetched again every `LIVE_EVERY` ms.
+// - `copyButtons`: each `[data-copy]` button copies the text of an element.
+// - `find`: a find box before each `[data-find]` region.
+// - `sections`: the table of contents of a run starts closed on a narrow screen, and a link to a
+//   closed section opens it.
 //
 // Text goes into the page only as text (`textContent`), never as HTML. The one exception is a
 // `[data-live]` region, which comes from a fetch of the same page, parsed by `DOMParser`.
@@ -31,6 +35,9 @@ autosave(document.querySelector("form.settings"));
 drawButtons();
 document.querySelector("[data-logout]")?.addEventListener("click", logout);
 document.querySelectorAll("[data-filter]").forEach(filter);
+copyButtons();
+document.querySelectorAll("[data-find]").forEach(find);
+sections();
 
 /**
  * Sends a POST of `body`, an object of text values, with the CSRF token of the page. Gives the
@@ -372,4 +379,148 @@ function showDraw(box, answer) {
     if (pick.co_reviewer) line.append(`, co-reviewer ${pick.co_reviewer}`);
     box.append(line);
   }
+}
+
+/**
+ * Makes each `[data-copy]` button copy the text of the element whose id it names. Without the
+ * clipboard API (a page over http that is not on localhost), it selects the text instead.
+ */
+function copyButtons() {
+  for (const button of document.querySelectorAll("[data-copy]")) {
+    button.addEventListener("click", async () => {
+      const target = document.getElementById(button.dataset.copy);
+      if (!target) return;
+      const name = button.textContent;
+      try {
+        await navigator.clipboard.writeText(target.textContent);
+        button.textContent = "Copied";
+      } catch {
+        target.closest("details")?.setAttribute("open", "");
+        getSelection().selectAllChildren(target);
+        button.textContent = "Selected";
+      }
+      setTimeout(() => (button.textContent = name), 1500);
+    });
+  }
+}
+
+/** Opens each closed `<details>` that holds `node`. */
+function reveal(node) {
+  for (let d = node.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) {
+    d.open = true;
+  }
+}
+
+/**
+ * Adds a find box before `region`: it marks each match of its text in the region, case ignored,
+ * with the CSS highlights `find` and `find-current`, shows the count, and goes to the next or the
+ * previous match on Enter, Shift+Enter or the buttons. It also adds buttons that open or close
+ * each `<details>` of the region.
+ */
+function find(region) {
+  const bar = document.createElement("div");
+  bar.className = "find";
+  const input = document.createElement("input");
+  input.type = "search";
+  input.placeholder = `Find in ${region.dataset.find}`;
+  input.setAttribute("aria-label", input.placeholder);
+  const count = document.createElement("span");
+  count.className = "muted";
+  count.setAttribute("aria-live", "polite");
+  const button = (text, action) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn small";
+    b.textContent = text;
+    b.addEventListener("click", action);
+    return b;
+  };
+  const all = (open) => region.querySelectorAll("details").forEach((d) => (d.open = open));
+  bar.append(
+    input,
+    button("↑", () => go(-1)),
+    button("↓", () => go(1)),
+    count,
+    button("Open all", () => all(true)),
+    button("Close all", () => all(false)),
+  );
+  region.before(bar);
+  const marks = window.Highlight && CSS.highlights;
+  let ranges = [];
+  let at = -1;
+  let timer = 0;
+
+  function search() {
+    const text = input.value.toLowerCase();
+    ranges = [];
+    at = -1;
+    if (text) {
+      // The text of the copy buttons is not part of the input.
+      const skip = (node) =>
+        node.parentElement.closest("button") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      const walker = document.createTreeWalker(region, NodeFilter.SHOW_TEXT, { acceptNode: skip });
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const value = node.data.toLowerCase();
+        for (let i = value.indexOf(text); i >= 0; i = value.indexOf(text, i + text.length)) {
+          const range = new Range();
+          range.setStart(node, i);
+          range.setEnd(node, i + text.length);
+          ranges.push(range);
+        }
+      }
+    }
+    if (marks) marks.set("find", new Highlight(...ranges));
+    show();
+  }
+
+  function go(step) {
+    if (!ranges.length) return;
+    at = (at + step + ranges.length) % ranges.length;
+    const range = ranges[at];
+    reveal(range.startContainer);
+    // The text can be in a box that scrolls, such as a `<pre>`: scroll the box to the match.
+    const box = range.startContainer.parentElement;
+    box.scrollIntoView({ block: "center" });
+    box.scrollTop +=
+      range.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2;
+    show();
+  }
+
+  function show() {
+    if (marks) marks.set("find-current", new Highlight(...(at >= 0 ? [ranges[at]] : [])));
+    if (!input.value) count.textContent = "";
+    else if (!ranges.length) count.textContent = "no match";
+    else count.textContent = `${at >= 0 ? at + 1 : "–"} of ${ranges.length}`;
+  }
+
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(search, 200);
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    clearTimeout(timer);
+    if (!ranges.length) search();
+    go(event.shiftKey ? -1 : 1);
+  });
+}
+
+/**
+ * Closes the table of contents of a run on a narrow screen, and opens the section of the URL
+ * fragment when it changes.
+ */
+function sections() {
+  const toc = document.querySelector("details.toc");
+  if (!toc) return;
+  if (matchMedia("(max-width: 900px)").matches) toc.open = false;
+  const open = () => {
+    const target = location.hash && document.getElementById(location.hash.slice(1));
+    if (!target) return;
+    if (target.tagName === "DETAILS") target.open = true;
+    reveal(target);
+    target.scrollIntoView();
+  };
+  addEventListener("hashchange", open);
+  open();
 }

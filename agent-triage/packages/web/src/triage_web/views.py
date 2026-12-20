@@ -394,18 +394,315 @@ def run_labels(run) -> dict | None:
     return {"run_id": run["id"], "labels": items, "withheld": found.get("withheld") is True}
 
 
-def run_page(db, run_id: int) -> dict | None:
-    """A run with each of its attempts, or None."""
+def run_page(db, cfg: Config, run_id: int) -> dict | None:
+    """A run with its input sections, its output, its usage and each attempt as a conversation,
+    or None.
+    """
     run = db.execute("SELECT * FROM run WHERE id = ?", (run_id,)).fetchone()
     if run is None:
         return None
     attempts = []
     for a in db.execute("SELECT * FROM attempt WHERE run_id = ? ORDER BY n", (run_id,)):
         attempt = dict(a)
-        for key in ("errors", "transcript", "tool_calls"):
-            attempt[key] = json.loads(a[key])
+        for key in ("errors", "transcript", "tool_calls", "usage"):
+            attempt[key] = json.loads(a[key] or "null")
+        attempt["usage"] = attempt["usage"] or {}
+        attempt["turns"], attempt["unmatched"] = conversation(
+            attempt["transcript"], attempt["tool_calls"], lambda r, n: pr_href(db, cfg, r, n)
+        )
+        attempt["same_output"] = _same_json(a["raw_output"], run["output"])
         attempts.append(attempt)
-    return {"run": dict(run), "attempts": attempts}
+    sections = input_sections(run["input"] or "")
+    files = {s["path"]: s["id"] for s in sections if s.get("path")}
+    near = "SELECT {}(id) FROM run WHERE repo = ? AND number = ? AND id {} ?"
+    key = (run["repo"], run["number"], run_id)
+    before = db.execute(near.format("max", "<"), key).fetchone()[0]
+    after = db.execute(near.format("min", ">"), key).fetchone()[0]
+    return {
+        "run": dict(run),
+        "attempts": attempts,
+        "sections": sections,
+        "said": model_said(db, cfg, run, files),
+        "labels": run_labels(run) if run["output"] else None,
+        "usage": usage(attempts),
+        "seconds": seconds(run),
+        "before": before,
+        "after": after,
+    }
+
+
+def _same_json(a: str | None, b: str | None) -> bool:
+    """True if two JSON texts hold the same value."""
+    try:
+        return a is not None and b is not None and json.loads(a) == json.loads(b)
+    except ValueError:
+        return False
+
+
+def seconds(run) -> float | None:
+    """The seconds from the start to the end of a run, or None if it has not ended."""
+    try:
+        start, end = store.parse(run["started_at"]), store.parse(run["finished_at"])
+    except (TypeError, ValueError):
+        return None
+    return (end - start).total_seconds()
+
+
+# The header of an input section: the marker, the kind, and the metadata JSON if any.
+SECTION = re.compile(r"===== triage:([a-z-]+)(?: (.*))? =====")
+
+
+def input_sections(text: str) -> list[dict]:
+    """The sections of a user message (see DESIGN.md, "Input").
+
+    Each has an `id` for a link, the `kind`, a short `title`, the `header` line, the `text` and,
+    for a file, the `path`. Text before the first header is a section of kind `start`. The `end`
+    section goes. `document.defuse` makes sure that only a real header starts with the marker.
+    """
+    out = []
+    current = {"kind": "start", "header": "", "meta": {}, "lines": []}
+
+    def close():
+        body = "".join(current["lines"])
+        if current["kind"] == "end" or (current["kind"] == "start" and not body):
+            return
+        meta = current["meta"]
+        path = meta.get("path") if isinstance(meta.get("path"), str) else None
+        out.append(
+            {
+                "id": f"in-{len(out) + 1}",
+                "kind": current["kind"],
+                "title": _section_title(current["kind"], meta),
+                "header": current["header"],
+                "text": body,
+                "path": path if current["kind"] == "file" else None,
+            }
+        )
+
+    for line in text.splitlines(keepends=True):
+        found = SECTION.fullmatch(line.rstrip("\n"))
+        if not found:
+            current["lines"].append(line)
+            continue
+        close()
+        try:
+            meta = json.loads(found[2] or "{}")
+        except ValueError:
+            meta = {}
+        current = {
+            "kind": found[1],
+            "header": line.rstrip("\n"),
+            "meta": meta if isinstance(meta, dict) else {},
+            "lines": [],
+        }
+    close()
+    return out
+
+
+def _section_title(kind: str, meta: dict) -> str:
+    """A short name of a section from its metadata: the path of a file or thread, the author of
+    a comment or review.
+    """
+    if "path" in meta:
+        line = meta.get("line")
+        return f"{meta['path']}:{line}" if isinstance(line, int) else str(meta["path"])
+    if "author" in meta:
+        state = f", {meta['state'].lower()}" if isinstance(meta.get("state"), str) else ""
+        return f"{meta['author']}{state}"
+    return ""
+
+
+# The `usage` keys of the CLI, with the name that the page shows.
+TOKENS = {
+    "input_tokens": "input",
+    "output_tokens": "output",
+    "cache_creation_input_tokens": "cache write",
+    "cache_read_input_tokens": "cache read",
+}
+
+
+def usage(attempts: list[dict]) -> dict:
+    """The tokens of `TOKENS` summed over the attempts, the cost and duration sums, the tool
+    calls, and `cached`: the part of the input tokens that the cache gave, or None.
+    """
+    tokens = {
+        name: sum(a["usage"].get(key, 0) for a in attempts if isinstance(a["usage"], dict))
+        for key, name in TOKENS.items()
+    }
+    read_in = tokens["input"] + tokens["cache write"] + tokens["cache read"]
+    costs = [a["cost_usd"] for a in attempts if a["cost_usd"] is not None]
+    times = [a["duration_ms"] for a in attempts if a["duration_ms"] is not None]
+    return {
+        "tokens": tokens,
+        "cached": tokens["cache read"] / read_in if read_in else None,
+        "cost": sum(costs) if costs else None,
+        "seconds": sum(times) / 1000 if times else None,
+        "tool_calls": sum(len(a["tool_calls"]) for a in attempts),
+    }
+
+
+def pr_href(db, cfg: Config, repo, number) -> str | None:
+    """The PR page of an issue or PR that model or tool output names, or None.
+
+    Only a repository of the config with an integer number and a `pr` row gets a link, so no model
+    text goes into a URL.
+    """
+    slugs = {r.slug for r in cfg.repos}
+    if repo not in slugs or type(number) is not int or find_pr(db, repo, number) is None:
+        return None
+    return f"/pr/{repo}/{number}"
+
+
+# The colour of each verdict that is true. A false verdict has none.
+TRUE_TONES = {"injection": "bad", "security": "bad", "serious_fix": "warn", "trivial": "ok"}
+
+
+def verdicts(output: dict) -> list[dict]:
+    """The classification and the verdicts of an output, each with `name`, `value`, `tone`,
+    `confidence` (or None) and `reason`.
+    """
+    out = []
+    kind = output.get("type") or {}
+    out.append(
+        {
+            "name": "type",
+            "value": str(kind.get("value")),
+            "tone": "info",
+            "confidence": kind.get("confidence"),
+            "reason": kind.get("reason"),
+        }
+    )
+    if isinstance(output.get("webgpu"), dict):
+        w = output["webgpu"]
+        out.append(
+            {
+                "name": "impact",
+                "value": "webgpu" if w.get("verdict") else "native",
+                "tone": "info",
+                "confidence": w.get("confidence"),
+                "reason": w.get("reason"),
+            }
+        )
+    for name in ("injection", "security", "serious_fix", "trivial"):
+        v = output.get(name) or {}
+        true = v.get("verdict") is True
+        out.append(
+            {
+                "name": name.replace("_", " "),
+                "value": "yes" if true else "no",
+                "tone": TRUE_TONES[name] if true else "",
+                "confidence": None,
+                "reason": v.get("quote") if name == "injection" else v.get("reason"),
+            }
+        )
+    return out
+
+
+def model_said(db, cfg: Config, run, files: dict[str, str] | None = None) -> dict | None:
+    """The output of an `ok` run for a page: summary, verdicts, findings and related items, or
+    None. `files` maps a file path to the id of its input section, for a link from a finding.
+    """
+    if run is None or not run["output"]:
+        return None
+    output = json.loads(run["output"])
+    files = files or {}
+    findings = [
+        f | {"anchor": files.get(f.get("path"))}
+        for f in output.get("findings", [])
+        if isinstance(f, dict)
+    ]
+    related = [
+        r | {"href": pr_href(db, cfg, r.get("repo"), r.get("number"))}
+        for r in output.get("related", [])
+        if isinstance(r, dict)
+    ]
+    return {
+        "run_id": run["id"],
+        "summary": output.get("summary"),
+        "verdicts": verdicts(output),
+        "findings": findings,
+        "related": related,
+    }
+
+
+# The prefix of the tool names of the MCP server in the transcript.
+MCP_PREFIX = re.compile(r"mcp__[A-Za-z0-9_-]+?__")
+# A tool result longer than this, in lines or characters, starts closed.
+SHORT_LINES, SHORT_CHARS = 12, 1500
+
+
+def conversation(transcript: list[dict], calls: list[dict], href) -> tuple[list[dict], list[dict]]:
+    """The transcript of an attempt as turns, and the MCP tool calls that match no tool use.
+
+    Each `tool_use` gets its `tool_result` by id and the first unmatched MCP call of the same
+    tool whose arguments hold its input: `args`, the input as `(key, JSON text)` pairs, and `call`
+    with `chars`, `items` and `error`. A result with no tool use is a turn of its own. `href`
+    gives the link of an item, or None.
+    """
+    results = {e.get("id"): e for e in transcript if e.get("kind") == "tool_result"}
+    uses = {e.get("id") for e in transcript if e.get("kind") == "tool_use"}
+    free = list(calls)
+    turns = []
+    for e in transcript:
+        kind = e.get("kind")
+        if kind == "tool_result":
+            if e.get("id") not in uses:
+                turns.append({"kind": "result", "result": _result(e)})
+            continue
+        if kind != "tool_use":
+            turns.append(e)
+            continue
+        tool = MCP_PREFIX.sub("", e.get("tool", ""), count=1)
+        try:
+            args = json.loads(e.get("input", ""))
+        except ValueError:
+            args = None
+        call = next((c for c in free if _matches(c, tool, args)), None)
+        if call is not None:
+            free.remove(call)
+            call = _call(call, href)
+        pairs = None
+        if isinstance(args, dict) and tool != "StructuredOutput":
+            pairs = [(k, v if isinstance(v, str) else json.dumps(v)) for k, v in args.items()]
+        turns.append(
+            e
+            | {
+                "kind": "tool",
+                "tool": tool,
+                "args": pairs,
+                "result": _result(results.get(e.get("id"))),
+                "call": call,
+            }
+        )
+    return turns, [_call(c, href) for c in free]
+
+
+def _matches(call: dict, tool: str, args) -> bool:
+    if call.get("tool") != tool:
+        return False
+    given = call.get("args")
+    if not isinstance(args, dict) or not isinstance(given, dict):
+        return True
+    return all(given.get(k) == v for k, v in args.items())
+
+
+def _call(call: dict, href) -> dict:
+    """An MCP call with a link for each item that has one."""
+    items = [
+        i | {"href": href(i.get("repo"), i.get("number"))}
+        for i in call.get("items") or []
+        if isinstance(i, dict)
+    ]
+    return call | {"items": items}
+
+
+def _result(entry: dict | None) -> dict | None:
+    if entry is None:
+        return None
+    text = entry.get("text", "")
+    lines = text.count("\n") + 1 if text else 0
+    short = lines <= SHORT_LINES and len(text) <= SHORT_CHARS
+    return entry | {"lines": lines, "short": short}
 
 
 def rereviews(db) -> set[int]:

@@ -126,7 +126,7 @@ parentheses.
 | Private fields stay private: public pages get a view with fixed values and labels of the config only, never the security field, a confidence, a reason, a finding, a quote, the summary or run text                                                                                                                                                                                                                                           | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_no_model_text`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                                                                                                                  |
 | The security verdict is invisible on public pages: two PRs that differ only in it give the same public pages                                                                                                                                                                                                                                                                                                                                  | `triage_web.views.public_pr`                                   | `test_web::test_security_flag_is_invisible_on_public_pages`                                                                                                                                                                                                                                                                                   |
 | Maintainer routes give 404 to each other user; the login is checked against `[[reviewer]]` at each request                                                                                                                                                                                                                                                                                                                                    | `triage_web.app.guard`                                         | `test_web::test_maintainer_routes_refuse_others`, `test_web::test_removed_maintainer_loses_access`                                                                                                                                                                                                                                            |
-| All text on a page is escaped: Jinja2 autoescape. Scripts come only from `static/app.js`: the CSP has `script-src 'self'`, no template has an inline script or an `on*` attribute, the script puts server text into the page only with `textContent`, with no `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` or `eval`; the one HTML it adds is a `[data-live]` region from a fetch of the same page, parsed by `DOMParser` | `triage_web.app`, `static/app.js`                              | `test_web::test_model_text_is_escaped`, `test_web::test_headers`, (web) `test_moats::test_scripts_come_only_from_the_static_file`                                                                                                                                                                                                             |
+| All text on a page is escaped: Jinja2 autoescape. Scripts come only from `static/app.js`: the CSP has `script-src 'self'`, no template has an inline script or an `on*` attribute, the script puts server text into the page only with `textContent`, with no `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` or `eval`; the one HTML it adds is a `[data-live]` region from a fetch of the same page, parsed by `DOMParser` | `triage_web.app`, `static/app.js`                              | `test_web::test_model_text_is_escaped`, `test_web::test_run_page`, `test_web::test_model_output_links_only_known_prs`, `test_web::test_headers`, (web) `test_moats::test_scripts_come_only_from_the_static_file`                                                                                                                              |
 | Each POST needs the CSRF token of the session in the `X-CSRF-Token` header and a JSON object body of type `application/json`                                                                                                                                                                                                                                                                                                                  | `triage_web.app`                                               | `test_web::test_post_without_csrf_fails`                                                                                                                                                                                                                                                                                                      |
 | Dev login: only the `--dev-login` flag turns it on, and its login must be in `[[reviewer]]`                                                                                                                                                                                                                                                                                                                                                   | `triage_web.app.main`, `create_app`                            | (web) `test_moats::test_no_variable_turns_dev_login_on`, `test_web::test_dev_login_startup_refusals`                                                                                                                                                                                                                                          |
 | Draws are replayable: the seed, the pool with each weight, and the free slots are stored; `replay(draw)` gives the stored picks                                                                                                                                                                                                                                                                                                               | `triage_assigner.draw`                                         | `test_draw::test_replay_gives_the_same_picks`                                                                                                                                                                                                                                                                                                 |
@@ -1007,7 +1007,9 @@ Deployment is not set up. At start, the process removes `GH_TOKEN`, `GITHUB_TOKE
 - Each POST answers JSON: `{"ok": true, ...}`, or 422 `{"errors": {"<field>": "<message>"}}` from
   the validation.
 - All model text is hostile: the model read attacker-controlled PR text. It is escaped and shown as
-  plain text, never as a link or markdown.
+  plain text, never as markdown, and never as a link, with one exception: an issue or PR that the
+  output or a tool result names links to its PR page if the repository is one of the config, the
+  number is an integer and the `pr` table has the row. The link holds only those two values.
 - A number in a path above 10^18 - 1 gives 404. A path with a trailing slash gives 404.
 - Each dynamic page has `Cache-Control: no-store`. Each response has these headers:
 
@@ -1030,7 +1032,7 @@ no security field, no run, no queue and no draw. Free text can reveal a security
 | ---------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /`                            | all        | Public: the open non-draft PRs with an `ok` run and no injection, highest weight first, each with its public view; the formula and the current settings. Maintainer: also links to the pages below. |
 | `GET /pr/{owner}/{name}/{number}`  | all        | Public: the public view. Maintainer: also the facts, `run_state`, the pool rule that fails, the assignments, the audit rows, and each run with its output and labels.                               |
-| `GET /run/{id}`                    | maintainer | The exact system prompt, input and schema; each attempt with its raw output, errors, transcript, tool calls, usage and cost.                                                                        |
+| `GET /run/{id}`                    | maintainer | See "Run page".                                                                                                                                                                                     |
 | `GET /queue`                       | maintainer | Own queue as slots, own last and next draw, and the two draw buttons.                                                                                                                               |
 | `POST /queue/one-more`             | maintainer | A `one_more` draw for oneself. Answers `{"ok": true, "draw": <id>, "picks": [{"repo", "number", "co_reviewer"}]}`, or 422 with the error as `errors.draw`.                                          |
 | `POST /queue/fill`                 | maintainer | A `fill` draw for oneself. Answers as `/queue/one-more`.                                                                                                                                            |
@@ -1078,6 +1080,32 @@ an integer of at least 0, each other setting is above 0, and `author_floor` is a
 `triage_assigner.limit` gives these limits, and the fields of the form take their `min`, `max` and
 `step` from it. A change of `queue_limit` does not change the limit of a reviewer who has a row.
 A POST takes a number as text of at most 9 digits before and after the point.
+
+The run page shows a run for a reader who wants to know what the model saw and did:
+
+- A header: the PR, the previous and the next run of the PR, the state, the error, the cost, the
+  wall time and the time in the CLI, the tokens of all attempts (input, output, cache write, cache
+  read) and the part of the input that the cache gave, the tool calls, the trigger, the model and
+  effort, the commits, the prompt SHA, the trees, the docs and the cuts.
+- The output of an `ok` run: the summary, a box for each verdict with its confidence and reason,
+  the findings (a finding links to its file in the input), the related items, and the labels of
+  the run. The output and labels JSON are closed blocks.
+- The input: the system prompt and the schema as closed blocks, then the user message split at each
+  section header, with a table of contents. Each section is a `<details>` with its header line, its
+  size and a copy button.
+- Each attempt: its errors first, its usage, the raw output of the CLI if it differs from the
+  validated output, and the transcript as turns. A tool use shows its arguments, the result of the
+  same id (closed if over 12 lines or 1,500 characters), and from the MCP trace the size, the issues
+  and PRs it gave, and a server error that the result does not hold. The first MCP call of the same
+  tool whose arguments hold the input of the tool use pairs with it; the calls that pair with no tool
+  use show in a list after the transcript.
+
+The script adds to the run page a find box over the user message, which marks each match with the
+CSS Highlight API and goes to the next or previous one; buttons that open or close all sections;
+and a copy button on each block, which copies the text of the page with `navigator.clipboard`, or
+selects it where the browser has no clipboard API (a page over http that is not on localhost). The
+table of contents starts closed on a narrow screen. The copied text is the text of the page, so a
+hidden character is the `\u{...}` text of `plain`.
 
 The script adds a filter box before each long list: the PRs of `/`, `/audit`, `/draws`, the pool
 and the excluded PRs of a draw, `/needs-look`, `/security`, `/disagreements`, and the time zones of
