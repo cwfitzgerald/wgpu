@@ -504,8 +504,8 @@ returned.
 | `search_github(query, kind)`                  | At most 10 issues or PRs of the readable repositories, each with a snippet of the text around the hits in its body and comments: one line, at most 300 characters, at most 2,000 in total. Not the PR under triage. With no results, a hint to search with fewer words. |
 | `get_issue_or_pr(repo, number)`               | One issue or PR: the body (at most 4,000 characters), at most 20 labels, the last 10 comments (at most 1,000 characters each), and at most 100 files of a PR. The PR under triage is an error.                                                                          |
 
-`read_file`, `grep`, `read_doc`, `search_docs`, `diff_file` and `ci_log` cut each line of their
-result at 300 characters. A JSON result has the caps of the table. The trees are:
+`read_file`, `grep`, `git_log`, `read_doc`, `search_docs`, `diff_file`, `pr_commits` and `ci_log`
+cut each line of their result at 300 characters. A JSON result has the caps of the table. The trees are:
 
 - `base`: the tip of the base branch at the fetch of step 2, and `head`: the PR head at the read
   of step 1.

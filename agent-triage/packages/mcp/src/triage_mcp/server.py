@@ -335,7 +335,8 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         def body():
             t = tree_of(tree)
             n = max(1, min(count, LOG_LIMIT))
-            return "\n".join(git.log(t.git_dir, t.commit, path.strip("/"), n)) or "[no commits]", ()
+            found = git.log(t.git_dir, t.commit, path.strip("/"), n)
+            return "\n".join(line[:LINE_CHARS] for line in found) or "[no commits]", ()
 
         return call("git_log", {"tree": tree, "path": path, "count": count}, body)
 
@@ -424,7 +425,8 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         """List the commits of the PR, newest first, as `sha date author: subject`. At most 100."""
 
         def body():
-            return "\n".join(git.commits(git_dir, base, head, COMMITS_LIMIT)) or "[no commits]", ()
+            found = git.commits(git_dir, base, head, COMMITS_LIMIT)
+            return "\n".join(line[:LINE_CHARS] for line in found) or "[no commits]", ()
 
         return call("pr_commits", {}, body)
 

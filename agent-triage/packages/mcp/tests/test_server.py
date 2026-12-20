@@ -6,7 +6,7 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
 from conftest import SLUG, FakeClient, commit, init
-from triage_mcp import github
+from triage_mcp import git, github
 from triage_mcp import server as tools
 from triage_overseer import docs
 
@@ -374,6 +374,15 @@ def test_pr_commits_lists_only_the_commits_of_the_pr(server):
     [line] = call("pr_commits").splitlines()
     assert line.startswith(head) and line.endswith("t: head")
     assert base not in line
+
+
+def test_commit_lists_cut_each_line(server, monkeypatch):
+    call, *_ = server
+    long = "a" * 1000
+    monkeypatch.setattr(git, "log", lambda *args: [long, "b"])
+    monkeypatch.setattr(git, "commits", lambda *args: [long, "b"])
+    for found in (call("git_log", tree="head"), call("pr_commits")):
+        assert found.splitlines() == ["a" * tools.LINE_CHARS, "b"]
 
 
 def test_ci_log(server, monkeypatch):
