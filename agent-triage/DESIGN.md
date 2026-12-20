@@ -219,14 +219,15 @@ so SIGINT does not get to them: the overseer sets `claude.STOP`, and each run in
 process group within a few seconds and leaves its row `running`, as does a run whose git fetch
 SIGINT stopped; the next start sets these rows to `failed` with the error `interrupted`.
 
-| Command                                          | Function                                                                                                                                                                                                                                                  |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `daemon [--apply]`                               | `triage_assigner.init`, then a loop: the Claude usage read, the PR facts refresh, the apply step and at most `daemon.BATCH_RUNS` (10) runs, the assigner steps, then sleep `poll_minutes` unless the runs stopped at the batch limit with a due run left. |
-| `poll [--apply] [--max-runs N]`                  | One poll, and no assigner step. `--max-runs N` makes at most N runs of any trigger, for tests. N must be 0 or more.                                                                                                                                       |
-| `triage <owner/name> <n> [--apply \| --dry-run]` | Refreshes the facts of one PR, then makes one run on it, with no due check and no budget check. `--dry-run` prints the exact system prompt and the exact user message, and refreshes no facts and runs no model.                                          |
-| `docs`                                           | Fetches each `[[doc]]` and writes a new doc store. It takes no lock and no GitHub token.                                                                                                                                                                  |
+| Command                                          | Function                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `daemon [--apply]`                               | `triage_assigner.init`, then a loop: the Claude usage read, the PR facts refresh, the apply step and at most `daemon.BATCH_RUNS` (10) runs, the usage read, the assigner steps, then sleep `poll_minutes` unless the runs stopped at the batch limit with a due run left. |
+| `poll [--apply] [--max-runs N]`                  | One poll, and no assigner step. `--max-runs N` makes at most N runs of any trigger, for tests. N must be 0 or more.                                                                                                                                                       |
+| `triage <owner/name> <n> [--apply \| --dry-run]` | Refreshes the facts of one PR, then makes one run on it, with no due check and no budget check. `--dry-run` prints the exact system prompt and the exact user message, and refreshes no facts and runs no model.                                                          |
+| `docs`                                           | Fetches each `[[doc]]` and writes a new doc store. It takes no lock and no GitHub token.                                                                                                                                                                                  |
 
-One poll reads the Claude usage (see below), then:
+One poll reads the Claude usage (see below) at its start and at its end, also after an error,
+and between:
 
 1. Refresh the PR facts of each repository (see "PR facts").
 2. With `--apply`: for each open PR whose newest `ok` run is on the current head and has
@@ -243,9 +244,10 @@ remains, the next loop starts with no sleep. Else the loop sleeps `poll_minutes`
 budget or the usage limits stop step 3 while due runs remain, and when the refresh or step 3 raised. So the assigner
 steps run after each 10 runs, also while a backlog of first runs takes hours.
 
-Each poll, of `poll` and of each daemon loop, starts with a read of the use of the Claude
-subscription of the model runs, and step 3 reads it again before a run if the last read, good or
-failed, is 5 minutes or more old:
+Each poll, of `poll` and of each daemon loop, reads the use of the Claude subscription of the model
+runs at its start and at its end, and step 3 reads it again before a run if the last read, good or
+failed, is 5 minutes or more old. The daemon skips the read at the start of a loop if the read at
+the end of the last loop is less than 5 minutes old. The read:
 `codexbar usage --provider claude --format json` of the CodexBar CLI on `PATH`, with a timeout of
 60 s (`triage_overseer.usage`). `usage.parse` keeps a fixed shape: the plan, the update time, each
 rate window (key, label, used percent from 0 to 100, reset time, window minutes, pace stage and
@@ -346,7 +348,7 @@ window, such as "Fable only", has no limit. A window holds all runs if its used 
 window holds the runs, it makes no more runs. The daemon logs a line only when the runs become held
 or go on again. `triage` checks the row too and exits with the reason. The limits are off with no
 row, and with a row older than `store.USAGE_STALE_MINUTES` (30): a failed read does not stop the
-runs, and an old read over a limit does not hold them for ever. Each poll reads the usage at its start,
+runs, and an old read over a limit does not hold them for ever. Each poll reads the usage at its start and its end,
 and again before it hands out a run if the last read, good or failed, is `daemon.USAGE_REREAD` (5
 minutes) or more old. So the use can go over a limit by the runs in flight, at most
 `max_concurrent_runs`, and by the runs that start in the 5 minutes before a read shows the limit.

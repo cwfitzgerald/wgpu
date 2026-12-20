@@ -99,13 +99,14 @@ def _check_usage(db: sqlite3.Connection, now: datetime) -> bool:
 
 
 def usage_reader(db: sqlite3.Connection) -> Callable[[bool], None]:
-    """Return `read(force)`, which reads the Claude usage (`usage.update`) if `force` is true or
-    the last read is `USAGE_REREAD` or more ago. Only a change of the read error is logged."""
+    """Return `read(force)`, which reads the Claude usage (`usage.update`) if `force` is true, there
+    is no last read, or the last read is `USAGE_REREAD` or more ago. Only a change of the read
+    error is logged."""
     last = {"at": None, "error": None}
 
     def read(force: bool) -> None:
         now = store.now()
-        if force or now - last["at"] >= USAGE_REREAD:
+        if force or last["at"] is None or now - last["at"] >= USAGE_REREAD:
             last["at"] = now
             last["error"] = usage.update(db, last["error"])
 
@@ -163,14 +164,18 @@ def poll(
     apply: bool,
     max_runs: int | None = None,
 ) -> None:
-    """Make one poll: read the Claude usage, refresh the PR facts, then `make_runs`.
+    """Make one poll: read the Claude usage, refresh the PR facts, `make_runs`, then read the
+    usage again, also after an error.
 
     An error that is not of one PR raises. See DESIGN.md, "Errors".
     """
     read_usage = usage_reader(db)
     read_usage(True)
-    facts.refresh(db, cfg, client, store.now())
-    make_runs(db, cfg, client, read_token, apply, max_runs, read_usage)
+    try:
+        facts.refresh(db, cfg, client, store.now())
+        make_runs(db, cfg, client, read_token, apply, max_runs, read_usage)
+    finally:
+        read_usage(True)
 
 
 def make_runs(
@@ -295,9 +300,11 @@ def daemon(
     apply: bool,
     sleep=time.sleep,
 ) -> None:
-    """Loop: the Claude usage, refresh, at most `BATCH_RUNS` runs, the assigner steps, then sleep.
-    Never returns.
+    """Loop: the Claude usage, refresh, at most `BATCH_RUNS` runs, the usage again, the assigner
+    steps, then sleep. Never returns.
 
+    The usage read at the start of a loop is skipped if the read at the end of the last loop is
+    less than `USAGE_REREAD` old.
     The assigner steps run only if the PR facts refresh did not raise. The loop sleeps unless the
     runs stopped at `BATCH_RUNS` with a due run left. So it also sleeps when the run budget or the
     usage limits stop the due runs, or when the refresh or the run step raised.
@@ -306,7 +313,7 @@ def daemon(
     read_usage = usage_reader(db)
     while True:
         more = False
-        read_usage(True)
+        read_usage(False)
         try:
             facts.refresh(db, cfg, client, store.now())
         except Exception:
@@ -317,6 +324,7 @@ def daemon(
             except Exception as e:
                 # The error can hold the output of the CLI: a repr, and no traceback.
                 log.error("the runs stopped: %r", e)
+            read_usage(True)
             try:
                 now = store.now()
                 triage_assigner.sync(db, cfg, now)

@@ -196,9 +196,14 @@ def test_poll_reads_the_usage(cfg, db, fakes, monkeypatch):
     window = {"key": "primary", "label": "Session", "used_percent": 100, "resets_at": None}
     monkeypatch.setattr(usage, "update", UPDATE)
     monkeypatch.setattr(usage, "read", lambda run: {"windows": [window]})
+    reads = []
+    monkeypatch.setattr(facts, "refresh", lambda *args: reads.append("refresh"))
+    monkeypatch.setattr(usage, "read", lambda run: reads.append("usage") or {"windows": [window]})
     daemon.poll(db, cfg, None, "t", apply=False)
     assert db.execute("SELECT read_at FROM usage").fetchone()[0] == store.ts(NOW)
     assert fakes.runs == []
+    # One read before the refresh and one after the runs.
+    assert reads == ["usage", "refresh", "usage"]
     window["used_percent"] = 10
     daemon.poll(db, cfg, None, "t", apply=False)
     assert [r[0] for r in fakes.runs] == [1]
@@ -516,8 +521,12 @@ def test_daemon_loop(cfg, db, monkeypatch):
             raise result
         return result
 
+    clock = [NOW]
+    monkeypatch.setattr(store, "now", lambda: clock[0])
+
     def sleep(seconds):
         assert seconds == cfg.poll_minutes * 60
+        clock[0] += timedelta(seconds=seconds)
         calls.append("sleep")
         if calls.count("sleep") == 3:
             raise Stop
@@ -527,15 +536,16 @@ def test_daemon_loop(cfg, db, monkeypatch):
     with pytest.raises(Stop):
         daemon.daemon(db, cfg, None, "t", False, sleep=sleep)
     # Due runs remain after the first batch, so no sleep. A failed refresh skips the runs and the
-    # assigner. A failed run step does not skip the assigner.
-    # Each loop reads the Claude usage first, with the error of the previous read.
+    # assigner. A failed run step does not skip the assigner. The Claude usage is read before
+    # and after the runs, with the error of the previous read. The read at the start of a loop
+    # is skipped if the last read is less than `USAGE_REREAD` old.
     assert calls == [
-        *["init", "usage", "refresh", "runs", "sync", "draws"],
-        *["usage", "refresh", "sleep"],
-        *["usage", "refresh", "runs", "sync", "draws", "sleep"],
-        *["usage", "refresh", "runs", "sync", "draws", "sleep"],
+        *["init", "usage", "refresh", "runs", "usage", "sync", "draws"],
+        *["refresh", "sleep"],
+        *["usage", "refresh", "runs", "usage", "sync", "draws", "sleep"],
+        *["usage", "refresh", "runs", "usage", "sync", "draws", "sleep"],
     ]
-    assert usage_errors == [None] + ["codexbar is not on PATH"] * 3
+    assert usage_errors == [None] + ["codexbar is not on PATH"] * 5
 
 
 def test_daemon_sleeps_when_the_budget_blocks_the_next_run(cfg, db, fakes, monkeypatch):
