@@ -36,8 +36,7 @@ raw output, and the transcript of the model: its text, each tool call and each t
 
 ## What you can change
 
-**Config** is `config/triage.toml` and `config/`: a PR changes it. **Settings** are values in the
-database: maintainers change them in the web UI, and the audit log keeps each change.
+For what config and settings are, see `DESIGN.md`, "Config".
 
 | File or place                          | Controls                                                                                   |
 | -------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -110,8 +109,8 @@ when no run is due, when the run budget or the usage limits stop the due runs, a
 | -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
 | `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of the label write.                                                   |
 | `GH_READ_TOKEN`                                    | overseer | The token of the tools, with public read access only. Without it, the tools get the write token. |
-| `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the GitHub OAuth App.                                                              |
-| `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, 32 characters or more.                                            |
+| `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the GitHub OAuth App. Needed without `--dev-login`.                                |
+| `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, 32 characters or more. Needed without `--dev-login`.              |
 | `TRIAGE_BASE_URL`                                  | web      | Replaces `web.base_url` of the config.                                                           |
 | `TRIAGE_OAUTH_CLIENT_ID`                           | web      | Replaces `web.github_client_id` of the config.                                                   |
 
