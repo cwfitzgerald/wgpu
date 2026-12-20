@@ -208,9 +208,13 @@ def test_assign_to_a_reviewer_with_no_write_access(db, cfg, add_pr, add_run, now
     assert audits(db)[1][2].startswith(f"co-reviewer of assignment {a}, as dan has no write")
     # alice is the only write reviewer that is not paused, and her free slots go to 0.
     assigner.set_reviewer(db, cfg, "alice", queue_limit=1, actor="a")
-    with pytest.raises(ValueError, match="no write reviewer has a free slot"):
-        assigner.assign(db, cfg, "o/r", 2, "dan", "alice", now)
-    assert len(rows(db)) == 2
+    b = assigner.assign(db, cfg, "o/r", 2, "dan", "alice", now)
+    assert rows(db)[2] == (2, "dan", "manual", "active", None, None)
+    assert audits(db)[2] == (
+        b,
+        "alice",
+        "assigned by alice; no write reviewer has a free slot, so it waits for a co-reviewer",
+    )
 
 
 def test_sync_keeps_manual_changes(db, cfg, add_pr, add_run, now):

@@ -916,9 +916,14 @@ def next_dispatch(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
 def board(db, reviewer: dict, now: datetime, again: set[int], hour: int) -> dict:
     """A reviewer with its queue as slots: the active assignments up to the limit, the free
     slots, the active assignments over the limit, and the reviewed ones, which use no slot.
-    Also its last dispatch and its next scheduled dispatch.
+    Also its last dispatch and its next scheduled dispatch. `waits` marks an assignment that waits
+    for a co-reviewer.
     """
     items = queue(db, reviewer["login"], again)
+    for a in items:
+        a["waits"] = (
+            not reviewer["write"] and a["source"] in ("dispatch", "manual") and not a["partner_id"]
+        )
     active = [a for a in items if a["state"] == "active"]
     limit = reviewer["queue_limit"]
     last = db.execute(
@@ -1029,24 +1034,22 @@ def audit(db) -> list[dict]:
 
 def dispatches(db) -> list[dict]:
     rows = db.execute(
-        "SELECT id, reviewer, actor, at, kind, local_date, wanted, picks, skips FROM dispatch"
+        "SELECT id, reviewer, actor, at, kind, local_date, wanted, picks FROM dispatch"
         " ORDER BY id DESC LIMIT ?",
         (LIMIT,),
     )
-    return [
-        dict(r) | {"picks": json.loads(r["picks"]), "skips": json.loads(r["skips"])} for r in rows
-    ]
+    return [dict(r) | {"picks": json.loads(r["picks"])} for r in rows]
 
 
 def dispatch_page(db, dispatch_id: int) -> dict | None:
-    """A dispatch with its pool, picks and skips, and whether `replay` gives the stored picks."""
+    """A dispatch with its pool and picks, and whether `replay` gives the stored picks."""
     row = db.execute("SELECT * FROM dispatch WHERE id = ?", (dispatch_id,)).fetchone()
     if row is None:
         return None
     out = dict(row)
-    for key in ("settings", "write_free", "pool", "excluded", "picks", "skips"):
+    for key in ("settings", "write_free", "pool", "excluded", "picks"):
         out[key] = json.loads(row[key])
-    out["replays"] = assigner.replay(row) == (out["picks"], out["skips"])
+    out["replays"] = assigner.replay(row) == out["picks"]
     return out
 
 

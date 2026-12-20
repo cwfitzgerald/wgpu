@@ -775,7 +775,9 @@ counts, and no `ok` run on it.
   `removed` or `given_back`, its partner ends as `partner`.
 - `free = queue_limit - (count of active assignments)`. It can be below 0.
 - Each pick has exactly one reviewer with `write = true`. A pick of a `write = false` reviewer also
-  makes a `co` assignment for a write reviewer, which uses one slot of that reviewer.
+  makes a `co` assignment for a write reviewer, which uses one slot of that reviewer. If no write
+  reviewer has a free slot, the pick's assignment **waits**: it has no partner until a write
+  reviewer's dispatch takes the co-review.
 - A reviewer never gets a PR that they wrote.
 - A dispatch never gives a reviewer a PR that they gave back, also not as a co-reviewer.
 
@@ -784,7 +786,12 @@ counts, and no `ok` run on it.
 `triage_assigner.dispatch(db, cfg, login, kind, actor, now)`, in one `BEGIN IMMEDIATE` transaction,
 for the reviewer `login` of the config:
 
-1. `wanted`: `fill` and `scheduled`: `max(0, free)`; `one_more`: 1, also at or over the limit.
+1. `wanted`: `fill` and `scheduled`: `max(0, free)`; `one_more`: 1, also at or over the limit. For
+   a write reviewer, the co-reviews of waiting assignments come first, oldest first, up to
+   `wanted`: a `dispatch` or `manual` assignment that is not `ended`, of a `write = false` reviewer,
+   with no partner. The reviewer does not take a PR that it wrote, gave back or holds. Each one it
+   takes is a pick with `co_of` (the waiting assignment) and lowers `wanted` for step 6 by 1. Only
+   an open PR that is not a draft counts.
 2. The pool for the reviewer: the pool less the PRs that the reviewer wrote or gave back, sorted
    by `(repo, number)`. Each other open non-draft PR goes to `excluded` with the first pool rule
    that it fails, else `own PR`, else `given back`. The entry of a PR that a reviewer gave back has
@@ -795,18 +802,20 @@ for the reviewer `login` of the config:
 5. The candidates: the entries sorted by `key`, highest first; equal keys keep pool order.
 6. For each candidate, until there are `wanted` picks:
    - If the reviewer has `write = true`: pick it.
-   - Else the co-reviewer is the write reviewer that is not paused, is not the author, is not in
-     `given_back`, and has the most free slots, at least 1; ties by login. If there is none, add a
-     skip (`no free write reviewer`) and go to the next candidate. Else pick it, and the
-     co-reviewer's free slots go down by 1.
+   - Else pick it. The co-reviewer is the write reviewer that is not paused, is not the author, is
+     not in `given_back`, and has the most free slots, at least 1; ties by login. Its free slots go
+     down by 1. If there is none, the pick has no co-reviewer, and its assignment waits.
 7. Store the `dispatch` row. For each pick, insert an `assignment` with `source = 'dispatch'`, and
-   for a co-reviewer an `assignment` with `source = 'co'`, with `partner_id` set on both. Write an
-   `audit` row for each.
+   for a co-reviewer an `assignment` with `source = 'co'`, with `partner_id` set on both. For a pick
+   with `co_of`, insert only the `co` assignment, set `partner_id` on both, and set the waiting
+   assignment's `active_since` to now, so the pair expires together. Write an `audit` row
+   for each.
 
 `write_free` holds the free slots at the start of step 6 of each write reviewer that is not paused,
 and of the dispatch's reviewer if it has `write = true`. `replay(dispatch)` runs steps 4 to 6 on the
-stored `pool`, `seed` and `write_free`, and must give the stored `picks` and `skips`. It reads the
-reviewer's write access from `write_free`.
+stored `pool`, `seed` and `write_free`, after the stored picks with `co_of`, and must give the
+stored `picks`. It reads the reviewer's write access from `write_free`. `skips` is unused and is
+`[]`.
 
 These keys (Efraimidis and Spirakis) give weighted sampling without replacement: each pick takes a
 PR with a chance in proportion to its weight among the PRs that are left. So over several picks, a
@@ -839,7 +848,7 @@ to GitHub.
   active, becomes the time of the move. A `co` assignment moves only to a write reviewer. For
   another assignment, a move to a write reviewer ends its co-reviewer as `partner` and clears its
   `partner_id` (the audit row keeps the link), and a move to a reviewer with no write access adds
-  one. A move does not keep the PR from the old reviewer in later dispatches.
+  one or waits for one. A move does not keep the PR from the old reviewer in later dispatches.
 - `assign(db, cfg, repo, number, login, actor, now)`: give an open non-draft PR of the config with
   no assignment that is not ended to the reviewer `login`, also over its limit
   (`source = 'manual'`). It also assigns a PR that is not in the pool for another reason, and a PR
@@ -848,7 +857,7 @@ to GitHub.
 The target is a reviewer of the config that did not write the PR and has no open assignment of it.
 A co-reviewer that `move` or `assign` adds is the one that step 6 of a dispatch picks, less the
 write reviewers that hold an assignment of the PR and, for a move, less the old reviewer; if there
-is none, the change is refused. A move of an assignment of a repository that is not in `[[repo]]`
+is none, the assignment waits. A move of an assignment of a repository that is not in `[[repo]]`
 is refused; a give back of it is not. A `human` assignment follows the GitHub assignees, so these
 functions refuse it: change the assignee on GitHub.
 

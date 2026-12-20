@@ -7,7 +7,7 @@
 {% if dispatches %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="dispatches">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">Dispatch</th><th role="columnheader">At</th><th role="columnheader">Reviewer</th><th role="columnheader">Actor</th><th role="columnheader">Kind</th><th role="columnheader">Local date</th><th role="columnheader" class="num">Wanted</th><th role="columnheader" class="num">Picks</th><th role="columnheader" class="num">Skips</th></tr></thead>
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Dispatch</th><th role="columnheader">At</th><th role="columnheader">Reviewer</th><th role="columnheader">Actor</th><th role="columnheader">Kind</th><th role="columnheader">Local date</th><th role="columnheader" class="num">Wanted</th><th role="columnheader" class="num">Picks</th></tr></thead>
 <tbody role="rowgroup">
 {% for d in dispatches %}
 <tr role="row">
@@ -19,7 +19,6 @@
 <td role="cell" data-label="Local date">{{ d.local_date }}</td>
 <td role="cell" data-label="Wanted" class="num">{{ d.wanted }}</td>
 <td role="cell" data-label="Picks" class="num">{{ d.picks | length }}</td>
-<td role="cell" data-label="Skips" class="num">{{ d.skips | length }}</td>
 </tr>
 {% endfor %}
 </tbody>

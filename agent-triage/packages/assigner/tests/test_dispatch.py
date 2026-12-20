@@ -1,11 +1,17 @@
 import json
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 import triage_assigner as assigner
-from triage_assigner.dispatch import choose
+from triage_assigner.dispatch import choose, waiting
+
+
+def assignment_partner(db, assignment_id):
+    return db.execute(
+        "SELECT partner_id FROM assignment WHERE id = ?", (assignment_id,)
+    ).fetchone()[0]
 
 
 def row(db, dispatch_id):
@@ -110,17 +116,39 @@ def test_co_reviewer(db, cfg, add_pr, add_run, now):
     assert [r["free"] for r in assigner.reviewers(db, cfg)] == [1, 2, 0]
 
 
-def test_co_reviewer_skips(db, cfg, add_pr, add_run, now):
+def test_a_pick_with_no_free_co_reviewer_waits(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1], author="alice", author_class="maintainer")
     prs(add_pr, add_run, [2])
-    assigner.set_reviewer(db, cfg, "Bob", queue_limit=3, timezone="UTC", paused=True, actor="a")
-    assigner.set_reviewer(db, cfg, "alice", queue_limit=1, timezone="UTC", paused=False, actor="a")
+    assigner.set_reviewer(db, cfg, "Bob", paused=True, actor="a")
+    assigner.set_reviewer(db, cfg, "alice", queue_limit=0, actor="a")
     d = row(db, assigner.dispatch(db, cfg, "dan", "fill", "dan", now, seed=3))
-    assert json.loads(d["write_free"]) == {"alice": 1}
-    assert json.loads(d["picks"]) == [{"repo": "o/r", "number": 2, "co_reviewer": "alice"}]
-    assert json.loads(d["skips"]) == [
-        {"repo": "o/r", "number": 1, "reason": "no free write reviewer"}
+    assert json.loads(d["write_free"]) == {"alice": 0}
+    assert {p["co_reviewer"] for p in json.loads(d["picks"])} == {None}
+    assert {(a["number"], a["partner_id"]) for a in db.execute("SELECT * FROM assignment")} == {
+        (1, None),
+        (2, None),
+    }
+    reason = db.execute("SELECT reason FROM audit WHERE kind = 'assignment'").fetchone()[0]
+    assert reason.endswith("so it waits for a co-reviewer")
+    # alice gets the waiting co-review of 2 before the pool, but not 1, which she wrote.
+    prs(add_pr, add_run, [3])
+    assigner.set_reviewer(db, cfg, "alice", queue_limit=3, actor="a")
+    later = now + timedelta(days=1)
+    d = row(db, assigner.dispatch(db, cfg, "alice", "fill", "alice", later, seed=3))
+    two = db.execute("SELECT id FROM assignment WHERE number = 2").fetchone()[0]
+    assert json.loads(d["picks"]) == [
+        {"repo": "o/r", "number": 2, "co_of": two, "reviewer": "dan"},
+        {"repo": "o/r", "number": 3, "co_reviewer": None},
     ]
+    assert assigner.replay(d) == json.loads(d["picks"])
+    co = db.execute("SELECT * FROM assignment WHERE reviewer = 'alice' AND number = 2").fetchone()
+    assert (co["source"], co["partner_id"], co["dispatch_id"]) == ("co", two, d["id"])
+    main = db.execute("SELECT active_since FROM assignment WHERE id = ?", (two,)).fetchone()[0]
+    assert main == co["active_since"] == d["at"]
+    assert assignment_partner(db, two) == co["id"]
+    # 1 still waits: no other write reviewer is free.
+    assert [a["number"] for a in waiting(db, cfg, "alice")] == []
+    assert [a["number"] for a in waiting(db, cfg, "Bob")] == [1]
 
 
 def test_replay_gives_the_same_picks(db, cfg, add_pr, add_run, now):
@@ -129,11 +157,13 @@ def test_replay_gives_the_same_picks(db, cfg, add_pr, add_run, now):
     assigner.set_reviewer(db, cfg, "alice", queue_limit=1, timezone="UTC", paused=False, actor="a")
     assigner.set_reviewer(db, cfg, "dan", queue_limit=6, timezone="UTC", paused=False, actor="a")
     co = row(db, assigner.dispatch(db, cfg, "dan", "fill", "dan", now))
-    assert json.loads(co["skips"])
+    assert None in {p["co_reviewer"] for p in json.loads(co["picks"])}
+    assigner.set_reviewer(db, cfg, "Bob", queue_limit=10, actor="a")
     write = row(db, assigner.dispatch(db, cfg, "Bob", "fill", "Bob", now))
+    assert "co_of" in json.loads(write["picks"])[0]
     for d in (co, write):
         assert d["seed"] >= 0
-        assert assigner.replay(d) == (json.loads(d["picks"]), json.loads(d["skips"]))
+        assert assigner.replay(d) == json.loads(d["picks"])
         for e in json.loads(d["pool"]):
             assert set(e) == {
                 "repo",
@@ -151,8 +181,8 @@ def test_replay_uses_the_seed(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, range(1, 9))
     d = dict(row(db, assigner.dispatch(db, cfg, "alice", "fill", "alice", now, seed=1)))
     stored = json.loads(d["picks"])
-    assert assigner.replay(d)[0] == stored
-    assert assigner.replay(d | {"seed": 2})[0] != stored
+    assert assigner.replay(d) == stored
+    assert assigner.replay(d | {"seed": 2}) != stored
 
 
 def test_dispatch_stores_the_excluded_prs(db, cfg, add_pr, add_run, now):

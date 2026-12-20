@@ -36,8 +36,9 @@ CREATE TABLE IF NOT EXISTS dispatch (
                                    -- and of the reviewer of the dispatch if it has write access
   pool TEXT NOT NULL,              -- [pool entry], in pool order; see "Priority"
   excluded TEXT NOT NULL,          -- [{"repo", "number", "reason"}], open non-draft PRs not in pool
-  picks TEXT NOT NULL,             -- [{"repo", "number", "co_reviewer"}]
-  skips TEXT NOT NULL              -- [{"repo", "number", "reason"}]
+  picks TEXT NOT NULL,             -- taken co-reviews [{"repo", "number", "co_of", "reviewer"}],
+                                   -- then [{"repo", "number", "co_reviewer"}]
+  skips TEXT NOT NULL              -- [], unused
 );
 CREATE UNIQUE INDEX IF NOT EXISTS dispatch_daily ON dispatch (reviewer, local_date)
   WHERE kind = 'scheduled';

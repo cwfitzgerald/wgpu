@@ -10,8 +10,18 @@ from zoneinfo import ZoneInfo
 
 from triage_core import store
 
-from .pool import scan
-from .tables import assignment, audit, insert_assignment, reviewer, reviewers, settings
+from .pool import given_back, scan
+from .sync import change
+from .tables import (
+    assignment,
+    audit,
+    find_pr_row,
+    insert_assignment,
+    open_assignments,
+    reviewer,
+    reviewers,
+    settings,
+)
 
 KINDS = ("scheduled", "one_more", "fill")
 
@@ -29,10 +39,36 @@ def co_reviewer(free: dict[str, int], author: str, given_back=()) -> str | None:
     return min(able, key=lambda x: (-free[x], x.lower()), default=None)
 
 
+def waiting(db: sqlite3.Connection, cfg, login: str) -> list[sqlite3.Row]:
+    """The assignments that wait for a co-reviewer and that the write reviewer `login` may take,
+    oldest first.
+
+    One waits if it is not ended, is `dispatch` or `manual`, its reviewer has no write access and
+    it has no partner. Only an open PR that is not a draft counts. `login` may not take a PR that
+    it wrote, gave back or holds.
+    """
+    no_write = {r.login.lower() for r in cfg.reviewers if not r.write}
+    out = []
+    for a in db.execute(
+        "SELECT * FROM assignment WHERE state != 'ended' AND source IN ('dispatch', 'manual')"
+        " AND partner_id IS NULL ORDER BY id"
+    ):
+        if a["reviewer"].lower() not in no_write:
+            continue
+        pr = find_pr_row(db, a["repo"], a["number"])
+        if pr is None or pr["state"] != "open" or pr["draft"]:
+            continue
+        held = {x["reviewer"].lower() for x in open_assignments(db, a["repo"], a["number"])}
+        blocked = given_back(db, a["repo"], a["number"]) | held | {pr["author"].lower()}
+        if login.lower() not in blocked:
+            out.append(a)
+    return out
+
+
 def choose(
     entries: list[dict], seed: int, wanted: int, write: bool, write_free: dict[str, int]
-) -> tuple[list[float], list[dict], list[dict]]:
-    """Steps 4 to 6 of a dispatch: the keys, the picks and the skips."""
+) -> tuple[list[float], list[dict]]:
+    """Steps 4 to 6 of a dispatch: the keys and the picks."""
     rng = random.Random(seed)
     keys = []
     for e in entries:
@@ -40,33 +76,28 @@ def choose(
         keys.append(math.log(u) / e["weight"] if u > 0 else -math.inf)
     order = sorted(range(len(entries)), key=lambda i: -keys[i])
     free = dict(write_free)
-    picks, skips = [], []
-    for i in order:
-        if len(picks) >= wanted:
-            break
+    picks = []
+    for i in order[:wanted]:
         e = entries[i]
-        if write:
-            picks.append({"repo": e["repo"], "number": e["number"], "co_reviewer": None})
-            continue
-        co = co_reviewer(free, e["author"], e.get("given_back", ()))
-        if co is None:
-            reason = "no free write reviewer"
-            skips.append({"repo": e["repo"], "number": e["number"], "reason": reason})
-            continue
-        free[co] -= 1
+        co = None if write else co_reviewer(free, e["author"], e.get("given_back", ()))
+        if co is not None:
+            free[co] -= 1
         picks.append({"repo": e["repo"], "number": e["number"], "co_reviewer": co})
-    return keys, picks, skips
+    return keys, picks
 
 
-def replay(row) -> tuple[list[dict], list[dict]]:
-    """Run steps 4 to 6 again on the stored pool, seed and free slots of a `dispatch` row.
+def replay(row) -> list[dict]:
+    """Run steps 4 to 6 again on the stored pool, seed and free slots of a `dispatch` row, after
+    its stored co-reviews of waiting assignments.
 
     The reviewer has `write = true` if `write_free` holds it.
     """
     write_free = json.loads(row["write_free"])
     write = row["reviewer"].lower() in (x.lower() for x in write_free)
-    _, picks, skips = choose(json.loads(row["pool"]), row["seed"], row["wanted"], write, write_free)
-    return picks, skips
+    taken = [p for p in json.loads(row["picks"]) if "co_of" in p]
+    wanted = max(0, row["wanted"] - len(taken))
+    _, picks = choose(json.loads(row["pool"]), row["seed"], wanted, write, write_free)
+    return taken + picks
 
 
 def dispatch(
@@ -112,7 +143,13 @@ def dispatch(
             for r in everyone
             if r["write"] and (not r["paused"] or r["login"] == me["login"])
         }
-        keys, picks, skips = choose(entries, seed, wanted, me["write"], write_free)
+        taken = waiting(db, cfg, me["login"])[:wanted] if me["write"] else []
+        keys, picks = choose(entries, seed, wanted - len(taken), me["write"], write_free)
+        # A co-review of a waiting assignment comes first; its pick names the assignment.
+        picks = [
+            {"repo": a["repo"], "number": a["number"], "co_of": a["id"], "reviewer": a["reviewer"]}
+            for a in taken
+        ] + picks
         for e, key in zip(entries, keys, strict=True):
             e["key"] = key
         at = store.ts(now)
@@ -133,13 +170,18 @@ def dispatch(
                 json.dumps(entries),
                 json.dumps(excluded),
                 json.dumps(picks),
-                json.dumps(skips),
+                "[]",
             ),
         ).lastrowid
         weights = {(e["repo"], e["number"]): (e["weight"], e["key"]) for e in entries}
         for pick in picks:
+            if "co_of" in pick:
+                _take(db, pick, me["login"], dispatch_id, kind, at, actor)
+                continue
             weight, key = weights[(pick["repo"], pick["number"])]
             reason = f"dispatch {dispatch_id} ({kind}): key {key:.4g}, weight {weight:.4g}"
+            if not me["write"] and pick["co_reviewer"] is None:
+                reason += "; no write reviewer has a free slot, so it waits for a co-reviewer"
             cols = {"dispatch_id": dispatch_id, "weight": weight}
             main = insert_assignment(db, pick, me["login"], "dispatch", at, **cols)
             co = None
@@ -156,6 +198,19 @@ def dispatch(
                 )
                 audit(db, at, actor, "assignment", co, None, assignment(db, co), reason)
     return dispatch_id
+
+
+def _take(db, pick: dict, login: str, dispatch_id: int, kind: str, at: str, actor: str) -> None:
+    """Insert the `co` assignment of `login` for the waiting assignment of `pick`. The
+    `active_since` of the waiting assignment becomes `at`, so the pair expires together.
+    """
+    main = assignment(db, pick["co_of"])
+    cols = {"dispatch_id": dispatch_id, "weight": main["weight"], "partner_id": main["id"]}
+    co = insert_assignment(db, pick, login, "co", at, **cols)
+    reason = f"dispatch {dispatch_id} ({kind}): co-reviewer of waiting assignment {main['id']}"
+    audit(db, at, actor, "assignment", co, None, assignment(db, co), reason)
+    why = f"dispatch {dispatch_id}: co-reviewer {co} added"
+    change(db, main, {"partner_id": co, "active_since": at}, why, at, actor)
 
 
 def scheduled_dispatches(db: sqlite3.Connection, cfg, now: datetime) -> list[int]:

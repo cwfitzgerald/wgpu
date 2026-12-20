@@ -4,7 +4,7 @@
 {% block main %}
 <h1>Dispatch {{ dispatch.id }}</h1>
 <p class="meta">{{ dispatch.kind }} dispatch for {{ dispatch.reviewer }} by {{ dispatch.actor }} · {{ dispatch.at | when }}</p>
-<p>{% if dispatch.replays %}<span class="badge ok">Replay gives the stored picks and skips</span>{% else %}<span class="badge bad">Replay does NOT give the stored picks and skips</span>{% endif %}</p>
+<p>{% if dispatch.replays %}<span class="badge ok">Replay gives the stored picks</span>{% else %}<span class="badge bad">Replay does NOT give the stored picks</span>{% endif %}</p>
 <div class="card">
 <dl class="kv">
 {% if dispatch.local_date %}<dt>Local date</dt><dd>{{ dispatch.local_date }}</dd>{% endif %}
@@ -20,24 +20,12 @@
 <table class="cards" role="table">
 <thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Co-reviewer</th></tr></thead>
 <tbody role="rowgroup">
-{% for p in dispatch.picks %}<tr role="row"><td role="cell" class="head">{{ pr_link(p.repo, p.number) }}</td><td role="cell" data-label="Co-reviewer">{{ p.co_reviewer or "" }}</td></tr>{% endfor %}
+{% for p in dispatch.picks %}<tr role="row"><td role="cell" class="head">{{ pr_link(p.repo, p.number) }}</td><td role="cell" data-label="Co-reviewer">{% if p.co_of %}co-reviewer of assignment {{ p.co_of }} of {{ p.reviewer }}, which waited{% elif p.co_reviewer %}{{ p.co_reviewer }}{% elif dispatch.reviewer not in dispatch.write_free %}waits for one{% endif %}</td></tr>{% endfor %}
 </tbody>
 </table>
 </div>
 {% else %}
 {% call empty() %}No pick.{% endcall %}
-{% endif %}
-
-{% if dispatch.skips %}
-<h2>Skips</h2>
-<div class="scroll">
-<table class="cards" role="table">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Reason</th></tr></thead>
-<tbody role="rowgroup">
-{% for s in dispatch.skips %}<tr role="row"><td role="cell" class="head">{{ pr_link(s.repo, s.number) }}</td><td role="cell" data-label="Reason">{{ s.reason }}</td></tr>{% endfor %}
-</tbody>
-</table>
-</div>
 {% endif %}
 
 <h2>Pool</h2>

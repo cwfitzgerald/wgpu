@@ -59,7 +59,8 @@ def move(
     `active_since` of the assignment, and of its partner if active, becomes `now`. A `co`
     assignment moves only to a write reviewer. For another assignment, a move to a write reviewer
     ends the co-reviewer and clears `partner_id`, and a move to a reviewer with no write access
-    adds one. An assignment of a repository that is not in the config does not move.
+    adds one or waits for one. An assignment of a repository that is not in the config does not
+    move.
     """
     at = store.ts(now)
     with store.write(db):
@@ -85,8 +86,9 @@ def move(
             change(db, partner, {"active_since": at}, why, at, actor)
         elif not partner and not to.write:
             co, why = _add_co(db, cfg, a, pr, at, skip={old.lower()})
-            audit(db, at, actor, "assignment", co, None, assignment(db, co), why)
-            change(db, a, {"partner_id": co}, f"co-reviewer {co} added", at, actor)
+            if co is not None:
+                audit(db, at, actor, "assignment", co, None, assignment(db, co), why)
+                change(db, a, {"partner_id": co}, f"co-reviewer {co} added", at, actor)
 
 
 def assign(
@@ -95,7 +97,7 @@ def assign(
     """Give an open non-draft PR with no assignment that is not ended to the reviewer `login`.
 
     The new assignment has `source = 'manual'`. A reviewer with no write access also gets a
-    co-reviewer, as in a dispatch. Returns the id of the new assignment.
+    co-reviewer, as in a dispatch, or waits for one. Returns the id of the new assignment.
     """
     at = store.ts(now)
     with store.write(db):
@@ -111,12 +113,16 @@ def assign(
             raise ValueError(f"the PR has a {held[0]['state']} assignment of {held[0]['reviewer']}")
         to = _target(db, cfg, pr, login)
         new_id = insert_assignment(db, pr, to.login, "manual", at)
+        co = None
+        reason = f"assigned by {actor}"
         if not to.write:
             co, why = _add_co(db, cfg, assignment(db, new_id), pr, at)
             db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (co, new_id))
+            if co is None:
+                reason += f"; {why}"
         new = assignment(db, new_id)
-        audit(db, at, actor, "assignment", new_id, None, new, f"assigned by {actor}")
-        if not to.write:
+        audit(db, at, actor, "assignment", new_id, None, new, reason)
+        if co is not None:
             audit(db, at, actor, "assignment", co, None, assignment(db, co), why)
     return new_id
 
@@ -180,21 +186,19 @@ def _target(db, cfg, pr, login: str):
     return r
 
 
-def _add_co(db, cfg, a: dict, pr, at: str, skip: set[str] = frozenset()) -> tuple[int, str]:
+def _add_co(db, cfg, a: dict, pr, at: str, skip: set[str] = frozenset()) -> tuple[int | None, str]:
     """Insert a `co` assignment for `a`, whose reviewer has no write access, as a dispatch does.
 
     A write reviewer in `skip` (lower case), that gave the PR back or that holds an assignment of it
-    is not a choice. Returns the id and the audit reason. The caller sets `partner_id` of `a`.
+    is not a choice. Returns the id and the audit reason, or None and the reason if no write
+    reviewer has a free slot: then `a` waits for a co-reviewer. The caller sets `partner_id` of `a`.
     """
     free = {r["login"]: r["free"] for r in reviewers(db, cfg) if r["write"] and not r["paused"]}
     holders = {x["reviewer"].lower() for x in open_assignments(db, pr["repo"], pr["number"])}
     skip = skip | given_back(db, pr["repo"], pr["number"]) | holders
     co = co_reviewer(free, pr["author"], skip)
     if co is None:
-        raise ValueError(
-            f"{a['reviewer']} has no write access, and no write reviewer has a free slot to"
-            " co-review"
-        )
+        return None, "no write reviewer has a free slot, so it waits for a co-reviewer"
     co_id = insert_assignment(db, pr, co, "co", at, partner_id=a["id"])
     reason = (
         f"co-reviewer of assignment {a['id']}, as {a['reviewer']} has no write access; most free"

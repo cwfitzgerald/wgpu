@@ -1095,6 +1095,13 @@ form.settings fieldset > .muted {
     0 0 0 3px var(--bad);
 }
 
+/* A slot of a reviewer with no write access that waits for a co-reviewer. */
+.slot.waits {
+  box-shadow:
+    0 0 0 1px var(--surface),
+    0 0 0 3px var(--warn);
+}
+
 .limit {
   align-self: stretch;
   width: 3px;

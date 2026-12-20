@@ -488,6 +488,7 @@ function showDispatch(box, answer) {
       a.textContent = `${pick.repo}#${pick.number}`;
       line.append(a);
       if (pick.co_reviewer) line.append(`, co-reviewer ${pick.co_reviewer}`);
+      else if (pick.co_of) line.append(`, co-review for ${pick.reviewer}`);
       box.append(line);
     }
   }

@@ -122,8 +122,8 @@ context`. #}
 {% set KIND = {"dispatch": ("D", "dispatch"), "co": ("C", "co-review"), "manual": ("M", "manual"), "human": ("H", "human"), "rereview": ("R", "re-review")} %}
 
 {% macro slot(a, over=False) -%}
-{% set name %}{{ KIND[a.kind][1] }}{{ ", over the limit" if over }}: {{ a.repo }}#{{ a.number }} {{ a.title }}{% endset -%}
-<a class="slot k-{{ a.kind }}{{ " over" if over }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ name }}" aria-label="{{ name }}"><span class="k">{{ KIND[a.kind][0] }}</span><span class="n">{{ a.number }}</span></a>
+{% set name %}{{ KIND[a.kind][1] }}{{ ", over the limit" if over }}{{ ", waits for a co-reviewer" if a.waits }}: {{ a.repo }}#{{ a.number }} {{ a.title }}{% endset -%}
+<a class="slot k-{{ a.kind }}{{ " over" if over }}{{ " waits" if a.waits }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ name }}" aria-label="{{ name }}"><span class="k">{{ KIND[a.kind][0] }}</span><span class="n">{{ a.number }}</span></a>
 {%- endmacro %}
 
 {# The buttons that give back or move an active assignment, in a closed block. `logins`
@@ -152,6 +152,7 @@ are the reviewers. #}
 {% for kind, (letter, name) in KIND.items() %}<span><span class="slot k-{{ kind }} mini"><span class="k">{{ letter }}</span></span> {{ name }}</span>{% endfor %}
 <span><span class="slot free mini"></span> free</span>
 <span><span class="slot over mini"></span> over the limit</span>
+<span><span class="slot waits mini"></span> waits for a co-reviewer</span>
 </p>
 {% endmacro %}
 

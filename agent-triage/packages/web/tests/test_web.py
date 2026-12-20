@@ -880,7 +880,7 @@ def test_dispatch_buttons_dispatch_for_the_session_login(client, github, db, mon
         ("alice", "alice", "fill", 2),
     ]
     page = client.get("/dispatches/2").text
-    assert "gives the stored picks and skips" in page
+    assert "gives the stored picks" in page
     # The free slots and the settings at the dispatch are `key: value` lines.
     assert re.search(r'<dd class="fields">(\w+: \d+\n)+\w+: \d+</dd>', page)
     assert "size_half: 400\n" in page
@@ -1808,3 +1808,14 @@ def test_usage_limits_show_why_runs_are_held(client, github, db):
         (store.ts(datetime(2026, 12, 17, 11, tzinfo=UTC)),),
     )
     assert "Runs go on" in client.get("/queues").text
+
+
+def test_board_marks_an_assignment_that_waits(client, github, db):
+    for n in (1, 2):
+        add_pr(db, n)
+    add_assignment(db, 1, "dan")
+    add_assignment(db, 2, "alice")
+    log_in(client, github, "alice")
+    page = client.get("/queues").text
+    assert page.count('class="slot k-dispatch waits"') == 1
+    assert "dispatch, waits for a co-reviewer: " in page
