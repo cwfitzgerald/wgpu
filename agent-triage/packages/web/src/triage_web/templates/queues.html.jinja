@@ -21,7 +21,7 @@
 <h2>Claude subscription</h2>
 {% set s = subscription %}
 {% if s %}
-<p class="meta">{% if s.plan %}{{ s.plan }} · {% endif %}read {{ s.minutes }} min ago{% if s.stale %} <span class="badge warn">stale</span>{% endif %}</p>
+<p class="meta">{% if s.plan %}{{ s.plan }} · {% endif %}read <time class="ago" datetime="{{ s.read_at }}" title="{{ s.read_at | when(zone) }}">{{ s.read_at | age }} ago</time>{% if s.stale %} <span class="badge warn">stale</span>{% endif %}</p>
 {% if s.held %}
 <p><span class="badge bad">Runs held</span> {% for w in s.held %}{{ w.label }} is at {{ w.used_percent | num }}%, at or over its limit of {{ w.limit }}%; it resets {% if w.resets_at %}{{ w.resets_at | when }}{% else %}at an unknown time{% endif %}.{% if not loop.last %} {% endif %}{% endfor %}</p>
 {% elif s.held is none %}
@@ -43,7 +43,7 @@
 <p>Extra use: {{ s.cost.used | num }} of {{ s.cost.limit | num }} {{ s.cost.currency }}{% if s.cost.period %} ({{ s.cost.period }}){% endif %}</p>
 {% endif %}
 {% else %}
-<p class="muted">Not available: the daemon reads it with the CodexBar CLI (<code>codexbar</code>).</p>
+<p class="muted">Not available: <code>poll</code> and the daemon read it with the CodexBar CLI (<code>codexbar</code>).</p>
 <p class="muted">Limiter off: no usage reading.</p>
 {% endif %}
 </section>

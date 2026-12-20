@@ -524,7 +524,7 @@ tbody tr:hover td {
 }
 
 td.title {
-  min-width: 20rem;
+  min-width: 13rem;
 }
 
 .pr-ref {
@@ -1278,7 +1278,7 @@ svg .one {
 
 .wmini {
   display: grid;
-  grid-template-columns: 7ch 4.5rem 3.4rem;
+  grid-template-columns: 7ch 3.5rem 3.4rem;
   align-items: center;
   gap: 0.5rem;
   font-variant-numeric: tabular-nums;
@@ -1341,7 +1341,7 @@ p.chips {
 }
 
 td.tags {
-  min-width: 14rem;
+  min-width: 12rem;
 }
 
 .chip .o {

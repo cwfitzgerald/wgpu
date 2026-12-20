@@ -256,8 +256,8 @@ account email, the organization and the identity, and each value that is not val
 no valid window fails. The `usage` table keeps the last good read with its time. A failure (no
 program, an exit code that is not 0, a timeout, output that is not JSON or has no window) keeps
 the old row and logs only a change of the error. A failure never stops the loop or a run. The
-model process and the MCP server do not see this data. `triage` does not read it. The usage limits
-(see "Runs") use the row.
+model process and the MCP server do not see this data. `triage` reads it once, before its run. The
+usage limits (see "Runs") use the row.
 
 `triage-web` serves the web UI (see "Web"). A draw from a button runs in the web process through
 `triage_assigner`. The "Triage now" button starts no run: it writes a `request` row, and the next
@@ -364,7 +364,7 @@ window, such as "Fable only", has no limit. A window holds all runs if its used 
 `usage` row is at or over its setting and its reset time is after now or unknown
 (`store.usage_holds`). Before a poll hands out each run, of each trigger, it checks the row; while a
 window holds the runs, it makes no more runs. The header line of the poll gives the state of the limits
-(see "Log"), and the poll logs a line only when the runs become held or go on again after it. `triage` checks the row too and exits with the reason. The limits are off with no
+(see "Log"), and the poll logs a line only when the runs become held or go on again after it. `triage` reads the usage, then checks the row and exits with the reason. The limits are off with no
 row, and with a row older than `store.USAGE_STALE_MINUTES` (30): a failed read does not stop the
 runs, and an old read over a limit does not hold them for ever. Each poll reads the usage at its start and its end,
 and again before it hands out a run if the last read, good or failed, is `daemon.USAGE_REREAD` (5
@@ -1241,10 +1241,10 @@ of today or tomorrow.
 
 The Claude subscription block of `/queues` shows the last good read of the `usage` table (see
 "Processes"): each window as a tile with its used percent and a bar, its length, its reset time and
-its pace summary; the cost used of the limit; the plan; and the minutes since the read. A read over
-30 minutes old (`store.USAGE_STALE_MINUTES`) is marked stale. With no row, the block says that the
-daemon reads it with the CodexBar CLI. The block shows the state of the usage limits (see "Runs"):
-"Runs held" with each window that holds the runs, its used percent, its limit and its reset time;
+its pace summary; the cost used of the limit; the plan; and the age of the read (`age`). A read over
+30 minutes old (`store.USAGE_STALE_MINUTES`) is marked stale. With no row, the block says that
+`poll` and the daemon read it with the CodexBar CLI. The block shows the state of the usage limits
+(see "Runs"): "Runs held" with each window that holds the runs, its used percent, its limit and its reset time;
 "Runs go on" if no window holds them; or "Limiter off" with no row or a stale row. The header of
 each maintainer page shows the used percent of the first two windows, such as "Session 7% · Weekly
 74%", as a link to the block. While the runs are held, the header adds the last reset time of the

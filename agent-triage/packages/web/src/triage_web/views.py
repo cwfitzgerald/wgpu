@@ -980,14 +980,13 @@ def system(db, cfg: Config, now: datetime) -> dict:
 def subscription(db, now: datetime) -> dict | None:
     """The `usage` row of the Claude subscription (see `triage_overseer.usage.parse`), or None.
 
-    `minutes` counts from the read to now. `stale` is `store.usage_stale`. `held` is
+    `read_at` is the time of the read. `stale` is `store.usage_stale`. `held` is
     `store.usage_holds`, and `until` is the last reset time of `held`, or None if one is unknown.
     A window with no label gets the label "Unnamed window".
     """
     row = db.execute("SELECT read_at, data FROM usage").fetchone()
     if row is None:
         return None
-    minutes = max(0, int((now - store.parse(row["read_at"])).total_seconds() // 60))
     held = store.usage_holds(db, now)
     resets = [w["resets_at"] for w in held or []]
     data = json.loads(row["data"])
@@ -998,7 +997,7 @@ def subscription(db, now: datetime) -> dict | None:
     return data | {
         "windows": named(data["windows"]),
         "held": named(held),
-        "minutes": minutes,
+        "read_at": row["read_at"],
         "stale": store.usage_stale(row["read_at"], now),
         "until": None if None in resets else max(resets, default=None),
     }

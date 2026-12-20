@@ -49,6 +49,8 @@ def _check_apply(cfg, client) -> None:
 
 
 def _triage(db, cfg, client, read_token, args) -> None:
+    """Read the Claude usage, then make one `manual` run unless the usage limits hold the runs."""
+    daemon.usage_reader(db)(True)
     if reason := daemon.usage_hold(db, store.now()):
         raise SystemExit(f"runs held at the usage limits: {reason}")
     if not facts.refresh_pr(db, cfg, client, args.repo, args.number):

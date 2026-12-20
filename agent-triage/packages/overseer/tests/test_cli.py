@@ -5,7 +5,7 @@ import pytest
 
 import triage_assigner
 from conftest import SLUG, add_pr, add_run, add_usage, make_repo, output_value, pr_node
-from triage_overseer import cli, config, daemon, docs, document, facts, github, store, triage
+from triage_overseer import cli, config, daemon, docs, document, facts, github, store, triage, usage
 
 
 @pytest.fixture
@@ -92,7 +92,11 @@ def test_triage(cfg, db, calls, monkeypatch, capsys):
     labels = {"new": ["bug"], "applied": False}
     run_id = add_run(db, output=json.dumps(output_value()), labels=json.dumps(labels))
     given = []
-    monkeypatch.setattr(facts, "refresh_pr", lambda db, cfg, client, slug, n: n == 1)
+    # The usage is read before the limits are checked. The fake read keeps the row.
+    monkeypatch.setattr(usage, "update", lambda db, last: given.append("usage"))
+    monkeypatch.setattr(
+        facts, "refresh_pr", lambda db, cfg, client, slug, n: given.append("refresh") or n == 1
+    )
 
     def run(db, cfg, client, token, slug, number, trigger, apply):
         given.append((client, token, slug, number, trigger, apply))
@@ -100,7 +104,7 @@ def test_triage(cfg, db, calls, monkeypatch, capsys):
 
     monkeypatch.setattr(triage, "run", run)
     cli.main(["triage", SLUG, "1"])
-    assert given == [("client", "read-token", SLUG, 1, "manual", False)]
+    assert given == ["usage", "refresh", ("client", "read-token", SLUG, 1, "manual", False)]
     out = json.loads(capsys.readouterr().out)
     assert out == {"run": run_id, "output": output_value(), "labels": labels}
     with pytest.raises(SystemExit, match="does not exist"):
@@ -108,9 +112,10 @@ def test_triage(cfg, db, calls, monkeypatch, capsys):
     # A manual run waits for the usage limits too.
     triage_assigner.init(db, cfg)
     add_usage(db, session=100, read_at=store.now(), resets_at=None)
+    given.clear()
     with pytest.raises(SystemExit, match="runs held at the usage limits: Session 100%"):
         cli.main(["triage", SLUG, "1"])
-    assert len(given) == 1
+    assert given == ["usage"]
 
 
 def test_dry_run_prints_the_exact_prompt_and_message(cfg, db, calls, monkeypatch, capsys):

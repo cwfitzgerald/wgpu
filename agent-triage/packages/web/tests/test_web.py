@@ -1669,7 +1669,7 @@ def test_label_table_matches_github_labels_as_label_key():
 def test_claude_subscription(client, github, db):
     log_in(client, github)
     body = client.get("/queues").text
-    assert "Not available: the daemon reads it with the CodexBar CLI" in body
+    assert "Not available: <code>poll</code> and the daemon read it with the CodexBar CLI" in body
     assert 'class="usage' not in body
     window = {"label": "<b>Fable</b>", "used_percent": 39, "window_minutes": 10080}
     window |= {"resets_at": None, "pace_stage": "behind", "pace_summary": "Lasts until reset"}
@@ -1678,7 +1678,8 @@ def test_claude_subscription(client, github, db):
         "UPDATE usage SET data = json_set(data, '$.windows[2]', json(?))", (json.dumps(window),)
     )
     body = client.get("/queues").text
-    assert "Claude Enterprise · read 10 min ago" in body and "stale" not in body
+    assert "Claude Enterprise · read <time" in body and "10 min ago</time>" in body
+    assert "stale" not in body
     assert "<b>74.5%</b><span>Weekly (7 days)</span>" in body
     assert "<span>Session (5 h)</span>" in body
     assert '<rect class="fill" width="74.5" height="10"/>' in body
@@ -1689,7 +1690,7 @@ def test_claude_subscription(client, github, db):
     assert header + "Session 7% · Weekly 74.5%</a>" in client.get("/runs").text
     add_usage(db, read_at="2026-12-17T11:00:00Z")
     body = client.get("/queues").text
-    assert 'read 60 min ago <span class="badge warn">stale</span>' in body
+    assert '1 h ago</time> <span class="badge warn">stale</span>' in body
     assert "Weekly 74.5% (stale)</a>" in body
     assert "Limiter off: the usage reading is stale." in body
     log_in(client, github, "mallory")
