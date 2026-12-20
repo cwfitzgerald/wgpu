@@ -41,11 +41,13 @@ sections();
 
 /**
  * Sends a POST of `body`, an object of text values, with the CSRF token of the page. Gives the
- * answer, or throws if the server did not answer.
+ * answer, or throws if the server did not answer. The request continues if the user leaves the
+ * page.
  */
 function post(url, body = {}) {
   return fetch(url, {
     method: "POST",
+    keepalive: true,
     headers: {
       "Content-Type": "application/json",
       "X-CSRF-Token": document.querySelector("meta[name=csrf]")?.content ?? "",

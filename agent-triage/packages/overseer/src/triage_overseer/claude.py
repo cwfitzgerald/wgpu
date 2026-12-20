@@ -126,8 +126,9 @@ class Transcript:
     """The ordered text, thinking, tool calls and tool results of one process.
 
     Each string of an entry is cut at `ENTRY_LIMIT` characters, and all strings together at
-    `TRANSCRIPT_LIMIT`. An entry with a cut string has `"cut": true`. After the total limit, one
-    entry `{"kind": "cut"}` replaces the rest. The text is hostile: it is data only.
+    `TRANSCRIPT_LIMIT`. An entry with a cut string has `"cut": true`. One entry `{"kind": "cut"}`
+    takes the place of the entries that come after the total limit, if there are any. The text is
+    hostile: it is data only.
     """
 
     def __init__(self) -> None:

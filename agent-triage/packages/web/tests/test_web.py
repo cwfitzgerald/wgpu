@@ -516,6 +516,10 @@ def test_post_without_csrf_fails(client, github, db):
     for body in ([], {"size_half": 5}, {"size_half": "5", "x": "1" * 16_384}):
         assert client.post("/settings", json=body, headers=header).status_code == 403, body
     assert client.post("/logout", json={}).status_code == 403
+    # A deep body is refused, also with the token, and the server does not fail.
+    deep = {"Content-Type": "application/json"}
+    assert client.post("/logout", content=b"[" * 16_000, headers=deep).status_code == 403
+    assert client.post("/settings", content=b"[" * 16_000, headers=deep | header).status_code == 403
     assert db.execute("SELECT count(*) FROM draw").fetchone()[0] == 0
     assert assigner.settings(db)["size_half"] == 400
     r = post(client, "/logout", token=token)

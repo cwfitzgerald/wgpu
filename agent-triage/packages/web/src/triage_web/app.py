@@ -2,8 +2,8 @@
 
 Each route goes through `guard`, which applies the rate limits, the access of the route table and
 the CSRF check of each POST. A POST sends a JSON object of text values and gets a JSON answer.
-`Headers` adds the security headers to each response. The process removes the GitHub tokens from
-its environment and starts no model run; its only network calls are the two OAuth calls.
+`Headers` adds the security headers to each response. The process holds no GitHub token and starts
+no model run; its only network calls are the two OAuth calls.
 
 With `--dev-login LOGIN`, each request is logged in as `LOGIN` with no OAuth.
 """
@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 import sqlite3
+import sys
 import unicodedata
 import zoneinfo
 from dataclasses import dataclass
@@ -52,7 +53,7 @@ HEADERS = [
     (b"x-content-type-options", b"nosniff"),
     (b"referrer-policy", b"same-origin"),
 ]
-# The GitHub tokens, which the web process removes from its environment.
+# The GitHub tokens, which the web process does not hold.
 TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN", "GH_READ_TOKEN")
 OAUTH_PATHS = ("/login", "/auth/callback")
 MAX_BODY_BYTES = 16 * 1024
@@ -273,7 +274,7 @@ async def read_body(request: Request) -> dict[str, str] | None:
             return None
     try:
         data = json.loads(body)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
         return None
@@ -315,9 +316,9 @@ def guard(handler, who: str):
             return error(request, 404, "Not found.", login, maintainer)
         body = {}
         if request.method == "POST":
-            body = await read_body(request)
             token = request.headers.get("x-csrf-token")
-            if body is None or not auth.csrf_ok(request.session, token):
+            body = await read_body(request) if auth.csrf_ok(request.session, token) else None
+            if body is None:
                 return JSONResponse({"errors": {"request": "Load the page again."}}, 403)
 
         def call() -> Response:
@@ -580,18 +581,15 @@ class Headers:
 def create_app(
     cfg: Config, db_path: Path, *, env=os.environ, http=auth.http, dev_login: str | None = None
 ) -> Headers:
-    """The ASGI app. Raises `SystemExit` if a secret is missing. Removes each GitHub token from
-    `env`.
+    """The ASGI app. Raises `SystemExit` if a secret is missing or `env` holds a GitHub token.
 
     `TRIAGE_BASE_URL` and `TRIAGE_OAUTH_CLIENT_ID` replace `web.base_url` and
     `web.github_client_id` of the config. `http` sends the two OAuth requests; tests replace it.
     With `dev_login`, a login in `[[reviewer]]`, the app needs no secret and has no OAuth routes.
     """
-    removed = [name for name in TOKEN_VARIABLES if env.pop(name, None) is not None]
-    if removed:
-        logging.getLogger(__name__).warning(
-            "Removed %s from the environment: the web process holds no GitHub token.",
-            ", ".join(removed),
+    if any(name in env for name in TOKEN_VARIABLES):
+        raise SystemExit(
+            f"the web process holds no GitHub token: unset {', '.join(TOKEN_VARIABLES)}"
         )
     if dev_login is not None:
         dev_login = reviewer_login(cfg, dev_login)
@@ -642,6 +640,14 @@ def create_app(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Serve the app. If the environment holds a GitHub token, start the process again with
+    `sys.argv` and with no token in the environment.
+    """
+    found = [name for name in TOKEN_VARIABLES if name in os.environ]
+    if found:
+        logging.getLogger(__name__).warning("Starting again without %s.", ", ".join(found))
+        env = {k: v for k, v in os.environ.items() if k not in TOKEN_VARIABLES}
+        os.execve(sys.executable, [sys.executable, *sys.argv], env)
     parser = argparse.ArgumentParser(prog="triage-web", description="Serve the web UI.")
     parser.add_argument("--host", default="127.0.0.1", help="the address to listen on")
     parser.add_argument("--port", type=int, default=8000, help="the port")

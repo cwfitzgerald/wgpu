@@ -122,7 +122,7 @@ parentheses.
 | One write: `add_labels`, only with `--apply`. No label removal, comment, close, approval or assignee change                                                                                                                                                                                                                                                                                                                                   | `triage_overseer.github`, `triage_overseer.triage`             | (overseer) `test_github::test_add_labels`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`                                                                                                                                                                                                                   |
 | `--apply` refuses a token whose login is a reviewer, so a label of the overseer never counts as human                                                                                                                                                                                                                                                                                                                                         | `triage_overseer.cli`                                          | `test_cli::test_apply_refuses_the_token_of_a_reviewer`                                                                                                                                                                                                                                                                                        |
 | Run budget: no `retry` or `head` run over `max_runs_per_hour` or `max_runs_per_day`, counted from the `retry` and `head` runs of the `run` table less the `interrupted` and `cli: ` runs, which `max_failures` caps per PR in `retriage_hours`. `first` and `manual` runs have no budget and do not count; the bound of `first` runs is one per PR. Runs in flight count. At most `max_concurrent_runs` `claude` processes run at one time    | `triage_overseer.daemon`                                       | `test_daemon::test_budget_stops_retry_and_head_runs`, `test_daemon::test_first_runs_have_no_budget_and_max_runs_stops`, `test_daemon::test_a_pr_that_breaks_the_cli_waits_after_max_failures`, `test_daemon::test_the_budget_counts_runs_in_flight`, `test_daemon::test_runs_are_made_with_max_concurrent_runs_at_once`                       |
-| The web process has no GitHub token and cannot start a model run: it removes `GH_TOKEN`, `GITHUB_TOKEN` and `GH_READ_TOKEN` from its environment at start, and importing `triage_web.app` loads no module of `triage_mcp` and none of `triage_overseer` other than `store` and `config`                                                                                                                                                       | `triage_web.app`                                               | (web) `test_moats::test_web_has_no_token_and_no_model`                                                                                                                                                                                                                                                                                        |
+| The web process has no GitHub token and cannot start a model run: `main` starts again without `GH_TOKEN`, `GITHUB_TOKEN` and `GH_READ_TOKEN` in its environment, `create_app` refuses them, and importing `triage_web.app` loads no module of `triage_mcp` and none of `triage_overseer` other than `store` and `config`                                                                                                                      | `triage_web.app`                                               | (web) `test_moats::test_web_has_no_token_and_no_model`                                                                                                                                                                                                                                                                                        |
 | Private fields stay private: public pages get a view with fixed values and labels of the config only, never the security field, a confidence, a reason, a finding, a quote, the summary or run text                                                                                                                                                                                                                                           | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_no_model_text`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                                                                                                                  |
 | The security verdict is invisible on public pages: two PRs that differ only in it give the same public pages                                                                                                                                                                                                                                                                                                                                  | `triage_web.views.public_pr`                                   | `test_web::test_security_flag_is_invisible_on_public_pages`                                                                                                                                                                                                                                                                                   |
 | Maintainer routes give 404 to each other user; the login is checked against `[[reviewer]]` at each request                                                                                                                                                                                                                                                                                                                                    | `triage_web.app.guard`                                         | `test_web::test_maintainer_routes_refuse_others`, `test_web::test_removed_maintainer_loses_access`                                                                                                                                                                                                                                            |
@@ -195,9 +195,6 @@ parentheses.
 - The overseer reads the whole output of `git diff` into memory. Files over 4 MiB are binary, but a
   PR with very many smaller files is bounded only by the 60 s git timeout.
 - The rate limits of the web process are in memory. A restart resets them.
-- Dev login trusts the machine: each local user and process gets maintainer access. A reverse proxy
-  on the machine that sends none of the refused proxy headers and sets `Host` to a loopback name
-  (the nginx default for `proxy_pass http://127.0.0.1:8000`) exposes it to remote users.
 - Not tested: whether the CLI reads a file that PR text names as `@/abs/path`. The empty working
   directory does not stop an absolute path.
 
@@ -436,8 +433,8 @@ order, also when the process fails. It is data only; nothing acts on it. Each en
 - `text` and `thinking`: `text`, the text of the model. A `thinking` entry with no text is not kept.
 - `tool_use`: `id`, `tool`, and `input`, the JSON text of the arguments.
 - `tool_result`: `id` of the call, `text` of the result, and `error`, true for a tool error.
-- `cut`: the last entry when all the strings together reach 1,000,000 characters. The overseer
-  drops the entries after it.
+- `cut`: one entry in place of the entries that come after all the strings together reach
+  1,000,000 characters, if there are any.
 
 Each string of an entry is cut at 16,000 characters, and all strings together at 1,000,000. An
 entry with a cut string has `"cut": true`. The CLI gives the tool calls and results of the
@@ -976,8 +973,10 @@ A Starlette app, with Jinja2 templates (autoescape on), one CSS file and one scr
 their content without it. Each POST comes from the script: the saves and the draw buttons of
 maintainer pages, and the "Log out" button. `triage-web --port N` serves the app with uvicorn on
 `127.0.0.1`, or on the address of `--host`, and trusts the proxy headers only from `127.0.0.1`.
-Deployment is not set up. At start, the process removes `GH_TOKEN`, `GITHUB_TOKEN` and
-`GH_READ_TOKEN` from its environment and logs a line that names them.
+Deployment is not set up. If `GH_TOKEN`, `GITHUB_TOKEN` or `GH_READ_TOKEN` is set, `triage-web`
+logs a line that names them and starts again (`execve`) with an environment that does not hold
+them, so `/proc/self/environ` does not hold them either. `create_app` refuses an environment that
+holds one.
 
 ### Access
 
@@ -1004,8 +1003,9 @@ Deployment is not set up. At start, the process removes `GH_TOKEN`, `GITHUB_TOKE
   403 `{"errors": {"request": "Load the page again."}}`. A page has the token in
   `<meta name="csrf">`. No other site can send this type or this header without a CORS preflight,
   which the app does not answer.
-- Each POST answers JSON: `{"ok": true, ...}`, or 422 `{"errors": {"<field>": "<message>"}}` from
-  the validation.
+- The handler of each POST answers JSON: `{"ok": true, ...}`, or 422
+  `{"errors": {"<field>": "<message>"}}` from the validation. A 404 or 429 of the route check is
+  the HTML error page.
 - All model text is hostile: the model read attacker-controlled PR text. It is escaped and shown as
   plain text, never as markdown, and never as a link, with one exception: an issue or PR that the
   output or a tool result names links to its PR page if the repository is one of the config, the
@@ -1112,18 +1112,18 @@ and the excluded PRs of a draw, `/needs-look`, `/security`, `/disagreements`, an
 `/me`. Each list has a `data-filter` attribute that names its rows. The box hides each row or option
 whose text does not hold the text of the box, case ignored, and shows the count of the rows shown.
 
-Some regions of maintainer pages are live: the system state and the boards of `/queues`, the board
-, the free slots and the assignments of `/queue`, and the run state and the runs of a PR page. Each has a `data-live`
-attribute with a name. Every 30 s while the tab is visible, the script fetches the URL of the page
-again, parses it with `DOMParser` (which runs no script), and puts each region of the new page in
-place of the region of the same name. One fetch runs at a time. It does not replace a region that
-has the focus, an open `<details>` or selected text. A mark after the `<h1>` shows the time of the
-last update. An answer that is not 2xx, no answer, or a page that lacks a region (for example a PR
-page after the session ended) stops the updates, and the mark says "not live". The fetch goes
-through the same route and access as the page, so it gets only what the page shows to that user.
-Public pages have no live region, so only maintainer pages poll, and maintainers have no rate limit.
-The other parts of a PR page, such as the labels, the priority and the assignments, change only on a
-reload. A live region holds no filtered list: a swap would drop the filter box.
+Some regions of maintainer pages are live: the system state and the boards of `/queues`, the board,
+the free slots and the assignments of `/queue`, and the run state and the runs of a PR page. Each
+has a `data-live` attribute with a name. Every 30 s while the tab is visible, the script fetches the
+URL of the page again, parses it with `DOMParser` (which runs no script), and puts each region of
+the new page in place of the region of the same name. One fetch runs at a time. It does not replace
+a region that has the focus, an open `<details>` or selected text. A mark after the `<h1>` shows the
+time of the last update. An answer that is not 2xx, no answer, or a page that lacks a region (for
+example a PR page after the session ended) stops the updates, and the mark says "not live". The
+fetch goes through the same route and access as the page, so it gets only what the page shows to
+that user. Public pages have no live region, so only maintainer pages poll, and maintainers have no
+rate limit. The other parts of a PR page, such as the labels, the priority and the assignments,
+change only on a reload. A live region holds no filtered list: a swap would drop the filter box.
 
 `/settings` is one form for all settings. A POST changes all of the settings in its body in one
 transaction (`triage_assigner.set_settings`), or none if one is not valid. Each changed setting
@@ -1135,9 +1135,11 @@ saves of different fields at the same time both hold.
 Each field of the two forms saves by itself. A field saves when it changes: a text field when the
 user presses Enter or leaves it, a checkbox or a select at once. The script sends a POST of that one
 field. Then it shows a check mark next to the field that goes away after 2 s, or the error text of
-the 422 answer under it, and keeps the entered value. Each other answer (an HTML 404 or 429, or a 403) or no answer shows a fixed "Not saved" text, and the next Enter or change sends the value
-again. A field sends one save at a time, and does not send again a value that the server refused; a
-newer value saves after the save in flight.
+the 422 answer under it, and keeps the entered value. Each other answer, such as a 403 or the HTML
+page of a 404 or a 429, or no answer, shows a fixed "Not saved" text, and the next Enter or change
+sends the value again. A field sends one save at a time, and does not send again a value that the
+server refused; a newer value saves after the save in flight. A POST has `keepalive`, so a save when
+the field loses the focus also ends if the user follows a link.
 
 The draw buttons of `/queue` send a POST. The script then shows the picks below the buttons, each
 with a link to its PR, and a link to the draw page, or the error text of the 422 answer. Then it
