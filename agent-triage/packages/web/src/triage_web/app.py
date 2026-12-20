@@ -1,12 +1,7 @@
 """The web UI: the app factory, the route table with the access of each route, and `main`.
 
-Each route goes through `guard`, which applies the rate limits, the access of the route table and
-the CSRF check of each POST. A POST sends a JSON object of text values and gets a JSON answer.
-`Headers` adds the security headers to each response. The process uses no GitHub token and starts
-no model run: it can only write a `request` row, which the daemon reads. Its only network calls
-are the two OAuth calls.
-
-With `--dev-login LOGIN`, each request is logged in as `LOGIN` with no OAuth.
+The process uses no GitHub token and starts no model run: it can only write a `request` row, which
+the daemon reads. Its only network calls are the two OAuth calls.
 """
 
 import argparse
@@ -54,7 +49,7 @@ HEADERS = [
 ]
 OAUTH_PATHS = ("/login", "/auth/callback")
 MAX_BODY_BYTES = 16 * 1024
-# Path ids above this get 404: SQLite integers stop at 2^63 - 1.
+# Path ids above this get 404. It is a round number below 2^63 - 1, the largest SQLite integer.
 MAX_ID = 10**18 - 1
 # Unicode categories that `plain` shows as escapes: controls, format (such as bidi controls),
 # private use, surrogates, and line and paragraph separators.
@@ -63,6 +58,7 @@ HIDDEN = {"Cc", "Cf", "Co", "Cs", "Zl", "Zp"}
 NUMBER = re.compile(r"[0-9]{1,9}(\.[0-9]{1,9})?")
 NOT_NUMBER = "The value must be a number such as 3 or 0.5"
 
+# The access of a route. Names, not strings, in `ROUTES`: a typo fails at import, not open.
 ALL = "all"
 MAINTAINER = "maintainer"
 

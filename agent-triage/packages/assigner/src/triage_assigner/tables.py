@@ -156,7 +156,7 @@ def init(db: sqlite3.Connection, cfg) -> None:
 
 
 def settings(db: sqlite3.Connection) -> dict[str, float]:
-    """The settings."""
+    """The value of each setting, by key."""
     return {r["key"]: json.loads(r["value"]) for r in db.execute("SELECT key, value FROM setting")}
 
 

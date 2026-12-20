@@ -4,7 +4,7 @@ Tools to triage the PRs of `gfx-rs/wgpu` and `gfx-rs/wgpu-native`. An LLM (`clau
 PR that is ready for review and classifies it: bug or enhancement, WebGPU or native (each
 wgpu-native PR is native), free tags, a security flag. A fixed formula turns that and the PR facts
 into a weight, and a weighted random dispatch gives PRs to reviewers. The model only classifies: it
-cannot write, assign or set a priority. Today all of it is a dry run, and nothing writes to GitHub.
+cannot write, assign or set a priority. Nothing writes to GitHub without `--apply`.
 
 `DESIGN.md` is the full contract. This file is the short tour.
 
@@ -76,8 +76,8 @@ The design assumes that a PR author steers the model. These hold even then:
   pages only. Public pages get fixed values.
 - A run budget caps the retry and head runs per hour and per day. First runs have no budget: each PR
   gets one.
-- Usage limits: no run starts while the session or weekly window of the Claude subscription is at
-  or over its setting (80% and 90% at the start). With no fresh `codexbar` read, the limits are off.
+- Usage limits: no run starts while the Claude subscription's session or weekly window is at or
+  over its setting (80% and 90% at the start). With no fresh `codexbar` read, the limits are off.
 
 Each of these rules has a test. See the table in `DESIGN.md`, "Safety moats", and its known gaps.
 
@@ -85,8 +85,8 @@ Each of these rules has a test. See the table in `DESIGN.md`, "Safety moats", an
 
 You need `uv`, `git`, the `claude` CLI logged in, and a GitHub token. Run the commands in this
 folder. The [CodexBar](https://github.com/steipete/CodexBar) CLI `codexbar` is optional: with it,
-`poll` and the daemon read the use of the Claude subscription, `/queues` shows it, and the usage limits use
-it.
+`poll` and the daemon read the Claude subscription's use, `/queues` shows it, and the usage limits
+use it.
 
 ```sh
 uv sync
@@ -108,7 +108,7 @@ when no run is due, when the run budget or the usage limits stop the due runs, a
 
 | Variable                                           | Process  | Content                                                                                          |
 | -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
-| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of `add_labels`.                                                      |
+| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of the label write.                                                   |
 | `GH_READ_TOKEN`                                    | overseer | The token of the tools, with public read access only. Without it, the tools get the write token. |
 | `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the GitHub OAuth App.                                                              |
 | `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, 32 characters or more.                                            |
@@ -125,8 +125,8 @@ Then open `http://127.0.0.1:8000/`. The login must be in `[[reviewer]]`. Dev log
 App and the secrets, and logs in each request as that login: each request that reaches the port is a
 maintainer. The pages show the PRs of `var/triage.sqlite`, so run `poll` first.
 
-`/` lists each open PR: the classified PRs by weight, then the others, with the time of the last
-PR list read. "Triage now" on a PR asks for a run of it in any state; the daemon or the next `poll`
+`/` lists each open PR: the classified PRs by weight, then the others, with the time when the PR
+list was last read. "Triage now" on a PR asks for a run of it in any state; the daemon or the next `poll`
 makes the run.
 
 To open it from a phone on the same network, add `--host 0.0.0.0` and open

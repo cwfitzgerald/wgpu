@@ -1,7 +1,8 @@
 """The data of each page, read from the database with plain SQL and `triage_assigner`.
 
 `public_pr` makes the only view of a PR that a public page gets. Each other function here is for
-maintainer pages, and its result can hold private model text.
+maintainer pages, and its result can hold private model text. The functions read `run.output` and
+`run.labels` with defaults, as rows from older code can lack newer keys.
 """
 
 import functools
@@ -176,9 +177,7 @@ def setting_text(value) -> str:
 
 
 def settings_form(current: dict, cfg: Config, now: datetime) -> list[dict]:
-    """The groups of the settings form, with each field: key, label, help, value and limit, and
-    the `example` of a factor group.
-    """
+    """The groups of `SETTING_GROUPS` for the settings form, with the `current` values."""
     return [
         {
             "title": title,
@@ -257,9 +256,7 @@ def _config_labels(cfg: Config, repo: str) -> tuple[set[str], set[str]]:
 
 
 def label_colors(db) -> dict[str, dict[str, str]]:
-    """The color of each label on GitHub, as 6 hex digits, by repository and `label_key` of the
-    label name.
-    """
+    """The GitHub color of each label as 6 hex digits, by repository and `label_key`."""
     out = {}
     for r in db.execute("SELECT repo, name, color FROM label"):
         out.setdefault(r["repo"], {})[label_key(r["name"])] = r["color"]
@@ -278,9 +275,7 @@ def holders(db) -> dict[tuple[str, int], list[dict]]:
 
 
 def origins(by_path, by_model) -> list[dict]:
-    """Each label of `by_path` and `by_model` once, by label, with its origin: `path`, `model` or
-    `both`.
-    """
+    """Each label of the two lists once, sorted, with its origin: `path`, `model` or `both`."""
     path, model = set(by_path), set(by_model)
     origin = {(True, True): "both", (True, False): "path", (False, True): "model"}
     return [{"label": x, "origin": origin[x in path, x in model]} for x in sorted(path | model)]
@@ -353,7 +348,7 @@ def tiles(factors: dict, inputs: dict, settings: dict) -> list[dict]:
     """The five factors of a weight as tiles: name, value, the input that made it, and a bar.
 
     `inputs` holds the inputs of a priority entry, with `type`, `impact` and their sources. `bar`
-    is the value as a part of the top of the range of the factor, and `one` the place of 1 on it;
+    is the value divided by the top of the factor's range, and `one` the place of 1 on it;
     `pull` is `down` below 1, `up` above 1, else `none`.
     """
     contributor = inputs["author_class"] not in ("maintainer", "bot")
@@ -471,8 +466,7 @@ def not_classified(db, cfg: Config, pr, now: datetime) -> dict:
 
 
 def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
-    """The maintainer part of the PR page: the output of the newest `ok` run, facts, run state,
-    pool rule, priority, history.
+    """The maintainer part of the PR page.
 
     `entry` is the result of `weigh`. Each assignment has `partner`, the reviewer of its partner.
     """
@@ -571,9 +565,7 @@ def run_labels(run, github: list[dict] = ()) -> dict:
 
 
 def run_page(db, cfg: Config, run_id: int) -> dict | None:
-    """A run with its input sections, its output, its usage and the turns of each attempt, or
-    None.
-    """
+    """The run page: the run, its input sections, output, usage and attempts, or None."""
     run = db.execute("SELECT * FROM run WHERE id = ?", (run_id,)).fetchone()
     if run is None:
         return None
@@ -725,9 +717,7 @@ TRUE_TONES = {"injection": "bad", "security": "bad", "serious_fix": "warn", "tri
 
 
 def verdicts(output: dict) -> list[dict]:
-    """The classification and the verdicts of an output, each with `name`, `value`, `tone`,
-    `confidence` (or None) and `reason`.
-    """
+    """The classification and the verdicts of an output, as rows of the verdict table."""
     kind = output.get("type") or {}
     rows = [("type", str(kind.get("value")), "info", kind.get("confidence"), kind.get("reason"))]
     if isinstance(output.get("webgpu"), dict):
@@ -745,8 +735,9 @@ def verdicts(output: dict) -> list[dict]:
 
 
 def model_said(db, cfg: Config, run, files: dict[str, str] | None = None) -> dict | None:
-    """The output of an `ok` run for a page: summary, verdicts, findings and related items, or
-    None. `files` maps a file path to the id of its input section, for a link from a finding.
+    """The output of an `ok` run for a page, or None.
+
+    `files` maps a file path to the id of its input section, for a link from a finding.
     """
     if run is None or not run["output"]:
         return None
@@ -949,9 +940,7 @@ def boards(db, cfg: Config, now: datetime) -> list[dict]:
 
 
 def system(db, cfg: Config, now: datetime) -> dict:
-    """The state of the system: the pool size, the open PRs that wait for a run by trigger, and
-    the runs that are `running`.
-    """
+    """The pool size, the open PRs that wait for a run by trigger, and the `running` runs."""
     waiting = dict.fromkeys(("first", "retry", "head"), 0)
     for pr in store.open_prs(db, cfg):
         trigger, _ = store.run_state(pr, store.runs(db, pr["repo"], pr["number"]), cfg, now)

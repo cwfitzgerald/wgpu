@@ -1,8 +1,6 @@
 """The assignment of reviewers to pull requests.
 
-The priority of each PR, the pool, the dispatches, the sync of the assignments and the changes that
-a maintainer makes to them, and the run requests of maintainers. It reads and writes
-`var/triage.sqlite` only: no network, no GitHub token, no model.
+It reads and writes `var/triage.sqlite` only: no network, no GitHub token, no model.
 """
 
 from .dispatch import dispatch, replay, scheduled_dispatches

@@ -1,20 +1,5 @@
 // The script of each page. Public pages show their content without it; the writes of maintainer
-// pages need it. It adds:
-//
-// - `localTimes`: each `<time>` element in the time zone of the browser.
-// - `labelColors`: each label chip in the color of the label on GitHub.
-// - `autosave`: each field of a settings form saves by itself, with its state or the error.
-// - `browserZone`: a button that sets the time zone of `/me` to the zone of the browser.
-// - `dispatchButtons`: each `[data-dispatch]` button runs a dispatch and shows its picks.
-// - `changeButtons`: each `[data-act]` button gives back, moves or assigns a PR.
-// - `filter`: a filter box before each `[data-filter]` table.
-// - `sortable`: each header of a `[data-filter]` table sorts the rows.
-// - `slashKey`: the "/" key goes to the first filter or find box.
-// - `live`: each `[data-live]` region is fetched again every `LIVE_EVERY` ms.
-// - `copyButtons`: each `[data-copy]` button copies the text of an element.
-// - `find`: a find box before each `[data-find]` region.
-// - `sections`: the table of contents of a run starts closed on a narrow screen, and a link to a
-//   closed section opens it.
+// pages need it.
 //
 // Text goes into the page only as text (`textContent`), never as HTML. The one exception is a
 // `[data-live]` region, which comes from a fetch of the same page, parsed by `DOMParser`.

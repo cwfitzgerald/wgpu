@@ -1,4 +1,4 @@
-"""The shared database `var/triage.sqlite`: the overseer tables, times, and the reads of runs.
+"""The shared database `var/triage.sqlite`: the PR and run tables, times, and the reads of runs.
 
 See DESIGN.md, "Storage". Each package creates its own tables. A JSON column holds JSON text.
 """
@@ -138,7 +138,7 @@ def connect(path: Path) -> sqlite3.Connection:
 
 
 def init(db: sqlite3.Connection) -> None:
-    """Create the overseer tables that do not exist."""
+    """Create the tables of `SCHEMA` that do not exist."""
     db.executescript(SCHEMA)
 
 
