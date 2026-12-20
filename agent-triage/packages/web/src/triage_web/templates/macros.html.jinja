@@ -156,8 +156,9 @@ are the reviewers. #}
 {% endmacro %}
 
 {# A reviewer's slots against the limit, its state marks and its dispatches. The clock and the next dispatch
-are in the time zone of the reviewer. Import it `with context`: `when` reads the zone of the page. #}
-{% macro board(r) %}
+are in the time zone of the reviewer. With `fill`, a button fills the reviewer's queue. Import it
+`with context`: `when` reads the zone of the page. #}
+{% macro board(r, fill=False) %}
 <div class="board{% if r.paused %} paused{% endif %}">
 <div class="who">
 <b>{{ r.login }}</b>
@@ -175,6 +176,7 @@ are in the time zone of the reviewer. Import it `with context`: `when` reads the
 {% if not r.queue_limit and not r.over %}<span class="muted">limit 0</span>{% endif %}
 </div>
 <span class="count{{ ' over' if r.over }}"><b>{{ r.active }}</b>/{{ r.queue_limit }}</span>
+{% if fill and not r.paused %}<button type="button" class="btn small" data-dispatch="/queues/{{ r.login }}/fill">Fill{% if r.empty %} ({{ r.empty }}){% endif %}</button>{% endif %}
 </div>
 {% if r.reviewed %}
 <p class="reviewed"><span class="muted">Reviewed, no slot:</span> {% for a in r.reviewed %}<a href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ a.repo }}#{{ a.number }} {{ a.title }}">#{{ a.number }}</a> {% endfor %}</p>

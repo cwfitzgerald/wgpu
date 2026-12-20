@@ -480,16 +480,34 @@ def dispatch_button(kind: str):
     """
 
     def handler(page: Page) -> Response:
-        try:
-            dispatch_id = assigner.dispatch(
-                page.db, page.cfg, page.maintainer, kind, page.maintainer, store.now()
-            )
-        except ValueError as e:
-            return answer({"dispatch": str(e)})
-        row = page.db.execute("SELECT picks FROM dispatch WHERE id = ?", (dispatch_id,)).fetchone()
-        return answer({}, dispatch=dispatch_id, picks=json.loads(row["picks"]))
+        return _dispatch(page, page.maintainer, kind)
 
     return handler
+
+
+def fill_for(page: Page) -> Response:
+    """A `fill` dispatch for the reviewer of the path, by the logged-in maintainer. A paused
+    reviewer gets none.
+    """
+    try:
+        login = assigner.reviewer(page.db, page.cfg, page.request.path_params["login"])
+    except ValueError as e:
+        return answer({"dispatch": str(e)})
+    if login["paused"]:
+        return answer({"dispatch": f"{login['login']} is paused"})
+    return _dispatch(page, login["login"], "fill")
+
+
+def _dispatch(page: Page, login: str, kind: str) -> Response:
+    """Run a dispatch of `kind` for `login`. The answer has its id and picks."""
+    try:
+        dispatch_id = assigner.dispatch(
+            page.db, page.cfg, login, kind, page.maintainer, store.now()
+        )
+    except ValueError as e:
+        return answer({"dispatch": str(e)})
+    row = page.db.execute("SELECT picks FROM dispatch WHERE id = ?", (dispatch_id,)).fetchone()
+    return answer({}, dispatch=dispatch_id, picks=json.loads(row["picks"]))
 
 
 def queues(page: Page) -> Response:
@@ -655,6 +673,7 @@ ROUTES = [
     ("POST", "/pr/{owner}/{name}/{number:int}/assign", assign, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/triage", request_run, MAINTAINER),
     ("GET", "/queues", queues, MAINTAINER),
+    ("POST", "/queues/{login}/fill", fill_for, MAINTAINER),
     ("GET", "/me", me, MAINTAINER),
     ("POST", "/me", me_post, MAINTAINER),
     ("GET", "/settings", settings, MAINTAINER),

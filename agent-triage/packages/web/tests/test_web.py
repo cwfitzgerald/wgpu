@@ -268,7 +268,11 @@ def paths():
     """A path for each route, with the ids of the seed."""
     out = []
     for method, path, _, who in web.ROUTES:
-        path = path.replace("{owner}/{name}/{number:int}", f"{REPO}/1").replace("{id:int}", "1")
+        path = (
+            path.replace("{owner}/{name}/{number:int}", f"{REPO}/1")
+            .replace("{id:int}", "1")
+            .replace("{login}", "bob")
+        )
         out.append((method, path, who))
     return out
 
@@ -898,6 +902,26 @@ def test_dispatch_buttons_dispatch_for_the_session_login(client, github, db, mon
     monkeypatch.setattr(web.assigner, "dispatch", fail)
     r = post(client, "/queue/one-more")
     assert r.status_code == 422 and r.json() == {"errors": {"dispatch": "no PR"}}
+
+
+def test_fill_for_a_reviewer(client, github, db, cfg):
+    for n in range(1, 4):
+        add_pr(db, n)
+        add_run(db, n)
+    log_in(client, github, "alice")
+    token = csrf(client)
+    page = client.get("/queues").text
+    assert 'data-dispatch="/queues/Bob/fill">Fill (' in page
+    r = post(client, "/queues/bob/fill", {}, token)
+    assert r.status_code == 200 and r.json()["dispatch"] == 1
+    row = db.execute("SELECT reviewer, actor, kind FROM dispatch").fetchone()
+    assert tuple(row) == ("Bob", "alice", "fill")
+    r = post(client, "/queues/nobody/fill", {}, token)
+    assert r.status_code == 422 and "not a reviewer" in r.json()["errors"]["dispatch"]
+    assigner.set_reviewer(db, cfg, "Bob", paused=True, actor="test")
+    r = post(client, "/queues/Bob/fill", {}, token)
+    assert r.status_code == 422 and r.json() == {"errors": {"dispatch": "Bob is paused"}}
+    assert 'data-dispatch="/queues/Bob/fill"' not in client.get("/queues").text
 
 
 def test_huge_ids_give_404(client, github):

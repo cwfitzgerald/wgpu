@@ -398,33 +398,34 @@ function watch(form, field) {
 }
 
 /**
- * Makes each `[data-dispatch]` button POST to its URL. The `.dispatch-result` box then shows the picks,
- * each with a link to its PR, and a link to the dispatch page, or the error. The live regions update.
+ * Makes each `[data-dispatch]` button POST to its URL, also a button that a live region update
+ * adds. The `.dispatch-result` box then shows the picks, each with a link to its PR, and a link to
+ * the dispatch page, or the error. The live regions update.
  */
 function dispatchButtons() {
   const result = document.querySelector(".dispatch-result");
-  for (const button of document.querySelectorAll("[data-dispatch]")) {
-    button.addEventListener("click", async () => {
-      button.disabled = true;
-      result.className = "dispatch-result";
-      result.textContent = "Dispatching…";
-      try {
-        const answer = await post(button.dataset.dispatch);
-        if (answer.ok) {
-          showDispatch(result, await answer.json());
-        } else {
-          result.className = "dispatch-result error";
-          result.textContent =
-            answer.status === 422 ? await errorText(answer) : "No dispatch. Load the page again.";
-        }
-      } catch {
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-dispatch]");
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    result.className = "dispatch-result";
+    result.textContent = "Dispatching…";
+    try {
+      const answer = await post(button.dataset.dispatch);
+      if (answer.ok) {
+        showDispatch(result, await answer.json());
+      } else {
         result.className = "dispatch-result error";
-        result.textContent = "No dispatch. The server did not answer.";
+        result.textContent =
+          answer.status === 422 ? await errorText(answer) : "No dispatch. Load the page again.";
       }
-      button.disabled = false;
-      updateLive?.();
-    });
-  }
+    } catch {
+      result.className = "dispatch-result error";
+      result.textContent = "No dispatch. The server did not answer.";
+    }
+    button.disabled = false;
+    updateLive?.();
+  });
 }
 
 /**

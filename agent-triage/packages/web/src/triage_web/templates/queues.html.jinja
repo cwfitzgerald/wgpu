@@ -47,8 +47,9 @@
 <p class="muted">Limiter off: no usage reading.</p>
 {% endif %}
 </section>
+<div class="dispatch-result" role="status"></div>
 <div class="boards" data-live="boards">
-{% for r in reviewers %}{{ board(r) }}{% endfor %}
+{% for r in reviewers %}{{ board(r, fill=True) }}{% endfor %}
 </div>
 <details class="block">
 <summary>How this works</summary>

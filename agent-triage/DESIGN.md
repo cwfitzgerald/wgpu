@@ -989,6 +989,7 @@ swap would drop the filter box.
 | `POST /assignment/{id}/give-back`         | maintainer | `triage_assigner.give_back` of the assignment.                                                                         |
 | `POST /assignment/{id}/move`              | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body.                                                |
 | `GET /queues`                             | maintainer | The system state, the Claude subscription use and the usage limits, and each reviewer.                                 |
+| `POST /queues/{login}/fill`               | maintainer | A `fill` dispatch for a reviewer that is not paused, by the logged-in maintainer.                                      |
 | `GET /me`, `POST /me`                     | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused` (`"0"` or `"1"`).                                  |
 | `GET /settings`, `POST /settings`         | maintainer | Each setting.                                                                                                          |
 | `GET /audit`                              | maintainer | The newest 500 audit rows.                                                                                             |
