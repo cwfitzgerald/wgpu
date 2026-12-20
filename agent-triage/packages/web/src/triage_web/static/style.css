@@ -230,52 +230,10 @@ nav a:hover {
   text-decoration: none;
 }
 
-nav a[aria-current="page"],
-nav summary.current {
+nav a[aria-current="page"] {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
-}
-
-/* "More" of the nav: a list that opens over the page. */
-details.menu {
-  position: relative;
-}
-
-details.menu > summary {
-  padding: 0.3rem 0.6rem;
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 0.92rem;
-  cursor: pointer;
-}
-
-details.menu > summary:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-details.menu .pop {
-  position: absolute;
-  z-index: 2;
-  right: 0;
-  top: calc(100% + 0.25rem);
-  min-width: 11rem;
-  display: flex;
-  flex-direction: column;
-  padding: 0.3rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
-}
-
-details.menu .pop a {
-  text-align: left;
-}
-
-details.menu .pop a::after {
-  content: none;
 }
 
 .user a {
@@ -325,8 +283,7 @@ ul.plain {
     padding: 0.25rem 0 0.5rem;
   }
 
-  nav a,
-  details.menu > summary {
+  nav a {
     padding: 0.25rem 0.45rem;
   }
 

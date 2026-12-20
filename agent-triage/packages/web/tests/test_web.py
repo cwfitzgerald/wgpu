@@ -938,6 +938,13 @@ def test_maintainer_pages(client, github, db):
     assert f"{MARK}excluded" in client.get("/draws/1").text
     assert client.get("/run/99").status_code == 404
     assert client.get(f"/pr/{REPO}/99").status_code == 404
+    # The nav has each page as a plain item, with no menu.
+    nav = re.search(r"<nav[^>]*>(.*?)</nav>", client.get("/").text, re.S).group(1)
+    assert re.findall(r'<a href="([^"]+)"', nav) == [
+        *["/", "/queue", "/queues", "/runs", "/needs-look", "/security"],
+        *["/disagreements", "/draws", "/audit", "/settings"],
+    ]
+    assert "<details" not in nav
 
 
 @pytest.mark.parametrize(

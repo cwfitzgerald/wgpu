@@ -39,14 +39,12 @@
 {{ item("/queue", "My queue") }}
 {{ item("/queues", "Queues") }}
 {{ item("/runs", "Runs") }}
-{% set more = [("/needs-look", "Needs a look"), ("/security", "Security"), ("/disagreements", "Disagreements"), ("/draws", "Draws"), ("/audit", "Audit"), ("/settings", "Settings")] %}
-<details class="menu">
-<summary{% if path in more | map("first") %} class="current"{% endif %}>More</summary>
-<div class="pop">
-{% for href, name in more %}{{ item(href, name) }}
-{% endfor %}
-</div>
-</details>
+{{ item("/needs-look", "Needs a look") }}
+{{ item("/security", "Security") }}
+{{ item("/disagreements", "Disagreements") }}
+{{ item("/draws", "Draws") }}
+{{ item("/audit", "Audit") }}
+{{ item("/settings", "Settings") }}
 {% endif %}
 </nav>
 </div>

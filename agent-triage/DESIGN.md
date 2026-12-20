@@ -1236,9 +1236,8 @@ not the current zone. On a draw page, the free slots and the settings at the dra
 lines. On a narrow screen, each `cards` table shows each row as a card, and a `key: value` list puts
 each value under its key.
 
-The nav shows "PRs", and for a maintainer also "My queue", "Queues", "Runs" and a "More"
-`<details>` with the other maintainer pages, which opens over the page. The script closes an open
-"More" on a click outside it. The login of a maintainer links to `/me`.
+The nav shows "PRs", and for a maintainer also a link to each other maintainer page. The items wrap
+on a narrow screen. The login of a maintainer links to `/me`.
 
 Some regions of maintainer pages are live: the system state, the Claude subscription and the boards
 of `/queues`, the board, the free slots and the assignments of `/queue`, and the run state and the

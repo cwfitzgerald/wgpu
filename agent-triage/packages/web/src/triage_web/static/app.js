@@ -15,7 +15,6 @@
 // - `find`: a find box before each `[data-find]` region.
 // - `sections`: the table of contents of a run starts closed on a narrow screen, and a link to a
 //   closed section opens it.
-// - `closeMenus`: a click outside an open `details.menu` closes it.
 //
 // Text goes into the page only as text (`textContent`), never as HTML. The one exception is a
 // `[data-live]` region, which comes from a fetch of the same page, parsed by `DOMParser`.
@@ -47,7 +46,6 @@ addEventListener("keydown", slashKey);
 copyButtons();
 document.querySelectorAll("[data-find]").forEach(find);
 sections();
-document.addEventListener("click", closeMenus);
 
 /**
  * Sends a POST of `body`, an object of text values, with the CSRF token of the page. Gives the
@@ -649,11 +647,4 @@ function sections() {
   };
   addEventListener("hashchange", open);
   open();
-}
-
-/** Closes each open `details.menu` that does not hold the target of `event`. */
-function closeMenus(event) {
-  for (const menu of document.querySelectorAll("details.menu[open]")) {
-    if (!menu.contains(event.target)) menu.open = false;
-  }
 }
