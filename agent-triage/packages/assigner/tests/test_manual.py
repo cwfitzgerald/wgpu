@@ -28,8 +28,8 @@ def audits(db):
 
 
 def pool_of(db, cfg, now, login):
-    d = assigner.draw(db, cfg, login, "fill", login, now, seed=1)
-    row = db.execute("SELECT pool FROM draw WHERE id = ?", (d,)).fetchone()
+    d = assigner.dispatch(db, cfg, login, "fill", login, now, seed=1)
+    row = db.execute("SELECT pool FROM dispatch WHERE id = ?", (d,)).fetchone()
     return [e["number"] for e in json.loads(row["pool"])]
 
 
@@ -42,21 +42,24 @@ def test_give_back_excludes_the_pr_for_that_reviewer(db, cfg, add_pr, add_run, n
     # Back in the pool, but not for alice.
     assert [e["number"] for e in assigner.pool(db, cfg, now)] == [1]
     assert pool_of(db, cfg, now, "alice") == []
-    d = db.execute("SELECT excluded FROM draw").fetchone()
+    d = db.execute("SELECT excluded FROM dispatch").fetchone()
     assert json.loads(d["excluded"]) == [{"repo": "o/r", "number": 1, "reason": "given back"}]
     assert pool_of(db, cfg, now, "Bob") == [1]
 
 
 def test_give_back_of_a_co_ends_the_pick_and_no_later_co(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1])
-    assigner.draw(db, cfg, "dan", "one_more", "dan", now, seed=1)
+    assigner.dispatch(db, cfg, "dan", "one_more", "dan", now, seed=1)
     _, co = (a["id"] for a in db.execute("SELECT id FROM assignment ORDER BY id"))
     assert rows(db)[1][1] == "alice"
     assigner.give_back(db, co, "alice", now)
     assert [r[3:5] for r in rows(db)] == [("ended", "partner"), ("ended", "given_back")]
-    # dan draws it again; alice has the most free slots but gave it back.
-    assigner.draw(db, cfg, "dan", "one_more", "dan", now, seed=1)
-    assert [r[1:4] for r in rows(db)[2:]] == [("dan", "draw", "active"), ("Bob", "co", "active")]
+    # dan dispatches it again; alice has the most free slots but gave it back.
+    assigner.dispatch(db, cfg, "dan", "one_more", "dan", now, seed=1)
+    assert [r[1:4] for r in rows(db)[2:]] == [
+        ("dan", "dispatch", "active"),
+        ("Bob", "co", "active"),
+    ]
 
 
 def test_refusals(db, cfg, add_pr, add_run, now):
@@ -101,12 +104,12 @@ def test_human_assignments_change_only_on_github(db, cfg, add_pr, now):
 
 def test_move_keeps_the_row_and_resets_active_since(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1])
-    assigner.draw(db, cfg, "alice", "one_more", "alice", now)
+    assigner.dispatch(db, cfg, "alice", "one_more", "alice", now)
     assigner.move(db, cfg, 1, "bob", "alice", now)
     a = db.execute("SELECT * FROM assignment").fetchone()
     assert (a["reviewer"], a["source"], a["active_since"]) == (
         "Bob",
-        "draw",
+        "dispatch",
         "2026-12-17T12:00:00Z",
     )
     old, new = db.execute("SELECT old, new FROM audit ORDER BY id DESC").fetchone()
@@ -116,12 +119,12 @@ def test_move_keeps_the_row_and_resets_active_since(db, cfg, add_pr, add_run, no
 
 def test_move_adds_or_ends_the_co_reviewer(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1])
-    assigner.draw(db, cfg, "alice", "one_more", "alice", now)
+    assigner.dispatch(db, cfg, "alice", "one_more", "alice", now)
     # To dan, who has no write access: a co-reviewer with the most free slots, ties by login, and
     # not alice, from whom the PR moved.
     assigner.move(db, cfg, 1, "dan", "x", now)
     assert rows(db) == [
-        (1, "dan", "draw", "active", None, 2),
+        (1, "dan", "dispatch", "active", None, 2),
         (1, "Bob", "co", "active", None, 1),
     ]
     cfg.reviewers.append(Reviewer("eve", write=False))
@@ -135,7 +138,7 @@ def test_move_adds_or_ends_the_co_reviewer(db, cfg, add_pr, add_run, now):
     # To Bob, a write reviewer: the co ends, and only the audit row keeps the link to it.
     assigner.move(db, cfg, 1, "Bob", "x", now)
     assert rows(db) == [
-        (1, "Bob", "draw", "active", None, None),
+        (1, "Bob", "dispatch", "active", None, None),
         (1, "alice", "co", "ended", "partner", 1),
     ]
     old, new = db.execute(
@@ -166,7 +169,7 @@ def test_move_and_assign_audit_the_partner_link(db, cfg, add_pr, add_run, now):
     a = assigner.assign(db, cfg, "o/r", 1, "dan", "x", now)
     new = [json.loads(r[0]) for r in db.execute("SELECT new FROM audit WHERE kind = 'assignment'")]
     assert [(n["id"], n["partner_id"]) for n in new] == [(a, a + 1), (a + 1, a)]
-    assigner.draw(db, cfg, "alice", "one_more", "alice", now)
+    assigner.dispatch(db, cfg, "alice", "one_more", "alice", now)
     assigner.move(db, cfg, a + 2, "dan", "x", now)
     old, new = db.execute(
         "SELECT old, new FROM audit WHERE subject = ? ORDER BY id DESC", (str(a + 2),)

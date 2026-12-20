@@ -31,7 +31,7 @@ LIMIT = 500
 SETTING_GROUPS = [
     (
         "Tiers",
-        "The start weight of each kind of PR. 0: no draw gives that kind of PR.",
+        "The start weight of each kind of PR. 0: no dispatch gives that kind of PR.",
         [
             ("tier_maintainer_bug", "A bug fix by a maintainer."),
             ("tier_maintainer_enhancement", "Each other PR by a maintainer."),
@@ -100,23 +100,23 @@ SETTING_GROUPS = [
         ("wait", "days", (0, 7, 14, 30, 60)),
     ),
     (
-        "Queue and draws",
+        "Queue and dispatches",
         "",
         [
             (
                 "queue_limit",
-                "Draws fill the queue of a reviewer up to this many PRs. This is the start value"
-                " of a new reviewer; each reviewer sets their own on /me.",
+                "Dispatches fill the queue of a reviewer up to this many PRs. This is the start"
+                " value of a new reviewer; each reviewer sets their own on /me.",
             ),
             (
-                "draw_hour",
-                "Each day at this hour, in the time zone of each reviewer, a draw fills their"
-                " queue. Paused reviewers get no draw.",
+                "dispatch_hour",
+                "Each day at this hour, in the time zone of each reviewer, a dispatch fills their"
+                " queue. Paused reviewers get no dispatch.",
             ),
             (
                 "expire_days",
                 "Take a PR back from the queue of a reviewer when it has waited this many days for"
-                " their review. A draw can then give it again, also to the same reviewer. A PR"
+                " their review. A dispatch can then give it again, also to the same reviewer. A PR"
                 " that a GitHub assignee holds is never taken back. 0: never.",
             ),
         ],
@@ -151,7 +151,7 @@ LABELS = {
     "wait_days": "Days to double",
     "wait_cap": "Highest wait factor",
     "queue_limit": "Queue limit",
-    "draw_hour": "Daily draw hour",
+    "dispatch_hour": "Daily dispatch hour",
     "expire_days": "Days to take back",
     "max_session_percent": "Session limit (%)",
     "max_weekly_percent": "Weekly limit (%)",
@@ -905,19 +905,19 @@ def queue(db, login: str, again: set[int]) -> list[dict]:
     return items
 
 
-def next_draw(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
-    """The next scheduled draw of a reviewer, as `assigner.scheduled_draws` makes it, or None if
-    the reviewer is paused.
+def next_dispatch(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
+    """The next scheduled dispatch of a reviewer, as `assigner.scheduled_dispatches` makes it, or
+    None if the reviewer is paused.
 
-    `due` is true if the draw is due now: the daemon makes it at its next pass. Else `at` is the
-    local time of the draw and `hours` the hours until then.
+    `due` is true if the dispatch is due now: the daemon makes it at its next pass. Else `at` is the
+    local time of the dispatch and `hours` the hours until then.
     """
     if reviewer["paused"]:
         return None
     zone = ZoneInfo(reviewer["timezone"])
     local = now.astimezone(zone)
     done = db.execute(
-        "SELECT 1 FROM draw WHERE kind = 'scheduled' AND reviewer = ? AND local_date = ?",
+        "SELECT 1 FROM dispatch WHERE kind = 'scheduled' AND reviewer = ? AND local_date = ?",
         (reviewer["login"], local.date().isoformat()),
     ).fetchone()
     if not done and local.hour >= hour:
@@ -930,13 +930,13 @@ def next_draw(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
 def board(db, reviewer: dict, now: datetime, again: set[int], hour: int) -> dict:
     """A reviewer with its queue as slots: the active assignments up to the limit, the free
     slots, the active assignments over the limit, and the reviewed ones, which use no slot.
-    Also its last draw and its next scheduled draw.
+    Also its last dispatch and its next scheduled dispatch.
     """
     items = queue(db, reviewer["login"], again)
     active = [a for a in items if a["state"] == "active"]
     limit = reviewer["queue_limit"]
     last = db.execute(
-        "SELECT id, at, kind, picks FROM draw WHERE reviewer = ? ORDER BY id DESC LIMIT 1",
+        "SELECT id, at, kind, picks FROM dispatch WHERE reviewer = ? ORDER BY id DESC LIMIT 1",
         (reviewer["login"],),
     ).fetchone()
     return reviewer | {
@@ -945,8 +945,8 @@ def board(db, reviewer: dict, now: datetime, again: set[int], hour: int) -> dict
         "empty": max(0, limit - len(active)),
         "over": active[limit:],
         "reviewed": [a for a in items if a["state"] == "reviewed"],
-        "last_draw": last and dict(last) | {"picks": len(json.loads(last["picks"]))},
-        "next_draw": next_draw(db, reviewer, hour, now),
+        "last_dispatch": last and dict(last) | {"picks": len(json.loads(last["picks"]))},
+        "next_dispatch": next_dispatch(db, reviewer, hour, now),
         "local": now.astimezone(ZoneInfo(reviewer["timezone"])),
     }
 
@@ -954,7 +954,7 @@ def board(db, reviewer: dict, now: datetime, again: set[int], hour: int) -> dict
 def boards(db, cfg: Config, now: datetime) -> list[dict]:
     """The `board` of each reviewer of the config."""
     again = rereviews(db)
-    hour = int(assigner.settings(db)["draw_hour"])
+    hour = int(assigner.settings(db)["dispatch_hour"])
     return [board(db, r, now, again, hour) for r in assigner.reviewers(db, cfg)]
 
 
@@ -1043,9 +1043,9 @@ def audit(db) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def draws(db) -> list[dict]:
+def dispatches(db) -> list[dict]:
     rows = db.execute(
-        "SELECT id, reviewer, actor, at, kind, local_date, wanted, picks, skips FROM draw"
+        "SELECT id, reviewer, actor, at, kind, local_date, wanted, picks, skips FROM dispatch"
         " ORDER BY id DESC LIMIT ?",
         (LIMIT,),
     )
@@ -1054,9 +1054,9 @@ def draws(db) -> list[dict]:
     ]
 
 
-def draw_page(db, draw_id: int) -> dict | None:
-    """A draw with its pool, picks and skips, and whether `replay` gives the stored picks."""
-    row = db.execute("SELECT * FROM draw WHERE id = ?", (draw_id,)).fetchone()
+def dispatch_page(db, dispatch_id: int) -> dict | None:
+    """A dispatch with its pool, picks and skips, and whether `replay` gives the stored picks."""
+    row = db.execute("SELECT * FROM dispatch WHERE id = ?", (dispatch_id,)).fetchone()
     if row is None:
         return None
     out = dict(row)

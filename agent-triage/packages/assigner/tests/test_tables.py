@@ -40,13 +40,13 @@ def test_init_inserts_missing_values_and_never_overwrites(db, cfg):
 
 def test_set_settings(db):
     assigner.set_settings(db, {"tier_native_bug": 0}, "alice")
-    assigner.set_settings(db, {"draw_hour": "23"}, "alice")
+    assigner.set_settings(db, {"dispatch_hour": "23"}, "alice")
     assigner.set_settings(db, {"expire_days": 7.0}, "alice")
     assigner.set_settings(db, {"max_session_percent": "100", "max_weekly_percent": 1}, "alice")
     assigner.set_settings(db, {"wait_cap": 2.5}, "alice")
     s = assigner.settings(db)
     assert (s["max_session_percent"], s["max_weekly_percent"]) == (100, 1)
-    assert (s["tier_native_bug"], s["draw_hour"], s["expire_days"], s["wait_cap"]) == (
+    assert (s["tier_native_bug"], s["dispatch_hour"], s["expire_days"], s["wait_cap"]) == (
         0,
         23,
         7,
@@ -64,8 +64,8 @@ def test_set_settings(db):
         ("tier_native_bug", -1),
         ("size_half", 0),
         ("author_floor", -0.5),
-        ("draw_hour", 24),
-        ("draw_hour", 2.5),
+        ("dispatch_hour", 24),
+        ("dispatch_hour", 2.5),
         ("expire_days", -1),
         ("wait_days", "nan"),
         ("wait_days", "x"),
@@ -86,16 +86,18 @@ def test_set_settings(db):
 def test_set_settings_is_one_change_and_audits_changed_keys(db):
     before = assigner.settings(db)
     rows = len(audits(db, "setting"))
-    with pytest.raises(ValueError, match="draw_hour must be an integer 0 to 23"):
-        assigner.set_settings(db, {"size_half": 100, "draw_hour": 24}, "alice")
+    with pytest.raises(ValueError, match="dispatch_hour must be an integer 0 to 23"):
+        assigner.set_settings(db, {"size_half": 100, "dispatch_hour": 24}, "alice")
     assert assigner.settings(db) == before and len(audits(db, "setting")) == rows
-    changed = assigner.set_settings(db, {"size_half": "100", "wait_cap": 3, "draw_hour": 5}, "a")
-    assert changed == ["size_half", "draw_hour"]
+    changed = assigner.set_settings(
+        db, {"size_half": "100", "wait_cap": 3, "dispatch_hour": 5}, "a"
+    )
+    assert changed == ["size_half", "dispatch_hour"]
     assert [r["subject"] for r in audits(db, "setting")[rows:]] == changed
 
 
 def test_limits_match_the_checks():
-    keys = ("draw_hour", "tier_webgpu_bug", "author_floor", "size_half", "expire_days")
+    keys = ("dispatch_hour", "tier_webgpu_bug", "author_floor", "size_half", "expire_days")
     for key in (*keys, "max_session_percent", "max_weekly_percent"):
         lim = assigner.limit(key)
         assert assigner.check_setting(key, lim.low + (1 if lim.above else 0)) is not None
@@ -114,7 +116,7 @@ def test_limits_match_the_checks():
     [
         ("size_half", 0),
         ("author_floor", 1.5),
-        ("draw_hour", 24),
+        ("dispatch_hour", 24),
         ("wait_cap", True),
         ("queue_limit", -1),
         ("expire_days", 10**9),

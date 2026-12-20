@@ -1,11 +1,11 @@
 """The assignment of reviewers to pull requests.
 
-The priority of each PR, the pool, the draws, the sync of the assignments and the changes that a
-maintainer makes to them, and the run requests of maintainers. It reads and writes
+The priority of each PR, the pool, the dispatches, the sync of the assignments and the changes that
+a maintainer makes to them, and the run requests of maintainers. It reads and writes
 `var/triage.sqlite` only: no network, no GitHub token, no model.
 """
 
-from .draw import draw, replay, scheduled_draws
+from .dispatch import dispatch, replay, scheduled_dispatches
 from .manual import assign, give_back, move, request_run
 from .pool import needs_look, pool, pool_reason, rank
 from .priority import priority
@@ -27,7 +27,7 @@ __all__ = [
     "Limit",
     "assign",
     "check_setting",
-    "draw",
+    "dispatch",
     "give_back",
     "init",
     "limit",
@@ -42,7 +42,7 @@ __all__ = [
     "request_run",
     "reviewer",
     "reviewers",
-    "scheduled_draws",
+    "scheduled_dispatches",
     "set_reviewer",
     "set_settings",
     "settings",

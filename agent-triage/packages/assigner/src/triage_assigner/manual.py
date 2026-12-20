@@ -10,7 +10,7 @@ from datetime import datetime
 
 from triage_overseer import store
 
-from .draw import co_reviewer
+from .dispatch import co_reviewer
 from .pool import given_back
 from .sync import change, end
 from .tables import (
@@ -26,7 +26,7 @@ from .tables import (
 def give_back(db: sqlite3.Connection, assignment_id: int, actor: str, now: datetime) -> None:
     """End an active assignment as `given_back`, and its partner as `partner`.
 
-    The PR goes back to the pool, and no later draw gives it to that reviewer.
+    The PR goes back to the pool, and no later dispatch gives it to that reviewer.
     """
     at = store.ts(now)
     with store.write(db):
@@ -78,7 +78,7 @@ def assign(
     """Give an open non-draft PR with no assignment that is not ended to the reviewer `login`.
 
     The new assignment has `source = 'manual'`. A reviewer with no write access also gets a
-    co-reviewer, as in a draw. Returns the id of the new assignment.
+    co-reviewer, as in a dispatch. Returns the id of the new assignment.
     """
     at = store.ts(now)
     with store.write(db):
@@ -164,7 +164,7 @@ def _target(db, cfg, pr, login: str):
 
 
 def _add_co(db, cfg, a: dict, pr, at: str, skip: set[str] = frozenset()) -> tuple[int, str]:
-    """Insert a `co` assignment for `a`, whose reviewer has no write access, as a draw picks one.
+    """Insert a `co` assignment for `a`, whose reviewer has no write access, as a dispatch does.
 
     A write reviewer in `skip` (lower case), that gave the PR back or that holds an assignment of it
     is not a choice. Returns the id and the audit reason. The caller sets `partner_id` of `a`.

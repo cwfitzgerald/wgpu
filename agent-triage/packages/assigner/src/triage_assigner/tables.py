@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS reviewer (
   paused INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE IF NOT EXISTS draw (
+CREATE TABLE IF NOT EXISTS dispatch (
   id INTEGER PRIMARY KEY,
   reviewer TEXT NOT NULL COLLATE NOCASE,
   actor TEXT NOT NULL,             -- the login that pressed the button, or 'daemon'
@@ -32,13 +32,13 @@ CREATE TABLE IF NOT EXISTS draw (
   wanted INTEGER NOT NULL,
   settings TEXT NOT NULL,          -- {"key": value} of each setting
   write_free TEXT NOT NULL,        -- {"login": free} of each write reviewer that is not paused,
-                                   -- and of the drawing reviewer if it has write access
+                                   -- and of the reviewer of the dispatch if it has write access
   pool TEXT NOT NULL,              -- [pool entry], in pool order; see "Priority"
   excluded TEXT NOT NULL,          -- [{"repo", "number", "reason"}], open non-draft PRs not in pool
   picks TEXT NOT NULL,             -- [{"repo", "number", "co_reviewer"}]
   skips TEXT NOT NULL              -- [{"repo", "number", "reason"}]
 );
-CREATE UNIQUE INDEX IF NOT EXISTS draw_daily ON draw (reviewer, local_date)
+CREATE UNIQUE INDEX IF NOT EXISTS dispatch_daily ON dispatch (reviewer, local_date)
   WHERE kind = 'scheduled';
 
 CREATE TABLE IF NOT EXISTS assignment (
@@ -46,9 +46,9 @@ CREATE TABLE IF NOT EXISTS assignment (
   repo TEXT NOT NULL,
   number INTEGER NOT NULL,
   reviewer TEXT NOT NULL COLLATE NOCASE,
-  source TEXT NOT NULL CHECK (source IN ('draw', 'co', 'human', 'manual')),
-  draw_id INTEGER REFERENCES draw (id),
-  partner_id INTEGER REFERENCES assignment (id),  -- links the draw and co rows of one pick
+  source TEXT NOT NULL CHECK (source IN ('dispatch', 'co', 'human', 'manual')),
+  dispatch_id INTEGER REFERENCES dispatch (id),
+  partner_id INTEGER REFERENCES assignment (id),  -- links the dispatch and co rows of one pick
   state TEXT NOT NULL CHECK (state IN ('active', 'reviewed', 'ended')),
   created_at TEXT NOT NULL,
   active_since TEXT NOT NULL,      -- creation or GitHub assign event, or the last re-request
@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS assignment (
   end_reason TEXT CHECK (end_reason IN
     ('closed', 'merged', 'draft', 'expired', 'returned', 'unassigned', 'removed', 'partner',
      'given_back')),
-  weight REAL                      -- the weight at the draw; NULL for human and manual
+  weight REAL                      -- the weight at the dispatch; NULL for human and manual
 );
 CREATE UNIQUE INDEX IF NOT EXISTS assignment_open ON assignment (repo, number, reviewer)
   WHERE state != 'ended';
@@ -88,7 +88,7 @@ class Limit:
 # The limit of each setting that `limit` does not find by prefix.
 LIMITS = {
     "queue_limit": Limit(0, 50, integer=True),
-    "draw_hour": Limit(0, 23, integer=True),
+    "dispatch_hour": Limit(0, 23, integer=True),
     "expire_days": Limit(0, 3650, integer=True),
     "author_floor": Limit(0, 1, above=True),
     "max_session_percent": Limit(1, 100, integer=True),

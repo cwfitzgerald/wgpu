@@ -23,7 +23,7 @@ simulate_no_assignments = true
 # the web UI.
 [defaults]
 queue_limit = 3 # the limit of a reviewer when the database gets the reviewer
-draw_hour = 3
+dispatch_hour = 3
 expire_days = 0 # 0: off
 tier_maintainer_bug = 6
 tier_maintainer_enhancement = 5

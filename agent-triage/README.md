@@ -3,7 +3,7 @@
 Tools to triage the PRs of `gfx-rs/wgpu` and `gfx-rs/wgpu-native`. An LLM (`claude -p`) reads each
 PR that is ready for review and classifies it: bug or enhancement, WebGPU or native (each
 wgpu-native PR is native), free tags, a security flag. A fixed formula turns that and the PR facts
-into a weight, and a weighted random draw gives PRs to reviewers. The model only classifies: it
+into a weight, and a weighted random dispatch gives PRs to reviewers. The model only classifies: it
 cannot write, assign or set a priority. Today all of it is a dry run, and nothing writes to GitHub.
 
 `DESIGN.md` is the full contract. This file is the short tour.
@@ -39,19 +39,19 @@ raw output, and the transcript of the model: its text, each tool call and each t
 **Config** is `config/triage.toml` and `config/`: a PR changes it. **Settings** are values in the
 database: maintainers change them in the web UI, and the audit log keeps each change.
 
-| File or place                          | Controls                                                                               |
-| -------------------------------------- | -------------------------------------------------------------------------------------- |
-| `config/prompt.md`                     | The instructions, the output rules, and the meaning of each field.                     |
-| `config/prompt-webgpu.md`              | The meaning of the `webgpu` field. A repository with `impact` does not get it.         |
-| `config/guidance/*.md`                 | What to look for in a PR of a repository, and what a serious fix is.                   |
-| `[[repo.tag]]` in `config/triage.toml` | Each label and its description. The description goes in word for word.                 |
-| `[[repo.path_label]]`                  | Labels that a changed path adds. The model can add a tag that no path shows.           |
-| `impact` in `[[repo]]`                 | `"native"`: each PR of the repository is native, and the model gets no `webgpu` field. |
-| `[[reviewer]]`                         | The maintainers, write access and start time zone.                                     |
-| Top-level keys                         | The run budget, the runs at one time, retries, model, effort and token limits.         |
-| `[defaults]`                           | The start values of the settings.                                                      |
-| Web UI, `/settings`                    | The settings: the weights, `queue_limit`, the draw hour, the expiry, the usage limits. |
-| Web UI, `/me`                          | Your own queue limit, time zone and pause.                                             |
+| File or place                          | Controls                                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `config/prompt.md`                     | The instructions, the output rules, and the meaning of each field.                         |
+| `config/prompt-webgpu.md`              | The meaning of the `webgpu` field. A repository with `impact` does not get it.             |
+| `config/guidance/*.md`                 | What to look for in a PR of a repository, and what a serious fix is.                       |
+| `[[repo.tag]]` in `config/triage.toml` | Each label and its description. The description goes in word for word.                     |
+| `[[repo.path_label]]`                  | Labels that a changed path adds. The model can add a tag that no path shows.               |
+| `impact` in `[[repo]]`                 | `"native"`: each PR of the repository is native, and the model gets no `webgpu` field.     |
+| `[[reviewer]]`                         | The maintainers, write access and start time zone.                                         |
+| Top-level keys                         | The run budget, the runs at one time, retries, model, effort and token limits.             |
+| `[defaults]`                           | The start values of the settings.                                                          |
+| Web UI, `/settings`                    | The settings: the weights, `queue_limit`, the dispatch hour, the expiry, the usage limits. |
+| Web UI, `/me`                          | Your own queue limit, time zone and pause.                                                 |
 
 ## Why it is safe
 
@@ -163,11 +163,12 @@ enhancement, native bug, native enhancement. A maintainer PR gets a maintainer t
 author, not from the model. A wgpu-native PR is native from the config.
 
 Each reviewer has one queue for both repositories, with a limit. Once a day, and when a reviewer
-presses "One more" or "Fill my queue", a draw picks PRs from the pool, each with a chance in
+presses "One more" or "Fill my queue", a dispatch picks PRs from the pool, each with a chance in
 proportion to its weight. A reviewer with no write access gets a co-reviewer with write access on
-each pick. Each draw stores its seed and pool, so it can be replayed. On `/queue` and on a PR page,
-a maintainer can give a PR back to the pool (no later draw gives it to that reviewer again), move
-it to another reviewer, or assign a PR. See `DESIGN.md`, "Priority", "Pool" and "Assignment".
+each pick. Each dispatch stores its seed and pool, so it can be replayed. On `/queue` and on a PR
+page, a maintainer can give a PR back to the pool (no later dispatch gives it to that reviewer
+again), move it to another reviewer, or assign a PR. See `DESIGN.md`, "Priority", "Pool" and
+"Assignment".
 
 ## Checks
 

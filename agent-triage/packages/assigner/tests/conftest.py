@@ -14,7 +14,7 @@ REPO = "o/r"
 # The `[defaults]` of DESIGN.md, "Config".
 DEFAULTS = {
     "queue_limit": 3,
-    "draw_hour": 3,
+    "dispatch_hour": 3,
     "expire_days": 0,
     "tier_maintainer_bug": 6,
     "tier_maintainer_enhancement": 5,

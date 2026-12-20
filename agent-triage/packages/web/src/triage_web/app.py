@@ -424,7 +424,7 @@ def run(page: Page) -> Response:
 
 def queue(page: Page) -> Response:
     me = assigner.reviewer(page.db, page.cfg, page.maintainer)
-    hour = int(assigner.settings(page.db)["draw_hour"])
+    hour = int(assigner.settings(page.db)["dispatch_hour"])
     board = views.board(page.db, me, store.now(), views.rereviews(page.db), hour)
     return page.render("queue.html.jinja", me=board, logins=logins(page.cfg))
 
@@ -478,20 +478,20 @@ def request_run(page: Page) -> Response:
     return answer({})
 
 
-def draw_button(kind: str):
-    """The handler of a draw button: a draw of `kind` for the logged-in maintainer only. The
-    answer has the id of the draw and its picks.
+def dispatch_button(kind: str):
+    """The handler of a dispatch button: a dispatch of `kind` for the logged-in maintainer only. The
+    answer has the id of the dispatch and its picks.
     """
 
     def handler(page: Page) -> Response:
         try:
-            draw_id = assigner.draw(
+            dispatch_id = assigner.dispatch(
                 page.db, page.cfg, page.maintainer, kind, page.maintainer, store.now()
             )
         except ValueError as e:
-            return answer({"draw": str(e)})
-        row = page.db.execute("SELECT picks FROM draw WHERE id = ?", (draw_id,)).fetchone()
-        return answer({}, draw=draw_id, picks=json.loads(row["picks"]))
+            return answer({"dispatch": str(e)})
+        row = page.db.execute("SELECT picks FROM dispatch WHERE id = ?", (dispatch_id,)).fetchone()
+        return answer({}, dispatch=dispatch_id, picks=json.loads(row["picks"]))
 
     return handler
 
@@ -510,7 +510,7 @@ def me(page: Page) -> Response:
         "me.html.jinja",
         me=assigner.reviewer(page.db, page.cfg, page.maintainer),
         limit=assigner.limit("queue_limit"),
-        hour=int(assigner.settings(page.db)["draw_hour"]),
+        hour=int(assigner.settings(page.db)["dispatch_hour"]),
         timezones=views.timezones(),
     )
 
@@ -581,16 +581,16 @@ def audit(page: Page) -> Response:
     return page.render("audit.html.jinja", rows=views.audit(page.db))
 
 
-def draws(page: Page) -> Response:
-    hour = int(assigner.settings(page.db)["draw_hour"])
-    return page.render("draws.html.jinja", draws=views.draws(page.db), hour=hour)
+def dispatches(page: Page) -> Response:
+    hour = int(assigner.settings(page.db)["dispatch_hour"])
+    return page.render("dispatches.html.jinja", dispatches=views.dispatches(page.db), hour=hour)
 
 
-def draw(page: Page) -> Response:
-    data = views.draw_page(page.db, page.request.path_params["id"])
+def dispatch(page: Page) -> Response:
+    data = views.dispatch_page(page.db, page.request.path_params["id"])
     if data is None:
         return page.error(404, "Not found.")
-    return page.render("draw.html.jinja", draw=data)
+    return page.render("dispatch.html.jinja", dispatch=data)
 
 
 def security(page: Page) -> Response:
@@ -652,8 +652,8 @@ ROUTES = [
     ("GET", "/runs", runs, MAINTAINER),
     ("GET", "/run/{id:int}", run, MAINTAINER),
     ("GET", "/queue", queue, MAINTAINER),
-    ("POST", "/queue/one-more", draw_button("one_more"), MAINTAINER),
-    ("POST", "/queue/fill", draw_button("fill"), MAINTAINER),
+    ("POST", "/queue/one-more", dispatch_button("one_more"), MAINTAINER),
+    ("POST", "/queue/fill", dispatch_button("fill"), MAINTAINER),
     ("POST", "/assignment/{id:int}/give-back", give_back, MAINTAINER),
     ("POST", "/assignment/{id:int}/move", move, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/assign", assign, MAINTAINER),
@@ -664,8 +664,8 @@ ROUTES = [
     ("GET", "/settings", settings, MAINTAINER),
     ("POST", "/settings", settings_post, MAINTAINER),
     ("GET", "/audit", audit, MAINTAINER),
-    ("GET", "/draws", draws, MAINTAINER),
-    ("GET", "/draws/{id:int}", draw, MAINTAINER),
+    ("GET", "/dispatches", dispatches, MAINTAINER),
+    ("GET", "/dispatches/{id:int}", dispatch, MAINTAINER),
     ("GET", "/security", security, MAINTAINER),
     ("GET", "/needs-look", needs_look, MAINTAINER),
     ("GET", "/disagreements", disagreements, MAINTAINER),

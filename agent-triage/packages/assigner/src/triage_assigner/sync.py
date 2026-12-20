@@ -126,10 +126,10 @@ def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
 
 
 def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str) -> None:
-    """Rule 6: end active `draw` and `co` assignments of an over-limit reviewer as `returned`.
+    """Rule 6: end active `dispatch` and `co` assignments of an over-limit reviewer as `returned`.
 
-    `draw` assignments go first, then `co`. In each, the lowest current weight goes first; ties by
-    the newest assignment. The `co` of a `manual` assignment stays, as its end ends the partner.
+    `dispatch` assignments go first, then `co`. In each, the lowest current weight goes first; ties
+    by the newest assignment. The `co` of a `manual` assignment stays, as its end ends the partner.
     """
     limit = find_reviewer_row(db, login)["queue_limit"]
     active = db.execute(
@@ -141,7 +141,7 @@ def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str
     bot = [
         a
         for a in active
-        if a["source"] == "draw"
+        if a["source"] == "dispatch"
         or (a["source"] == "co" and assignment(db, a["partner_id"])["source"] != "manual")
     ]
     weighed = [(a["source"] == "co", _weight(db, cfg, a, s, now), -a["id"]) for a in bot]
@@ -149,7 +149,7 @@ def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str
         a = assignment(db, -minus_id)
         reason = (
             f"rule 6: {login} is over the limit {limit} after human assignment {human_id};"
-            f" draw before co, lowest current weight first; {a['source']}, weight {weight:.4g}"
+            f" dispatch before co, lowest current weight first; {a['source']}, weight {weight:.4g}"
         )
         end(db, a, "returned", reason, at)
 

@@ -2,7 +2,7 @@
 {% from "macros.html.jinja" import pr_link, run_link, error_text, run_request, formula, factor_legend, empty, weight_mini, chips with context %}
 {% block main %}
 <h1>Open PRs</h1>
-<p class="lead">Highest weight first. A draw picks a PR with a chance in proportion to its weight.</p>
+<p class="lead">Highest weight first. A dispatch picks a PR with a chance in proportion to its weight.</p>
 <p class="fresh">{% for f in fresh %}<span>{{ f.repo }}: {% if f.at %}read <time class="ago" datetime="{{ f.at }}" title="{{ f.at | when(zone) }}">{{ f.at | age }} ago</time>{% else %}not read yet{% endif %}{% if f.stale %} <span class="stale">(stale)</span>{% endif %}</span>{% endfor %}</p>
 {% if prs %}
 <div class="scroll">

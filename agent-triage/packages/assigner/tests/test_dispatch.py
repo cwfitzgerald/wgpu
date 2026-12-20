@@ -5,11 +5,11 @@ from datetime import UTC, datetime
 import pytest
 
 import triage_assigner as assigner
-from triage_assigner.draw import choose
+from triage_assigner.dispatch import choose
 
 
-def row(db, draw_id):
-    return db.execute("SELECT * FROM draw WHERE id = ?", (draw_id,)).fetchone()
+def row(db, dispatch_id):
+    return db.execute("SELECT * FROM dispatch WHERE id = ?", (dispatch_id,)).fetchone()
 
 
 def prs(add_pr, add_run, numbers, **over):
@@ -38,7 +38,7 @@ def test_picks_follow_the_weights():
 
 def test_fill_takes_free_slots_without_replacement(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, range(1, 6))
-    first = row(db, assigner.draw(db, cfg, "Alice", "fill", "alice", now, seed=1))
+    first = row(db, assigner.dispatch(db, cfg, "Alice", "fill", "alice", now, seed=1))
     assert (first["reviewer"], first["kind"], first["wanted"], first["local_date"]) == (
         "alice",
         "fill",
@@ -50,11 +50,11 @@ def test_fill_takes_free_slots_without_replacement(db, cfg, add_pr, add_run, now
     assert len(json.loads(first["pool"])) == 5
     queue = assigner.queue(db, "alice")
     assert [(a["number"], a["source"], a["state"]) for a in queue] == [
-        (p["number"], "draw", "active") for p in json.loads(first["picks"])
+        (p["number"], "dispatch", "active") for p in json.loads(first["picks"])
     ]
-    # The queue is full, so a fill draw wants none; the picked PRs left the pool.
-    assert row(db, assigner.draw(db, cfg, "alice", "fill", "alice", now))["wanted"] == 0
-    other = row(db, assigner.draw(db, cfg, "Bob", "fill", "Bob", now))
+    # The queue is full, so a fill dispatch wants none; the picked PRs left the pool.
+    assert row(db, assigner.dispatch(db, cfg, "alice", "fill", "alice", now))["wanted"] == 0
+    other = row(db, assigner.dispatch(db, cfg, "Bob", "fill", "Bob", now))
     assert {e["number"] for e in json.loads(other["pool"])} == {1, 2, 3, 4, 5} - picked
     assert len(json.loads(other["picks"])) == 2
 
@@ -62,15 +62,15 @@ def test_fill_takes_free_slots_without_replacement(db, cfg, add_pr, add_run, now
 def test_one_more_also_over_the_limit(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, range(1, 4))
     assigner.set_reviewer(db, cfg, "alice", queue_limit=0, timezone="UTC", paused=True, actor="a")
-    one = row(db, assigner.draw(db, cfg, "alice", "one_more", "alice", now))
+    one = row(db, assigner.dispatch(db, cfg, "alice", "one_more", "alice", now))
     assert (one["wanted"], len(json.loads(one["picks"]))) == (1, 1)
     assert assigner.reviewers(db, cfg)[0]["free"] == -1
-    assert row(db, assigner.draw(db, cfg, "alice", "fill", "alice", now))["wanted"] == 0
+    assert row(db, assigner.dispatch(db, cfg, "alice", "fill", "alice", now))["wanted"] == 0
 
 
 def test_scheduled_wants_the_free_slots(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, range(1, 3))
-    d = row(db, assigner.draw(db, cfg, "Bob", "scheduled", "daemon", now))
+    d = row(db, assigner.dispatch(db, cfg, "Bob", "scheduled", "daemon", now))
     assert (d["wanted"], d["local_date"], len(json.loads(d["picks"]))) == (3, "2026-12-17", 2)
 
 
@@ -78,7 +78,7 @@ def test_never_the_authors_own_pr(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1, 2], author="ALICE", author_class="maintainer")
     prs(add_pr, add_run, [3])
     for seed in range(20):
-        d = row(db, assigner.draw(db, cfg, "alice", "one_more", "alice", now, seed=seed))
+        d = row(db, assigner.dispatch(db, cfg, "alice", "one_more", "alice", now, seed=seed))
         assert [e["number"] for e in json.loads(d["pool"])] in ([3], [])
         db.execute("DELETE FROM assignment")
     assert assigner.queue(db, "alice") == []
@@ -86,17 +86,17 @@ def test_never_the_authors_own_pr(db, cfg, add_pr, add_run, now):
 
 def test_co_reviewer(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1, 2, 3])
-    d = row(db, assigner.draw(db, cfg, "dan", "fill", "dan", now, seed=5))
+    d = row(db, assigner.dispatch(db, cfg, "dan", "fill", "dan", now, seed=5))
     assert json.loads(d["write_free"]) == {"alice": 3, "Bob": 3}
     # Most free slots, ties by login with case ignored.
     assert [p["co_reviewer"] for p in json.loads(d["picks"])] == ["alice", "Bob", "alice"]
     rows = db.execute("SELECT * FROM assignment ORDER BY id").fetchall()
     assert [(a["reviewer"], a["source"]) for a in rows] == [
-        ("dan", "draw"),
+        ("dan", "dispatch"),
         ("alice", "co"),
-        ("dan", "draw"),
+        ("dan", "dispatch"),
         ("Bob", "co"),
-        ("dan", "draw"),
+        ("dan", "dispatch"),
         ("alice", "co"),
     ]
     for main, co in zip(rows[::2], rows[1::2], strict=True):
@@ -105,8 +105,8 @@ def test_co_reviewer(db, cfg, add_pr, add_run, now):
     reasons = [
         a["reason"] for a in db.execute("SELECT reason FROM audit WHERE kind = 'assignment'")
     ]
-    assert reasons[0].startswith(f"draw {d['id']} (fill): key ")
-    assert reasons[1].startswith(f"draw {d['id']} (fill): co-reviewer of assignment 1, as dan")
+    assert reasons[0].startswith(f"dispatch {d['id']} (fill): key ")
+    assert reasons[1].startswith(f"dispatch {d['id']} (fill): co-reviewer of assignment 1, as dan")
     assert [r["free"] for r in assigner.reviewers(db, cfg)] == [1, 2, 0]
 
 
@@ -115,7 +115,7 @@ def test_co_reviewer_skips(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [2])
     assigner.set_reviewer(db, cfg, "Bob", queue_limit=3, timezone="UTC", paused=True, actor="a")
     assigner.set_reviewer(db, cfg, "alice", queue_limit=1, timezone="UTC", paused=False, actor="a")
-    d = row(db, assigner.draw(db, cfg, "dan", "fill", "dan", now, seed=3))
+    d = row(db, assigner.dispatch(db, cfg, "dan", "fill", "dan", now, seed=3))
     assert json.loads(d["write_free"]) == {"alice": 1}
     assert json.loads(d["picks"]) == [{"repo": "o/r", "number": 2, "co_reviewer": "alice"}]
     assert json.loads(d["skips"]) == [
@@ -128,9 +128,9 @@ def test_replay_gives_the_same_picks(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [9, 10], author="Bob", author_class="maintainer")
     assigner.set_reviewer(db, cfg, "alice", queue_limit=1, timezone="UTC", paused=False, actor="a")
     assigner.set_reviewer(db, cfg, "dan", queue_limit=6, timezone="UTC", paused=False, actor="a")
-    co = row(db, assigner.draw(db, cfg, "dan", "fill", "dan", now))
+    co = row(db, assigner.dispatch(db, cfg, "dan", "fill", "dan", now))
     assert json.loads(co["skips"])
-    write = row(db, assigner.draw(db, cfg, "Bob", "fill", "Bob", now))
+    write = row(db, assigner.dispatch(db, cfg, "Bob", "fill", "Bob", now))
     for d in (co, write):
         assert d["seed"] >= 0
         assert assigner.replay(d) == (json.loads(d["picks"]), json.loads(d["skips"]))
@@ -149,83 +149,83 @@ def test_replay_gives_the_same_picks(db, cfg, add_pr, add_run, now):
 
 def test_replay_uses_the_seed(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, range(1, 9))
-    d = dict(row(db, assigner.draw(db, cfg, "alice", "fill", "alice", now, seed=1)))
+    d = dict(row(db, assigner.dispatch(db, cfg, "alice", "fill", "alice", now, seed=1)))
     stored = json.loads(d["picks"])
     assert assigner.replay(d)[0] == stored
     assert assigner.replay(d | {"seed": 2})[0] != stored
 
 
-def test_draw_stores_the_excluded_prs(db, cfg, add_pr, add_run, now):
+def test_dispatch_stores_the_excluded_prs(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1])
     prs(add_pr, add_run, [2], author="Alice", author_class="maintainer")
     add_pr(3)
     add_pr(4, draft=1)
-    d = row(db, assigner.draw(db, cfg, "alice", "one_more", "alice", now, seed=1))
+    d = row(db, assigner.dispatch(db, cfg, "alice", "one_more", "alice", now, seed=1))
     assert [e["number"] for e in json.loads(d["pool"])] == [1]
     assert json.loads(d["excluded"]) == [
         {"repo": "o/r", "number": 2, "reason": "own PR"},
         {"repo": "o/r", "number": 3, "reason": "no ok run"},
     ]
-    other = row(db, assigner.draw(db, cfg, "Bob", "one_more", "Bob", now, seed=1))
+    other = row(db, assigner.dispatch(db, cfg, "Bob", "one_more", "Bob", now, seed=1))
     assert json.loads(other["excluded"]) == [
         {"repo": "o/r", "number": 1, "reason": "active assignment of alice"},
         {"repo": "o/r", "number": 3, "reason": "no ok run"},
     ]
 
 
-def test_draw_refuses_and_rolls_back(db, cfg, add_pr, add_run, now):
+def test_dispatch_refuses_and_rolls_back(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1])
     with pytest.raises(ValueError):
-        assigner.draw(db, cfg, "zed", "fill", "zed", now)
+        assigner.dispatch(db, cfg, "zed", "fill", "zed", now)
     with pytest.raises(ValueError):
-        assigner.draw(db, cfg, "alice", "more", "alice", now)
-    assigner.draw(db, cfg, "alice", "scheduled", "daemon", now)
-    assert db.execute("SELECT count(*) FROM draw").fetchone()[0] == 1
+        assigner.dispatch(db, cfg, "alice", "more", "alice", now)
+    assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", now)
+    assert db.execute("SELECT count(*) FROM dispatch").fetchone()[0] == 1
     assert db.execute("SELECT count(*) FROM assignment").fetchone()[0] == 1
     assert not db.in_transaction
 
 
-def test_scheduled_draw_checks_in_its_transaction(db, cfg, now):
+def test_scheduled_dispatch_checks_in_its_transaction(db, cfg, now):
     # `now` is 12:00 UTC: 12:00 for alice and 07:00 for dan.
-    assert assigner.draw(db, cfg, "alice", "scheduled", "daemon", now) is not None
-    assert assigner.draw(db, cfg, "alice", "scheduled", "daemon", now) is None
-    # A new time zone gives the same local date: no second draw and no UNIQUE error.
+    assert assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", now) is not None
+    assert assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", now) is None
+    # A new time zone gives the same local date: no second dispatch and no UNIQUE error.
     assigner.set_reviewer(db, cfg, "alice", timezone="Europe/Paris", actor="a")
-    assert assigner.draw(db, cfg, "alice", "scheduled", "daemon", now) is None
-    assigner.set_settings(db, {"draw_hour": 8}, "a")
-    assert assigner.draw(db, cfg, "dan", "scheduled", "daemon", now) is None
-    assigner.set_settings(db, {"draw_hour": 7}, "a")
+    assert assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", now) is None
+    assigner.set_settings(db, {"dispatch_hour": 8}, "a")
+    assert assigner.dispatch(db, cfg, "dan", "scheduled", "daemon", now) is None
+    assigner.set_settings(db, {"dispatch_hour": 7}, "a")
     assigner.set_reviewer(db, cfg, "dan", paused=True, actor="a")
-    assert assigner.draw(db, cfg, "dan", "scheduled", "daemon", now) is None
-    assert db.execute("SELECT count(*) FROM draw").fetchone()[0] == 1
+    assert assigner.dispatch(db, cfg, "dan", "scheduled", "daemon", now) is None
+    assert db.execute("SELECT count(*) FROM dispatch").fetchone()[0] == 1
     assert not db.in_transaction
 
 
-def test_scheduled_draws_once_per_local_date(db, cfg):
+def test_scheduled_dispatches_once_per_local_date(db, cfg):
     at = datetime(2026, 12, 17, 2, tzinfo=UTC)
     # alice (UTC) is at 02:00, Bob (Tokyo) at 11:00, dan (New York) at 21:00 of 2026-12-16.
-    ids = assigner.scheduled_draws(db, cfg, at)
+    ids = assigner.scheduled_dispatches(db, cfg, at)
     assert [(row(db, i)["reviewer"], row(db, i)["local_date"]) for i in ids] == [
         ("Bob", "2026-12-17"),
         ("dan", "2026-12-16"),
     ]
-    assert assigner.scheduled_draws(db, cfg, at) == []
+    assert assigner.scheduled_dispatches(db, cfg, at) == []
     later = datetime(2026, 12, 17, 3, tzinfo=UTC)
-    ids = assigner.scheduled_draws(db, cfg, later)
+    ids = assigner.scheduled_dispatches(db, cfg, later)
     assert [(row(db, i)["reviewer"], row(db, i)["actor"]) for i in ids] == [("alice", "daemon")]
     assigner.set_reviewer(
         db, cfg, "dan", queue_limit=3, timezone="America/New_York", paused=True, actor="a"
     )
-    ids = assigner.scheduled_draws(db, cfg, datetime(2026, 12, 18, 12, tzinfo=UTC))
+    ids = assigner.scheduled_dispatches(db, cfg, datetime(2026, 12, 18, 12, tzinfo=UTC))
     assert [row(db, i)["reviewer"] for i in ids] == ["alice", "Bob"]
 
 
-def test_scheduled_draws_on_a_dst_day(db, cfg):
+def test_scheduled_dispatches_on_a_dst_day(db, cfg):
     # On 2026-03-08 New York skips 02:00 to 03:00 local time, at 07:00 UTC.
-    assigner.set_settings(db, {"draw_hour": 2}, "alice")
+    assigner.set_settings(db, {"dispatch_hour": 2}, "alice")
 
     def dans(at):
-        ids = assigner.scheduled_draws(db, cfg, at)
+        ids = assigner.scheduled_dispatches(db, cfg, at)
         return [row(db, i)["local_date"] for i in ids if row(db, i)["reviewer"] == "dan"]
 
     assert dans(datetime(2026, 3, 8, 6, 59, tzinfo=UTC)) == []

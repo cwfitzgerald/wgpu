@@ -4,7 +4,7 @@
 {% block main %}
 <h1>Settings</h1>
 <p class="lead">Each change saves when you leave the field or press Enter. The config gives only the start values; the <a href="/audit">audit log</a> keeps each change.</p>
-<p class="lead">The weight of a PR is its tier times its size, author, concurrency and wait factors. A draw gives a PR with a higher weight more often.</p>
+<p class="lead">The weight of a PR is its tier times its size, author, concurrency and wait factors. A dispatch picks a PR with a higher weight more often.</p>
 <form action="/settings" class="settings">
 {% for g in groups %}
 <fieldset class="card">

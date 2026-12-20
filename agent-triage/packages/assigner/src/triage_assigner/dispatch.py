@@ -1,4 +1,4 @@
-"""Weighted random draws of PRs for a reviewer, their replay, and the scheduled draws."""
+"""Weighted random dispatches of PRs for a reviewer, their replay, and the scheduled dispatches."""
 
 import json
 import math
@@ -32,7 +32,7 @@ def co_reviewer(free: dict[str, int], author: str, given_back=()) -> str | None:
 def choose(
     entries: list[dict], seed: int, wanted: int, write: bool, write_free: dict[str, int]
 ) -> tuple[list[float], list[dict], list[dict]]:
-    """Steps 4 to 6 of a draw: the keys, the picks and the skips."""
+    """Steps 4 to 6 of a dispatch: the keys, the picks and the skips."""
     rng = random.Random(seed)
     keys = []
     for e in entries:
@@ -59,7 +59,7 @@ def choose(
 
 
 def replay(row) -> tuple[list[dict], list[dict]]:
-    """Run steps 4 to 6 again on the stored pool, seed and free slots of a `draw` row.
+    """Run steps 4 to 6 again on the stored pool, seed and free slots of a `dispatch` row.
 
     The reviewer has `write = true` if `write_free` holds it.
     """
@@ -69,7 +69,7 @@ def replay(row) -> tuple[list[dict], list[dict]]:
     return picks, skips
 
 
-def draw(
+def dispatch(
     db: sqlite3.Connection,
     cfg,
     login: str,
@@ -79,14 +79,14 @@ def draw(
     *,
     seed: int | None = None,
 ) -> int | None:
-    """Run one draw for a reviewer of the config and return the id of its `draw` row.
+    """Run one dispatch for a reviewer of the config and return the id of its `dispatch` row.
 
-    A `scheduled` draw runs only if the reviewer is not paused, its local time is at or after
-    `draw_hour`, and it has no scheduled draw for its local date; else it returns None. `seed` is
-    for tests; else it is `secrets.randbits(63)`.
+    A `scheduled` dispatch runs only if the reviewer is not paused, its local time is at or after
+    `dispatch_hour`, and it has no scheduled dispatch for its local date; else it returns None.
+    `seed` is for tests; else it is `secrets.randbits(63)`.
     """
     if kind not in KINDS:
-        raise ValueError(f"unknown draw kind {kind}")
+        raise ValueError(f"unknown dispatch kind {kind}")
     with store.write(db):
         everyone = reviewers(db, cfg)
         me = reviewer(db, cfg, login)
@@ -96,10 +96,11 @@ def draw(
             local = now.astimezone(ZoneInfo(me["timezone"]))
             local_date = local.date().isoformat()
             done = db.execute(
-                "SELECT 1 FROM draw WHERE kind = 'scheduled' AND reviewer = ? AND local_date = ?",
+                "SELECT 1 FROM dispatch WHERE kind = 'scheduled' AND reviewer = ?"
+                " AND local_date = ?",
                 (me["login"], local_date),
             ).fetchone()
-            if me["paused"] or local.hour < s["draw_hour"] or done:
+            if me["paused"] or local.hour < s["dispatch_hour"] or done:
                 return None
         wanted = 1 if kind == "one_more" else max(0, me["free"])
         entries, excluded = scan(db, cfg, now, me["login"])
@@ -115,8 +116,8 @@ def draw(
         for e, key in zip(entries, keys, strict=True):
             e["key"] = key
         at = store.ts(now)
-        draw_id = db.execute(
-            "INSERT INTO draw (reviewer, actor, at, kind, local_date, seed, wanted, settings,"
+        dispatch_id = db.execute(
+            "INSERT INTO dispatch (reviewer, actor, at, kind, local_date, seed, wanted, settings,"
             " write_free, pool, excluded, picks, skips)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
@@ -138,9 +139,9 @@ def draw(
         weights = {(e["repo"], e["number"]): (e["weight"], e["key"]) for e in entries}
         for pick in picks:
             weight, key = weights[(pick["repo"], pick["number"])]
-            reason = f"draw {draw_id} ({kind}): key {key:.4g}, weight {weight:.4g}"
-            cols = {"draw_id": draw_id, "weight": weight}
-            main = insert_assignment(db, pick, me["login"], "draw", at, **cols)
+            reason = f"dispatch {dispatch_id} ({kind}): key {key:.4g}, weight {weight:.4g}"
+            cols = {"dispatch_id": dispatch_id, "weight": weight}
+            main = insert_assignment(db, pick, me["login"], "dispatch", at, **cols)
             co = None
             if pick["co_reviewer"] is not None:
                 co = insert_assignment(db, pick, pick["co_reviewer"], "co", at, **cols)
@@ -149,15 +150,16 @@ def draw(
             audit(db, at, actor, "assignment", main, None, assignment(db, main), reason)
             if co is not None:
                 reason = (
-                    f"draw {draw_id} ({kind}): co-reviewer of assignment {main}, as"
+                    f"dispatch {dispatch_id} ({kind}): co-reviewer of assignment {main}, as"
                     f" {me['login']} has no write access; most free slots of the write reviewers,"
-                    f" {write_free[pick['co_reviewer']]} at the start of the draw"
+                    f" {write_free[pick['co_reviewer']]} at the start of the dispatch"
                 )
                 audit(db, at, actor, "assignment", co, None, assignment(db, co), reason)
-    return draw_id
+    return dispatch_id
 
 
-def scheduled_draws(db: sqlite3.Connection, cfg, now: datetime) -> list[int]:
-    """Run the `scheduled` draw of each reviewer of the config; return the ids of those that ran."""
-    ids = (draw(db, cfg, r.login, "scheduled", "daemon", now) for r in cfg.reviewers)
+def scheduled_dispatches(db: sqlite3.Connection, cfg, now: datetime) -> list[int]:
+    """Run the `scheduled` dispatch of each reviewer of the config. Return the ids of those that
+    ran."""
+    ids = (dispatch(db, cfg, r.login, "scheduled", "daemon", now) for r in cfg.reviewers)
     return [i for i in ids if i is not None]

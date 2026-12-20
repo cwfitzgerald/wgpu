@@ -1,0 +1,31 @@
+{% extends "base.html.jinja" %}
+{% from "macros.html.jinja" import empty %}
+{% block title %}Dispatches{% endblock %}
+{% block main %}
+<h1>Dispatches</h1>
+<p class="lead">Newest first, at most 500 rows. Each dispatch stores its seed and pool, so a replay gives the same picks.</p>
+{% if dispatches %}
+<div class="scroll">
+<table class="cards" role="table" data-filter="dispatches">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Dispatch</th><th role="columnheader">At</th><th role="columnheader">Reviewer</th><th role="columnheader">Actor</th><th role="columnheader">Kind</th><th role="columnheader">Local date</th><th role="columnheader" class="num">Wanted</th><th role="columnheader" class="num">Picks</th><th role="columnheader" class="num">Skips</th></tr></thead>
+<tbody role="rowgroup">
+{% for d in dispatches %}
+<tr role="row">
+<td role="cell" class="head"><a href="/dispatches/{{ d.id }}">Dispatch {{ d.id }}</a></td>
+<td role="cell" data-label="At" class="nowrap">{{ d.at | when }}</td>
+<td role="cell" data-label="Reviewer">{{ d.reviewer }}</td>
+<td role="cell" data-label="Actor">{{ d.actor }}</td>
+<td role="cell" data-label="Kind">{{ d.kind }}</td>
+<td role="cell" data-label="Local date">{{ d.local_date }}</td>
+<td role="cell" data-label="Wanted" class="num">{{ d.wanted }}</td>
+<td role="cell" data-label="Picks" class="num">{{ d.picks | length }}</td>
+<td role="cell" data-label="Skips" class="num">{{ d.skips | length }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+{% call empty() %}No dispatch yet. The daemon makes a scheduled dispatch each day at {{ "%02d:00" | format(hour) }} in the time zone of each reviewer, and the buttons on <a href="/queue">My queue</a> make one now.{% endcall %}
+{% endif %}
+{% endblock %}

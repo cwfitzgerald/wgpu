@@ -42,7 +42,7 @@
 <tr role="row">
 <td role="cell" class="head">{{ a.reviewer }}</td>
 <td role="cell" data-label="State">{{ a.state }}</td>
-<td role="cell" data-label="Kind">{{ kind_link(a.source, a.draw_id) }}{% if a.partner %}, with {{ a.partner }}{% endif %}</td>
+<td role="cell" data-label="Kind">{{ kind_link(a.source, a.dispatch_id) }}{% if a.partner %}, with {{ a.partner }}{% endif %}</td>
 <td role="cell" data-label="Since" class="nowrap">{{ a.active_since | when }}</td>
 <td role="cell" data-label="Weight" class="num">{{ a.weight | num }}</td>
 <td role="cell" data-label="Change">{{ assignment_actions(a, logins) }}</td>
@@ -73,7 +73,7 @@
 <tr role="row">
 <td role="cell" class="head">Assignment {{ a.id }}</td>
 <td role="cell" data-label="Reviewer">{{ a.reviewer }}</td>
-<td role="cell" data-label="Kind">{{ kind_link(a.source, a.draw_id) }}</td>
+<td role="cell" data-label="Kind">{{ kind_link(a.source, a.dispatch_id) }}</td>
 <td role="cell" data-label="Created" class="nowrap">{{ a.created_at | when }}</td>
 <td role="cell" data-label="Ended" class="nowrap">{{ a.ended_at | when }}</td>
 <td role="cell" data-label="Reason">{{ a.end_reason }}</td>

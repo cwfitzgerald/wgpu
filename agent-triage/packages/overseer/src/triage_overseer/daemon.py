@@ -394,7 +394,7 @@ def daemon(
             try:
                 now = store.now()
                 triage_assigner.sync(db, cfg, now)
-                triage_assigner.scheduled_draws(db, cfg, now)
+                triage_assigner.scheduled_dispatches(db, cfg, now)
             except Exception:
                 log.exception("the assigner steps stopped")
         if not more:

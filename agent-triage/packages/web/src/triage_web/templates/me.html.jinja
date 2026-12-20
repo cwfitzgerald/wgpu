@@ -9,7 +9,7 @@
 <div class="field">
 <label for="queue_limit">Queue limit</label>
 <span class="control"><input id="queue_limit" name="queue_limit" type="number" value="{{ me.queue_limit }}" min="{{ limit.low }}" max="{{ limit.high }}" step="1" required></span>
-<p class="help">A draw fills your queue up to this number of active assignments. Integer, {{ limit.low }} to {{ limit.high }}.</p>
+<p class="help">A dispatch fills your queue up to this number of active assignments. Integer, {{ limit.low }} to {{ limit.high }}.</p>
 </div>
 <div class="field">
 <label for="timezone">Time zone</label>
@@ -20,11 +20,11 @@
 </optgroup>
 {% endfor %}
 </select></span>
-<p class="help">The scheduled draw comes each day at {{ "%02d:00" | format(hour) }} in this time zone. <button class="btn small" type="button" data-zone hidden></button></p>
+<p class="help">The scheduled dispatch comes each day at {{ "%02d:00" | format(hour) }} in this time zone. <button class="btn small" type="button" data-zone hidden></button></p>
 </div>
 <div class="field check">
 <label><input type="checkbox" name="paused" value="1"{% if me.paused %} checked{% endif %}> Paused</label>
-<p class="help">No scheduled draws, and no co-reviews for others. The buttons on <a href="/queue">My queue</a> still draw.</p>
+<p class="help">No scheduled dispatches, and no co-reviews for others. The buttons on <a href="/queue">My queue</a> still dispatch PRs to you.</p>
 </div>
 </fieldset>
 </form>

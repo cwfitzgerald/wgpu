@@ -5,7 +5,7 @@
 // - `labelColors`: each label chip in the color of the label on GitHub.
 // - `autosave`: each field of a settings form saves by itself, with its state or the error.
 // - `browserZone`: a button that sets the time zone of `/me` to the zone of the browser.
-// - `drawButtons`: each `[data-draw]` button runs a draw and shows its picks.
+// - `dispatchButtons`: each `[data-dispatch]` button runs a dispatch and shows its picks.
 // - `changeButtons`: each `[data-act]` button gives back, moves or assigns a PR.
 // - `filter`: a filter box before each `[data-filter]` table.
 // - `sortable`: each header of a `[data-filter]` table sorts the rows.
@@ -37,7 +37,7 @@ labelColors(document);
 const updateLive = live();
 autosave(document.querySelector("form.settings"));
 browserZone();
-drawButtons();
+dispatchButtons();
 changeButtons();
 document.querySelector("[data-logout]")?.addEventListener("click", logout);
 document.querySelectorAll("[data-filter]").forEach(filter);
@@ -413,28 +413,28 @@ function watch(form, field) {
 }
 
 /**
- * Makes each `[data-draw]` button POST to its URL. The `.draw-result` box then shows the picks,
- * each with a link to its PR, and a link to the draw page, or the error. The live regions update.
+ * Makes each `[data-dispatch]` button POST to its URL. The `.dispatch-result` box then shows the picks,
+ * each with a link to its PR, and a link to the dispatch page, or the error. The live regions update.
  */
-function drawButtons() {
-  const result = document.querySelector(".draw-result");
-  for (const button of document.querySelectorAll("[data-draw]")) {
+function dispatchButtons() {
+  const result = document.querySelector(".dispatch-result");
+  for (const button of document.querySelectorAll("[data-dispatch]")) {
     button.addEventListener("click", async () => {
       button.disabled = true;
-      result.className = "draw-result";
-      result.textContent = "Drawing…";
+      result.className = "dispatch-result";
+      result.textContent = "Dispatching…";
       try {
-        const answer = await post(button.dataset.draw);
+        const answer = await post(button.dataset.dispatch);
         if (answer.ok) {
-          showDraw(result, await answer.json());
+          showDispatch(result, await answer.json());
         } else {
-          result.className = "draw-result error";
+          result.className = "dispatch-result error";
           result.textContent =
-            answer.status === 422 ? await errorText(answer) : "No draw. Load the page again.";
+            answer.status === 422 ? await errorText(answer) : "No dispatch. Load the page again.";
         }
       } catch {
-        result.className = "draw-result error";
-        result.textContent = "No draw. The server did not answer.";
+        result.className = "dispatch-result error";
+        result.textContent = "No dispatch. The server did not answer.";
       }
       button.disabled = false;
       updateLive?.();
@@ -479,13 +479,13 @@ function changeButtons() {
   });
 }
 
-/** Shows the draw `answer` in `box`: a line for the draw, then a line for each pick. */
-function showDraw(box, answer) {
-  box.className = "draw-result notice";
+/** Shows the dispatch `answer` in `box`: a line for the dispatch, then a line for each pick. */
+function showDispatch(box, answer) {
+  box.className = "dispatch-result notice";
   const head = document.createElement("p");
   const link = document.createElement("a");
-  link.href = `/draws/${answer.draw}`;
-  link.textContent = `Draw ${answer.draw}`;
+  link.href = `/dispatches/${answer.dispatch}`;
+  link.textContent = `Dispatch ${answer.dispatch}`;
   const n = answer.picks.length;
   head.append(link, n ? `: ${n} ${n === 1 ? "pick" : "picks"}.` : ": no pick.");
   box.replaceChildren(head);

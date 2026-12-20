@@ -23,7 +23,7 @@ TOKEN = "gho_user_token_value"
 MARK = "ZQXMARK"
 DEFAULTS = {
     "queue_limit": 3,
-    "draw_hour": 3,
+    "dispatch_hour": 3,
     "expire_days": 0,
     "tier_maintainer_bug": 6,
     "tier_maintainer_enhancement": 5,
@@ -276,7 +276,7 @@ def seed_private(db):
     """Rows with a marker in each text.
 
     PR 1 has a failed and an ok run that drops a path label, PR 2 an injection, PR 3 three failed
-    runs. Also a draw, an assignment and an audit row.
+    runs. Also a dispatch, an assignment and an audit row.
     """
     add_pr(db, 1)
     add_run(db, 1, status="failed", text=MARK)
@@ -289,7 +289,7 @@ def seed_private(db):
     for _ in range(3):
         add_run(db, 3, status="failed", text=MARK)
     db.execute(
-        "INSERT INTO draw (reviewer, actor, at, kind, seed, wanted, settings, write_free, pool,"
+        "INSERT INTO dispatch (reviewer, actor, at, kind, seed, wanted, settings, write_free, pool,"
         " excluded, picks, skips) VALUES ('alice', 'alice', '2026-12-17T00:00:00Z', 'fill', 1, 1,"
         " '{}', '{}', '[]', ?, '[]', ?)",
         (
@@ -298,8 +298,8 @@ def seed_private(db):
         ),
     )
     db.execute(
-        "INSERT INTO assignment (repo, number, reviewer, source, draw_id, state, created_at,"
-        " active_since) VALUES (?, 1, 'Bob', 'draw', 1, 'active', 'x', 'x')",
+        "INSERT INTO assignment (repo, number, reviewer, source, dispatch_id, state, created_at,"
+        " active_since) VALUES (?, 1, 'Bob', 'dispatch', 1, 'active', 'x', 'x')",
         (REPO,),
     )
     db.execute(
@@ -604,7 +604,7 @@ def test_post_without_csrf_fails(client, github, db):
     deep = {"Content-Type": "application/json"}
     assert client.post("/logout", content=b"[" * 16_000, headers=deep).status_code == 403
     assert client.post("/settings", content=b"[" * 16_000, headers=deep | header).status_code == 403
-    assert db.execute("SELECT count(*) FROM draw").fetchone()[0] == 0
+    assert db.execute("SELECT count(*) FROM dispatch").fetchone()[0] == 0
     assert assigner.settings(db)["size_half"] == 400
     r = post(client, "/logout", token=token)
     assert r.status_code == 200 and r.json() == {"ok": True}
@@ -737,7 +737,7 @@ def test_settings_validation(client, github, db):
         ("size_half", "abc", "must be a number"),
         ("size_half", "-1", "must be a number"),
         ("size_half", "0", "Lines for half weight must be above 0"),
-        ("draw_hour", "24", "Daily draw hour must be an integer 0 to 23"),
+        ("dispatch_hour", "24", "Daily dispatch hour must be an integer 0 to 23"),
         ("expire_days", "1.5", "Days to take back must be an integer 0 to 3650"),
         ("max_session_percent", "0", "Session limit (%) must be an integer 1 to 100"),
         ("max_weekly_percent", "101", "Weekly limit (%) must be an integer 1 to 100"),
@@ -760,7 +760,7 @@ def test_settings_validation(client, github, db):
     assert [a["subject"] for a in audit] == ["tier_native_bug", "wait_cap"]
     assert '<span class="fields">2</span>' in client.get("/audit").text
     page = client.get("/settings").text
-    assert 'name="draw_hour" type="number" value="3" min="0" max="23" step="1"' in page
+    assert 'name="dispatch_hour" type="number" value="3" min="0" max="23" step="1"' in page
     assert 'name="wait_cap" type="number" value="2.5" min="0" step="any"' in page
     assert 'name="author_floor" type="number" value="0.5" min="0" max="1" step="any"' in page
     assert 'name="max_weekly_percent" type="number" value="90" min="1" max="100" step="1"' in page
@@ -853,37 +853,37 @@ def test_me_validation(client, github, db, cfg):
     assert (alice["queue_limit"], alice["paused"]) == (3, 0)
 
 
-def test_draw_buttons_draw_for_the_session_login(client, github, db, monkeypatch):
+def test_dispatch_buttons_dispatch_for_the_session_login(client, github, db, monkeypatch):
     for n in range(1, 6):
         add_pr(db, n)
         add_run(db, n)
     log_in(client, github, "ALICE")
     token = csrf(client)
 
-    def picks(draw_id: int) -> list:
+    def picks(dispatch_id: int) -> list:
         return json.loads(
-            db.execute("SELECT picks FROM draw WHERE id = ?", (draw_id,)).fetchone()[0]
+            db.execute("SELECT picks FROM dispatch WHERE id = ?", (dispatch_id,)).fetchone()[0]
         )
 
     r = post(client, "/queue/one-more", {"reviewer": "Bob"}, token)
-    assert r.json() == {"ok": True, "draw": 1, "picks": picks(1)} and len(picks(1)) == 1
+    assert r.json() == {"ok": True, "dispatch": 1, "picks": picks(1)} and len(picks(1)) == 1
     r = post(client, "/queue/fill", {"reviewer": "Bob"}, token)
-    assert r.json() == {"ok": True, "draw": 2, "picks": picks(2)}
-    rows = db.execute("SELECT reviewer, actor, kind, wanted FROM draw ORDER BY id").fetchall()
+    assert r.json() == {"ok": True, "dispatch": 2, "picks": picks(2)}
+    rows = db.execute("SELECT reviewer, actor, kind, wanted FROM dispatch ORDER BY id").fetchall()
     assert [tuple(r) for r in rows] == [
         ("alice", "alice", "one_more", 1),
         ("alice", "alice", "fill", 2),
     ]
-    page = client.get("/draws/2").text
+    page = client.get("/dispatches/2").text
     assert "gives the stored picks and skips" in page
-    # The free slots and the settings at the draw are `key: value` lines.
+    # The free slots and the settings at the dispatch are `key: value` lines.
     assert re.search(r'<dd class="fields">(\w+: \d+\n)+\w+: \d+</dd>', page)
     assert "size_half: 400\n" in page
     queue = client.get("/queue").text
-    drawn = picks(1) + picks(2)
-    assert len(drawn) == 3
-    for p in drawn:
-        assert f'class="slot k-draw" href="/pr/{p["repo"]}/{p["number"]}"' in queue
+    picked = picks(1) + picks(2)
+    assert len(picked) == 3
+    for p in picked:
+        assert f'class="slot k-dispatch" href="/pr/{p["repo"]}/{p["number"]}"' in queue
     # Each assignment shows the summary and the type of the run.
     assert queue.count('<p class="said">summary</p>') == 3
     assert queue.count('<td role="cell" data-label="Type">bug</td>') == 3
@@ -894,15 +894,15 @@ def test_draw_buttons_draw_for_the_session_login(client, github, db, monkeypatch
     def fail(*args):
         raise ValueError("no PR")
 
-    monkeypatch.setattr(web.assigner, "draw", fail)
+    monkeypatch.setattr(web.assigner, "dispatch", fail)
     r = post(client, "/queue/one-more")
-    assert r.status_code == 422 and r.json() == {"errors": {"draw": "no PR"}}
+    assert r.status_code == 422 and r.json() == {"errors": {"dispatch": "no PR"}}
 
 
 def test_huge_ids_give_404(client, github):
     log_in(client, github)
     big = "9" * 19
-    for path in [f"/pr/{REPO}/{big}", f"/run/{big}", f"/draws/{big}"]:
+    for path in [f"/pr/{REPO}/{big}", f"/run/{big}", f"/dispatches/{big}"]:
         assert client.get(path).status_code == 404, path
     assert client.get(f"/pr/{REPO}/{'9' * 18}").status_code == 404
 
@@ -1054,15 +1054,15 @@ def test_maintainer_pages(client, github, db):
     assert f"{MARK}security" in client.get("/security").text
     assert f"{REPO}#4" in client.get("/disagreements").text
     assert "Bob" in client.get("/queues").text
-    assert client.get("/draws").status_code == 200
-    assert f"{MARK}excluded" in client.get("/draws/1").text
+    assert client.get("/dispatches").status_code == 200
+    assert f"{MARK}excluded" in client.get("/dispatches/1").text
     assert client.get("/run/99").status_code == 404
     assert client.get(f"/pr/{REPO}/99").status_code == 404
     # The nav has each page as a plain item, with no menu.
     nav = re.search(r"<nav[^>]*>(.*?)</nav>", client.get("/").text, re.S).group(1)
     assert re.findall(r'<a href="([^"]+)"', nav) == [
         *["/", "/queue", "/queues", "/runs", "/needs-look", "/security"],
-        *["/disagreements", "/draws", "/audit", "/settings"],
+        *["/disagreements", "/dispatches", "/audit", "/settings"],
     ]
     assert "<details" not in nav
 
@@ -1095,10 +1095,10 @@ def test_dev_login(cfg, db):
         cookie = client.get("/").headers["set-cookie"].lower()
         assert "httponly" in cookie and "secure" not in cookie
         for method, path, who in paths():
-            if who == "maintainer" and method == "GET" and path not in ("/run/1", "/draws/1"):
+            if who == "maintainer" and method == "GET" and path not in ("/run/1", "/dispatches/1"):
                 assert client.get(path).status_code == 200, path
         assert client.get("/run/1").status_code == 200
-        assert f"{MARK}excluded" in client.get("/draws/1").text
+        assert f"{MARK}excluded" in client.get("/dispatches/1").text
         assert "Log out" not in client.get("/queue").text
         assert client.get("/login").status_code == 404
         assert client.get("/auth/callback").status_code == 404
@@ -1112,7 +1112,7 @@ def test_dev_login_startup_refusals(cfg):
         web.create_app(cfg, store.path(cfg), env={}, dev_login="mallory")
 
 
-def add_assignment(db, number, reviewer, source="draw", state="active") -> int:
+def add_assignment(db, number, reviewer, source="dispatch", state="active") -> int:
     return db.execute(
         "INSERT INTO assignment (repo, number, reviewer, source, state, created_at, active_since)"
         " VALUES (?, ?, ?, ?, ?, '2026-12-16T00:00:00Z', '2026-12-16T00:00:00Z')",
@@ -1127,7 +1127,7 @@ def test_pr_page_names_the_partner(client, github, db):
     db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (first, second))
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
-    assert 'data-label="Kind">draw, with Bob</td>' in page
+    assert 'data-label="Kind">dispatch, with Bob</td>' in page
     assert 'data-label="Kind">co, with alice</td>' in page
 
 
@@ -1136,7 +1136,7 @@ def test_queue_slots(client, github, db):
         add_pr(db, n)
     add_run(db, 1)
     db.execute("UPDATE run SET status = 'running', output = NULL")
-    for n, source in [(1, "draw"), (2, "co"), (3, "human"), (4, "draw")]:
+    for n, source in [(1, "dispatch"), (2, "co"), (3, "human"), (4, "dispatch")]:
         add_assignment(db, n, "alice", source)
     again = add_assignment(db, 5, "alice")
     add_assignment(db, 6, "alice", state="reviewed")
@@ -1155,10 +1155,10 @@ def test_queue_slots(client, github, db):
     # The limit is 3: three slots, then the limit mark and two over it.
     kinds = re.findall(r'class="slot k-(\w+)( over)?"', alice)
     assert kinds == [
-        ("draw", ""),
+        ("dispatch", ""),
         ("co", ""),
         ("human", ""),
-        ("draw", " over"),
+        ("dispatch", " over"),
         ("rereview", " over"),
     ]
     assert 'class="limit"' in alice and 'class="slot free"' not in alice
@@ -1179,18 +1179,18 @@ def test_queue_slots(client, github, db):
     assert len(re.findall(r'<div class="board[ "]', page)) == 1 and "re-review" in page
 
 
-def test_next_draw(db, cfg, now):
+def test_next_dispatch(db, cfg, now):
     alice = assigner.reviewer(db, cfg, "alice")
-    # `now` is 12:00 UTC; alice is in UTC with draw_hour 3: today's draw is due.
-    assert views.next_draw(db, alice, 3, now) == {"due": True}
-    later = views.next_draw(db, alice, 13, now)
+    # `now` is 12:00 UTC; alice is in UTC with dispatch_hour 3: today's dispatch is due.
+    assert views.next_dispatch(db, alice, 3, now) == {"due": True}
+    later = views.next_dispatch(db, alice, 13, now)
     assert (later["at"].hour, later["hours"]) == (13, 1)
-    assigner.draw(db, cfg, "alice", "scheduled", "daemon", now, seed=1)
-    tomorrow = views.next_draw(db, alice, 3, now)
+    assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", now, seed=1)
+    tomorrow = views.next_dispatch(db, alice, 3, now)
     assert (tomorrow["at"].day, tomorrow["hours"]) == (18, 15)
-    assert views.next_draw(db, alice | {"paused": True}, 3, now) is None
-    # 12:00 UTC is 21:00 in Tokyo: the next draw at 3 is 6 hours later, local time.
-    tokyo = views.next_draw(db, alice | {"timezone": "Asia/Tokyo"}, 3, now)
+    assert views.next_dispatch(db, alice | {"paused": True}, 3, now) is None
+    # 12:00 UTC is 21:00 in Tokyo: the next dispatch at 3 is 6 hours later, local time.
+    tokyo = views.next_dispatch(db, alice | {"timezone": "Asia/Tokyo"}, 3, now)
     assert (tokyo["at"].day, tokyo["at"].hour, tokyo["hours"]) == (18, 3, 6)
 
 
@@ -1233,7 +1233,7 @@ def test_error_pages(client, github):
     assert "Not found." in client.get("/nope").text
     log_in(client, github)
     # A page that is not found shows the login of the session.
-    for path in ("/draws/9", "/nope"):
+    for path in ("/dispatches/9", "/nope"):
         r = client.get(path)
         assert r.status_code == 404 and "alice" in r.text, path
         assert r.headers["cache-control"] == "no-store"
@@ -1247,11 +1247,11 @@ def test_times(client, github, db):
     )
     assert when.render(zone="UTC", t="<b>x") == "&lt;b&gt;x|&lt;b&gt;x"
     log_in(client, github, "alice")
-    assert "2026-12-17 00:00 UTC" in client.get("/draws").text
+    assert "2026-12-17 00:00 UTC" in client.get("/dispatches").text
     log_in(client, github, "bob")
-    assert "2026-12-17 09:00 JST" in client.get("/draws").text
-    # A row of /queues shows the clock and the next draw in the zone of its reviewer.
-    assigner.set_settings(db, {"draw_hour": 23}, "test")
+    assert "2026-12-17 09:00 JST" in client.get("/dispatches").text
+    # A row of /queues shows the clock and the next dispatch in the zone of its reviewer.
+    assigner.set_settings(db, {"dispatch_hour": 23}, "test")
     alice, bob, _ = re.split(r'<div class="board[ "]', client.get("/queues").text)[1:]
     assert "UTC, Thu 12:00 UTC" in alice and "2026-12-17 09:00 JST" in alice
     assert "Asia/Tokyo, Thu 21:00 JST" in bob and "Next: Thu 23:00 JST, in 2 h." in bob
@@ -1266,8 +1266,8 @@ def test_filter_boxes(client, github, db):
         "/": 2,
         "/runs": 1,
         "/audit": 1,
-        "/draws": 1,
-        "/draws/1": 1,
+        "/dispatches": 1,
+        "/dispatches/1": 1,
         "/needs-look": 1,
         "/security": 1,
     }
@@ -1574,7 +1574,7 @@ def test_assignment_changes(client, github, db):
     assert f"Move assignment {a} to" in client.get("/queue").text
     post(client, f"/assignment/{a}/move", {"reviewer": "dan"}, token)
     rows = db.execute("SELECT reviewer, source FROM assignment ORDER BY id").fetchall()
-    assert [tuple(x) for x in rows] == [("dan", "draw"), ("Bob", "human"), ("alice", "co")]
+    assert [tuple(x) for x in rows] == [("dan", "dispatch"), ("Bob", "human"), ("alice", "co")]
     r = post(client, f"/assignment/{a}/give-back", {}, token)
     assert r.json() == {"ok": True}
     actors = db.execute("SELECT DISTINCT actor FROM audit WHERE kind = 'assignment'").fetchall()

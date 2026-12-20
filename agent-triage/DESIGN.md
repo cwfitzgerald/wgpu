@@ -1,14 +1,14 @@
 # agent-triage
 
 An LLM classifies the PRs of `gfx-rs/wgpu` and `gfx-rs/wgpu-native`. A fixed formula turns the
-classification and the facts of each PR into a priority weight. A weighted random draw gives PRs to
-reviewers. The reviewers, the pool and the draws are shared by the two repositories.
+classification and the facts of each PR into a priority weight. A weighted random dispatch gives PRs
+to reviewers. The reviewers, the pool and the dispatches are shared by the two repositories.
 
 The model is a classifier only. It reads the PR with read-only tools and returns tags and short
 reasons. It cannot run code, write a file, write to GitHub, assign a reviewer or set a priority.
 
 All of it is a dry run today: nothing writes to GitHub. Each classification, each weight factor and
-each draw is stored with its inputs, so a maintainer can see why a result happened and tune it.
+each dispatch is stored with its inputs, so a maintainer can see why a result happened and tune it.
 
 This file is the contract between the code (`packages/`), the prompt and guidance (`config/`) and
 the config (`config/triage.toml`). Keep them in step with it.
@@ -25,7 +25,7 @@ The folder `agent-triage/` of the wgpu repository is a uv workspace.
 | `config/guidance/*.md`    | Per-repository text in the system prompt.                                                                                                                                                                                                                                                                                                                                  |
 | `packages/mcp`            | `triage_mcp`: the MCP stdio server of the model's tools (`server.py`) and the reads that it needs: git object reads (`git.py`), `ReadClient` and the fixed GraphQL reads (`github.py`), doc store reads (`docs.py`). No `triage.sqlite`, no write, no fetch. Depends on no other package.                                                                                  |
 | `packages/overseer`       | `triage_overseer`: everything that talks to GitHub or to the model. Config, poll, PR facts, git fetch (`git.py`), doc store build, the user message, the `claude` process, output validation, the store of PRs and runs, the CLI and the daemon. Holds `add_labels`, the one GitHub write. Depends on `triage_mcp`, and on `triage_assigner`, which only the daemon uses . |
-| `packages/assigner`       | `triage_assigner`: priority, pool, draws and assignments. Database only: no network, no GitHub token, no model. Uses `triage_overseer.store`, `triage_overseer.config.label_key` and the `Config` that the caller gives.                                                                                                                                                   |
+| `packages/assigner`       | `triage_assigner`: priority, pool, dispatches and assignments. Database only: no network, no GitHub token, no model. Uses `triage_overseer.store`, `triage_overseer.config.label_key` and the `Config` that the caller gives.                                                                                                                                              |
 | `packages/web`            | `triage_web`: the web UI. Uses `triage_assigner`, `triage_overseer.store` and `triage_overseer.config`. No GitHub token, no model.                                                                                                                                                                                                                                         |
 | `packages/*/tests`        | Tests with fakes. No network, GitHub or model.                                                                                                                                                                                                                                                                                                                             |
 | `var/`                    | Not in git: `triage.sqlite`, `docs.sqlite`, `git/` (mirrors), `lock`.                                                                                                                                                                                                                                                                                                      |
@@ -49,7 +49,7 @@ Two words name the two kinds of values:
 
 - **Config**: `config/triage.toml` in the repository. A PR changes it.
 - **Settings**: the values in `var/triage.sqlite`. Maintainers change them in the web UI, and the
-  audit log keeps each change. They are the priority weights, `queue_limit`, the draw hour, the
+  audit log keeps each change. They are the priority weights, `queue_limit`, the dispatch hour, the
   expiry, the usage limits, and each reviewer's queue limit, time zone and pause. `[defaults]` and `[[reviewer]]` of
   the config give their start values.
 
@@ -133,7 +133,7 @@ parentheses.
 | Each POST needs the CSRF token of the session in the `X-CSRF-Token` header and a JSON object body of type `application/json`                                                                                                                                                                                                                                                                                                                                                                                                              | `triage_web.app`                                               | `test_web::test_post_without_csrf_fails`                                                                                                                                                                                                                                                                                                      |
 | The `usage` row holds the fixed shape of `usage.parse` only: no account email, organization or identity                                                                                                                                                                                                                                                                                                                                                                                                                                   | `triage_overseer.usage.parse`                                  | (overseer) `test_usage::test_update_stores_the_read_without_the_account`                                                                                                                                                                                                                                                                      |
 | Dev login: only the `--dev-login` flag turns it on, and its login must be in `[[reviewer]]`                                                                                                                                                                                                                                                                                                                                                                                                                                               | `triage_web.app.main`, `create_app`                            | (web) `test_moats::test_no_variable_turns_dev_login_on`, `test_web::test_dev_login_startup_refusals`                                                                                                                                                                                                                                          |
-| Draws are replayable: the seed, the pool with each weight, and the free slots are stored; `replay(draw)` gives the stored picks                                                                                                                                                                                                                                                                                                                                                                                                           | `triage_assigner.draw`                                         | `test_draw::test_replay_gives_the_same_picks`                                                                                                                                                                                                                                                                                                 |
+| Dispatches are replayable: the seed, the pool with each weight, and the free slots are stored; `replay(dispatch)` gives the stored picks                                                                                                                                                                                                                                                                                                                                                                                                  | `triage_assigner.dispatch`                                     | `test_dispatch::test_replay_gives_the_same_picks`                                                                                                                                                                                                                                                                                             |
 
 ### Not in the table
 
@@ -190,7 +190,7 @@ parentheses.
 - No schema migration. Each table is made with `CREATE TABLE IF NOT EXISTS`, so a changed table
   does not change in an old database. After a change of a table, delete `var/triage.sqlite`. It
   holds only derived data and the settings: the PR facts come back at the next poll, but the run
-  history, the settings, the assignments, the draws and the audit log are lost.
+  history, the settings, the assignments, the dispatches and the audit log are lost.
 - A `reviewed` assignment stays until the PR closes. If the author pushes fixes and does not ask
   for a new review, the PR waits and nothing shows it.
 - A PR that goes to draft and back loses its reviewer: rule 2 ends the assignment.
@@ -237,12 +237,12 @@ and between:
    limits hold all runs, and the budget limits `retry` and `head` runs.
 
 The daemon loop runs the assigner steps (`triage_assigner.sync`, then
-`triage_assigner.scheduled_draws`) after steps 2 and 3. A failure in step 2 or 3 is logged and does
-not skip the assigner steps. A failed refresh is logged and skips the rest of that loop. In the
+`triage_assigner.scheduled_dispatches`) after steps 2 and 3. A failure in step 2 or 3 is logged and
+does not skip the assigner steps. A failed refresh is logged and skips the rest of that loop. In the
 daemon, step 3 makes at most `daemon.BATCH_RUNS` runs. If step 3 stops at that limit and a due run
 remains, the next loop starts with no sleep. Else the loop sleeps `poll_minutes`: also when the run
-budget or the usage limits stop step 3 while due runs remain, and when the refresh or step 3 raised. So the assigner
-steps run after each 10 runs, also while a backlog of first runs takes hours.
+budget or the usage limits stop step 3 while due runs remain, and when the refresh or step 3 raised.
+So the assigner steps run after each 10 runs, also while a backlog of first runs takes hours.
 
 Each poll, of `poll` and of each daemon loop, reads the use of the Claude subscription of the model
 runs at its start and at its end, and step 3 reads it again before a run if the last read, good or
@@ -259,7 +259,7 @@ the old row and logs only a change of the error. A failure never stops the loop 
 model process and the MCP server do not see this data. `triage` reads it once, before its run. The
 usage limits (see "Runs") use the row.
 
-`triage-web` serves the web UI (see "Web"). A draw from a button runs in the web process through
+`triage-web` serves the web UI (see "Web"). A dispatch from a button runs in the web process through
 `triage_assigner`. The "Triage now" button starts no run: it writes a `request` row, and the next
 poll of the daemon or of `poll` makes the run.
 
@@ -315,9 +315,10 @@ or `cli: ` do not count toward the budget.
 `var/triage.sqlite` uses WAL and `busy_timeout = 5000`. Each write is a short transaction. A model
 run holds no transaction: it writes its run row at the start and at the end. Each run of a poll runs
 in its own thread with its own connection; no connection goes to another thread. `sync` and each
-draw run in one `BEGIN IMMEDIATE` transaction, so two draws cannot take the same PR. The file has
-mode 0600. Each package creates its own tables with `CREATE TABLE IF NOT EXISTS`: the overseer CLI
-the overseer tables, `triage_assigner.init` the assigner tables. `triage-web` runs both at start.
+dispatch run in one `BEGIN IMMEDIATE` transaction, so two dispatches cannot take the same PR. The
+file has mode 0600. Each package creates its own tables with `CREATE TABLE IF NOT EXISTS`: the
+overseer CLI the overseer tables, `triage_assigner.init` the assigner tables. `triage-web` runs both
+at start.
 
 ## Runs
 
@@ -725,7 +726,7 @@ Definitions:
 
 One file, `var/triage.sqlite`. Times are UTC text, `YYYY-MM-DDTHH:MM:SSZ`. A JSON column holds the
 JSON text in the form that its SQL comment shows, with each lone surrogate as `?`. A `run`,
-`attempt`, `draw` or `audit` row does not change after it ends, and nothing deletes it. The one
+`attempt`, `dispatch` or `audit` row does not change after it ends, and nothing deletes it. The one
 exception: `labels.applied` and `labels.missing` of an `ok` run change once, when step 2 of a poll
 adds its labels.
 
@@ -845,7 +846,7 @@ CREATE TABLE IF NOT EXISTS reviewer (
   paused INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE IF NOT EXISTS draw (
+CREATE TABLE IF NOT EXISTS dispatch (
   id INTEGER PRIMARY KEY,
   reviewer TEXT NOT NULL COLLATE NOCASE,
   actor TEXT NOT NULL,             -- the login that pressed the button, or 'daemon'
@@ -856,13 +857,13 @@ CREATE TABLE IF NOT EXISTS draw (
   wanted INTEGER NOT NULL,
   settings TEXT NOT NULL,          -- {"key": value} of each setting
   write_free TEXT NOT NULL,        -- {"login": free} of each write reviewer that is not paused,
-                                   -- and of the drawing reviewer if it has write access
+                                   -- and of the reviewer of the dispatch if it has write access
   pool TEXT NOT NULL,              -- [pool entry], in pool order; see "Priority"
   excluded TEXT NOT NULL,          -- [{"repo", "number", "reason"}], open non-draft PRs not in pool
   picks TEXT NOT NULL,             -- [{"repo", "number", "co_reviewer"}]
   skips TEXT NOT NULL              -- [{"repo", "number", "reason"}]
 );
-CREATE UNIQUE INDEX IF NOT EXISTS draw_daily ON draw (reviewer, local_date)
+CREATE UNIQUE INDEX IF NOT EXISTS dispatch_daily ON dispatch (reviewer, local_date)
   WHERE kind = 'scheduled';
 
 CREATE TABLE IF NOT EXISTS assignment (
@@ -870,9 +871,9 @@ CREATE TABLE IF NOT EXISTS assignment (
   repo TEXT NOT NULL,
   number INTEGER NOT NULL,
   reviewer TEXT NOT NULL COLLATE NOCASE,
-  source TEXT NOT NULL CHECK (source IN ('draw', 'co', 'human', 'manual')),
-  draw_id INTEGER REFERENCES draw (id),
-  partner_id INTEGER REFERENCES assignment (id),  -- links the draw and co rows of one pick
+  source TEXT NOT NULL CHECK (source IN ('dispatch', 'co', 'human', 'manual')),
+  dispatch_id INTEGER REFERENCES dispatch (id),
+  partner_id INTEGER REFERENCES assignment (id),  -- links the dispatch and co rows of one pick
   state TEXT NOT NULL CHECK (state IN ('active', 'reviewed', 'ended')),
   created_at TEXT NOT NULL,
   active_since TEXT NOT NULL,      -- creation or GitHub assign event, or the last re-request
@@ -880,7 +881,7 @@ CREATE TABLE IF NOT EXISTS assignment (
   end_reason TEXT CHECK (end_reason IN
     ('closed', 'merged', 'draft', 'expired', 'returned', 'unassigned', 'removed', 'partner',
      'given_back')),
-  weight REAL                      -- the weight at the draw; NULL for human and manual
+  weight REAL                      -- the weight at the dispatch; NULL for human and manual
 );
 CREATE UNIQUE INDEX IF NOT EXISTS assignment_open ON assignment (repo, number, reviewer)
   WHERE state != 'ended';
@@ -901,7 +902,7 @@ CREATE TABLE IF NOT EXISTS audit (
 `config/triage.toml`, with an `audit` row (actor `config`). It never overwrites a database value. A
 new reviewer row gets the `queue_limit` setting as its limit and the `timezone` of the config. It
 refuses a `[defaults]` value that `check_setting` refuses. A reviewer that is not in the config gets
-no draw, is not a co-reviewer and is not a maintainer; its row stays, and `sync` ends its
+no dispatch, is not a co-reviewer and is not a maintainer; its row stays, and `sync` ends its
 assignments (`removed`). `sync` also ends the assignments of a repository that is not in `[[repo]]`
 (`removed`), as the overseer no longer reads its PRs.
 
@@ -914,7 +915,7 @@ in memory.
 
 `triage_assigner.priority(pr, run, settings, now, rank, cfg)` computes the weight and returns each
 factor and its inputs. `run` is the newest `ok` run, and `rank` comes from `triage_assigner.rank`.
-Pages compute it when they show it; only a draw stores it.
+Pages compute it when they show it; only a dispatch stores it.
 
 The type and the impact of a PR:
 
@@ -939,7 +940,7 @@ The type and the impact of a PR:
 
 A bot PR uses the contributor tiers. `trivial` and `serious_fix` do not change the weight.
 
-A pool entry, in `draw.pool` and on pages:
+A pool entry, in `dispatch.pool` and on pages:
 
 ```json
 {
@@ -975,7 +976,8 @@ A pool entry, in `draw.pool` and on pages:
 ## Pool
 
 The pool, `sync`, the list pages and the daemon read only the open PRs of the repositories of the
-config (`store.open_prs`). A PR of another repository is in no list and no draw, and gets no run.
+config (`store.open_prs`). A PR of another repository is in no list and no dispatch, and gets no
+run.
 
 A PR is in the pool if each of these is true, checked in this order:
 
@@ -1008,11 +1010,11 @@ counts, and no `ok` run on it.
 - Each pick has exactly one reviewer with `write = true`. A pick of a `write = false` reviewer also
   makes a `co` assignment for a write reviewer, which uses one slot of that reviewer.
 - A reviewer never gets a PR that they wrote.
-- A draw never gives a reviewer a PR that they gave back, also not as a co-reviewer.
+- A dispatch never gives a reviewer a PR that they gave back, also not as a co-reviewer.
 
-### Draw
+### Dispatch
 
-`triage_assigner.draw(db, cfg, login, kind, actor, now)`, in one `BEGIN IMMEDIATE` transaction,
+`triage_assigner.dispatch(db, cfg, login, kind, actor, now)`, in one `BEGIN IMMEDIATE` transaction,
 for the reviewer `login` of the config:
 
 1. `wanted`: `fill` and `scheduled`: `max(0, free)`; `one_more`: 1, also at or over the limit.
@@ -1030,29 +1032,30 @@ for the reviewer `login` of the config:
      `given_back`, and has the most free slots, at least 1; ties by login. If there is none, add a
      skip (`no free write reviewer`) and go to the next candidate. Else pick it, and the free slots
      of the co-reviewer go down by 1.
-7. Store the `draw` row. For each pick, insert an `assignment` with `source = 'draw'`, and for a
-   co-reviewer an `assignment` with `source = 'co'`, with `partner_id` set on both. Write an
+7. Store the `dispatch` row. For each pick, insert an `assignment` with `source = 'dispatch'`, and
+   for a co-reviewer an `assignment` with `source = 'co'`, with `partner_id` set on both. Write an
    `audit` row for each.
 
 `write_free` holds the free slots at the start of step 6 of each write reviewer that is not paused,
-and of the drawing reviewer if it has `write = true`. `replay(draw)` runs steps 4 to 6 on the
-stored `pool`, `seed` and `write_free`, and must give the stored `picks` and `skips`. It reads the
-write access of the reviewer from `write_free`.
+and of the reviewer of the dispatch if it has `write = true`. `replay(dispatch)` runs steps 4 to 6
+on the stored `pool`, `seed` and `write_free`, and must give the stored `picks` and `skips`. It
+reads the write access of the reviewer from `write_free`.
 
 These keys (Efraimidis and Spirakis) give weighted sampling without replacement: each single pick
-takes a PR with a chance in proportion to its weight among the PRs that are left. Over a draw of
-several picks, the chance that a draw includes a PR is not in proportion to its weight. For
+takes a PR with a chance in proportion to its weight among the PRs that are left. Over a dispatch of
+several picks, the chance that a dispatch includes a PR is not in proportion to its weight. For
 example, weights 1, 2 and 5 with two picks give a PR inclusion chances of about 0.375, 0.70 and
 0.92.
 
 ### Schedule and buttons
 
-- `scheduled_draws(db, cfg, now)`: for each reviewer of the config that is not paused, if the local
-  time in its time zone is at or after `draw_hour` and it has no scheduled draw for the local date,
-  run a `scheduled` draw. A day that the daemon misses gets no draw later. `draw` makes these
-  checks in its own transaction, and returns None with no change if one fails.
-- "One more" and "Fill my queue" in the web UI run a `one_more` or a `fill` draw for the logged-in
-  reviewer, also when paused.
+- `scheduled_dispatches(db, cfg, now)`: for each reviewer of the config that is not paused, if the
+  local time in its time zone is at or after `dispatch_hour` and it has no scheduled dispatch for
+  the local date, run a `scheduled` dispatch. A day that the daemon misses gets no dispatch later.
+  `dispatch` makes these checks in its own transaction, and returns None with no change if one
+  fails.
+- "One more" and "Fill my queue" in the web UI run a `one_more` or a `fill` dispatch for the
+  logged-in reviewer, also when paused.
 
 ### Manual changes
 
@@ -1062,20 +1065,20 @@ maintainer for each change, and refuses with a message, with no change, if a rul
 writes to GitHub.
 
 - `give_back(db, id, actor, now)`: end the assignment as `given_back`; its partner ends as
-  `partner`. The PR goes back to the pool, and no later draw gives it to that reviewer.
+  `partner`. The PR goes back to the pool, and no later dispatch gives it to that reviewer.
 - `move(db, cfg, id, login, actor, now)`: give the assignment to the reviewer `login`, also over its
-  limit. The row keeps its id, source and draw; its `active_since`, and that of its partner if
+  limit. The row keeps its id, source and dispatch; its `active_since`, and that of its partner if
   active, becomes the time of the move. A `co` assignment moves only to a write reviewer. For
   another assignment, a move to a write reviewer ends its co-reviewer as `partner` and clears its
   `partner_id` (the audit row keeps the link), and a move to a reviewer with no write access adds
-  one. A move does not keep the PR from the old reviewer in later draws.
+  one. A move does not keep the PR from the old reviewer in later dispatches.
 - `assign(db, cfg, repo, number, login, actor, now)`: give an open non-draft PR of the config with
   no assignment that is not ended to the reviewer `login`, also over its limit
   (`source = 'manual'`). It also assigns a PR that is not in the pool for another reason, and a PR
   that the reviewer gave back.
 
-The target is a reviewer of the config that did not write the PR and has no open assignment of it.
-A co-reviewer that `move` or `assign` adds is the one that step 6 of a draw picks, less the write
+The target is a reviewer of the config that did not write the PR and has no open assignment of it. A
+co-reviewer that `move` or `assign` adds is the one that step 6 of a dispatch picks, less the write
 reviewers that hold an assignment of the PR and, for a move, less the old reviewer; if there is
 none, the change is refused. A move of an assignment of a repository that is not in `[[repo]]` is
 refused; a give back of it is not. A `human` assignment follows the GitHub assignees, so these
@@ -1102,13 +1105,13 @@ If `simulate_no_assignments` is false, also:
 6. Each human assignee of an open non-draft PR who is in `[[reviewer]]`, is not the author and has
    no open assignment on it gets one (`source = 'human'`, `active`). `active_since` is the time of
    the assign event, else the time of the sync. The rules above apply to the new row first. If it
-   is still `active` and the `free` of that reviewer is below 0, end their active `draw`, then
+   is still `active` and the `free` of that reviewer is below 0, end their active `dispatch`, then
    `co`, assignments as `returned`, lowest current weight first, ties by newest assignment, until
    `free` is 0 or none are left. The `co` of a `manual` assignment is not returned.
 7. A `human` assignment whose reviewer is no longer an assignee of the PR ends (`unassigned`).
 
-The bot does not change a `human` assignment in any other way, and does not add a co-reviewer to
-it. A `manual` assignment follows rules 1 to 5 as a `draw` assignment does; rule 6 does not end it.
+The bot does not change a `human` assignment in any other way, and does not add a co-reviewer to it.
+A `manual` assignment follows rules 1 to 5 as a `dispatch` assignment does; rule 6 does not end it.
 
 Sync changes only assignments that are not `ended`, so it does not undo a give back. A GitHub
 review request for the reviewer of a given-back PR does not bring the assignment back: rule 4
@@ -1123,7 +1126,7 @@ that names the rule and the fact, for example `rule 3: review at 2026-12-17T10:0
 
 A Starlette app, with Jinja2 templates (autoescape on), one CSS file and one script,
 `static/app.js`, with no library and no build step. Each page loads the script. Public pages show
-their content without it. Each POST comes from the script: the saves, the draw buttons and the
+their content without it. Each POST comes from the script: the saves, the dispatch buttons and the
 assignment buttons of maintainer pages, and the "Log out" button. `triage-web --port N` serves the
 app with uvicorn on `127.0.0.1`, or on the address of `--host`, and trusts the proxy headers only
 from `127.0.0.1`. Deployment is not set up.
@@ -1183,7 +1186,7 @@ labels are the free tags of the run and the path labels (`by_path`) that are in 
 `dropped`, each with a fixed origin: `path`, `model` or `both`. A dropped label and its reason are
 not public. A draft, a PR with no `ok` run, or a PR with an injection verdict gets the facts only.
 No model free text (reasons, findings, quotes, summary, transcript), no confidence, no security
-field, no run, no queue and no draw. Free text can reveal a security problem.
+field, no run, no queue and no dispatch. Free text can reveal a security problem.
 
 A label shows as a chip in the color of the label on GitHub, from the `label` table, where the
 names compare by `config.label_key` (case and runs of spaces ignored). The page puts
@@ -1200,16 +1203,16 @@ the origin.
 | `POST /pr/{owner}/{name}/{number}/triage` | maintainer | `triage_assigner.request_run`: a `request` row and an `audit` row (kind `request`) for an open PR of the config with no `running` run and no request. Answers `{"ok": true}`, or 422 with the error as `errors.run`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `GET /runs`                               | maintainer | The newest 500 runs: the PR with its title, the state, the trigger, the model and effort, the start, the wall time, the cost, the tokens of all attempts (input and output), and the error.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `GET /run/{id}`                           | maintainer | See "Run page".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `GET /queue`                              | maintainer | Own queue as slots, own last and next draw, the two draw buttons, and each assignment with the author, size and wait of its PR, the type and the summary of the newest `ok` run, and its buttons.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `POST /queue/one-more`                    | maintainer | A `one_more` draw for oneself. Answers `{"ok": true, "draw": <id>, "picks": [{"repo", "number", "co_reviewer"}]}`, or 422 with the error as `errors.draw`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `POST /queue/fill`                        | maintainer | A `fill` draw for oneself. Answers as `/queue/one-more`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `GET /queue`                              | maintainer | Own queue as slots, own last and next dispatch, the two dispatch buttons, and each assignment with the author, size and wait of its PR, the type and the summary of the newest `ok` run, and its buttons.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `POST /queue/one-more`                    | maintainer | A `one_more` dispatch for oneself. Answers `{"ok": true, "dispatch": <id>, "picks": [{"repo", "number", "co_reviewer"}]}`, or 422 with the error as `errors.dispatch`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `POST /queue/fill`                        | maintainer | A `fill` dispatch for oneself. Answers as `/queue/one-more`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `POST /assignment/{id}/give-back`         | maintainer | `triage_assigner.give_back` of the assignment. Answers `{"ok": true}`, or 422 with the error as `errors.assignment`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `POST /assignment/{id}/move`              | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body. Answers as `give-back`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `GET /queues`                             | maintainer | The system state: the pool size, the open PRs that wait for a run by trigger, the runs in progress. The Claude subscription. Each reviewer: slots, marks and draws (see below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `GET /queues`                             | maintainer | The system state: the pool size, the open PRs that wait for a run by trigger, the runs in progress. The Claude subscription. Each reviewer: slots, marks and dispatches (see below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `GET /me`, `POST /me`                     | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused` (`"0"` or `"1"`). A POST answers `{"ok": true}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `GET /settings`, `POST /settings`         | maintainer | Each setting. A POST answers `{"ok": true, "changed": [<key>, ...]}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `GET /audit`                              | maintainer | The newest 500 audit rows. An assignment row shows its PR and reviewer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `GET /draws`, `GET /draws/{id}`           | maintainer | The newest 500 draws. Each draw: the pool with each factor and key, the excluded PRs, the seed, the free slots, the picks, the skips, and whether `replay` gives the picks.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `GET /dispatches`, `GET /dispatches/{id}` | maintainer | The newest 500 dispatches. Each dispatch: the pool with each factor and key, the excluded PRs, the seed, the free slots, the picks, the skips, and whether `replay` gives the picks.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `GET /security`                           | maintainer | Open PRs whose newest `ok` run has `security.verdict` true, with the reason.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `GET /needs-look`                         | maintainer | The "needs a human look" list, with the quote or the last error.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `GET /disagreements`                      | maintainer | Open PRs where a human label and the classification do not agree.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -1230,14 +1233,14 @@ The PR page shows the five factors as tiles that multiply to the weight, each wi
 in its range with a mark at 1, and the input that made it. The list of PRs shows each weight with a
 bar and a small bar for each factor.
 
-Each reviewer shows its marks (paused, no write access, time zone), its last draw, its next
-scheduled draw, and its slots. The slots show each `active` assignment by kind (`draw`, `co`,
-`human`, or re-review), the free slots, and, after the limit mark, the `active` assignments over the
-limit. A re-review is an `active` assignment with an audit row from state `reviewed` to `active`:
-only sync rule 4 makes that change. `reviewed` assignments use no slot and show on a separate line.
-The next scheduled draw follows `scheduled_draws`: none if paused, due now if the local time is at
-or after `draw_hour` and the reviewer has no scheduled draw for the local date, else at `draw_hour`
-of today or tomorrow.
+Each reviewer shows its marks (paused, no write access, time zone), its last dispatch, its next
+scheduled dispatch, and its slots. The slots show each `active` assignment by kind (`dispatch`,
+`co`, `human`, or re-review), the free slots, and, after the limit mark, the `active` assignments
+over the limit. A re-review is an `active` assignment with an audit row from state `reviewed` to
+`active`: only sync rule 4 makes that change. `reviewed` assignments use no slot and show on a
+separate line. The next scheduled dispatch follows `scheduled_dispatches`: none if paused, due now
+if the local time is at or after `dispatch_hour` and the reviewer has no scheduled dispatch for the
+local date, else at `dispatch_hour` of today or tomorrow.
 
 The Claude subscription block of `/queues` shows the last good read of the `usage` table (see
 "Processes"): each window as a tile with its used percent and a bar, its length, its reset time and
@@ -1257,8 +1260,8 @@ text is `YYYY-MM-DD HH:MM` and the zone abbreviation, in the time zone of the lo
 (`reviewer.timezone`, set on `/me`), or in UTC for each other user. The script then shows each
 `<time>` in the time zone of the browser, with the short zone name of the browser, such as EST or
 GMT+9. A `<time class="ago">`, such as the read time of a PR list on `/`, keeps its text, such as "5
-min ago", and shows the time as its title. The clock and the next scheduled draw of a reviewer on
-`/queues` and `/queue` are plain text in the time zone of that reviewer, with its name and
+min ago", and shows the time as its title. The clock and the next scheduled dispatch of a reviewer
+on `/queues` and `/queue` are plain text in the time zone of that reviewer, with its name and
 abbreviation. Values shown raw, such as the facts of a PR, the inputs of a priority entry and JSON,
 stay as stored, in UTC.
 
@@ -1268,12 +1271,12 @@ so 59.7 minutes is "1 h". A span under 30 s is "less than 1 min". `age` counts f
 to now.
 
 A setting change is valid only if the value is a finite number, each tier weight is at least 0,
-`queue_limit` is an integer from 0 to 50, `draw_hour` is an integer from 0 to 23, `expire_days` is
-an integer from 0 to 3650, `max_session_percent` and `max_weekly_percent` are integers from 1 to
-100, each other setting is above 0, and `author_floor` is at most 1.
-`triage_assigner.limit` gives these limits, and the fields of the form take their `min`, `max` and
-`step` from it. A change of `queue_limit` does not change the limit of a reviewer who has a row.
-A POST takes a number as text of at most 9 digits before and after the point.
+`queue_limit` is an integer from 0 to 50, `dispatch_hour` is an integer from 0 to 23, `expire_days`
+is an integer from 0 to 3650, `max_session_percent` and `max_weekly_percent` are integers from 1 to
+100, each other setting is above 0, and `author_floor` is at most 1. `triage_assigner.limit` gives
+these limits, and the fields of the form take their `min`, `max` and `step` from it. A change of
+`queue_limit` does not change the limit of a reviewer who has a row. A POST takes a number as text
+of at most 9 digits before and after the point.
 
 The run page shows a run for a reader who wants to know what the model saw and did:
 
@@ -1305,21 +1308,21 @@ selects it where the browser has no clipboard API (a page over http that is not 
 table of contents starts closed on a narrow screen. The copied text is the text of the page, so a
 hidden character is the `\u{...}` text of `plain`.
 
-The script adds a filter box before each long table: the PRs of `/`, `/runs`, `/audit`, `/draws`,
-the pool and the excluded PRs of a draw, `/needs-look`, `/security` and `/disagreements`. Each table
-has a `data-filter` attribute that names its rows. The box hides each row whose text does not hold
-each word of the box, case ignored, and shows the count of the rows shown. If the rows have a
-`data-state` attribute, as the runs of `/runs` do, a select next to the box also hides each row of
-another state. The "/" key puts the focus in
-the first filter or find box of the page. Each column header of a table with a filter box is a
-button that sorts the rows by that column, ascending, then descending. The key of a cell is its
-`data-sort` attribute (the weight on `/`, the key and the weight of a draw), else the `datetime` of
-its `<time>`, else its text; two keys that are numbers compare as numbers.
+The script adds a filter box before each long table: the PRs of `/`, `/runs`, `/audit`,
+`/dispatches`, the pool and the excluded PRs of a dispatch, `/needs-look`, `/security` and
+`/disagreements`. Each table has a `data-filter` attribute that names its rows. The box hides each
+row whose text does not hold each word of the box, case ignored, and shows the count of the rows
+shown. If the rows have a `data-state` attribute, as the runs of `/runs` do, a select next to the
+box also hides each row of another state. The "/" key puts the focus in the first filter or find box
+of the page. Each column header of a table with a filter box is a button that sorts the rows by that
+column, ascending, then descending. The key of a cell is its `data-sort` attribute (the weight on
+`/`, the key and the weight of a dispatch), else the `datetime` of its `<time>`, else its text; two
+keys that are numbers compare as numbers.
 
 On `/me`, a button sets the time zone to the zone of the browser, if it is a name of the list and
-not the current zone. On a draw page, the free slots and the settings at the draw are `key: value`
-lines. On a narrow screen, each `cards` table shows each row as a card, and a `key: value` list puts
-each value under its key.
+not the current zone. On a dispatch page, the free slots and the settings at the dispatch are `key:
+value` lines. On a narrow screen, each `cards` table shows each row as a card, and a `key: value`
+list puts each value under its key.
 
 The nav shows "PRs", and for a maintainer also a link to each other maintainer page. The items wrap
 on a narrow screen. The login of a maintainer links to `/me`.
@@ -1357,9 +1360,9 @@ the server refused; a newer value saves after the save in flight. A POST has `ke
 when the field loses the focus also ends if the user follows a link. After a save, the script
 updates the live regions of the page.
 
-The draw buttons of `/queue` send a POST. The script then shows the picks below the buttons, each
-with a link to its PR, and a link to the draw page, or the error text of the 422 answer. Then it
-updates the live regions of the page.
+The dispatch buttons of `/queue` send a POST. The script then shows the picks below the buttons,
+each with a link to its PR, and a link to the dispatch page, or the error text of the 422 answer.
+Then it updates the live regions of the page.
 
 Each `active` assignment on `/queue` and on a PR page has the assignment buttons (see "Manual
 changes") in a closed "Give back or move" block that opens in place: "Give back", and a list of the other
@@ -1407,7 +1410,7 @@ simulate_no_assignments = true
 
 [defaults] # start values of the settings; each key is needed
 queue_limit = 3
-draw_hour = 3
+dispatch_hour = 3
 expire_days = 0 # 0: off
 tier_maintainer_bug = 6
 tier_maintainer_enhancement = 5
@@ -1488,8 +1491,8 @@ Why does this PR have this weight? The PR page shows each factor, its inputs and
 whether a human label set the type or the impact. To change it, edit the settings at
 `GET /settings`. The audit log keeps each old value.
 
-Why did this reviewer get this PR? `GET /draws/{id}` shows the whole pool with each weight and key,
-the excluded PRs, the seed, the free slots and each skip. The audit log shows each change of an
+Why did this reviewer get this PR? `GET /dispatches/{id}` shows the whole pool with each weight and
+key, the excluded PRs, the seed, the free slots and each skip. The audit log shows each change of an
 assignment and the rule that made it.
 
 Why is this PR not in the pool, or why has it no run? The PR page shows `run_state` and the pool
@@ -1501,5 +1504,5 @@ rule that fails. The daemon logs each budget stop.
   write is `add_labels` behind `--apply`.
 - Routing rules: which reviewer gets which kind of PR. They are not decided.
 - Deployment. The web UI will run behind TLS on the operator's host.
-- A message to a reviewer when a draw gives them a PR.
+- A message to a reviewer when a dispatch gives them a PR.
 - A view of reviewed PRs with no activity.

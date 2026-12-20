@@ -1,26 +1,26 @@
 {% extends "base.html.jinja" %}
 {% from "macros.html.jinja" import pr_link, run_link, inputs_line, empty %}
-{% block title %}Draw {{ draw.id }}{% endblock %}
+{% block title %}Dispatch {{ dispatch.id }}{% endblock %}
 {% block main %}
-<h1>Draw {{ draw.id }}</h1>
-<p class="meta">{{ draw.kind }} draw for {{ draw.reviewer }} by {{ draw.actor }} · {{ draw.at | when }}</p>
-<p>{% if draw.replays %}<span class="badge ok">Replay gives the stored picks and skips</span>{% else %}<span class="badge bad">Replay does NOT give the stored picks and skips</span>{% endif %}</p>
+<h1>Dispatch {{ dispatch.id }}</h1>
+<p class="meta">{{ dispatch.kind }} dispatch for {{ dispatch.reviewer }} by {{ dispatch.actor }} · {{ dispatch.at | when }}</p>
+<p>{% if dispatch.replays %}<span class="badge ok">Replay gives the stored picks and skips</span>{% else %}<span class="badge bad">Replay does NOT give the stored picks and skips</span>{% endif %}</p>
 <div class="card">
 <dl class="kv">
-{% if draw.local_date %}<dt>Local date</dt><dd>{{ draw.local_date }}</dd>{% endif %}
-<dt>Seed</dt><dd><code>{{ draw.seed }}</code></dd>
-<dt>Wanted</dt><dd>{{ draw.wanted }}</dd>
-<dt>Free slots of the write reviewers at the start</dt><dd class="fields">{{ draw.write_free | fields }}</dd>
+{% if dispatch.local_date %}<dt>Local date</dt><dd>{{ dispatch.local_date }}</dd>{% endif %}
+<dt>Seed</dt><dd><code>{{ dispatch.seed }}</code></dd>
+<dt>Wanted</dt><dd>{{ dispatch.wanted }}</dd>
+<dt>Free slots of the write reviewers at the start</dt><dd class="fields">{{ dispatch.write_free | fields }}</dd>
 </dl>
 </div>
 
 <h2>Picks</h2>
-{% if draw.picks %}
+{% if dispatch.picks %}
 <div class="scroll">
 <table class="cards" role="table">
 <thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Co-reviewer</th></tr></thead>
 <tbody role="rowgroup">
-{% for p in draw.picks %}<tr role="row"><td role="cell" class="head">{{ pr_link(p.repo, p.number) }}</td><td role="cell" data-label="Co-reviewer">{{ p.co_reviewer or "" }}</td></tr>{% endfor %}
+{% for p in dispatch.picks %}<tr role="row"><td role="cell" class="head">{{ pr_link(p.repo, p.number) }}</td><td role="cell" data-label="Co-reviewer">{{ p.co_reviewer or "" }}</td></tr>{% endfor %}
 </tbody>
 </table>
 </div>
@@ -28,26 +28,26 @@
 {% call empty() %}No pick.{% endcall %}
 {% endif %}
 
-{% if draw.skips %}
+{% if dispatch.skips %}
 <h2>Skips</h2>
 <div class="scroll">
 <table class="cards" role="table">
 <thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Reason</th></tr></thead>
 <tbody role="rowgroup">
-{% for s in draw.skips %}<tr role="row"><td role="cell" class="head">{{ pr_link(s.repo, s.number) }}</td><td role="cell" data-label="Reason">{{ s.reason }}</td></tr>{% endfor %}
+{% for s in dispatch.skips %}<tr role="row"><td role="cell" class="head">{{ pr_link(s.repo, s.number) }}</td><td role="cell" data-label="Reason">{{ s.reason }}</td></tr>{% endfor %}
 </tbody>
 </table>
 </div>
 {% endif %}
 
 <h2>Pool</h2>
-<p class="lead">In pool order. A higher key is drawn first. <code>key = log(u) / weight</code>, <code>u</code> from the seed.</p>
-{% if draw.pool %}
+<p class="lead">In pool order. A higher key is picked first. <code>key = log(u) / weight</code>, <code>u</code> from the seed.</p>
+{% if dispatch.pool %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="PRs">
 <thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Run</th><th role="columnheader" class="num">Key</th><th role="columnheader" class="num">Weight</th>{% for name in FACTORS %}<th role="columnheader" class="num">{{ name }}</th>{% endfor %}<th role="columnheader">Inputs</th></tr></thead>
 <tbody role="rowgroup">
-{% for e in draw.pool %}
+{% for e in dispatch.pool %}
 <tr role="row">
 <td role="cell" class="head">{{ pr_link(e.repo, e.number) }}</td>
 <td role="cell" data-label="Author">{{ e.author }}</td>
@@ -67,14 +67,14 @@
 
 <h2>Not in the pool</h2>
 <p class="lead">Each open non-draft PR that was not in the pool of this reviewer, with the first rule that it failed.</p>
-{% if draw.excluded %}
+{% if dispatch.excluded %}
 <details class="block">
-<summary>{{ draw.excluded | length }} PRs</summary>
+<summary>{{ dispatch.excluded | length }} PRs</summary>
 <div class="scroll">
 <table class="cards" role="table" data-filter="PRs">
 <thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Reason</th></tr></thead>
 <tbody role="rowgroup">
-{% for x in draw.excluded %}<tr role="row"><td role="cell" class="head">{{ pr_link(x.repo, x.number) }}</td><td role="cell" data-label="Reason">{{ x.reason }}</td></tr>{% endfor %}
+{% for x in dispatch.excluded %}<tr role="row"><td role="cell" class="head">{{ pr_link(x.repo, x.number) }}</td><td role="cell" data-label="Reason">{{ x.reason }}</td></tr>{% endfor %}
 </tbody>
 </table>
 </div>
@@ -83,9 +83,9 @@
 {% call empty() %}None.{% endcall %}
 {% endif %}
 
-<h2>Settings at the draw</h2>
+<h2>Settings at the dispatch</h2>
 <details class="block">
-<summary>{{ draw.settings | length }} settings</summary>
-<p class="fields">{{ draw.settings | fields }}</p>
+<summary>{{ dispatch.settings | length }} settings</summary>
+<p class="fields">{{ dispatch.settings | fields }}</p>
 </details>
 {% endblock %}

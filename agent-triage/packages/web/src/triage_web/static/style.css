@@ -270,7 +270,7 @@ nav a[aria-current="page"] {
   font-weight: 600;
 }
 
-/* The line of facts under the `<h1>` of a PR, a run or a draw. */
+/* The line of facts under the `<h1>` of a PR, a run or a dispatch. */
 .meta {
   color: var(--muted);
   margin: 0.25rem 0 1rem;
@@ -357,7 +357,7 @@ h1 + .card {
   color: var(--bad);
 }
 
-.draw-result p {
+.dispatch-result p {
   margin: 0.2rem 0;
 }
 
@@ -1009,7 +1009,7 @@ form.settings fieldset > .muted {
 }
 
 .board .reviewed,
-.board .draws {
+.board .dispatches {
   grid-column: 2;
   margin: 0;
   font-size: 0.85rem;
@@ -1062,7 +1062,7 @@ form.settings fieldset > .muted {
   font-weight: 600;
 }
 
-.slot.k-draw {
+.slot.k-dispatch {
   --kind: var(--blue);
 }
 
@@ -1149,7 +1149,7 @@ form.settings fieldset > .muted {
   }
 
   .board .reviewed,
-  .board .draws {
+  .board .dispatches {
     grid-column: 1;
   }
 }

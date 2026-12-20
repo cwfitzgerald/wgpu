@@ -522,7 +522,7 @@ def test_daemon_loop(cfg, db, monkeypatch):
     assigner = SimpleNamespace(
         init=lambda db, cfg: calls.append("init"),
         sync=lambda db, cfg, now: calls.append("sync"),
-        scheduled_draws=lambda db, cfg, now: calls.append("draws"),
+        scheduled_dispatches=lambda db, cfg, now: calls.append("dispatches"),
     )
     monkeypatch.setattr(daemon, "triage_assigner", assigner)
     usage_errors = []
@@ -568,17 +568,17 @@ def test_daemon_loop(cfg, db, monkeypatch):
     # and after the runs, with the error of the previous read. The read at the start of a loop
     # is skipped if the last read is less than `USAGE_REREAD` old.
     assert calls == [
-        *["init", "usage", "refresh", "runs", "usage", "sync", "draws"],
+        *["init", "usage", "refresh", "runs", "usage", "sync", "dispatches"],
         *["refresh", "sleep"],
-        *["usage", "refresh", "runs", "usage", "sync", "draws", "sleep"],
-        *["usage", "refresh", "runs", "usage", "sync", "draws", "sleep"],
+        *["usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
+        *["usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
     ]
     assert usage_errors == [None] + ["codexbar is not on PATH"] * 5
 
 
 def test_daemon_sleeps_when_the_budget_blocks_the_next_run(cfg, db, fakes, monkeypatch):
     noop = lambda *args: None  # noqa: E731
-    assigner = SimpleNamespace(init=noop, sync=noop, scheduled_draws=noop)
+    assigner = SimpleNamespace(init=noop, sync=noop, scheduled_dispatches=noop)
     monkeypatch.setattr(daemon, "triage_assigner", assigner)
     monkeypatch.setattr(usage, "update", noop)
     for n in (1, 2, 3):

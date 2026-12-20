@@ -1,4 +1,4 @@
-"""The pool of PRs that a draw can give, and the "needs a human look" list."""
+"""The pool of PRs that a dispatch can give, and the "needs a human look" list."""
 
 import json
 import sqlite3

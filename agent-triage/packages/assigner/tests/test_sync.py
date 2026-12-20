@@ -8,7 +8,7 @@ import triage_assigner as assigner
 SINCE = "2026-12-12T00:00:00Z"
 
 
-def assign(db, number, reviewer="alice", *, source="draw", state="active", partner=None):
+def assign(db, number, reviewer="alice", *, source="dispatch", state="active", partner=None):
     return db.execute(
         "INSERT INTO assignment (repo, number, reviewer, source, state, created_at, active_since,"
         " partner_id, weight) VALUES ('o/r', ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -192,7 +192,9 @@ def test_rule_6_skips_the_author_and_a_held_pr(db, cfg, add_pr, now):
     add_pr(2, assignees=[human("ALICE")])
     held = assign(db, 2)
     assigner.sync(db, cfg, now)
-    assert [tuple(r) for r in db.execute("SELECT id, source FROM assignment")] == [(held, "draw")]
+    assert [tuple(r) for r in db.execute("SELECT id, source FROM assignment")] == [
+        (held, "dispatch")
+    ]
 
 
 def test_rule_6_unknown_assign_event(db, cfg, add_pr, now):
@@ -204,7 +206,7 @@ def test_rule_6_unknown_assign_event(db, cfg, add_pr, now):
     assert reason(db, a["id"]) == ["rule 6: GitHub assignee, the assign event is unknown"]
 
 
-def test_rule_6_returns_draw_then_co_lowest_weight_first(db, cfg, add_pr, add_run, now):
+def test_rule_6_returns_dispatch_then_co_lowest_weight_first(db, cfg, add_pr, add_run, now):
     cfg.simulate_no_assignments = False
     assigner.set_reviewer(db, cfg, "alice", queue_limit=3, timezone="UTC", paused=False, actor="a")
     add_pr(1, assignees=[human("alice")])
@@ -223,7 +225,7 @@ def test_rule_6_returns_draw_then_co_lowest_weight_first(db, cfg, add_pr, add_ru
     human_id = db.execute("SELECT id FROM assignment WHERE source = 'human'").fetchone()[0]
     assert reason(db, low_new) == [
         f"rule 6: alice is over the limit 3 after human assignment {human_id};"
-        " draw before co, lowest current weight first; draw, weight 0.5625"
+        " dispatch before co, lowest current weight first; dispatch, weight 0.5625"
     ]
     returned = db.execute(
         "SELECT subject FROM audit WHERE reason LIKE 'rule 6: alice is over%' ORDER BY id"

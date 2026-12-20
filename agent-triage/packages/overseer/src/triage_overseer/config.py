@@ -15,7 +15,7 @@ IMPACTS = ("native",)
 # The keys of `[defaults]`: the start values of the settings of the assigner.
 SETTINGS = (
     "queue_limit",
-    "draw_hour",
+    "dispatch_hour",
     "expire_days",
     "tier_maintainer_bug",
     "tier_maintainer_enhancement",
