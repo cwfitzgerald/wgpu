@@ -517,6 +517,28 @@ def fill_all(page: Page) -> Response:
     return answer({}, dispatches=out)
 
 
+def clear_all(page: Page) -> Response:
+    """End all assignments except the `human` ones, by the logged-in maintainer."""
+    return answer({}, cleared=assigner.clear(page.db, page.maintainer, store.now()))
+
+
+def limits_post(page: Page) -> Response:
+    """Set the queue limit of each reviewer of the body, which maps a login to a limit."""
+    errors = {}
+    for login, value in page.body.items():
+        if not NUMBER.fullmatch(value):
+            errors[login] = NOT_NUMBER
+            continue
+        try:
+            limit = assigner.check_setting("queue_limit", value)
+            assigner.set_reviewer(
+                page.db, page.cfg, login, actor=page.maintainer, queue_limit=limit
+            )
+        except ValueError as e:
+            errors[login] = str(e)
+    return answer(errors)
+
+
 def _dispatch(page: Page, login: str, kind: str) -> Response:
     """Run a dispatch of `kind` for `login`. The answer has its id and picks."""
     try:
@@ -535,6 +557,7 @@ def queues(page: Page) -> Response:
         "queues.html.jinja",
         reviewers=views.boards(page.db, page.cfg, now),
         system=views.system(page.db, page.cfg, now),
+        limit=assigner.limit("queue_limit"),
     )
 
 
@@ -693,6 +716,8 @@ ROUTES = [
     ("POST", "/pr/{owner}/{name}/{number:int}/triage", request_run, MAINTAINER),
     ("GET", "/queues", queues, MAINTAINER),
     ("POST", "/queues/fill-all", fill_all, MAINTAINER),
+    ("POST", "/queues/clear-all", clear_all, MAINTAINER),
+    ("POST", "/queues/limits", limits_post, MAINTAINER),
     ("POST", "/queues/{login}/fill", fill_for, MAINTAINER),
     ("GET", "/me", me, MAINTAINER),
     ("POST", "/me", me_post, MAINTAINER),

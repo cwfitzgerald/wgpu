@@ -1,4 +1,4 @@
-"""The changes that a maintainer makes: give back, move and assign, and the run requests.
+"""The changes that a maintainer makes: give back, move, assign and clear, and the run requests.
 
 Each function runs in one `BEGIN IMMEDIATE` transaction and writes an `audit` row with the login of
 the maintainer for each change. It raises `ValueError` with a message for the user if it refuses,
@@ -32,6 +32,23 @@ def give_back(db: sqlite3.Connection, assignment_id: int, actor: str, now: datet
     with store.write(db):
         a = _active(db, assignment_id)
         end(db, a, "given_back", f"given back by {actor}", at, actor)
+
+
+def clear(db: sqlite3.Connection, actor: str, now: datetime) -> int:
+    """End each assignment that is not ended and not `human` as `returned`. Returns the count.
+
+    The PRs go back to the pool, with no block for a reviewer. A `human` assignment stays, because
+    sync makes it again from the GitHub assignees.
+    """
+    at = store.ts(now)
+    with store.write(db):
+        rows = db.execute(
+            "SELECT * FROM assignment WHERE state != 'ended' AND source != 'human' ORDER BY id"
+        ).fetchall()
+        for a in rows:
+            new = {"state": "ended", "ended_at": at, "end_reason": "returned"}
+            change(db, dict(a), new, f"cleared by {actor}", at, actor)
+    return len(rows)
 
 
 def move(

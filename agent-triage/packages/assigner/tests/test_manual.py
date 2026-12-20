@@ -4,6 +4,7 @@ from datetime import timedelta
 import pytest
 
 import triage_assigner as assigner
+from triage_assigner.tables import insert_assignment
 from triage_core.config import Reviewer
 
 
@@ -60,6 +61,25 @@ def test_give_back_of_a_co_ends_the_pick_and_no_later_co(db, cfg, add_pr, add_ru
         ("dan", "dispatch", "active"),
         ("Bob", "co", "active"),
     ]
+
+
+def test_clear_ends_all_but_human(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, [1, 2, 3])
+    assigner.assign(db, cfg, "o/r", 2, "alice", "alice", now)
+    with db:
+        human = insert_assignment(db, {"repo": "o/r", "number": 3}, "Bob", "human", "t")
+    assigner.dispatch(db, cfg, "dan", "one_more", "dan", now, seed=1)
+    assert assigner.clear(db, "alice", now) == 3
+    assert [r[:5] for r in rows(db)] == [
+        (2, "alice", "manual", "ended", "returned"),
+        (3, "Bob", "human", "active", None),
+        (1, "dan", "dispatch", "ended", "returned"),
+        (1, "alice", "co", "ended", "returned"),
+    ]
+    assert {a[2] for a in audits(db)[-3:]} == {"cleared by alice"}
+    assert human not in {a[0] for a in audits(db)}
+    # No reviewer is blocked from the cleared PRs.
+    assert pool_of(db, cfg, now, "alice") == [1, 2]
 
 
 def test_refusals(db, cfg, add_pr, add_run, now):

@@ -831,6 +831,9 @@ to GitHub.
 
 - `give_back(db, id, actor, now)`: end the assignment as `given_back`; its partner ends as
   `partner`. The PR goes back to the pool, and no later dispatch gives it to that reviewer.
+- `clear(db, actor, now)`: end each assignment that is not `ended` and not `human` as `returned`,
+  with the audit reason `cleared by <actor>`. A `human` assignment stays: sync makes it again from
+  the GitHub assignees. The PRs go back to the pool, with no block for a reviewer.
 - `move(db, cfg, id, login, actor, now)`: give the assignment to the reviewer `login`, also over its
   limit. The row keeps its id, source and dispatch; its `active_since`, and that of its partner if
   active, becomes the time of the move. A `co` assignment moves only to a write reviewer. For
@@ -990,6 +993,8 @@ swap would drop the filter box.
 | `POST /assignment/{id}/move`              | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body.                                                         |
 | `GET /queues`                             | maintainer | The system state, the Claude subscription use and the usage limits, and each reviewer.                                          |
 | `POST /queues/fill-all`                   | maintainer | The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in a random order, by the logged-in maintainer. |
+| `POST /queues/clear-all`                  | maintainer | `clear`: end all assignments except the `human` ones. The button asks for a second click.                                       |
+| `POST /queues/limits`                     | maintainer | The `queue_limit` of each reviewer of the body, which maps a login to a limit (0 to 50).                                        |
 | `POST /queues/{login}/fill`               | maintainer | A `fill` dispatch for a reviewer that is not paused, by the logged-in maintainer.                                               |
 | `GET /me`, `POST /me`                     | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused` (`"0"` or `"1"`).                                           |
 | `GET /settings`, `POST /settings`         | maintainer | Each setting.                                                                                                                   |
@@ -1016,7 +1021,7 @@ of at most 9 digits before and after the point.
 
 A `/settings` POST changes all the settings in its body in one transaction
 (`triage_assigner.set_settings`), or none if one is not valid. Each changed setting writes an
-`audit` row; an unchanged one writes none. `triage_assigner.set_reviewer` (`/me`) changes only the
+`audit` row; an unchanged one writes none. `triage_assigner.set_reviewer` (`/me`, `/queues/limits`) changes only the
 fields in the body: it reads the row, changes it and writes the `audit` row in one transaction, so
 two saves of different fields at the same time both hold.
 

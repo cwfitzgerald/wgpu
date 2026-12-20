@@ -47,11 +47,26 @@
 <p class="muted">Limiter off: no usage reading.</p>
 {% endif %}
 </section>
-<div class="actions"><button type="button" data-dispatch="/queues/fill-all">Fill all queues</button></div>
+<div class="actions">
+<button type="button" data-dispatch="/queues/fill-all">Fill all queues</button>
+<span class="act"><button type="button" class="btn" data-act="/queues/clear-all" data-confirm="Confirm: end all assignments">Clear all queues</button><span class="act-error" role="alert"></span></span>
+</div>
 <div class="dispatch-result" role="status"></div>
 <div class="boards" data-live="boards">
 {% for r in reviewers %}{{ board(r, fill=True) }}{% endfor %}
 </div>
+<details class="block">
+<summary>Queue limits</summary>
+<p class="help">A dispatch fills a queue up to its limit. Each change saves when you leave the field or press Enter. Integer, {{ limit.low }} to {{ limit.high }}.</p>
+<form action="/queues/limits" class="settings">
+{% for r in reviewers %}
+<div class="field">
+<label for="limit-{{ r.login }}">{{ r.login }}</label>
+<span class="control"><input id="limit-{{ r.login }}" name="{{ r.login }}" type="number" value="{{ r.queue_limit }}" min="{{ limit.low }}" max="{{ limit.high }}" step="1" required></span>
+</div>
+{% endfor %}
+</form>
+</details>
 <details class="block">
 <summary>How this works</summary>
 <p>Each slot is one active assignment. A dispatch fills the free slots. A reviewed PR uses no slot until a new review request.</p>

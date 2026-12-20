@@ -949,6 +949,38 @@ def test_fill_all(client, github, db, cfg):
     )
 
 
+def test_clear_all(client, github, db, cfg):
+    add_pr(db, 1)
+    a = add_assignment(db, 1, "bob")
+    log_in(client, github, "alice")
+    page = client.get("/queues").text
+    assert 'data-act="/queues/clear-all" data-confirm=' in page
+    assert post(client, "/queues/clear-all", {}, csrf(client)).json()["cleared"] == 1
+    row = db.execute("SELECT state, end_reason FROM assignment WHERE id = ?", (a,)).fetchone()
+    assert tuple(row) == ("ended", "returned")
+
+
+def test_queue_limits(client, github, db, cfg):
+    log_in(client, github, "alice")
+    token = csrf(client)
+    assert 'name="Bob"' in client.get("/queues").text
+    assert post(client, "/queues/limits", {"bob": "7"}, token).status_code == 200
+    assert assigner.reviewer(db, cfg, "bob")["queue_limit"] == 7
+    audit = db.execute(
+        "SELECT actor, subject FROM audit WHERE kind = 'reviewer' AND actor != 'config'"
+    ).fetchall()
+    assert [tuple(r) for r in audit] == [("alice", "Bob")]
+    for body, message in [
+        ({"bob": "2.5"}, "integer"),
+        ({"bob": "51"}, "integer 0 to 50"),
+        ({"bob": "x"}, "must be a number"),
+        ({"eve": "3"}, "eve is not a reviewer"),
+    ]:
+        r = post(client, "/queues/limits", body, token)
+        assert r.status_code == 422 and message in r.text, body
+    assert assigner.reviewer(db, cfg, "bob")["queue_limit"] == 7
+
+
 def test_huge_ids_give_404(client, github):
     log_in(client, github)
     big = "9" * 19

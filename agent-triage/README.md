@@ -51,6 +51,7 @@ For what config and settings are, see `DESIGN.md`, "Config".
 | `[defaults]`                           | The start values of the settings.                                                          |
 | Web UI, `/settings`                    | The settings: the weights, `queue_limit`, the dispatch hour, the expiry, the usage limits. |
 | Web UI, `/me`                          | Your own queue limit, time zone and pause.                                                 |
+| Web UI, `/queues`                      | The queue limit of each reviewer; fill or clear all queues.                                |
 
 ## Why it is safe
 
