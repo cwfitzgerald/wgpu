@@ -1,7 +1,7 @@
 """The use of the Claude subscription, from the CodexBar CLI. See DESIGN.md, "Processes".
 
-The daemon reads it once per loop and keeps the last good read in the `usage` table. A failure
-keeps the old row. Only a fixed shape of numbers, times and short texts goes into the row.
+The daemon reads it (`daemon.usage_reader`) and keeps the last good read in the `usage` table. A
+failure keeps the old row. Only a fixed shape of numbers, times and short texts goes into the row.
 """
 
 import json

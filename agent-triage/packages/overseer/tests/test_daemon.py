@@ -209,6 +209,32 @@ def test_usage_limits_log_only_a_change(cfg, db, fakes, caplog):
     assert [r[0] for r in fakes.runs] == [1, 1]
 
 
+def test_the_daemon_reads_the_usage_again_between_runs(cfg, db, fakes, monkeypatch):
+    triage_assigner.init(db, cfg)
+    for n in range(1, 6):
+        add_pr(db, n)
+    clock, reads = [NOW], []
+    monkeypatch.setattr(store, "now", lambda: clock[0])
+
+    def update(db, last):
+        reads.append(clock[0] - NOW)
+        add_usage(db, weekly=95 if len(reads) == 3 else 10, read_at=clock[0])
+
+    monkeypatch.setattr(usage, "update", update)
+
+    def hook(number):
+        clock[0] += timedelta(minutes=3)
+
+    fakes.hook = hook
+    read_usage = daemon.usage_reader(db)
+    read_usage(True)
+    daemon.make_runs(db, cfg, None, "t", False, None, read_usage)
+    # A run starts each 3 minutes, and a read 5 minutes or more old is read again. The third read
+    # is over the weekly limit, so #5 waits.
+    assert reads == [timedelta(minutes=m) for m in (0, 6, 12)]
+    assert [r[0] for r in fakes.runs] == [1, 2, 3, 4]
+
+
 def test_first_runs_have_no_budget_and_max_runs_stops(cfg, db, fakes):
     for n in range(1, 5):
         add_pr(db, n)
@@ -464,7 +490,7 @@ def test_daemon_loop(cfg, db, monkeypatch):
         if error := next(refreshes):
             raise error
 
-    def make_runs(db, cfg, client, token, apply, max_runs):
+    def make_runs(db, cfg, client, token, apply, max_runs, read_usage):
         calls.append("runs")
         assert max_runs == daemon.BATCH_RUNS
         result = next(runs)

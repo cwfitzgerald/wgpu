@@ -5,7 +5,7 @@ import json
 import logging
 import sqlite3
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 
@@ -23,6 +23,8 @@ TRIGGER_RANK = {"manual": 0, "first": 1, "retry": 2, "head": 3}
 BUDGETED = ("retry", "head")
 # The most runs that one daemon loop hands out.
 BATCH_RUNS = 10
+# The age of the last usage read at which the daemon reads it again before a run.
+USAGE_REREAD = timedelta(minutes=5)
 # The longest time in seconds that `make_runs` blocks. Python runs the handler of a SIGINT that a
 # worker thread gets only in the main thread, and only when it wakes.
 TICK = 0.1
@@ -96,6 +98,20 @@ def _check_usage(db: sqlite3.Connection, now: datetime) -> bool:
     return _held
 
 
+def usage_reader(db: sqlite3.Connection) -> Callable[[bool], None]:
+    """Return `read(force)`, which reads the Claude usage (`usage.update`) if `force` is true or
+    the last read is `USAGE_REREAD` or more ago. Only a change of the read error is logged."""
+    last = {"at": None, "error": None}
+
+    def read(force: bool) -> None:
+        now = store.now()
+        if force or now - last["at"] >= USAGE_REREAD:
+            last["at"] = now
+            last["error"] = usage.update(db, last["error"])
+
+    return read
+
+
 def due(db: sqlite3.Connection, cfg: Config, now: datetime) -> list[tuple[sqlite3.Row, str]]:
     """Return each PR that is due for a run, with the trigger, in run order.
 
@@ -162,12 +178,14 @@ def make_runs(
     read_token: str,
     apply: bool,
     max_runs: int | None,
+    read_usage: Callable[[bool], None] | None = None,
 ) -> bool:
     """Steps 2 and 3 of a poll: with `apply`, apply the stored labels; then make the due runs.
 
     Hand out at most `max_runs` runs, or no limit if None, with at most `cfg.max_concurrent_runs`
     in flight. First delete the `request` rows of PRs that are not open: they never run. No run
-    starts while the usage limits hold the runs (`usage_hold`). Return True if
+    starts while the usage limits hold the runs (`usage_hold`). Before each run, call
+    `read_usage(False)` if given (see `usage_reader`). Return True if
     it stopped at `max_runs` and a due run remains. After an error that is not `triage.Failed`,
     hand out no more runs, wait for the runs in flight, and raise the error of this thread, else
     the first error of a run in hand-out order. An error of this thread that is not an
@@ -195,6 +213,8 @@ def make_runs(
                 errors += new
                 if errors:
                     break
+                if read_usage:
+                    read_usage(False)
                 now = store.now()
                 if _check_usage(db, now):
                     break
@@ -281,17 +301,17 @@ def daemon(
     usage limits stop the due runs, or when the refresh or the run step raised.
     """
     triage_assigner.init(db, cfg)
-    usage_error = None
+    read_usage = usage_reader(db)
     while True:
         more = False
-        usage_error = usage.update(db, usage_error)
+        read_usage(True)
         try:
             facts.refresh(db, cfg, client, store.now())
         except Exception:
             log.exception("the PR facts refresh stopped")
         else:
             try:
-                more = make_runs(db, cfg, client, read_token, apply, BATCH_RUNS)
+                more = make_runs(db, cfg, client, read_token, apply, BATCH_RUNS, read_usage)
             except Exception as e:
                 # The error can hold the output of the CLI: a repr, and no traceback.
                 log.error("the runs stopped: %r", e)
