@@ -1330,11 +1330,24 @@ def test_usage():
 
 
 def test_days_and_age(now):
-    got = [web.days(v) for v in (None, 0.5, 1.99, 2, 10.4)]
-    assert got == ["", "12 h", "48 h", "2 days", "10 days"]
+    minute, hour = 1 / 1440, 1 / 24
+    values = [None, 29 / 86400, 31 / 86400, 59.4 * minute, 59.7 * minute, 0.5, 47.4 * hour, 1.99]
+    got = [web.days(v) for v in values + [2, 10.4]]
+    assert got == [
+        "",
+        "less than 1 min",
+        "1 min",
+        "59 min",
+        "1 h",
+        "12 h",
+        "47 h",
+        "2 days",
+        "2 days",
+        "10 days",
+    ]
     assert web.age("2026-12-16T12:00:00Z") == "24 h" and web.age(None) == ""
     # A time after now, such as from clock skew, gives 0.
-    assert web.age("2026-12-18T12:00:00Z") == "0 min"
+    assert web.age("2026-12-18T12:00:00Z") == "less than 1 min"
     assert web.age("2026-12-17T11:56:00Z") == "4 min" and web.age("2026-12-17T11:00:00Z") == "1 h"
 
 

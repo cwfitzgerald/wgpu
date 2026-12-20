@@ -198,13 +198,18 @@ def duration(value) -> str:
 
 
 def days(value) -> str:
-    """Days as `4 min` under 1 hour, `5 h` under 2 days, else as `3 days`; nothing for None."""
+    """Days as `less than 1 min`, `4 min` under 1 hour, `5 h` under 2 days, else as `3 days`;
+    nothing for None. The value is rounded to the unit before the unit is chosen.
+    """
     if value is None:
         return ""
-    if value < 1 / 24:
-        return f"{round(value * 1440)} min"
-    if value < 2:
-        return f"{round(value * 24)} h"
+    minutes, hours = round(value * 1440), round(value * 24)
+    if minutes < 1:
+        return "less than 1 min"
+    if minutes < 60:
+        return f"{minutes} min"
+    if hours < 48:
+        return f"{hours} h"
     return f"{round(value)} days"
 
 

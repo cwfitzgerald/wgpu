@@ -1260,8 +1260,10 @@ GMT+9. The clock and the next scheduled draw of a reviewer on `/queues` and `/qu
 in the time zone of that reviewer, with its name and abbreviation. Values shown raw, such as the
 facts of a PR, the inputs of a priority entry and JSON, stay as stored, in UTC.
 
-The filters `days` and `age` show a time span as hours under 2 days, else as days, such as the wait
-of a PR. `age` counts from a stored time to now.
+The filters `days` and `age` show a time span, such as the wait of a PR, as minutes under 1 hour,
+as hours under 2 days, else as days. They round the span to the unit before they choose the unit,
+so 59.7 minutes is "1 h". A span under 30 s is "less than 1 min". `age` counts from a stored time
+to now.
 
 A setting change is valid only if the value is a finite number, each tier weight is at least 0,
 `queue_limit` is an integer from 0 to 50, `draw_hour` is an integer from 0 to 23, `expire_days` is
