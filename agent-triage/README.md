@@ -85,7 +85,7 @@ Each of these rules has a test. See the table in `DESIGN.md`, "Safety moats", an
 
 You need `uv`, `git`, the `claude` CLI logged in, and a GitHub token. Run the commands in this
 folder. The [CodexBar](https://github.com/steipete/CodexBar) CLI `codexbar` is optional: with it,
-the daemon reads the use of the Claude subscription, `/queues` shows it, and the usage limits use
+`poll` and the daemon read the use of the Claude subscription, `/queues` shows it, and the usage limits use
 it.
 
 ```sh

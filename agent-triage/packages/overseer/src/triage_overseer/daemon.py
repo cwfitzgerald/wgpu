@@ -163,12 +163,14 @@ def poll(
     apply: bool,
     max_runs: int | None = None,
 ) -> None:
-    """Make one poll: refresh the PR facts, then `make_runs`.
+    """Make one poll: read the Claude usage, refresh the PR facts, then `make_runs`.
 
     An error that is not of one PR raises. See DESIGN.md, "Errors".
     """
+    read_usage = usage_reader(db)
+    read_usage(True)
     facts.refresh(db, cfg, client, store.now())
-    make_runs(db, cfg, client, read_token, apply, max_runs)
+    make_runs(db, cfg, client, read_token, apply, max_runs, read_usage)
 
 
 def make_runs(

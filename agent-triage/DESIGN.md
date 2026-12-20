@@ -226,7 +226,7 @@ SIGINT stopped; the next start sets these rows to `failed` with the error `inter
 | `triage <owner/name> <n> [--apply \| --dry-run]` | Refreshes the facts of one PR, then makes one run on it, with no due check and no budget check. `--dry-run` prints the exact system prompt and the exact user message, and refreshes no facts and runs no model.                                          |
 | `docs`                                           | Fetches each `[[doc]]` and writes a new doc store. It takes no lock and no GitHub token.                                                                                                                                                                  |
 
-One poll:
+One poll reads the Claude usage (see below), then:
 
 1. Refresh the PR facts of each repository (see "PR facts").
 2. With `--apply`: for each open PR whose newest `ok` run is on the current head and has
@@ -243,8 +243,9 @@ remains, the next loop starts with no sleep. Else the loop sleeps `poll_minutes`
 budget or the usage limits stop step 3 while due runs remain, and when the refresh or step 3 raised. So the assigner
 steps run after each 10 runs, also while a backlog of first runs takes hours.
 
-Each daemon loop starts with a read of the use of the Claude subscription of the model runs, and
-step 3 reads it again before a run if the last read, good or failed, is 5 minutes or more old:
+Each poll, of `poll` and of each daemon loop, starts with a read of the use of the Claude
+subscription of the model runs, and step 3 reads it again before a run if the last read, good or
+failed, is 5 minutes or more old:
 `codexbar usage --provider claude --format json` of the CodexBar CLI on `PATH`, with a timeout of
 60 s (`triage_overseer.usage`). `usage.parse` keeps a fixed shape: the plan, the update time, each
 rate window (key, label, used percent from 0 to 100, reset time, window minutes, pace stage and
@@ -253,7 +254,7 @@ account email, the organization and the identity, and each value that is not val
 no valid window fails. The `usage` table keeps the last good read with its time. A failure (no
 program, an exit code that is not 0, a timeout, output that is not JSON or has no window) keeps
 the old row and logs only a change of the error. A failure never stops the loop or a run. The
-model process and the MCP server do not see this data. `poll` does not read it. The usage limits
+model process and the MCP server do not see this data. `triage` does not read it. The usage limits
 (see "Runs") use the row.
 
 `triage-web` serves the web UI (see "Web"). A draw from a button runs in the web process through
@@ -345,8 +346,8 @@ window, such as "Fable only", has no limit. A window holds all runs if its used 
 window holds the runs, it makes no more runs. The daemon logs a line only when the runs become held
 or go on again. `triage` checks the row too and exits with the reason. The limits are off with no
 row, and with a row older than `store.USAGE_STALE_MINUTES` (30): a failed read does not stop the
-runs, and an old read over a limit does not hold them for ever. The daemon reads the row at the start
-of each loop, and again before it hands out a run if the last read, good or failed, is `daemon.USAGE_REREAD` (5
+runs, and an old read over a limit does not hold them for ever. Each poll reads the usage at its start,
+and again before it hands out a run if the last read, good or failed, is `daemon.USAGE_REREAD` (5
 minutes) or more old. So the use can go over a limit by the runs in flight, at most
 `max_concurrent_runs`, and by the runs that start in the 5 minutes before a read shows the limit.
 The `codexbar` read can also lag the real use.

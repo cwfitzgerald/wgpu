@@ -13,6 +13,9 @@ from conftest import NOW, SLUG, add_pr, add_run, add_usage
 from triage_mcp.github import GraphQLError, RateLimited
 from triage_overseer import claude, daemon, facts, github, store, triage, usage
 
+# `fakes` replaces it.
+UPDATE = usage.update
+
 
 @pytest.fixture
 def fakes(cfg, db, monkeypatch):
@@ -26,6 +29,7 @@ def fakes(cfg, db, monkeypatch):
     monkeypatch.setattr(facts, "refresh", lambda db, cfg, client, now: None)
     monkeypatch.setattr(store, "now", lambda: NOW)
     monkeypatch.setattr(daemon, "_held", False)
+    monkeypatch.setattr(usage, "update", lambda db, last: None)
 
     def run(db, cfg, client, token, slug, number, trigger, apply):
         made.runs.append((number, trigger, apply))
@@ -184,6 +188,20 @@ def test_usage_limits_hold_each_run(cfg, db, fakes, session, weekly, read_at, re
     daemon.make_runs(db, cfg, None, "t", False, None)
     # The `Fable only` window at 100% has no limit.
     assert [r[:2] for r in fakes.runs] == ([] if held else [(1, "first"), (2, "retry")])
+
+
+def test_poll_reads_the_usage(cfg, db, fakes, monkeypatch):
+    triage_assigner.init(db, cfg)
+    add_pr(db)
+    window = {"key": "primary", "label": "Session", "used_percent": 100, "resets_at": None}
+    monkeypatch.setattr(usage, "update", UPDATE)
+    monkeypatch.setattr(usage, "read", lambda run: {"windows": [window]})
+    daemon.poll(db, cfg, None, "t", apply=False)
+    assert db.execute("SELECT read_at FROM usage").fetchone()[0] == store.ts(NOW)
+    assert fakes.runs == []
+    window["used_percent"] = 10
+    daemon.poll(db, cfg, None, "t", apply=False)
+    assert [r[0] for r in fakes.runs] == [1]
 
 
 def test_no_usage_read_holds_no_run(cfg, db, fakes):
