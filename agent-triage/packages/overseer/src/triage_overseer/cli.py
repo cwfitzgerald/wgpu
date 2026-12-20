@@ -148,10 +148,14 @@ def main(argv: list[str] | None = None) -> None:
                 "GH_READ_TOKEN is not set, so the tools of the model get the write token"
             )
             read_token = token
-        if args.command == "triage":
-            _triage(db, cfg, client, read_token, args)
-        elif args.command == "poll":
-            parallel = args.max_concurrent_runs
-            daemon.poll(db, cfg, client, read_token, args.apply, args.max_runs, parallel)
-        else:
-            daemon.daemon(db, cfg, client, read_token, args.apply)
+        try:
+            if args.command == "triage":
+                _triage(db, cfg, client, read_token, args)
+            elif args.command == "poll":
+                parallel = args.max_concurrent_runs
+                daemon.poll(db, cfg, client, read_token, args.apply, args.max_runs, parallel)
+            else:
+                daemon.daemon(db, cfg, client, read_token, args.apply)
+        finally:
+            # The lock makes each `running` run one of this process, also after Ctrl-C.
+            daemon.interrupt(db)

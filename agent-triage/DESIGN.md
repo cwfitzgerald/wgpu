@@ -193,7 +193,8 @@ human, so a write needs a bot account.
 Ctrl-C stops `daemon`, `poll` and `triage` at once. The `claude` processes are in their own session,
 so SIGINT does not get to them: the overseer sets `claude.STOP`, and each run in flight stops its
 process group within a few seconds and leaves its row `running`, as does a run whose git fetch
-SIGINT stopped. The next start sets these rows to `failed` with the error `interrupted`.
+SIGINT stopped. As the command stops, it sets these rows to `failed` with the error `interrupted`.
+The next start does the same for the rows of a process that was killed.
 
 | Command                                                   | Function                                                                                                                                                                |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

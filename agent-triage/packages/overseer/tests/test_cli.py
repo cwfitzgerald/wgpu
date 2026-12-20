@@ -63,6 +63,20 @@ def test_poll_and_daemon(db, calls, argv, call):
     assert store.runs(db, SLUG, 1)[0]["error"] == "interrupted"
 
 
+def test_a_stopped_command_interrupts_its_runs(db, calls, monkeypatch):
+    add_pr(db)
+
+    def poll(*args):
+        add_run(db, status="running")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(daemon, "poll", poll)
+    with pytest.raises(KeyboardInterrupt):
+        cli.main(["poll"])
+    [run] = store.runs(db, SLUG, 1)
+    assert (run["status"], run["error"]) == ("failed", "interrupted")
+
+
 def test_max_runs_refuses_a_negative_count(calls, capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(["poll", "--max-runs", "-1"])
