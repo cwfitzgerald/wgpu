@@ -31,9 +31,10 @@ SETTINGS = (
     "wait_cap",
     "max_session_percent",
     "max_weekly_percent",
+    "max_concurrent_runs",
 )
-# The highest value of `Config.max_concurrent_runs`.
-MAX_CONCURRENT_RUNS = 8
+# The highest value of the `max_concurrent_runs` setting: the size of the pool of run threads.
+MAX_CONCURRENT_RUNS = 16
 # Labels that change a CI guard or the merge. The overseer never adds them.
 FORBIDDEN_LABELS = (
     "firefox: triaged",
@@ -182,8 +183,6 @@ class Config:
     max_runs_per_hour: int = 10
     max_runs_per_day: int = 60
     max_failures: int = 3
-    max_concurrent_runs: int = 2
-    """The most model runs of a poll at one time, 1 to `MAX_CONCURRENT_RUNS`."""
     simulate_no_assignments: bool = True
 
     @property
@@ -295,16 +294,12 @@ def load(path: Path) -> Config:
         "max_runs_per_hour",
         "max_runs_per_day",
         "max_failures",
-        "max_concurrent_runs",
         "simulate_no_assignments",
     )
     for key in ("max_output_tokens", "max_thinking_tokens"):
         value = raw.get(key)
         if value is not None and (type(value) is not int or value < 1):
             raise SystemExit(f"{key} must be a positive integer")
-    runs = raw.get("max_concurrent_runs")
-    if runs is not None and (type(runs) is not int or not 1 <= runs <= MAX_CONCURRENT_RUNS):
-        raise SystemExit(f"max_concurrent_runs must be an integer from 1 to {MAX_CONCURRENT_RUNS}")
     return Config(
         root=path.parent.parent.resolve(),
         repos=repos,

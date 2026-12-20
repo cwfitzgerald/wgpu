@@ -19,6 +19,12 @@ from triage_overseer import claude, daemon, facts, github, triage, usage
 UPDATE = usage.update
 
 
+def set_runs(db, cfg, n: int) -> None:
+    """Set the `max_concurrent_runs` setting."""
+    triage_assigner.init(db, cfg)
+    triage_assigner.set_settings(db, {"max_concurrent_runs": n}, "test")
+
+
 @pytest.fixture
 def fakes(cfg, db, monkeypatch):
     """Fake the facts refresh and the run. Return the runs that `poll` made.
@@ -27,7 +33,7 @@ def fakes(cfg, db, monkeypatch):
     a number in `stop` a `ClaudeError`. The tests of the run order make one run at a time.
     """
     made = SimpleNamespace(runs=[], fail=set(), stop=set(), hook=lambda number: None)
-    cfg.max_concurrent_runs = 1
+    set_runs(db, cfg, 1)
     monkeypatch.setattr(facts, "refresh", lambda db, cfg, client, now: None)
     monkeypatch.setattr(store, "now", lambda: NOW)
     monkeypatch.setattr(daemon, "_held", False)
@@ -320,10 +326,12 @@ WAIT = 5
 
 
 @pytest.mark.parametrize("limit", [1, 2, 3])
-def test_runs_are_made_with_max_concurrent_runs_at_once(cfg, db, fakes, limit):
+@pytest.mark.parametrize("flag", [False, True])
+def test_runs_are_made_with_max_concurrent_runs_at_once(cfg, db, fakes, limit, flag):
+    """The setting, or the `parallel` argument in place of it, bounds the runs in flight."""
     for n in range(1, 7):
         add_pr(db, n)
-    cfg.max_concurrent_runs = limit
+    set_runs(db, cfg, 1 if flag else limit)
     # Each run waits for `limit - 1` others, so the runs must overlap to finish.
     barrier = threading.Barrier(limit, timeout=WAIT)
     lock, active, high = threading.Lock(), [0], [0]
@@ -337,7 +345,8 @@ def test_runs_are_made_with_max_concurrent_runs_at_once(cfg, db, fakes, limit):
             active[0] -= 1
 
     fakes.hook = hook
-    assert daemon.make_runs(db, cfg, None, "t", False, None) is False
+    parallel = limit if flag else None
+    assert daemon.make_runs(db, cfg, None, "t", False, None, parallel=parallel) is False
     assert sorted(r[0] for r in fakes.runs) == [1, 2, 3, 4, 5, 6]
     assert high[0] == limit
 
@@ -347,7 +356,8 @@ def test_the_budget_counts_runs_in_flight(cfg, db, fakes, monkeypatch, caplog):
     for n in (1, 2):
         add_pr(db, n)
         add_run(db, n, status="failed", started=NOW - timedelta(days=2))
-    cfg.max_concurrent_runs, cfg.max_runs_per_hour = 2, 1
+    set_runs(db, cfg, 2)
+    cfg.max_runs_per_hour = 1
     # The run of #1 has no row until the budget check of #2 is done.
     checks, checked = [], threading.Event()
     real_budget = daemon.budget
@@ -368,7 +378,7 @@ def test_the_budget_counts_runs_in_flight(cfg, db, fakes, monkeypatch, caplog):
 def test_a_stop_error_lets_the_runs_in_flight_finish(cfg, db, fakes, monkeypatch, caplog):
     for n in (1, 2, 3):
         add_pr(db, n)
-    cfg.max_concurrent_runs = 2
+    set_runs(db, cfg, 2)
     fakes.stop = {1}
     futures, started, finished = [], threading.Event(), []
 
@@ -406,7 +416,7 @@ def test_ctrl_c_stops_the_runs_in_flight_at_once(cfg, db, monkeypatch, caplog, p
     """
     for n in range(1, prs + 1):
         add_pr(db, n)
-    cfg.max_concurrent_runs = 2
+    set_runs(db, cfg, 2)
     monkeypatch.setattr(claude, "STOP", threading.Event())
     started = threading.Barrier(2, timeout=WAIT)
 
@@ -445,7 +455,7 @@ def test_the_runs_in_progress_are_logged(cfg, db, fakes, monkeypatch, caplog):
 def test_max_runs_counts_the_runs_handed_out(cfg, db, fakes):
     for n in range(1, 6):
         add_pr(db, n)
-    cfg.max_concurrent_runs = 2
+    set_runs(db, cfg, 2)
     assert daemon.make_runs(db, cfg, None, "t", False, 3) is True
     assert sorted(r[0] for r in fakes.runs) == [1, 2, 3]
 
@@ -579,7 +589,9 @@ def test_daemon_loop(cfg, db, monkeypatch):
 
 def test_daemon_sleeps_when_the_budget_blocks_the_next_run(cfg, db, fakes, monkeypatch):
     noop = lambda *args: None  # noqa: E731
-    assigner = SimpleNamespace(init=noop, sync=noop, scheduled_dispatches=noop)
+    assigner = SimpleNamespace(
+        init=noop, sync=noop, scheduled_dispatches=noop, settings=triage_assigner.settings
+    )
     monkeypatch.setattr(daemon, "triage_assigner", assigner)
     monkeypatch.setattr(usage, "update", noop)
     for n in (1, 2, 3):

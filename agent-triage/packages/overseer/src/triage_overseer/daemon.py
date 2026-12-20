@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 
 import triage_assigner
 from triage_core import store
-from triage_core.config import Config
+from triage_core.config import MAX_CONCURRENT_RUNS, Config
 
 from . import claude, facts, github, triage, usage
 
@@ -184,9 +184,11 @@ def poll(
     read_token: str,
     apply: bool,
     max_runs: int | None = None,
+    parallel: int | None = None,
 ) -> None:
     """Make one poll: read the Claude usage, refresh the PR facts, `make_runs`, then read the
-    usage again, also after an error.
+    usage again, also after an error. `parallel`, if given, replaces the `max_concurrent_runs`
+    setting.
 
     An error that is not of one PR raises. See DESIGN.md, "Errors".
     """
@@ -194,7 +196,7 @@ def poll(
     read_usage(True)
     try:
         facts.refresh(db, cfg, client, store.now())
-        make_runs(db, cfg, client, read_token, apply, max_runs, read_usage)
+        make_runs(db, cfg, client, read_token, apply, max_runs, read_usage, parallel)
     finally:
         read_usage(True)
 
@@ -207,11 +209,13 @@ def make_runs(
     apply: bool,
     max_runs: int | None,
     read_usage: Callable[[bool], None] | None = None,
+    parallel: int | None = None,
 ) -> bool:
     """Steps 2 and 3 of a poll: with `apply`, apply the stored labels; then make the due runs.
 
-    Hand out at most `max_runs` runs, or no limit if None, with at most `cfg.max_concurrent_runs`
-    in flight. First delete the `request` rows of PRs that are not open: they never run. No run
+    Hand out at most `max_runs` runs, or no limit if None, with at most the `max_concurrent_runs`
+    setting in flight, or `parallel` if given. A change of the setting applies at the next
+    hand-out. First delete the `request` rows of PRs that are not open: they never run. No run
     starts while the usage limits hold the runs (`usage_hold`). Before each run, call
     `read_usage(False)` if given (see `usage_reader`). Return True if
     it stopped at `max_runs` and a due run remains. After an error that is not `triage.Failed`,
@@ -227,7 +231,6 @@ def make_runs(
             "DELETE FROM request WHERE NOT EXISTS (SELECT 1 FROM pr WHERE pr.repo = request.repo"
             " AND pr.number = request.number AND pr.state = 'open')"
         )
-    limit = cfg.max_concurrent_runs
     # The rows with a higher id are of the runs of this call, which `budgeted` counts.
     last_id = db.execute("SELECT coalesce(max(id), 0) FROM run").fetchone()[0]
     made, budgeted, errors, running, more = 0, [], [], set(), False
@@ -255,10 +258,11 @@ def make_runs(
         )
         log.info("%s in progress: %s", store.count(len(busy), "run"), text)
 
-    with ThreadPoolExecutor(limit, thread_name_prefix="run") as pool:
+    with ThreadPoolExecutor(MAX_CONCURRENT_RUNS, thread_name_prefix="run") as pool:
         try:
             for pr, trigger in todo:
                 # Wait for a free worker if all are busy; else only collect the finished runs.
+                limit = parallel or int(triage_assigner.settings(db)["max_concurrent_runs"])
                 new, running = _collect(running, limit - 1, order, progress)
                 errors += new
                 if errors:

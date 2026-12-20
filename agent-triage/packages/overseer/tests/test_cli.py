@@ -23,8 +23,8 @@ def calls(cfg, db, monkeypatch):
     monkeypatch.setattr(
         daemon,
         "poll",
-        lambda db, cfg, client, token, apply, max_runs: made.append(
-            ("poll", client, token, apply, max_runs)
+        lambda db, cfg, client, token, apply, max_runs, parallel: made.append(
+            ("poll", client, token, apply, max_runs, parallel)
         ),
     )
     monkeypatch.setattr(
@@ -44,8 +44,12 @@ def test_the_lock_allows_one_holder(cfg):
 @pytest.mark.parametrize(
     "argv,call",
     [
-        (["poll"], ("poll", "client", "read-token", False, None)),
-        (["poll", "--apply", "--max-runs", "5"], ("poll", "client", "read-token", True, 5)),
+        (["poll"], ("poll", "client", "read-token", False, None, None)),
+        (["poll", "--apply", "--max-runs", "5"], ("poll", "client", "read-token", True, 5, None)),
+        (
+            ["poll", "--max-concurrent-runs", "16"],
+            ("poll", "client", "read-token", False, None, 16),
+        ),
         (["daemon", "--apply"], ("daemon", "client", "read-token", True)),
     ],
 )
@@ -63,6 +67,14 @@ def test_max_runs_refuses_a_negative_count(calls, capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(["poll", "--max-runs", "-1"])
     assert e.value.code == 2 and "--max-runs: must be 0 or more" in capsys.readouterr().err
+    assert calls == []
+
+
+@pytest.mark.parametrize("value", ["0", "17", "x"])
+def test_max_concurrent_runs_flag_is_1_to_16(calls, capsys, value):
+    with pytest.raises(SystemExit) as e:
+        cli.main(["poll", "--max-concurrent-runs", value])
+    assert e.value.code == 2 and "--max-concurrent-runs" in capsys.readouterr().err
     assert calls == []
 
 
@@ -85,7 +97,7 @@ def test_apply_refuses_the_token_of_a_reviewer(calls, monkeypatch):
             cli.main(argv)
     assert calls == []
     cli.main(["poll"])
-    assert calls == [("poll", "client", "read-token", False, None)]
+    assert calls == [("poll", "client", "read-token", False, None, None)]
 
 
 def test_triage(cfg, db, calls, monkeypatch, capsys):

@@ -12,8 +12,6 @@ retriage_hours = 24
 # The run budget: it limits and counts only retry and head runs.
 max_runs_per_hour = 10
 max_runs_per_day = 60
-# The most `claude` processes at one time. It also bounds the rate of first runs. 1 to 8.
-max_concurrent_runs = 2
 # After this count of failed runs on one head, no run is due.
 max_failures = 3
 # Pretend that no PR has a GitHub assignee.
@@ -39,6 +37,7 @@ wait_days = 14
 wait_cap = 3
 max_session_percent = 80 # no run starts at or over this use of the session window
 max_weekly_percent = 90
+max_concurrent_runs = 5 # the most claude processes at one time, 1 to 16
 
 [web]
 base_url = "https://triage.example.org"

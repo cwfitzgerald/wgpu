@@ -124,13 +124,17 @@ SETTING_GROUPS = [
         None,
     ),
     (
-        "Usage limits",
+        "Model runs",
         "No model run starts while a window of the Claude subscription is at or over its limit."
         f" With no usage read, or one over {store.USAGE_STALE_MINUTES} minutes old, the limits are"
         " off.",
         [
             ("max_session_percent", "The limit of the session window (5 h), in used percent."),
             ("max_weekly_percent", "The limit of the weekly window (7 days), in used percent."),
+            (
+                "max_concurrent_runs",
+                "The most model runs at one time. A change applies when the next run starts.",
+            ),
         ],
         None,
     ),
@@ -156,6 +160,7 @@ LABELS = {
     "expire_days": "Days to take back",
     "max_session_percent": "Session limit (%)",
     "max_weekly_percent": "Weekly limit (%)",
+    "max_concurrent_runs": "Parallel runs",
     "timezone": "Time zone",
     "paused": "Paused",
 }

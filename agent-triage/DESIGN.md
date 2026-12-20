@@ -195,12 +195,12 @@ so SIGINT does not get to them: the overseer sets `claude.STOP`, and each run in
 process group within a few seconds and leaves its row `running`, as does a run whose git fetch
 SIGINT stopped. The next start sets these rows to `failed` with the error `interrupted`.
 
-| Command                                          | Function                                                                                                                  |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `daemon [--apply]`                               | `triage_assigner.init`, then a loop of polls with at most `daemon.BATCH_RUNS` (10) runs, the assigner steps, and a sleep. |
-| `poll [--apply] [--max-runs N]`                  | One poll, and no assigner step. `--max-runs N` (0 or more) makes at most N runs of any trigger.                           |
-| `triage <owner/name> <n> [--apply \| --dry-run]` | Refreshes one PR's facts and makes one `manual` run on it, with no due or budget check.                                   |
-| `docs`                                           | Fetches each `[[doc]]` and writes a new doc store. It takes no lock and no GitHub token.                                  |
+| Command                                                   | Function                                                                                                                                                                |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `daemon [--apply]`                                        | `triage_assigner.init`, then a loop of polls with at most `daemon.BATCH_RUNS` (10) runs, the assigner steps, and a sleep.                                               |
+| `poll [--apply] [--max-runs N] [--max-concurrent-runs N]` | One poll, and no assigner step. `--max-runs N` (0 or more) makes at most N runs of any trigger. `--max-concurrent-runs N` (1 to 16) replaces the setting for this poll. |
+| `triage <owner/name> <n> [--apply \| --dry-run]`          | Refreshes one PR's facts and makes one `manual` run on it, with no due or budget check.                                                                                 |
+| `docs`                                                    | Fetches each `[[doc]]` and writes a new doc store. It takes no lock and no GitHub token.                                                                                |
 
 One poll:
 
@@ -307,7 +307,8 @@ a poll deletes the `request` rows of PRs that are not open.
 
 Due runs go in this order: by trigger (`manual`, `first`, `retry`, `head`), then by request time for
 `manual` and by ready time for the others, oldest first. A poll hands them out in this order to at
-most `max_concurrent_runs` worker threads, so at most that many `claude` processes run at one time.
+most `max_concurrent_runs` (a setting) runs at one time, so at most that many `claude` processes
+run. The poll reads the setting before each hand-out, so a change applies at the next run start.
 `--max-runs` and `daemon.BATCH_RUNS` count the runs handed out. Two runs, or a run and
 `triage --dry-run`, can use the same mirror: an `flock` of `<mirror>.lock` lets one fetch (and the
 resolve of the ref that it fetched) into it at a time. The model process runs outside that lock.
@@ -1004,7 +1005,8 @@ swap would drop the filter box.
 A setting change is valid only if the value is a finite number, each tier weight is at least 0,
 `queue_limit` is an integer from 0 to 50, `dispatch_hour` is an integer from 0 to 23, `expire_days`
 is an integer from 0 to 3650, `max_session_percent` and `max_weekly_percent` are integers from 1 to
-100, each other setting is above 0, and `author_floor` is at most 1. `triage_assigner.limit` gives
+100, `max_concurrent_runs` is an integer from 1 to 16 (`config.MAX_CONCURRENT_RUNS`, the size of
+the pool of run threads), each other setting is above 0, and `author_floor` is at most 1. `triage_assigner.limit` gives
 these limits, and the form fields take their `min`, `max` and `step` from it. A change of
 `queue_limit` does not change the limit of a reviewer who has a row. A POST takes a number as text
 of at most 9 digits before and after the point.
@@ -1030,7 +1032,8 @@ answer is 429. Static files and unknown paths do not count.
 **Config** is `config/triage.toml` in the repository: a PR changes it. **Settings** are the values
 in `var/triage.sqlite`: maintainers change them in the web UI, and the audit log keeps each change.
 The settings are the keys of `[defaults]` (`config.SETTINGS`: the priority weights, `queue_limit`,
-`dispatch_hour`, `expire_days`, `max_session_percent` and `max_weekly_percent`) and each reviewer's
+`dispatch_hour`, `expire_days`, `max_session_percent`, `max_weekly_percent` and
+`max_concurrent_runs`) and each reviewer's
 queue limit, time zone and pause. `[defaults]` and `[[reviewer]]` give their start values.
 `README.md`, "What you can change", maps each file to what it controls, and `README.md`, "Run it",
 lists the environment variables.
@@ -1041,20 +1044,19 @@ with `name`, `slug`, `package` and `tag`), `[[doc]]` (`name`, `description`, and
 or `pdfs`), `[[reviewer]]` (`login`, `write`, default true, and `timezone`, default
 `America/New_York`), `[defaults]`, `[web]`, and these top-level keys:
 
-| Key                       | Default                 | Content                                                          |
-| ------------------------- | ----------------------- | ---------------------------------------------------------------- |
-| `model`                   | `claude-sonnet-5-5`     | The model of `claude --model`.                                   |
-| `effort`                  | `medium`                | `claude --effort`. The config sets `xhigh`.                      |
-| `max_output_tokens`       | 64000                   | `CLAUDE_CODE_MAX_OUTPUT_TOKENS` of the CLI. A positive integer.  |
-| `max_thinking_tokens`     | 32000                   | `MAX_THINKING_TOKENS` of the CLI. A positive integer.            |
-| `readable`                | the slugs of `[[repo]]` | The repositories that the GitHub tools can read.                 |
-| `poll_minutes`            | 10                      | The daemon's sleep.                                              |
-| `retriage_hours`          | 24                      | See "Runs" and "Errors".                                         |
-| `max_runs_per_hour`       | 10                      | See "Run budget".                                                |
-| `max_runs_per_day`        | 60                      | See "Run budget".                                                |
-| `max_failures`            | 3                       | See "Runs".                                                      |
-| `max_concurrent_runs`     | 2                       | The most `claude` processes at one time. An integer from 1 to 8. |
-| `simulate_no_assignments` | true                    | Treat each PR as if it has no GitHub assignee.                   |
+| Key                       | Default                 | Content                                                         |
+| ------------------------- | ----------------------- | --------------------------------------------------------------- |
+| `model`                   | `claude-sonnet-5-5`     | The model of `claude --model`.                                  |
+| `effort`                  | `medium`                | `claude --effort`. The config sets `xhigh`.                     |
+| `max_output_tokens`       | 64000                   | `CLAUDE_CODE_MAX_OUTPUT_TOKENS` of the CLI. A positive integer. |
+| `max_thinking_tokens`     | 32000                   | `MAX_THINKING_TOKENS` of the CLI. A positive integer.           |
+| `readable`                | the slugs of `[[repo]]` | The repositories that the GitHub tools can read.                |
+| `poll_minutes`            | 10                      | The daemon's sleep.                                             |
+| `retriage_hours`          | 24                      | See "Runs" and "Errors".                                        |
+| `max_runs_per_hour`       | 10                      | See "Run budget".                                               |
+| `max_runs_per_day`        | 60                      | See "Run budget".                                               |
+| `max_failures`            | 3                       | See "Runs".                                                     |
+| `simulate_no_assignments` | true                    | Treat each PR as if it has no GitHub assignee.                  |
 
 `[web]` has `base_url` (`TRIAGE_BASE_URL` replaces it), `github_client_id`
 (`TRIAGE_OAUTH_CLIENT_ID` replaces it), `session_hours` (12), `login_per_ip_per_minute` (10) and

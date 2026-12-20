@@ -32,7 +32,6 @@ def test_defaults_and_reviewers(tmp_path):
     assert cfg.reviewers == [config.Reviewer("a"), config.Reviewer("b", write=False)]
     assert set(cfg.defaults) == set(config.SETTINGS)
     assert cfg.web.public_per_ip_per_minute == 60 and cfg.simulate_no_assignments
-    assert cfg.max_concurrent_runs == 2
     assert (cfg.max_output_tokens, cfg.max_thinking_tokens) == (64000, 32000)
 
 
@@ -45,16 +44,6 @@ def test_token_limits_are_positive_integers(tmp_path, value):
         else:
             with pytest.raises(SystemExit, match=key):
                 load(tmp_path, text)
-
-
-@pytest.mark.parametrize("value", ["0", "9", "true", "1.5", "1", "8"])
-def test_max_concurrent_runs_is_1_to_8(tmp_path, value):
-    text = f"max_concurrent_runs = {value}\n"
-    if value in ("1", "8"):
-        assert load(tmp_path, text).max_concurrent_runs == int(value)
-    else:
-        with pytest.raises(SystemExit, match="max_concurrent_runs"):
-            load(tmp_path, text)
 
 
 @pytest.mark.parametrize(

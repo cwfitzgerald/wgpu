@@ -7,6 +7,7 @@ import zoneinfo
 from dataclasses import dataclass
 
 from triage_core import store
+from triage_core.config import MAX_CONCURRENT_RUNS
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS setting (
@@ -93,6 +94,7 @@ LIMITS = {
     "author_floor": Limit(0, 1, above=True),
     "max_session_percent": Limit(1, 100, integer=True),
     "max_weekly_percent": Limit(1, 100, integer=True),
+    "max_concurrent_runs": Limit(1, MAX_CONCURRENT_RUNS, integer=True),
 }
 
 

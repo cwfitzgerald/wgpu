@@ -8,6 +8,7 @@ import logging
 import os
 import sys
 
+import triage_assigner
 from triage_core import config, store
 
 from . import daemon, docs, document, facts, github, triage
@@ -91,6 +92,14 @@ def _runs(text: str) -> int:
     return n
 
 
+def _parallel(text: str) -> int:
+    """The value of `--max-concurrent-runs`: an integer from 1 to `MAX_CONCURRENT_RUNS`."""
+    n = int(text)
+    if not 1 <= n <= config.MAX_CONCURRENT_RUNS:
+        raise argparse.ArgumentTypeError(f"must be 1 to {config.MAX_CONCURRENT_RUNS}")
+    return n
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="triage-overseer")
     sub = p.add_subparsers(dest="command", required=True)
@@ -100,6 +109,12 @@ def main(argv: list[str] | None = None) -> None:
     poll.add_argument("--apply", action="store_true", help="add the labels to the PRs")
     poll.add_argument(
         "--max-runs", type=_runs, metavar="N", help="make at most N runs in this poll"
+    )
+    poll.add_argument(
+        "--max-concurrent-runs",
+        type=_parallel,
+        metavar="N",
+        help="make at most N runs at one time; replaces the setting",
     )
     one = sub.add_parser("triage", help="make one run on one PR, with no due or budget check")
     one.add_argument("repo")
@@ -124,6 +139,7 @@ def main(argv: list[str] | None = None) -> None:
         _check_apply(cfg, client)
     with _lock(cfg), contextlib.closing(store.connect(store.path(cfg))) as db:
         store.init(db)
+        triage_assigner.init(db, cfg)
         daemon.interrupt(db)
         # The tools of the model need only read access. A token with less access is safer.
         read_token = os.environ.get("GH_READ_TOKEN")
@@ -135,6 +151,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.command == "triage":
             _triage(db, cfg, client, read_token, args)
         elif args.command == "poll":
-            daemon.poll(db, cfg, client, read_token, args.apply, args.max_runs)
+            parallel = args.max_concurrent_runs
+            daemon.poll(db, cfg, client, read_token, args.apply, args.max_runs, parallel)
         else:
             daemon.daemon(db, cfg, client, read_token, args.apply)
