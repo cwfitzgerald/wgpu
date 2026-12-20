@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import audit_heads, audit_cells, empty %}
+{% from "macros.html.jinja" import audit_heads, audit_cells, empty, pr_link %}
 {% block title %}Audit{% endblock %}
 {% block main %}
 <h1>Audit</h1>
@@ -16,7 +16,7 @@
 <td role="cell" data-label="At" class="nowrap">{{ a.at | when }}</td>
 <td role="cell" data-label="Actor">{{ a.actor }}</td>
 <td role="cell" data-label="Kind">{{ a.kind }}</td>
-<td role="cell" data-label="Subject">{{ a.subject }}</td>
+<td role="cell" data-label="Subject">{% if a.repo %}{{ pr_link(a.repo, a.number) }} · {{ a.reviewer }} <span class="muted">(assignment {{ a.subject }})</span>{% else %}{{ a.subject }}{% endif %}</td>
 {{ audit_cells(a, columns) }}
 </tr>
 {% endfor %}

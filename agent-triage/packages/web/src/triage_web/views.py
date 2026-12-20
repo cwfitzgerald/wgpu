@@ -953,7 +953,15 @@ def audit_columns(rows: list[dict]) -> list[str]:
 
 
 def audit(db) -> list[dict]:
-    rows = db.execute("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (LIMIT,))
+    """The newest audit rows. An assignment row also has the `repo`, `number` and `reviewer` of
+    its assignment, or None for each.
+    """
+    rows = db.execute(
+        "SELECT audit.*, a.repo, a.number, a.reviewer FROM audit LEFT JOIN assignment a"
+        " ON audit.kind = 'assignment' AND audit.subject = CAST(a.id AS TEXT)"
+        " ORDER BY audit.id DESC LIMIT ?",
+        (LIMIT,),
+    )
     return [dict(r) for r in rows]
 
 

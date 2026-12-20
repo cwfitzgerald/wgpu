@@ -1523,6 +1523,8 @@ def test_assignment_changes(client, github, db):
     assert r.json() == {"ok": True}
     actors = db.execute("SELECT DISTINCT actor FROM audit WHERE kind = 'assignment'").fetchall()
     assert [x[0] for x in actors] == ["Bob"]
+    audit = client.get("/audit").text
+    assert f'href="/pr/{REPO}/1">{REPO}#1</a> · dan <span class="muted">(assignment {a})' in audit
     # The PR has no open assignment: the page offers "Assign to", with the login first chosen.
     page = client.get(f"/pr/{REPO}/1").text
     assert f'data-act="/pr/{REPO}/1/assign"' in page and "<option selected>Bob</option>" in page
