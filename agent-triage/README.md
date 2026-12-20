@@ -81,7 +81,8 @@ Each of these rules has a test. See the table in `DESIGN.md`, "Safety moats", an
 ## Run it
 
 You need `uv`, `git`, the `claude` CLI logged in, and a GitHub token. Run the commands in this
-folder.
+folder. The [CodexBar](https://github.com/steipete/CodexBar) CLI `codexbar` is optional: with it,
+the daemon reads the use of the Claude subscription, and `/queues` shows it.
 
 ```sh
 uv sync

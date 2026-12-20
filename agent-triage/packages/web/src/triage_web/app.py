@@ -80,7 +80,11 @@ class Page:
     body: dict[str, str]
 
     def render(self, template: str, status: int = 200, **data) -> HTMLResponse:
-        zone = views.timezone(self.db, self.maintainer) if self.maintainer else "UTC"
+        if self.maintainer:
+            zone = views.timezone(self.db, self.maintainer)
+            data["subscription"] = views.subscription(self.db, store.now())
+        else:
+            zone = "UTC"
         return render(
             self.request, template, status, self.login, self.maintainer, zone=zone, **data
         )

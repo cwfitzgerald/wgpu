@@ -10,7 +10,7 @@ import pytest
 
 from conftest import NOW, SLUG, add_pr, add_run
 from triage_mcp.github import GraphQLError, RateLimited
-from triage_overseer import claude, daemon, facts, github, store, triage
+from triage_overseer import claude, daemon, facts, github, store, triage, usage
 
 
 @pytest.fixture
@@ -346,6 +346,14 @@ def test_daemon_loop(cfg, db, monkeypatch):
         scheduled_draws=lambda db, cfg, now: calls.append("draws"),
     )
     monkeypatch.setattr(daemon, "triage_assigner", assigner)
+    usage_errors = []
+
+    def update(db, last):
+        usage_errors.append(last)
+        calls.append("usage")
+        return "codexbar is not on PATH"
+
+    monkeypatch.setattr(usage, "update", update)
     refreshes = iter([None, RuntimeError("GitHub is down"), None, None])
     runs = iter([True, claude.ClaudeError("Not logged in"), False])
 
@@ -374,18 +382,21 @@ def test_daemon_loop(cfg, db, monkeypatch):
         daemon.daemon(db, cfg, None, "t", False, sleep=sleep)
     # Due runs remain after the first batch, so no sleep. A failed refresh skips the runs and the
     # assigner. A failed run step does not skip the assigner.
+    # Each loop reads the Claude usage first, with the error of the previous read.
     assert calls == [
-        *["init", "refresh", "runs", "sync", "draws"],
-        *["refresh", "sleep"],
-        *["refresh", "runs", "sync", "draws", "sleep"],
-        *["refresh", "runs", "sync", "draws", "sleep"],
+        *["init", "usage", "refresh", "runs", "sync", "draws"],
+        *["usage", "refresh", "sleep"],
+        *["usage", "refresh", "runs", "sync", "draws", "sleep"],
+        *["usage", "refresh", "runs", "sync", "draws", "sleep"],
     ]
+    assert usage_errors == [None] + ["codexbar is not on PATH"] * 3
 
 
 def test_daemon_sleeps_when_the_budget_blocks_the_next_run(cfg, db, fakes, monkeypatch):
     noop = lambda *args: None  # noqa: E731
     assigner = SimpleNamespace(init=noop, sync=noop, scheduled_draws=noop)
     monkeypatch.setattr(daemon, "triage_assigner", assigner)
+    monkeypatch.setattr(usage, "update", noop)
     for n in (1, 2, 3):
         add_pr(db, n)
     add_run(db, 3, status="failed", started=NOW - timedelta(days=2))

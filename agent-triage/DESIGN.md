@@ -130,6 +130,7 @@ parentheses.
 | Maintainer routes give 404 to each other user; the login is checked against `[[reviewer]]` at each request                                                                                                                                                                                                                                                                                                                                                                                                                                | `triage_web.app.guard`                                         | `test_web::test_maintainer_routes_refuse_others`, `test_web::test_removed_maintainer_loses_access`                                                                                                                                                                                                                                            |
 | All text on a page is escaped: Jinja2 autoescape. Scripts come only from `static/app.js`: the CSP has `script-src 'self'`, no template has an inline script or an `on*` attribute, the script puts server text into the page only with `textContent`, with no `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` or `eval`; the one HTML it adds is a `[data-live]` region from a fetch of the same page, parsed by `DOMParser`. A link from model or tool output holds only a repository slug of the config and an integer | `triage_web.app`, `static/app.js`                              | `test_web::test_model_text_is_escaped`, `test_web::test_run_page`, `test_web::test_model_output_links_only_config_repos`, `test_web::test_headers`, (web) `test_moats::test_scripts_come_only_from_the_static_file`                                                                                                                           |
 | Each POST needs the CSRF token of the session in the `X-CSRF-Token` header and a JSON object body of type `application/json`                                                                                                                                                                                                                                                                                                                                                                                                              | `triage_web.app`                                               | `test_web::test_post_without_csrf_fails`                                                                                                                                                                                                                                                                                                      |
+| The `usage` row holds the fixed shape of `usage.parse` only: no account email, organization or identity                                                                                                                                                                                                                                                                                                                                                                                                                                   | `triage_overseer.usage.parse`                                  | (overseer) `test_usage::test_update_stores_the_read_without_the_account`                                                                                                                                                                                                                                                                      |
 | Dev login: only the `--dev-login` flag turns it on, and its login must be in `[[reviewer]]`                                                                                                                                                                                                                                                                                                                                                                                                                                               | `triage_web.app.main`, `create_app`                            | (web) `test_moats::test_no_variable_turns_dev_login_on`, `test_web::test_dev_login_startup_refusals`                                                                                                                                                                                                                                          |
 | Draws are replayable: the seed, the pool with each weight, and the free slots are stored; `replay(draw)` gives the stored picks                                                                                                                                                                                                                                                                                                                                                                                                           | `triage_assigner.draw`                                         | `test_draw::test_replay_gives_the_same_picks`                                                                                                                                                                                                                                                                                                 |
 
@@ -217,12 +218,12 @@ so SIGINT does not get to them: the overseer sets `claude.STOP`, and each run in
 process group within a few seconds and leaves its row `running`, as does a run whose git fetch
 SIGINT stopped; the next start sets these rows to `failed` with the error `interrupted`.
 
-| Command                                          | Function                                                                                                                                                                                                                           |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `daemon [--apply]`                               | `triage_assigner.init`, then a loop: the PR facts refresh, the apply step and at most `daemon.BATCH_RUNS` (10) runs, the assigner steps, then sleep `poll_minutes` unless the runs stopped at the batch limit with a due run left. |
-| `poll [--apply] [--max-runs N]`                  | One poll, and no assigner step. `--max-runs N` makes at most N runs of any trigger, for tests. N must be 0 or more.                                                                                                                |
-| `triage <owner/name> <n> [--apply \| --dry-run]` | Refreshes the facts of one PR, then makes one run on it, with no due check and no budget check. `--dry-run` prints the exact system prompt and the exact user message, and refreshes no facts and runs no model.                   |
-| `docs`                                           | Fetches each `[[doc]]` and writes a new doc store. It takes no lock and no GitHub token.                                                                                                                                           |
+| Command                                          | Function                                                                                                                                                                                                                                                  |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `daemon [--apply]`                               | `triage_assigner.init`, then a loop: the Claude usage read, the PR facts refresh, the apply step and at most `daemon.BATCH_RUNS` (10) runs, the assigner steps, then sleep `poll_minutes` unless the runs stopped at the batch limit with a due run left. |
+| `poll [--apply] [--max-runs N]`                  | One poll, and no assigner step. `--max-runs N` makes at most N runs of any trigger, for tests. N must be 0 or more.                                                                                                                                       |
+| `triage <owner/name> <n> [--apply \| --dry-run]` | Refreshes the facts of one PR, then makes one run on it, with no due check and no budget check. `--dry-run` prints the exact system prompt and the exact user message, and refreshes no facts and runs no model.                                          |
+| `docs`                                           | Fetches each `[[doc]]` and writes a new doc store. It takes no lock and no GitHub token.                                                                                                                                                                  |
 
 One poll:
 
@@ -240,6 +241,17 @@ daemon, step 3 makes at most `daemon.BATCH_RUNS` runs. If step 3 stops at that l
 remains, the next loop starts with no sleep. Else the loop sleeps `poll_minutes`: also when the run
 budget stops step 3 while due runs remain, and when the refresh or step 3 raised. So the assigner
 steps run after each 10 runs, also while a backlog of first runs takes hours.
+
+Each daemon loop starts with a read of the use of the Claude subscription of the model runs:
+`codexbar usage --provider claude --format json` of the CodexBar CLI on `PATH`, with a timeout of
+60 s (`triage_overseer.usage`). `usage.parse` keeps a fixed shape: the plan, the update time, each
+rate window (label, used percent from 0 to 100, reset time, window minutes, pace stage and
+summary) and the cost (used, limit, currency, period). It drops each other value, such as the
+account email, the organization and the identity, and each value that is not valid. A read with
+no valid window fails. The `usage` table keeps the last good read with its time. A failure (no
+program, an exit code that is not 0, a timeout, output that is not JSON or has no window) keeps
+the old row and logs only a change of the error. A failure never stops the loop or a run. The
+model process and the MCP server do not see this data. `poll` does not read it.
 
 `triage-web` serves the web UI (see "Web"). A draw from a button runs in the web process through
 `triage_assigner`.
@@ -737,7 +749,15 @@ CREATE TABLE IF NOT EXISTS attempt (
   duration_ms INTEGER,
   PRIMARY KEY (run_id, n)
 );
+
+CREATE TABLE IF NOT EXISTS usage (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  read_at TEXT NOT NULL,           -- the last good read of the Claude subscription use
+  data TEXT NOT NULL               -- see usage.parse
+);
 ```
+
+`usage` has at most one row; each good read replaces it.
 
 The classification of a PR is its newest `ok` run, on any head.
 
@@ -1110,7 +1130,7 @@ the origin.
 | `POST /queue/fill`                        | maintainer | A `fill` draw for oneself. Answers as `/queue/one-more`.                                                                                                                                                                                                                                                                                                                                                                      |
 | `POST /assignment/{id}/give-back`         | maintainer | `triage_assigner.give_back` of the assignment. Answers `{"ok": true}`, or 422 with the error as `errors.assignment`.                                                                                                                                                                                                                                                                                                          |
 | `POST /assignment/{id}/move`              | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body. Answers as `give-back`.                                                                                                                                                                                                                                                                                                                               |
-| `GET /queues`                             | maintainer | The system state: the pool size, the open PRs that wait for a run by trigger, the runs in progress. Each reviewer: slots, marks and draws (see below).                                                                                                                                                                                                                                                                        |
+| `GET /queues`                             | maintainer | The system state: the pool size, the open PRs that wait for a run by trigger, the runs in progress. The Claude subscription. Each reviewer: slots, marks and draws (see below).                                                                                                                                                                                                                                               |
 | `GET /me`, `POST /me`                     | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused` (`"0"` or `"1"`). A POST answers `{"ok": true}`.                                                                                                                                                                                                                                                                                                          |
 | `GET /settings`, `POST /settings`         | maintainer | Each setting. A POST answers `{"ok": true, "changed": [<key>, ...]}`.                                                                                                                                                                                                                                                                                                                                                         |
 | `GET /audit`                              | maintainer | The newest 500 audit rows.                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -1143,6 +1163,14 @@ only sync rule 4 makes that change. `reviewed` assignments use no slot and show 
 The next scheduled draw follows `scheduled_draws`: none if paused, due now if the local time is at
 or after `draw_hour` and the reviewer has no scheduled draw for the local date, else at `draw_hour`
 of today or tomorrow.
+
+The Claude subscription block of `/queues` shows the last good read of the `usage` table (see
+"Processes"): each window as a tile with its used percent and a bar, its length, its reset time and
+its pace summary; the cost used of the limit; the plan; and the minutes since the read. A read over
+30 minutes old (`views.STALE_MINUTES`) is marked stale. With no row, the block says that the daemon
+reads it with the CodexBar CLI. The header of each maintainer page shows the used percent of the
+first two windows, such as "Session 7% · Weekly 74%", as a link to the block. The values are text
+and numbers of a local tool: they are escaped, and none is a link. Public pages do not show them.
 
 The Jinja filter `when` makes each time: a `<time>` element with the UTC time in `datetime`. Its
 text is `YYYY-MM-DD HH:MM` and the zone abbreviation, in the time zone of the logged-in maintainer
@@ -1212,18 +1240,19 @@ The nav shows "PRs", and for a maintainer also "My queue", "Queues", "Runs" and 
 `<details>` with the other maintainer pages, which opens over the page. The script closes an open
 "More" on a click outside it. The login of a maintainer links to `/me`.
 
-Some regions of maintainer pages are live: the system state and the boards of `/queues`, the board,
-the free slots and the assignments of `/queue`, and the run state and the runs of a PR page. Each
-has a `data-live` attribute with a name. Every 30 s while the tab is visible, the script fetches the
-URL of the page again, parses it with `DOMParser` (which runs no script), and puts each region of
-the new page in place of the region of the same name. One fetch runs at a time. It does not replace
-a region that has the focus, an open `<details>` or selected text. A mark after the `<h1>` shows the
-time of the last update. An answer that is not 2xx, no answer, or a page that lacks a region (for
-example a PR page after the session ended) stops the updates, and the mark says "not live". The
-fetch goes through the same route and access as the page, so it gets only what the page shows to
-that user. Public pages have no live region, so only maintainer pages poll, and maintainers have no
-rate limit. The other parts of a PR page, such as the labels, the priority and the assignments,
-change only on a reload. A live region holds no filtered list: a swap would drop the filter box.
+Some regions of maintainer pages are live: the system state, the Claude subscription and the boards
+of `/queues`, the board, the free slots and the assignments of `/queue`, and the run state and the
+runs of a PR page. Each has a `data-live` attribute with a name. Every 30 s while the tab is
+visible, the script fetches the URL of the page again, parses it with `DOMParser` (which runs no
+script), and puts each region of the new page in place of the region of the same name. One fetch
+runs at a time. It does not replace a region that has the focus, an open `<details>` or selected
+text. A mark after the `<h1>` shows the time of the last update. An answer that is not 2xx, no
+answer, or a page that lacks a region (for example a PR page after the session ended) stops the
+updates, and the mark says "not live". The fetch goes through the same route and access as the page,
+so it gets only what the page shows to that user. Public pages have no live region, so only
+maintainer pages poll, and maintainers have no rate limit. The other parts of a PR page, such as the
+labels, the priority and the assignments, change only on a reload. A live region holds no filtered
+list: a swap would drop the filter box.
 
 `/settings` is one form for all settings. A POST changes all of the settings in its body in one
 transaction (`triage_assigner.set_settings`), or none if one is not valid. Each changed setting

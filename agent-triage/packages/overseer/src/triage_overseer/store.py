@@ -91,6 +91,12 @@ CREATE TABLE IF NOT EXISTS attempt (
   duration_ms INTEGER,
   PRIMARY KEY (run_id, n)
 );
+
+CREATE TABLE IF NOT EXISTS usage (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  read_at TEXT NOT NULL,           -- the last good read of the Claude subscription use
+  data TEXT NOT NULL               -- see usage.parse
+);
 """
 
 

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 import triage_assigner
 
-from . import claude, facts, github, store, triage
+from . import claude, facts, github, store, triage, usage
 from .config import Config
 
 log = logging.getLogger(__name__)
@@ -225,15 +225,18 @@ def daemon(
     apply: bool,
     sleep=time.sleep,
 ) -> None:
-    """Loop: refresh, at most `BATCH_RUNS` runs, the assigner steps, then sleep. Never returns.
+    """Loop: the Claude usage, refresh, at most `BATCH_RUNS` runs, the assigner steps, then sleep.
+    Never returns.
 
     The assigner steps run only if the PR facts refresh did not raise. The loop sleeps unless the
     runs stopped at `BATCH_RUNS` with a due run left. So it also sleeps when the run budget stops
     the due runs, or when the refresh or the run step raised.
     """
     triage_assigner.init(db, cfg)
+    usage_error = None
     while True:
         more = False
+        usage_error = usage.update(db, usage_error)
         try:
             facts.refresh(db, cfg, client, store.now())
         except Exception:

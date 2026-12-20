@@ -305,6 +305,25 @@ def seed_private(db):
         " VALUES ('x', 'alice', 'assignment', '1', ?)",
         (f"{MARK}audit",),
     )
+    add_usage(db, plan=f"{MARK}plan")
+
+
+def add_usage(db, read_at="2026-12-17T11:50:00Z", **over):
+    """Insert the `usage` row: a session and a weekly window, and a cost."""
+    window = {"resets_at": "2026-12-20T08:50:00Z", "pace_stage": None, "pace_summary": None}
+    data = {
+        "plan": "Claude Enterprise",
+        "updated_at": read_at,
+        "windows": [
+            window | {"label": "Session", "used_percent": 7, "window_minutes": 300},
+            window | {"label": "Weekly", "used_percent": 74.5, "window_minutes": 10080},
+        ],
+        "cost": {"used": 12.5, "limit": 500, "currency": "USD", "period": "Monthly cap"},
+    } | over
+    db.execute(
+        "INSERT OR REPLACE INTO usage (id, read_at, data) VALUES (1, ?, ?)",
+        (read_at, json.dumps(data)),
+    )
 
 
 def test_public_pages_hold_no_model_text(client, github, db, cfg):
@@ -1133,7 +1152,10 @@ def test_live_regions_are_on_maintainer_pages_only(client, github, db):
         for path in public:
             assert "data-live" not in client.get(path).text, (login, path)
     log_in(client, github)
-    live = {"/queues": ["system", "boards"], "/queue": ["board", "free", "assignments"]}
+    live = {
+        "/queues": ["system", "subscription", "boards"],
+        "/queue": ["board", "free", "assignments"],
+    }
     live[f"/pr/{REPO}/1"] = ["run-state", "runs"]
     for path, names in live.items():
         assert re.findall(r'data-live="([^"]+)"', client.get(path).text) == names, path
@@ -1435,3 +1457,32 @@ def test_label_table_matches_github_labels_as_label_key():
     got = views.run_labels(run, [{"name": "area:  core", "by": "x", "human": True}])
     [row] = got["labels"]
     assert row["label"] == "area: Core" and row["human"] is True
+
+
+def test_claude_subscription(client, github, db):
+    log_in(client, github)
+    body = client.get("/queues").text
+    assert "Not available: the daemon reads it with the CodexBar CLI" in body
+    assert 'class="usage' not in body
+    window = {"label": "<b>Fable</b>", "used_percent": 39, "window_minutes": 10080}
+    window |= {"resets_at": None, "pace_stage": "behind", "pace_summary": "Lasts until reset"}
+    add_usage(db)
+    db.execute(
+        "UPDATE usage SET data = json_set(data, '$.windows[2]', json(?))", (json.dumps(window),)
+    )
+    body = client.get("/queues").text
+    assert "Claude Enterprise · read 10 min ago" in body and "stale" not in body
+    assert "<b>74.5%</b><span>Weekly (7 days)</span>" in body
+    assert "<span>Session (5 h)</span>" in body
+    assert '<rect class="fill" width="74.5" height="10"/>' in body
+    assert 'Resets <time datetime="2026-12-20T08:50:00Z">' in body
+    assert "&lt;b&gt;Fable&lt;/b&gt;" in body and "<span>Lasts until reset</span>" in body
+    assert "Extra use: 12.5 of 500 USD (Monthly cap)" in body
+    header = '<a class="usage" href="/queues#subscription" title="Claude subscription">'
+    assert header + "Session 7% · Weekly 74.5%</a>" in client.get("/runs").text
+    add_usage(db, read_at="2026-12-17T11:00:00Z")
+    body = client.get("/queues").text
+    assert 'read 60 min ago <span class="badge warn">stale</span>' in body
+    assert "Weekly 74.5% (stale)</a>" in body
+    log_in(client, github, "mallory")
+    assert "Session 7%" not in client.get("/").text

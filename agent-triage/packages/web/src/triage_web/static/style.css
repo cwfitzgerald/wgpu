@@ -1696,3 +1696,30 @@ details.error-result > pre {
   border-color: var(--bad);
   background: var(--bad-soft);
 }
+
+/* The use of the Claude subscription: the link in the header and the tiles of `/queues`. */
+.user a.usage {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.user a.usage.stale {
+  color: var(--warn);
+}
+
+.subscription .stat span {
+  display: block;
+}
+
+.subscription {
+  margin-bottom: 1.25rem;
+}
+
+.subscription svg.fbar {
+  margin: 0.3rem 0;
+}
+
+.subscription .stats {
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+}

@@ -19,6 +19,9 @@
 <div class="bar">
 <a class="brand" href="/">wgpu triage</a>
 <div class="user">
+{% if subscription %}
+<a class="usage{% if subscription.stale %} stale{% endif %}" href="/queues#subscription" title="Claude subscription">{% for w in subscription.windows[:2] %}{{ w.label or "Window" }} {{ w.used_percent | num }}%{% if not loop.last %} · {% endif %}{% endfor %}{% if subscription.stale %} (stale){% endif %}</a>
+{% endif %}
 {% if maintainer %}
 <a href="/me"{% if path == "/me" %} aria-current="page"{% endif %}>{{ login }}</a>
 {% elif login %}

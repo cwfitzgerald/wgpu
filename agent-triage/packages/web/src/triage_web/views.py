@@ -24,6 +24,8 @@ FACTORS = ("tier", "size", "author", "concurrency", "wait")
 SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 # The most rows that a list page shows.
 LIMIT = 500
+# The age in minutes after which a read of the Claude subscription is stale.
+STALE_MINUTES = 30
 
 
 # The groups of the settings form, each key with its help text.
@@ -845,6 +847,18 @@ def system(db, cfg: Config, now: datetime) -> dict:
         "waiting": waiting,
         "running": [dict(r) for r in running],
     }
+
+
+def subscription(db, now: datetime) -> dict | None:
+    """The `usage` row of the Claude subscription (see `triage_overseer.usage.parse`), or None.
+
+    `minutes` counts from the read to now. `stale` is True after `STALE_MINUTES`.
+    """
+    row = db.execute("SELECT read_at, data FROM usage").fetchone()
+    if row is None:
+        return None
+    minutes = max(0, int((now - store.parse(row["read_at"])).total_seconds() // 60))
+    return json.loads(row["data"]) | {"minutes": minutes, "stale": minutes > STALE_MINUTES}
 
 
 def runs(db) -> list[dict]:
