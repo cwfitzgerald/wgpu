@@ -104,7 +104,7 @@ def labels(repo: Repo, value: dict, changed: list[str], pr_labels: list[str]) ->
     }
 
 
-def add_labels(
+def send_labels(
     cfg: Config,
     client: github.Client,
     slug: str,
@@ -460,7 +460,7 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
     found |= {"applied": apply, "missing": []}
     if apply:
         try:
-            found["missing"] = add_labels(cfg, client, slug, pr["id"], found["new"])
+            found["missing"] = send_labels(cfg, client, slug, pr["id"], found["new"])
         except Exception as e:
             # `daemon.apply_stored` tries again at the next poll with `--apply`.
             log.warning("%s label write failed: %r", tag(slug, number, run_id), e)

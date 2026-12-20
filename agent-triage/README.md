@@ -67,7 +67,7 @@ The design assumes that a PR author steers the model. These hold even then:
 - Token split: only the MCP server gets the read token (`GH_READ_TOKEN`), through a 0600 file. The
   `claude` process gets no token, no built-in tools and no settings. Without `GH_READ_TOKEN`, the
   MCP server gets the write token.
-- The one GitHub write is `add_labels`, only with `--apply`. It sends only labels of the config,
+- The one GitHub write adds labels, only with `--apply`. It sends only labels of the config,
   never a virtual label, never a label that changes a CI guard or the merge
   (`config.FORBIDDEN_LABELS`), and only the path labels when the model saw an injection.
 - The web process uses no GitHub token and starts no model run. Its "Triage now" button only

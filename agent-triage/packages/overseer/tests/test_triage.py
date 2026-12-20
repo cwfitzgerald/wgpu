@@ -120,7 +120,7 @@ def setup(cfg, db, work, monkeypatch):
     """A PR that changes `core/a.rs` in a real repository, its `pr` row, and a fake model.
 
     The base branch `trunk` has a commit after the merge base. Return the list of model answers
-    to fill, the calls of `add_labels`, and the PR.
+    to fill, the calls of `github.add_labels`, and the PR.
     """
     (work / "core").mkdir()
     (work / "core" / "a.rs").write_text("fn a() {}\n")
@@ -295,16 +295,16 @@ def test_virtual_labels_are_never_applied(cfg, db, setup):
     [(_, _, sent)] = labels
     assert "impact: webgpu" not in sent and "impact: native" not in sent
     # Also a stored label list that names a virtual tag, as after a config change.
-    triage.add_labels(cfg, None, SLUG, "PR_1", ["impact: webgpu", "firefox: triaged", "bug"])
+    triage.send_labels(cfg, None, SLUG, "PR_1", ["impact: webgpu", "firefox: triaged", "bug"])
     assert labels[-1] == (SLUG, "PR_1", ["bug"])
 
 
-def test_add_labels_sends_only_labels_of_the_config(cfg, setup, monkeypatch, caplog):
+def test_send_labels_sends_only_labels_of_the_config(cfg, setup, monkeypatch, caplog):
     _, labels, _ = setup
     # `new` as a tampered database row can hold it.
     new = ["bug", "Firefox:  Triaged", " firefox: triaged", "maintainers only", "AREA: core",
            "type: bug", "Impact: Native"]  # fmt: skip
-    triage.add_labels(cfg, None, SLUG, "PR_1", new)
+    triage.send_labels(cfg, None, SLUG, "PR_1", new)
     assert labels[-1] == (SLUG, "PR_1", ["bug", "area: core", "type: bug"])
     assert "'maintainers only'" in caplog.text
     # A person added a label of the `type` field after the run: the person wins. The labels of the
@@ -313,7 +313,7 @@ def test_add_labels_sends_only_labels_of_the_config(cfg, setup, monkeypatch, cap
     monkeypatch.setattr(
         github, "pr_labels", lambda client, pr_id: current if pr_id == "PR_1" else []
     )
-    triage.add_labels(cfg, None, SLUG, "PR_1", new)
+    triage.send_labels(cfg, None, SLUG, "PR_1", new)
     assert labels[-1] == (SLUG, "PR_1", ["area: core"])
     monkeypatch.setattr(github, "pr_labels", lambda client, pr_id: [])
     # A forbidden label never goes, also in a config that `config.load` did not check.
@@ -321,7 +321,7 @@ def test_add_labels_sends_only_labels_of_the_config(cfg, setup, monkeypatch, cap
     repo.tags += [config.Tag(label, "D") for label in config.FORBIDDEN_LABELS[:3]]
     repo.path_labels += [config.PathLabel(label, ["**"]) for label in config.FORBIDDEN_LABELS[3:]]
     forbidden = [label.upper() for label in config.FORBIDDEN_LABELS]
-    triage.add_labels(cfg, None, SLUG, "PR_1", [*forbidden, "bug"])
+    triage.send_labels(cfg, None, SLUG, "PR_1", [*forbidden, "bug"])
     assert labels[-1] == (SLUG, "PR_1", ["bug"])
 
 

@@ -537,9 +537,9 @@ def run_labels(run, github: list[dict] = ()) -> dict:
 
     First each label of the `ok` run `run`, if not None, with its origin, the model's reason of a
     free tag or of a dropped path label, and the marks of `run.labels`. Then each other label of
-    `github`, the labels of the PR on GitHub, with the origin `human` or `bot`. A label of `github`
-    has its `human` flag; each other label has `human` None. `status` is the words of the marks
-    and of `on GitHub`.
+    `github`, the labels of the PR on GitHub, with the origin `human` or `not_human`. A label of
+    `github` has its `human` flag; each other label has `human` None. `status` is the words of the
+    marks and of `on GitHub`.
     """
     found = json.loads(run["labels"] or "{}") if run else {}
     output = json.loads(run["output"]) if run else {}
@@ -568,7 +568,7 @@ def run_labels(run, github: list[dict] = ()) -> dict:
     for item in items:
         item["status"] = [word for m, word in MARKS.items() if item[m]] + flag[item["human"]]
     items += [
-        {"label": x["name"], "origin": "human" if x["human"] else "bot", "reason": None}
+        {"label": x["name"], "origin": "human" if x["human"] else "not_human", "reason": None}
         | {"human": x["human"]}
         | dict.fromkeys(MARKS, False)
         | {"status": ["on GitHub"]}
@@ -583,8 +583,8 @@ def run_labels(run, github: list[dict] = ()) -> dict:
 
 
 def run_page(db, cfg: Config, run_id: int) -> dict | None:
-    """A run with its input sections, its output, its usage and each attempt as a conversation,
-    or None.
+    """A run with its input sections, its output, its usage and the turns of each attempt, or
+    None.
     """
     run = db.execute("SELECT * FROM run WHERE id = ?", (run_id,)).fetchone()
     if run is None:
@@ -598,7 +598,7 @@ def run_page(db, cfg: Config, run_id: int) -> dict | None:
         attempt["tokens"] = {
             name: attempt["usage"][key] for key, name in TOKENS.items() if key in attempt["usage"]
         }
-        attempt["turns"], attempt["unmatched"] = conversation(
+        attempt["turns"], attempt["unmatched"] = transcript_turns(
             attempt["transcript"], attempt["tool_calls"], lambda r, n: pr_href(db, cfg, r, n)
         )
         attempts.append(attempt)
@@ -789,7 +789,9 @@ MCP_PREFIX = re.compile(r"mcp__[A-Za-z0-9_-]+?__")
 SHORT_LINES, SHORT_CHARS = 12, 1500
 
 
-def conversation(transcript: list[dict], calls: list[dict], href) -> tuple[list[dict], list[dict]]:
+def transcript_turns(
+    transcript: list[dict], calls: list[dict], href
+) -> tuple[list[dict], list[dict]]:
     """The transcript of an attempt as turns, and the MCP tool calls that match no tool use.
 
     Each `tool_use` gets its `tool_result` by id and the first unmatched MCP call of the same

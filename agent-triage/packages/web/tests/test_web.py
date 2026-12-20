@@ -1397,7 +1397,7 @@ def test_duration():
     assert got == ["", "1.2 s", "1 min 0 s", "1 min 1 s", "1 h 0 min"]
 
 
-def test_conversation_pairs_uses_results_and_calls():
+def test_transcript_turns_pairs_uses_results_and_calls():
     transcript = [
         {"kind": "thinking", "text": "plan"},
         # A cut input pairs with no call.
@@ -1427,7 +1427,7 @@ def test_conversation_pairs_uses_results_and_calls():
         },
     ]
     href = lambda repo, number: f"/pr/{repo}/{number}" if repo == REPO else None  # noqa: E731
-    turns, free = views.conversation(transcript, calls, href)
+    turns, free = views.transcript_turns(transcript, calls, href)
     kinds = ["thinking", "tool", "tool", "tool", "result", "tool", "cut"]
     assert [t["kind"] for t in turns] == kinds
     d, a, b = turns[1:4]

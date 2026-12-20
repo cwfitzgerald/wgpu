@@ -187,7 +187,7 @@ Next: {% if r.next_dispatch is none %}none, paused{% elif r.next_dispatch.due %}
 {% endmacro %}
 
 {# The fixed text of each label origin. #}
-{% set ORIGIN = {"path": "path", "model": "model", "both": "path + model", "human": "human", "bot": "not human"} %}
+{% set ORIGIN = {"path": "path", "model": "model", "both": "path + model", "human": "human", "not_human": "not human"} %}
 
 {# A label in its color on GitHub, with its origin if `origin` is set, struck through if
 `dropped`. `colors` maps a label to its color; app.js shows it. #}

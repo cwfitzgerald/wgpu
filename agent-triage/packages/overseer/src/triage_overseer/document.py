@@ -171,10 +171,10 @@ def conversation(cfg: Config, repo: Repo, pr: dict) -> dict:
         "threads": threads,
         "omitted": {k: v for k, v in omitted.items() if v},
     }
-    return _cut(conv)
+    return _drop_oldest(conv)
 
 
-def _cut(conv: dict) -> dict:
+def _drop_oldest(conv: dict) -> dict:
     """Over `CONVERSATION_LIMIT`, drop the oldest timeline items, then the oldest comments of open
     threads, and count them in `omitted`.
     """

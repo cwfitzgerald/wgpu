@@ -242,7 +242,7 @@ def json_text(value) -> str:
     return clean(json.dumps(value, ensure_ascii=False))
 
 
-def is_outage(run: sqlite3.Row) -> bool:
+def is_interrupted_or_cli_error(run: sqlite3.Row) -> bool:
     """True if a failed run ended with `INTERRUPTED` or an error that starts with `CLI_ERROR`."""
     error = run["error"] or ""
     return run["status"] == "failed" and (error == INTERRUPTED or error.startswith(CLI_ERROR))
@@ -252,7 +252,7 @@ def is_failure(run: sqlite3.Row, cfg: Config, now: datetime) -> bool:
     """True if a run counts toward `max_failures`. See DESIGN.md, "Errors"."""
     if run["status"] != "failed":
         return False
-    if is_outage(run):
+    if is_interrupted_or_cli_error(run):
         return now < parse(run["started_at"]) + timedelta(hours=cfg.retriage_hours)
     return True
 

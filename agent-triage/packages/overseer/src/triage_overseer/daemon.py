@@ -54,9 +54,10 @@ def budget(
 ) -> str | None:
     """Return the run counts if a count is at its limit, else None.
 
-    Only runs with a trigger of `BUDGETED` count, less the runs that `store.is_outage` matches.
-    `handed` holds the start times (`store.ts`) of the budgeted runs that this poll handed out.
-    Rows with an id over `last_id` are of these runs, so they do not count again.
+    Only runs with a trigger of `BUDGETED` count, less the runs that
+    `store.is_interrupted_or_cli_error` matches. `handed` holds the start times (`store.ts`) of the
+    budgeted runs that this poll handed out. Rows with an id over `last_id` are of these runs, so
+    they do not count again.
     """
     day_start, hour_start = store.ts(now - timedelta(days=1)), store.ts(now - timedelta(hours=1))
     query = (
@@ -65,7 +66,7 @@ def budget(
     )
     rows = db.execute(query, (day_start, *BUDGETED)).fetchall()
     old = [r for r in rows if last_id is None or r["id"] <= last_id]
-    started = [r["started_at"] for r in old if not store.is_outage(r)]
+    started = [r["started_at"] for r in old if not store.is_interrupted_or_cli_error(r)]
     started += [t for t in handed if t >= day_start]
     hour = sum(t >= hour_start for t in started)
     day = len(started)
@@ -167,7 +168,7 @@ def apply_stored(db: sqlite3.Connection, cfg: Config, client: github.Client) -> 
             found = json.loads(run["labels"])
             if found["applied"]:
                 continue
-            missing = triage.add_labels(cfg, client, pr["repo"], pr["node_id"], found["new"])
+            missing = triage.send_labels(cfg, client, pr["repo"], pr["node_id"], found["new"])
             found |= {"applied": True, "missing": missing}
             with store.write(db):
                 db.execute(
