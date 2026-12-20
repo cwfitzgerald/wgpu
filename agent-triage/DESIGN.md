@@ -901,7 +901,8 @@ CREATE TABLE IF NOT EXISTS audit (
 new reviewer row gets the `queue_limit` setting as its limit and the `timezone` of the config. It
 refuses a `[defaults]` value that `check_setting` refuses. A reviewer that is not in the config gets
 no draw, is not a co-reviewer and is not a maintainer; its row stays, and `sync` ends its
-assignments (`removed`).
+assignments (`removed`). `sync` also ends the assignments of a repository that is not in `[[repo]]`
+(`removed`), as the overseer no longer reads its PRs.
 
 The web process has no tables of its own. Its sessions are signed cookies, and its rate limits are
 in memory.
@@ -1074,14 +1075,16 @@ writes to GitHub.
 The target is a reviewer of the config that did not write the PR and has no open assignment of it.
 A co-reviewer that `move` or `assign` adds is the one that step 6 of a draw picks, less the write
 reviewers that hold an assignment of the PR and, for a move, less the old reviewer; if there is
-none, the change is refused. A `human` assignment follows the GitHub assignees, so these functions
-refuse it: change the assignee on GitHub.
+none, the change is refused. A move of an assignment of a repository that is not in `[[repo]]` is
+refused; a give back of it is not. A `human` assignment follows the GitHub assignees, so these
+functions refuse it: change the assignee on GitHub.
 
 ### Sync
 
 `triage_assigner.sync(db, cfg, now)` runs in one `BEGIN IMMEDIATE` transaction. For each assignment
-that is not `ended`: if its reviewer is not in `[[reviewer]]`, end it (`removed`). Else apply these
-rules in this order; each rule sees the changes of the rules before it:
+that is not `ended`: if its reviewer is not in `[[reviewer]]` or its repository is not in `[[repo]]`,
+end it (`removed`). Else apply these rules in this order; each rule sees the changes of the rules
+before it:
 
 1. The PR is closed or merged: end it (`closed` or `merged`).
 2. The PR is a draft: end it (`draft`).

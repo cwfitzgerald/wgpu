@@ -49,6 +49,9 @@ def _rules(db, cfg, assignment_id: int, s: dict, now: datetime, at: str) -> None
     if cfg.reviewer(a["reviewer"]) is None:
         end(db, a, "removed", f"removed: {a['reviewer']} is not in [[reviewer]]", at)
         return
+    if a["repo"] not in {r.slug for r in cfg.repos}:
+        end(db, a, "removed", f"removed: {a['repo']} is not in [[repo]]", at)
+        return
     pr = find_pr_row(db, a["repo"], a["number"])
     if pr is None:
         return

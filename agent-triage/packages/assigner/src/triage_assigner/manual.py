@@ -41,11 +41,14 @@ def move(
 
     `active_since` of the assignment, and of its partner if active, becomes `now`. A `co`
     assignment moves only to a write reviewer. For another assignment, a move to a write reviewer
-    ends the co-reviewer, and a move to a reviewer with no write access adds one.
+    ends the co-reviewer, and a move to a reviewer with no write access adds one. An assignment of
+    a repository that is not in the config does not move.
     """
     at = store.ts(now)
     with store.write(db):
         a = _active(db, assignment_id)
+        if a["repo"] not in {r.slug for r in cfg.repos}:
+            raise ValueError(f"{a['repo']} is not a repository of the config")
         pr = find_pr_row(db, a["repo"], a["number"])
         to = _target(db, cfg, pr, login)
         if a["source"] == "co" and not to.write:

@@ -138,6 +138,18 @@ def test_removed_reviewer_ends_and_returns_the_pr(db, cfg, add_pr, add_run, now)
     assert assigner.pool_reason(db, cfg, "o/r", 1, now) is None
 
 
+def test_removed_repo_ends_its_assignments_and_frees_the_slot(db, cfg, add_pr, now):
+    add_pr(1)
+    a = assign(db, 1)
+    cfg.repos = []
+    with pytest.raises(ValueError, match="o/r is not a repository of the config"):
+        assigner.move(db, cfg, a, "Bob", "alice", now)
+    assigner.sync(db, cfg, now)
+    assert get(db, a)["end_reason"] == "removed"
+    assert reason(db, a) == ["removed: o/r is not in [[repo]]"]
+    assert assigner.reviewer(db, cfg, "alice")["active"] == 0
+
+
 def test_simulate_no_assignments_ignores_assignees(db, cfg, add_pr, now):
     add_pr(1, assignees=[human("alice")])
     gone = assign(db, 2, source="human")
