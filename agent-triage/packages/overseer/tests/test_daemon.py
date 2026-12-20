@@ -11,8 +11,9 @@ import pytest
 
 import triage_assigner
 from conftest import NOW, SLUG, add_pr, add_run, add_usage
+from triage_core import store
 from triage_mcp.github import GraphQLError, RateLimited
-from triage_overseer import claude, daemon, facts, github, store, triage, usage
+from triage_overseer import claude, daemon, facts, github, triage, usage
 
 # `fakes` replaces it.
 UPDATE = usage.update

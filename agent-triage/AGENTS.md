@@ -8,9 +8,9 @@ Two words name the two kinds of values: **config** is `config/triage.toml` in th
 changes it), and **settings** are the values in the database (the web UI changes them, and the
 audit log keeps each change). Use these words in docs, UI text and comments.
 
-The packages: `triage_mcp` (the MCP server of the model's tools), `triage_overseer` (GitHub, the
-model, the CLI and the daemon), `triage_assigner` (priority, pool, dispatches, assignments) and
-`triage_web` (the web UI).
+The packages: `triage_core` (the config and the store), `triage_mcp` (the MCP server of the model's
+tools), `triage_overseer` (GitHub, the model, the CLI and the daemon), `triage_assigner` (priority,
+pool, dispatches, assignments) and `triage_web` (the web UI).
 
 ## Checks
 
@@ -33,8 +33,8 @@ Run these in `agent-triage/`.
   write without a request from the user. Tests and checks must not write to GitHub.
 - `triage_assigner` has no network: no GitHub, no model, the database only.
 - The web process uses no GitHub token and starts no model run: it can only request one, with a
-  `request` row that the daemon reads. `triage_web` imports from `triage_overseer` only `store` and
-  `config`.
+  `request` row that the daemon reads. `triage_web` imports nothing from `triage_overseer` or
+  `triage_mcp`.
 - Public pages get PR data only through `triage_web.views.public_pr`. Model text and the security
   field go on maintainer pages only.
 - Each new safety moat gets a row in DESIGN.md, "Safety moats", and a test.

@@ -3,6 +3,7 @@ dev = [
     "pytest>=8.3",
     "ruff>=0.11",
     "triage-assigner",
+    "triage-core",
     "triage-mcp",
     "triage-overseer",
     "triage-web",
@@ -26,6 +27,7 @@ members = ["packages/*"]
 
 [tool.uv.sources]
 triage-assigner = { workspace = true }
+triage-core = { workspace = true }
 triage-mcp = { workspace = true }
 triage-overseer = { workspace = true }
 triage-web = { workspace = true }

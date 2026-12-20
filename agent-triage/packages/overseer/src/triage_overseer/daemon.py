@@ -11,9 +11,10 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 
 import triage_assigner
+from triage_core import store
+from triage_core.config import Config
 
-from . import claude, facts, github, store, triage, usage
-from .config import Config
+from . import claude, facts, github, triage, usage
 
 log = logging.getLogger(__name__)
 

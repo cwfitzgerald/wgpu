@@ -8,7 +8,7 @@ import sqlite3
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from triage_overseer import store
+from triage_core import store
 
 from .pool import scan
 from .tables import assignment, audit, insert_assignment, reviewer, reviewers, settings

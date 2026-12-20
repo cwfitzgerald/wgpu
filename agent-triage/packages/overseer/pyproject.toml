@@ -9,6 +9,7 @@ dependencies = [
     "jsonschema>=4.23",
     "pdfplumber>=0.11",
     "triage-assigner",
+    "triage-core",
     "triage-mcp",
 ]
 
@@ -21,4 +22,5 @@ build-backend = "hatchling.build"
 
 [tool.uv.sources]
 triage-assigner = { workspace = true }
+triage-core = { workspace = true }
 triage-mcp = { workspace = true }

@@ -1,0 +1,11 @@
+[project]
+name = "triage-core"
+version = "0.1.0"
+description = "The config and the store that the other packages share."
+requires-python = ">=3.13"
+license = "MIT OR Apache-2.0 OR Zlib"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

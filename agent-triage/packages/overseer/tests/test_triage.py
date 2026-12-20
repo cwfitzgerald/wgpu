@@ -10,10 +10,11 @@ import pytest
 
 from conftest import SLUG, add_pr, commit, make_repo, output_value, pr_node
 from conftest import git as git_cmd
+from triage_core import config, store
+from triage_core.config import Doc, Pin
 from triage_mcp.github import URL, GraphQLError, RateLimited
 from triage_mcp.server import Context, Tree
-from triage_overseer import claude, config, docs, git, github, output, store, triage
-from triage_overseer.config import Doc, Pin
+from triage_overseer import claude, docs, git, github, output, triage
 
 TOKEN = "gh-secret"
 

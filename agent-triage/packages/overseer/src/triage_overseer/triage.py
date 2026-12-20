@@ -13,12 +13,13 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from triage_core import store
+from triage_core.config import FORBIDDEN_LABELS, Config, Repo, label_key
 from triage_mcp import docs as mcp_docs
 from triage_mcp import git as mcp_git
 from triage_mcp.server import Context, Tree
 
-from . import claude, docs, document, git, github, output, store
-from .config import FORBIDDEN_LABELS, Config, Repo, label_key
+from . import claude, docs, document, git, github, output
 
 log = logging.getLogger(__name__)
 

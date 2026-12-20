@@ -8,7 +8,7 @@ and then changes nothing.
 import sqlite3
 from datetime import datetime
 
-from triage_overseer import store
+from triage_core import store
 
 from .dispatch import co_reviewer
 from .pool import given_back

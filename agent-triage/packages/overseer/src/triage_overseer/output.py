@@ -5,7 +5,7 @@ import unicodedata
 
 import jsonschema
 
-from .config import Repo
+from triage_core.config import Repo
 
 RELATIONS = ["duplicate", "superseded_by", "supersedes", "fixes", "related"]
 TYPES = ["bug", "enhancement"]

@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 import pytest
 
 import triage_assigner as assigner
-from triage_overseer import store
-from triage_overseer.config import Config, Repo, Reviewer, Tag, Web
+from triage_core import store
+from triage_core.config import Config, Repo, Reviewer, Tag, Web
 
 REPO = "o/r"
 

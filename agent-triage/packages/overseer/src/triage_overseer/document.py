@@ -8,11 +8,12 @@ import json
 import re
 from pathlib import Path, PurePosixPath
 
+from triage_core import store
+from triage_core.config import Config, Repo
 from triage_mcp import git
 from triage_mcp import github as mcp_github
 
-from . import github, store
-from .config import Config, Repo
+from . import github
 
 # Limits, in characters.
 BODY_LIMIT = 6000

@@ -3,7 +3,7 @@ import json
 import pytest
 
 import triage_assigner as assigner
-from triage_overseer.config import Reviewer
+from triage_core.config import Reviewer
 
 
 def audits(db, kind):

@@ -4,7 +4,7 @@ import json
 import sqlite3
 from datetime import datetime
 
-from triage_overseer import store
+from triage_core import store
 
 from .priority import priority
 from .tables import find_pr_row, open_assignments, settings
@@ -123,7 +123,7 @@ def needs_look(db: sqlite3.Connection, cfg, now: datetime) -> list[dict]:
 
     Each item has `repo`, `number`, `title`, `url`, `kind` (`injection` or `failures`), `run_id`
     and `text`: the quote, or the error of the last failed run. A failed run counts if
-    `triage_overseer.store.is_failure` counts it at `now`.
+    `triage_core.store.is_failure` counts it at `now`.
     """
     out = []
     for pr in store.open_prs(db, cfg):

@@ -3,8 +3,9 @@ import json
 import pytest
 
 from conftest import NOW, SLUG, add_pr, connection, make_repo
+from triage_core import store
 from triage_mcp.github import GraphQLError, RateLimited
-from triage_overseer import facts, github, store
+from triage_overseer import facts, github
 
 VIEWER = "triage-bot"
 

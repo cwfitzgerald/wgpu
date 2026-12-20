@@ -5,7 +5,8 @@ import pytest
 
 import triage_assigner
 from conftest import SLUG, add_pr, add_run, add_usage, make_repo, output_value, pr_node
-from triage_overseer import cli, config, daemon, docs, document, facts, github, store, triage, usage
+from triage_core import config, store
+from triage_overseer import cli, daemon, docs, document, facts, github, triage, usage
 
 
 @pytest.fixture

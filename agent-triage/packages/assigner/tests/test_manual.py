@@ -4,7 +4,7 @@ from datetime import timedelta
 import pytest
 
 import triage_assigner as assigner
-from triage_overseer.config import Reviewer
+from triage_core.config import Reviewer
 
 
 def prs(add_pr, add_run, numbers, **over):

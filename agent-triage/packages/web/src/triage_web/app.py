@@ -36,8 +36,8 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 import triage_assigner as assigner
-from triage_overseer import config, store
-from triage_overseer.config import Config
+from triage_core import config, store
+from triage_core.config import Config
 
 from . import auth, views
 from .limits import Window

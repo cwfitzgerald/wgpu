@@ -7,8 +7,8 @@ from pathlib import Path
 
 from starlette.testclient import TestClient
 
-from triage_overseer import config
-from triage_overseer.config import Config, Reviewer, Web
+from triage_core import config
+from triage_core.config import Config, Reviewer, Web
 from triage_web import app as web
 
 ENV = {"TRIAGE_SESSION_SECRET": "s" * 40, "TRIAGE_OAUTH_CLIENT_SECRET": "client-secret"}
@@ -39,9 +39,7 @@ def test_web_imports_no_model():
     run = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
     assert run.returncode == 0, run.stderr
     loaded = set(run.stdout.split())
-    assert not any(m.startswith("triage_mcp") for m in loaded)
-    overseer = {m for m in loaded if m.startswith("triage_overseer")}
-    assert overseer == {"triage_overseer", "triage_overseer.store", "triage_overseer.config"}
+    assert not any(m.startswith(("triage_mcp", "triage_overseer")) for m in loaded)
     assert "triage_web.app" in loaded and "triage_assigner" in loaded
 
 

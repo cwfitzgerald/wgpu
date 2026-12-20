@@ -11,6 +11,7 @@ resolution-markers = [
 [manifest]
 members = [
     "triage-assigner",
+    "triage-core",
     "triage-mcp",
     "triage-overseer",
     "triage-web",
@@ -21,6 +22,7 @@ dev = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.11" },
     { name = "triage-assigner", editable = "packages/assigner" },
+    { name = "triage-core", editable = "packages/core" },
     { name = "triage-mcp", editable = "packages/mcp" },
     { name = "triage-overseer", editable = "packages/overseer" },
     { name = "triage-web", editable = "packages/web" },
@@ -1126,11 +1128,16 @@ name = "triage-assigner"
 version = "0.1.0"
 source = { editable = "packages/assigner" }
 dependencies = [
-    { name = "triage-overseer" },
+    { name = "triage-core" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "triage-overseer", editable = "packages/overseer" }]
+requires-dist = [{ name = "triage-core", editable = "packages/core" }]
+
+[[package]]
+name = "triage-core"
+version = "0.1.0"
+source = { editable = "packages/core" }
 
 [[package]]
 name = "triage-mcp"
@@ -1158,6 +1165,7 @@ dependencies = [
     { name = "jsonschema" },
     { name = "pdfplumber" },
     { name = "triage-assigner" },
+    { name = "triage-core" },
     { name = "triage-mcp" },
 ]
 
@@ -1167,6 +1175,7 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "pdfplumber", specifier = ">=0.11" },
     { name = "triage-assigner", editable = "packages/assigner" },
+    { name = "triage-core", editable = "packages/core" },
     { name = "triage-mcp", editable = "packages/mcp" },
 ]
 
@@ -1180,7 +1189,7 @@ dependencies = [
     { name = "jinja2" },
     { name = "starlette" },
     { name = "triage-assigner" },
-    { name = "triage-overseer" },
+    { name = "triage-core" },
     { name = "uvicorn" },
 ]
 
@@ -1191,7 +1200,7 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1" },
     { name = "starlette", specifier = ">=0.46" },
     { name = "triage-assigner", editable = "packages/assigner" },
-    { name = "triage-overseer", editable = "packages/overseer" },
+    { name = "triage-core", editable = "packages/core" },
     { name = "uvicorn", specifier = ">=0.34" },
 ]
 

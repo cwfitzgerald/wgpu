@@ -3,8 +3,8 @@
 import json
 from datetime import datetime
 
-from triage_overseer import store
-from triage_overseer.config import label_key
+from triage_core import store
+from triage_core.config import label_key
 
 # The field of each field tag value, and the value that it selects.
 FIELD_VALUES = {

@@ -6,7 +6,7 @@ import sqlite3
 import zoneinfo
 from dataclasses import dataclass
 
-from triage_overseer import store
+from triage_core import store
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS setting (

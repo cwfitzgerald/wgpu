@@ -8,7 +8,9 @@ import logging
 import os
 import sys
 
-from . import config, daemon, docs, document, facts, github, store, triage
+from triage_core import config, store
+
+from . import daemon, docs, document, facts, github, triage
 
 
 def _lock(cfg):

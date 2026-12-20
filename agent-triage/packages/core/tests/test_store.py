@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from conftest import NOW, SLUG, add_pr, add_run
-from triage_overseer import store
+from triage_core import store
 
 
 def pr_row(db, number=1):

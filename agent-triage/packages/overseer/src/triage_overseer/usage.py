@@ -12,7 +12,7 @@ import sqlite3
 import subprocess
 from datetime import datetime
 
-from . import store
+from triage_core import store
 
 log = logging.getLogger(__name__)
 

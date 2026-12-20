@@ -5,10 +5,11 @@ import re
 import sqlite3
 from datetime import datetime
 
+from triage_core import store
+from triage_core.config import Config, Repo
 from triage_mcp.github import login
 
-from . import document, github, store
-from .config import Config, Repo
+from . import document, github
 
 log = logging.getLogger(__name__)
 

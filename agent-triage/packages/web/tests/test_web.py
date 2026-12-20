@@ -11,8 +11,8 @@ import pytest
 from starlette.testclient import TestClient
 
 import triage_assigner as assigner
-from triage_overseer import store
-from triage_overseer.config import Config, PathLabel, Repo, Reviewer, Tag, Web
+from triage_core import store
+from triage_core.config import Config, PathLabel, Repo, Reviewer, Tag, Web
 from triage_web import app as web
 from triage_web import auth, views
 

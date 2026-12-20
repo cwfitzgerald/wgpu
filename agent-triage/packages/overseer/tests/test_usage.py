@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import NOW
-from triage_overseer import store, usage
+from triage_core import store
+from triage_overseer import usage
 
 # The output of `codexbar usage --provider claude --format json`, with a made-up account.
 SAMPLE = [

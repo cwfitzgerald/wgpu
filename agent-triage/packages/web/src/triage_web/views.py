@@ -13,8 +13,8 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import triage_assigner as assigner
-from triage_overseer import store
-from triage_overseer.config import Config, label_key
+from triage_core import store
+from triage_core.config import Config, label_key
 
 TYPES = ("bug", "enhancement")
 IMPACTS = ("webgpu", "native")

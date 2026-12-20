@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from conftest import FIELD_TAGS, TABLES, write_config
-from triage_overseer import config
+from triage_core import config
 
 REPO = '\n[[repo]]\nslug = "o/r"\n'
 
