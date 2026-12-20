@@ -132,12 +132,16 @@ def test_move_adds_or_ends_the_co_reviewer(db, cfg, add_pr, add_run, now):
     assert [r[1] for r in rows(db)] == ["dan", "alice"]
     with pytest.raises(ValueError, match="alice already has an assignment"):
         assigner.move(db, cfg, 1, "alice", "x", now)
-    # To Bob, a write reviewer: the co ends.
+    # To Bob, a write reviewer: the co ends, and only the audit row keeps the link to it.
     assigner.move(db, cfg, 1, "Bob", "x", now)
     assert rows(db) == [
-        (1, "Bob", "draw", "active", None, 2),
+        (1, "Bob", "draw", "active", None, None),
         (1, "alice", "co", "ended", "partner", 1),
     ]
+    old, new = db.execute(
+        "SELECT old, new FROM audit WHERE subject = '1' ORDER BY id DESC"
+    ).fetchone()
+    assert json.loads(old)["partner_id"] == 2 and json.loads(new)["partner_id"] is None
 
 
 def test_move_resets_the_clock_of_the_partner(db, cfg, add_pr, add_run, now):

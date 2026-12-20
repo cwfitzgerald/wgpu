@@ -41,8 +41,8 @@ def move(
 
     `active_since` of the assignment, and of its partner if active, becomes `now`. A `co`
     assignment moves only to a write reviewer. For another assignment, a move to a write reviewer
-    ends the co-reviewer, and a move to a reviewer with no write access adds one. An assignment of
-    a repository that is not in the config does not move.
+    ends the co-reviewer and clears `partner_id`, and a move to a reviewer with no write access
+    adds one. An assignment of a repository that is not in the config does not move.
     """
     at = store.ts(now)
     with store.write(db):
@@ -54,12 +54,13 @@ def move(
         if a["source"] == "co" and not to.write:
             raise ValueError(f"{to.login} has no write access, so cannot co-review")
         old = a["reviewer"]
-        reason = f"moved by {actor} from {old} to {to.login}"
-        change(db, a, {"reviewer": to.login, "active_since": at}, reason, at, actor)
         partner = assignment(db, a["partner_id"]) if a["partner_id"] else None
         if partner and partner["state"] == "ended":
             partner = None
-        if partner and to.write and a["source"] != "co":
+        drop = partner is not None and to.write and a["source"] != "co"
+        new = {"reviewer": to.login, "active_since": at} | ({"partner_id": None} if drop else {})
+        change(db, a, new, f"moved by {actor} from {old} to {to.login}", at, actor)
+        if drop:
             why = f"partner of assignment {a['id']}, which moved to {to.login}, a write reviewer"
             end(db, partner, "partner", why, at, actor)
         elif partner and partner["state"] == "active":

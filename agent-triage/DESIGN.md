@@ -1064,9 +1064,9 @@ writes to GitHub.
 - `move(db, cfg, id, login, actor, now)`: give the assignment to the reviewer `login`, also over its
   limit. The row keeps its id, source and draw; its `active_since`, and that of its partner if
   active, becomes the time of the move. A `co` assignment moves only to a write reviewer. For
-  another assignment, a move to a write reviewer ends its co-reviewer as `partner`, and a move to a
-  reviewer with no write access adds one. A move does not keep the PR from the old reviewer in later
-  draws.
+  another assignment, a move to a write reviewer ends its co-reviewer as `partner` and clears its
+  `partner_id` (the audit row keeps the link), and a move to a reviewer with no write access adds
+  one. A move does not keep the PR from the old reviewer in later draws.
 - `assign(db, cfg, repo, number, login, actor, now)`: give an open non-draft PR of the config with
   no assignment that is not ended to the reviewer `login`, also over its limit
   (`source = 'manual'`). It also assigns a PR that is not in the pool for another reason, and a PR
