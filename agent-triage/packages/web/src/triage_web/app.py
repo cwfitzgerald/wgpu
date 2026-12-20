@@ -431,9 +431,33 @@ def logins(cfg: Config) -> list[str]:
     return [r.login for r in cfg.reviewers]
 
 
-def give_back(page: Page) -> Response:
+def give_back(block: bool):
+    """Handle a give back of the assignment of the path; with `block`, a give to someone else."""
+
+    def handler(page: Page) -> Response:
+        try:
+            assigner.give_back(
+                page.db, page.request.path_params["id"], page.maintainer, store.now(), block=block
+            )
+        except ValueError as e:
+            return answer({"assignment": str(e)})
+        return answer({})
+
+    return handler
+
+
+def unblock(page: Page) -> Response:
+    """End the block of the reviewer of the path from the PR of the path."""
+    p = page.request.path_params
     try:
-        assigner.give_back(page.db, page.request.path_params["id"], page.maintainer, store.now())
+        assigner.unblock(
+            page.db,
+            f"{p['owner']}/{p['name']}",
+            p["number"],
+            p["login"],
+            page.maintainer,
+            store.now(),
+        )
     except ValueError as e:
         return answer({"assignment": str(e)})
     return answer({})
@@ -710,10 +734,12 @@ ROUTES = [
     ("GET", "/queue", queue, MAINTAINER),
     ("POST", "/queue/one-more", dispatch_button("one_more"), MAINTAINER),
     ("POST", "/queue/fill", dispatch_button("fill"), MAINTAINER),
-    ("POST", "/assignment/{id:int}/give-back", give_back, MAINTAINER),
+    ("POST", "/assignment/{id:int}/give-back", give_back(block=False), MAINTAINER),
+    ("POST", "/assignment/{id:int}/give-to-someone-else", give_back(block=True), MAINTAINER),
     ("POST", "/assignment/{id:int}/move", move, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/assign", assign, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/triage", request_run, MAINTAINER),
+    ("POST", "/pr/{owner}/{name}/{number:int}/unblock/{login}", unblock, MAINTAINER),
     ("GET", "/queues", queues, MAINTAINER),
     ("POST", "/queues/fill-all", fill_all, MAINTAINER),
     ("POST", "/queues/clear-all", clear_all, MAINTAINER),

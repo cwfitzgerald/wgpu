@@ -167,8 +167,9 @@ Each reviewer has one queue for both repositories, with a limit. Once a day, and
 presses "One more" or "Fill my queue", a dispatch picks PRs from the pool, each with a chance in
 proportion to its weight. A reviewer with no write access gets a co-reviewer with write access on
 each pick. Each dispatch stores its seed and pool, so it can be replayed. On `/queue` and on a PR
-page, a maintainer can give a PR back to the pool (no later dispatch gives it to that reviewer
-again), move it to another reviewer, or assign a PR. See `DESIGN.md`, "Priority", "Pool" and
+page, a maintainer can give a PR back to the pool, give it to someone else (back to the pool, and
+no later dispatch gives it to that reviewer until a maintainer clears the block on the PR page),
+give it to a named reviewer, or assign a PR. See `DESIGN.md`, "Priority", "Pool" and
 "Assignment".
 
 ## Checks

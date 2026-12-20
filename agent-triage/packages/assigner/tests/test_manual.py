@@ -34,18 +34,32 @@ def pool_of(db, cfg, now, login):
     return [e["number"] for e in json.loads(row["pool"])]
 
 
-def test_give_back_excludes_the_pr_for_that_reviewer(db, cfg, add_pr, add_run, now):
+def test_give_back_does_not_block(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1])
     a = assigner.assign(db, cfg, "o/r", 1, "alice", "Bob", now)
     assigner.give_back(db, a, "alice", now)
+    assert rows(db) == [(1, "alice", "manual", "ended", "returned", None)]
+    assert audits(db)[-1] == (a, "alice", "given back by alice")
+    assert pool_of(db, cfg, now, "alice") == [1]
+
+
+def test_give_to_someone_else_blocks_until_unblock(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, [1])
+    a = assigner.assign(db, cfg, "o/r", 1, "alice", "Bob", now)
+    assigner.give_back(db, a, "alice", now, block=True)
     assert rows(db) == [(1, "alice", "manual", "ended", "given_back", None)]
-    assert audits(db) == [(a, "Bob", "assigned by Bob"), (a, "alice", "given back by alice")]
+    assert audits(db)[-1] == (a, "alice", "given to someone else by alice")
     # Back in the pool, but not for alice.
     assert [e["number"] for e in assigner.pool(db, cfg, now)] == [1]
     assert pool_of(db, cfg, now, "alice") == []
     d = db.execute("SELECT excluded FROM dispatch").fetchone()
-    assert json.loads(d["excluded"]) == [{"repo": "o/r", "number": 1, "reason": "given back"}]
-    assert pool_of(db, cfg, now, "Bob") == [1]
+    assert json.loads(d["excluded"]) == [{"repo": "o/r", "number": 1, "reason": "blocked"}]
+    assigner.unblock(db, "o/r", 1, "ALICE", "Bob", now)
+    assert rows(db)[0][4] == "returned"
+    assert audits(db)[-1] == (a, "Bob", "block cleared by Bob")
+    assert pool_of(db, cfg, now, "alice") == [1]
+    with pytest.raises(ValueError, match="alice is not blocked from o/r#1"):
+        assigner.unblock(db, "o/r", 1, "alice", "Bob", now)
 
 
 def test_give_back_of_a_co_makes_the_pick_wait(db, cfg, add_pr, add_run, now):
@@ -53,7 +67,7 @@ def test_give_back_of_a_co_makes_the_pick_wait(db, cfg, add_pr, add_run, now):
     assigner.dispatch(db, cfg, "dan", "one_more", "dan", now, seed=1)
     main, co = (a["id"] for a in db.execute("SELECT id FROM assignment ORDER BY id"))
     assert rows(db)[1][1] == "alice"
-    assigner.give_back(db, co, "alice", now)
+    assigner.give_back(db, co, "alice", now, block=True)
     assert rows(db) == [
         (1, "dan", "dispatch", "active", None, None),
         (1, "alice", "co", "ended", "given_back", main),
@@ -87,6 +101,21 @@ def test_clear_ends_all_but_human(db, cfg, add_pr, add_run, now):
     assert human not in {a[0] for a in audits(db)}
     # No reviewer is blocked from the cleared PRs.
     assert pool_of(db, cfg, now, "alice") == [1, 2]
+
+
+def test_giving_a_pr_to_a_blocked_reviewer_clears_the_block(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, [1])
+    a = assigner.assign(db, cfg, "o/r", 1, "alice", "Bob", now)
+    assigner.give_back(db, a, "alice", now, block=True)
+    b = assigner.assign(db, cfg, "o/r", 1, "alice", "Bob", now)
+    assert rows(db)[0][4] == "returned"
+    assert audits(db)[-2] == (a, "Bob", "block cleared: assigned by Bob")
+    assigner.move(db, cfg, b, "Bob", "Bob", now)
+    assigner.give_back(db, b, "Bob", now, block=True)
+    c = assigner.assign(db, cfg, "o/r", 1, "alice", "alice", now)
+    assigner.move(db, cfg, c, "Bob", "alice", now)
+    assert audits(db)[-2] == (b, "alice", "block cleared: given to Bob by alice")
+    assert [r[4] for r in rows(db)] == ["returned", "returned", None]
 
 
 def test_a_removed_co_reviewer_makes_the_pick_wait(db, cfg, add_pr, add_run, now):

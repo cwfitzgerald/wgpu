@@ -503,11 +503,42 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
         "running": any(r["status"] == "running" for r in runs),
         "pool_reason": assigner.pool_reason(db, cfg, repo, number, now),
         "entry": entry,
-        "assignments": [dict(a) | {"partner": reviewers.get(a["partner_id"])} for a in assignments],
+        "assignments": [
+            dict(a)
+            | {
+                "partner": reviewers.get(a["partner_id"]),
+                "waits": waits(a, getattr(cfg.reviewer(a["reviewer"]), "write", True)),
+            }
+            for a in assignments
+        ],
+        "blocked": blocked(assignments),
         "can_assign": pr["state"] == "open" and not pr["draft"] and not held,
         "audit": [dict(a) for a in audit_rows],
         "runs": [dict(r) | {"seconds": seconds(r)} for r in reversed(runs)],
     }
+
+
+def waits(a, write: bool) -> bool:
+    """True if `a`, an assignment of a reviewer with write access `write`, waits for a
+    co-reviewer.
+    """
+    return (
+        not write
+        and a["state"] != "ended"
+        and a["source"] in ("dispatch", "manual")
+        and not a["partner_id"]
+    )
+
+
+def blocked(assignments) -> list[dict]:
+    """The reviewers that are blocked from a PR, by the `given_back` assignments of the PR: the
+    login and the time of the newest one.
+    """
+    out = {}
+    for a in assignments:
+        if a["end_reason"] == "given_back":
+            out[a["reviewer"].lower()] = {"login": a["reviewer"], "at": a["ended_at"]}
+    return list(out.values())
 
 
 # The marks of `run.labels` that the label table shows, with their status words.
@@ -921,9 +952,7 @@ def board(db, reviewer: dict, now: datetime, again: set[int], hour: int) -> dict
     """
     items = queue(db, reviewer["login"], again)
     for a in items:
-        a["waits"] = (
-            not reviewer["write"] and a["source"] in ("dispatch", "manual") and not a["partner_id"]
-        )
+        a["waits"] = waits(a, reviewer["write"])
     active = [a for a in items if a["state"] == "active"]
     limit = reviewer["queue_limit"]
     last = db.execute(

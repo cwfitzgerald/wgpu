@@ -42,7 +42,7 @@
 <tr role="row">
 <td role="cell" class="head">{{ a.reviewer }}</td>
 <td role="cell" data-label="State">{{ a.state }}</td>
-<td role="cell" data-label="Kind">{{ kind_link(a.source, a.dispatch_id) }}{% if a.partner %}, with {{ a.partner }}{% endif %}</td>
+<td role="cell" data-label="Kind">{{ kind_link(a.source, a.dispatch_id) }}{% if a.partner %}, with {{ a.partner }}{% elif a.waits %}, waits for a co-reviewer{% endif %}</td>
 <td role="cell" data-label="Since" class="nowrap">{{ a.active_since | when }}</td>
 <td role="cell" data-label="Weight" class="num">{{ a.weight | num }}</td>
 <td role="cell" data-label="Change">{{ assignment_actions(a, logins) }}</td>
@@ -61,6 +61,13 @@
 <span class="act-error" role="alert"></span>
 </div>
 {% endif %}
+{% for b in private.blocked %}
+<div class="act">
+<span><b>{{ b.login }}</b> is blocked from this PR: it was given to someone else {{ b.at | when }}.</span>
+<button type="button" class="btn small" data-act="/pr/{{ pr.repo }}/{{ pr.number }}/unblock/{{ b.login }}">Clear block</button>
+<span class="act-error" role="alert"></span>
+</div>
+{% endfor %}
 {% if ended or private.audit %}
 <details class="block">
 <summary>History <span class="muted">{{ ended | length }} ended {{ "assignment" if ended | length == 1 else "assignments" }}, {{ private.audit | length }} audit {{ "row" if private.audit | length == 1 else "rows" }}</span></summary>
@@ -76,7 +83,7 @@
 <td role="cell" data-label="Kind">{{ kind_link(a.source, a.dispatch_id) }}</td>
 <td role="cell" data-label="Created" class="nowrap">{{ a.created_at | when }}</td>
 <td role="cell" data-label="Ended" class="nowrap">{{ a.ended_at | when }}</td>
-<td role="cell" data-label="Reason">{{ a.end_reason }}</td>
+<td role="cell" data-label="Reason">{{ "given to someone else" if a.end_reason == "given_back" else a.end_reason }}</td>
 </tr>
 {% endfor %}
 </tbody>

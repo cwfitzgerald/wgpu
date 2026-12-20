@@ -780,22 +780,25 @@ counts, and no `ok` run on it.
   reviewer has a free slot, the pick's assignment **waits**: it has no partner until a write
   reviewer's dispatch takes the co-review.
 - A reviewer never gets a PR that they wrote.
-- A dispatch never gives a reviewer a PR that they gave back, also not as a co-reviewer.
+- A reviewer is **blocked** from a PR if an assignment of theirs on it ended as `given_back` ("Give
+  to someone else"). A dispatch never gives a reviewer a PR that they are blocked from, also not as
+  a co-reviewer. The PR page shows each block, and a maintainer can clear it. `move` and `assign`
+  to a blocked reviewer also clear the block.
 
 ### Dispatch
 
 `triage_assigner.dispatch(db, cfg, login, kind, actor, now)`, in one `BEGIN IMMEDIATE` transaction,
 for the reviewer `login` of the config:
 
-1. `wanted`: `fill` and `scheduled`: `max(0, free)`; `one_more`: 1, also at or over the limit. For
-   a write reviewer, the co-reviews of waiting assignments come first, oldest first, up to
-   `wanted`: a `dispatch` or `manual` assignment that is not `ended`, of a `write = false` reviewer,
-   with no partner. The reviewer does not take a PR that it wrote, gave back or holds. Each one it
+1. `wanted`: `fill` and `scheduled`: `max(0, free)`; `one_more`: 1, also at or over the limit. For a
+   write reviewer, the co-reviews of waiting assignments come first, oldest first, up to `wanted`: a
+   `dispatch` or `manual` assignment that is not `ended`, of a `write = false` reviewer, with no
+   partner. The reviewer does not take a PR that it wrote, is blocked from or holds. Each one it
    takes is a pick with `co_of` (the waiting assignment) and lowers `wanted` for step 6 by 1. Only
    an open PR that is not a draft counts.
-2. The pool for the reviewer: the pool less the PRs that the reviewer wrote or gave back, sorted
-   by `(repo, number)`. Each other open non-draft PR goes to `excluded` with the first pool rule
-   that it fails, else `own PR`, else `given back`. The entry of a PR that a reviewer gave back has
+2. The pool for the reviewer: the pool less the PRs that the reviewer wrote or is blocked from,
+   sorted by `(repo, number)`. Each other open non-draft PR goes to `excluded` with the first pool
+   rule that it fails, else `own PR`, else `blocked`. The entry of a PR with blocked reviewers has
    `given_back`, the sorted logins in lower case.
 3. `seed = secrets.randbits(63)`, `rng = random.Random(seed)`.
 4. For each entry in pool order: `u = rng.random()`; `key = math.log(u) / weight`, or `-inf` if `u`
@@ -839,22 +842,26 @@ function runs in one `BEGIN IMMEDIATE` transaction, writes an `audit` row with t
 login for each change, and refuses with a message, with no change, if a rule fails. Nothing writes
 to GitHub.
 
-- `give_back(db, id, actor, now)`: end the assignment as `given_back`. For a `co` assignment, its
-  partner waits for a new co-reviewer. Else its partner ends as `partner`, and the PR goes back to
-  the pool. No later dispatch gives the PR to that reviewer.
+- `give_back(db, id, actor, now, block=False)`: "Give back" ends the assignment as `returned`;
+  with `block`, "Give to someone else" ends it as `given_back`, which blocks the reviewer. For a
+  `co` assignment, its partner waits for a new co-reviewer. Else its partner ends as `partner`, and
+  the PR goes back to the pool.
+- `unblock(db, repo, number, login, actor, now)`: the `given_back` assignments of `login` on the PR
+  become `returned`, with the audit reason `block cleared by <actor>`.
 - `clear(db, actor, now)`: end each assignment that is not `ended` and not `human` as `returned`,
   with the audit reason `cleared by <actor>`. A `human` assignment stays: sync makes it again from
   the GitHub assignees. The PRs go back to the pool, with no block for a reviewer.
-- `move(db, cfg, id, login, actor, now)`: give the assignment to the reviewer `login`, also over its
-  limit. The row keeps its id, source and dispatch; its `active_since`, and that of its partner if
-  active, becomes the time of the move. A `co` assignment moves only to a write reviewer. For
-  another assignment, a move to a write reviewer ends its co-reviewer as `partner` and clears its
-  `partner_id` (the audit row keeps the link), and a move to a reviewer with no write access adds
-  one or waits for one. A move does not keep the PR from the old reviewer in later dispatches.
+- `move(db, cfg, id, login, actor, now)` ("Give to"): give the assignment to the reviewer `login`,
+  also over its limit. The row keeps its id, source and dispatch; its `active_since`, and that of
+  its partner if active, becomes the time of the move. A `co` assignment moves only to a write
+  reviewer. For another assignment, a move to a write reviewer ends its co-reviewer as `partner` and
+  clears its `partner_id` (the audit row keeps the link), and a move to a reviewer with no write
+  access adds one or waits for one. A move does not keep the PR from the old reviewer in later
+  dispatches.
 - `assign(db, cfg, repo, number, login, actor, now)`: give an open non-draft PR of the config with
   no assignment that is not ended to the reviewer `login`, also over its limit
   (`source = 'manual'`). It also assigns a PR that is not in the pool for another reason, and a PR
-  that the reviewer gave back.
+  that the reviewer is blocked from.
 
 The target is a reviewer of the config that did not write the PR and has no open assignment of it.
 A co-reviewer that `move` or `assign` adds is the one that step 6 of a dispatch picks, less the
@@ -893,11 +900,11 @@ The bot does not change a `human` assignment in any other way, and does not add 
 it. A `manual` assignment follows rules 1 to 5 as a `dispatch` assignment does; rule 6 does not end
 it.
 
-Sync changes only assignments that are not `ended`, so it does not undo a give back. A GitHub
-review request for the reviewer of a given-back PR does not bring the assignment back: rule 4
-applies only to a `reviewed` assignment, and rule 6 reads only the assignees. If that reviewer is
-also a GitHub assignee of the PR, rule 6 gives them a `human` assignment at the next sync, as for
-any assignee.
+Sync changes only assignments that are not `ended`, so it does not bring back an ended assignment. A
+GitHub review request for the reviewer of an ended assignment does not bring the assignment back:
+rule 4 applies only to a `reviewed` assignment, and rule 6 reads only the assignees. If that
+reviewer is also a GitHub assignee of the PR, rule 6 gives them a `human` assignment at the next
+sync, as for any assignee.
 
 Each change writes an `audit` row with actor `daemon` (or the login, for a button) and a `reason`
 that names the rule and the fact, for example `rule 3: review at 2026-12-17T10:00:00Z`.
@@ -989,35 +996,37 @@ swap would drop the filter box.
 
 ### Routes
 
-| Route                                     | Who        | Content                                                                                                                         |
-| ----------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /`                                   | all        | The open PRs: the classified ones by weight, then the others. A `refresh` time older than 3 × `poll_minutes` is stale.          |
-| `GET /pr/{owner}/{name}/{number}`         | all        | The public view; a maintainer also sees the output, assignments, runs and `run_state`.                                          |
-| `POST /pr/{owner}/{name}/{number}/assign` | maintainer | `triage_assigner.assign` of the PR to the `reviewer` of the body.                                                               |
-| `POST /pr/{owner}/{name}/{number}/triage` | maintainer | `triage_assigner.request_run`: a `request` row and an `audit` row (kind `request`).                                             |
-| `GET /runs`                               | maintainer | The newest 500 runs.                                                                                                            |
-| `GET /run/{id}`                           | maintainer | One run: the exact system prompt, input and schema, the output, the transcript, the trace.                                      |
-| `GET /queue`                              | maintainer | Own queue, own last and next dispatch, and the dispatch and assignment buttons.                                                 |
-| `POST /queue/one-more`                    | maintainer | A `one_more` dispatch for oneself.                                                                                              |
-| `POST /queue/fill`                        | maintainer | A `fill` dispatch for oneself.                                                                                                  |
-| `POST /assignment/{id}/give-back`         | maintainer | `triage_assigner.give_back` of the assignment.                                                                                  |
-| `POST /assignment/{id}/move`              | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body.                                                         |
-| `GET /queues`                             | maintainer | The system state, the Claude subscription use and the usage limits, and each reviewer.                                          |
-| `POST /queues/fill-all`                   | maintainer | The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in a random order, by the logged-in maintainer. |
-| `POST /queues/clear-all`                  | maintainer | `clear`: end all assignments except the `human` ones. The button asks for a second click.                                       |
-| `POST /queues/limits`                     | maintainer | The `queue_limit` of each reviewer of the body, which maps a login to a limit (0 to 50).                                        |
-| `POST /queues/{login}/fill`               | maintainer | A `fill` dispatch for a reviewer that is not paused, by the logged-in maintainer.                                               |
-| `GET /me`, `POST /me`                     | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused` (`"0"` or `"1"`).                                           |
-| `GET /settings`, `POST /settings`         | maintainer | Each setting.                                                                                                                   |
-| `GET /audit`                              | maintainer | The newest 500 audit rows.                                                                                                      |
-| `GET /dispatches`, `GET /dispatches/{id}` | maintainer | The newest 500 dispatches; one dispatch with all its stored data and its replay result.                                         |
-| `GET /security`                           | maintainer | Open PRs whose newest `ok` run has `security.verdict` true.                                                                     |
-| `GET /needs-look`                         | maintainer | The "needs a human look" list.                                                                                                  |
-| `GET /disagreements`                      | maintainer | Open PRs where a human label and the classification do not agree.                                                               |
-| `GET /login`, `GET /auth/callback`        | all        | The OAuth flow.                                                                                                                 |
-| `POST /logout`                            | all        | Clears the session.                                                                                                             |
-| `GET /static/style.css`                   | all        | The CSS.                                                                                                                        |
-| `GET /static/app.js`                      | all        | The script of each page.                                                                                                        |
+| Route                                              | Who        | Content                                                                                                                         |
+| -------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /`                                            | all        | The open PRs: the classified ones by weight, then the others. A `refresh` time older than 3 × `poll_minutes` is stale.          |
+| `GET /pr/{owner}/{name}/{number}`                  | all        | The public view; a maintainer also sees the output, assignments, runs and `run_state`.                                          |
+| `POST /pr/{owner}/{name}/{number}/assign`          | maintainer | `triage_assigner.assign` of the PR to the `reviewer` of the body.                                                               |
+| `POST /pr/{owner}/{name}/{number}/triage`          | maintainer | `triage_assigner.request_run`: a `request` row and an `audit` row (kind `request`).                                             |
+| `POST /pr/{owner}/{name}/{number}/unblock/{login}` | maintainer | `triage_assigner.unblock` of the reviewer on the PR.                                                                            |
+| `GET /runs`                                        | maintainer | The newest 500 runs.                                                                                                            |
+| `GET /run/{id}`                                    | maintainer | One run: the exact system prompt, input and schema, the output, the transcript, the trace.                                      |
+| `GET /queue`                                       | maintainer | Own queue, own last and next dispatch, and the dispatch and assignment buttons.                                                 |
+| `POST /queue/one-more`                             | maintainer | A `one_more` dispatch for oneself.                                                                                              |
+| `POST /queue/fill`                                 | maintainer | A `fill` dispatch for oneself.                                                                                                  |
+| `POST /assignment/{id}/give-back`                  | maintainer | `triage_assigner.give_back` of the assignment.                                                                                  |
+| `POST /assignment/{id}/give-to-someone-else`       | maintainer | `triage_assigner.give_back` of the assignment, with `block`.                                                                    |
+| `POST /assignment/{id}/move`                       | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body.                                                         |
+| `GET /queues`                                      | maintainer | The system state, the Claude subscription use and the usage limits, and each reviewer.                                          |
+| `POST /queues/fill-all`                            | maintainer | The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in a random order, by the logged-in maintainer. |
+| `POST /queues/clear-all`                           | maintainer | `clear`: end all assignments except the `human` ones. The button asks for a second click.                                       |
+| `POST /queues/limits`                              | maintainer | The `queue_limit` of each reviewer of the body, which maps a login to a limit (0 to 50).                                        |
+| `POST /queues/{login}/fill`                        | maintainer | A `fill` dispatch for a reviewer that is not paused, by the logged-in maintainer.                                               |
+| `GET /me`, `POST /me`                              | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused` (`"0"` or `"1"`).                                           |
+| `GET /settings`, `POST /settings`                  | maintainer | Each setting.                                                                                                                   |
+| `GET /audit`                                       | maintainer | The newest 500 audit rows.                                                                                                      |
+| `GET /dispatches`, `GET /dispatches/{id}`          | maintainer | The newest 500 dispatches; one dispatch with all its stored data and its replay result.                                         |
+| `GET /security`                                    | maintainer | Open PRs whose newest `ok` run has `security.verdict` true.                                                                     |
+| `GET /needs-look`                                  | maintainer | The "needs a human look" list.                                                                                                  |
+| `GET /disagreements`                               | maintainer | Open PRs where a human label and the classification do not agree.                                                               |
+| `GET /login`, `GET /auth/callback`                 | all        | The OAuth flow.                                                                                                                 |
+| `POST /logout`                                     | all        | Clears the session.                                                                                                             |
+| `GET /static/style.css`                            | all        | The CSS.                                                                                                                        |
+| `GET /static/app.js`                               | all        | The script of each page.                                                                                                        |
 
 ### Settings
 
@@ -1032,9 +1041,9 @@ of at most 9 digits before and after the point.
 
 A `/settings` POST changes all the settings in its body in one transaction
 (`triage_assigner.set_settings`), or none if one is not valid. Each changed setting writes an
-`audit` row; an unchanged one writes none. `triage_assigner.set_reviewer` (`/me`, `/queues/limits`) changes only the
-fields in the body: it reads the row, changes it and writes the `audit` row in one transaction, so
-two saves of different fields at the same time both hold.
+`audit` row; an unchanged one writes none. `triage_assigner.set_reviewer` (`/me`, `/queues/limits`)
+changes only the fields in the body: it reads the row, changes it and writes the `audit` row in one
+transaction, so two saves of different fields at the same time both hold.
 
 ### Rate limits
 

@@ -45,7 +45,7 @@ def waiting(db: sqlite3.Connection, cfg, login: str) -> list[sqlite3.Row]:
 
     One waits if it is not ended, is `dispatch` or `manual`, its reviewer has no write access and
     it has no partner. Only an open PR that is not a draft counts. `login` may not take a PR that
-    it wrote, gave back or holds.
+    it wrote, is blocked from or holds.
     """
     no_write = {r.login.lower() for r in cfg.reviewers if not r.write}
     out = []

@@ -1653,7 +1653,7 @@ def test_assignment_changes(client, github, db):
     # Any maintainer may move any assignment; the audit row has the acting login.
     r = post(client, f"/assignment/{a}/move", {"reviewer": "bob"}, token)
     assert r.status_code == 200 and r.json() == {"ok": True}
-    assert f"Move assignment {a} to" in client.get("/queue").text
+    assert f"Give assignment {a} to" in client.get("/queue").text
     post(client, f"/assignment/{a}/move", {"reviewer": "dan"}, token)
     rows = db.execute("SELECT reviewer, source FROM assignment ORDER BY id").fetchall()
     assert [tuple(x) for x in rows] == [("dan", "dispatch"), ("Bob", "human"), ("alice", "co")]
@@ -1819,3 +1819,23 @@ def test_board_marks_an_assignment_that_waits(client, github, db):
     page = client.get("/queues").text
     assert page.count('class="slot k-dispatch waits"') == 1
     assert "dispatch, waits for a co-reviewer: " in page
+    assert ", waits for a co-reviewer</td>" in client.get(f"/pr/{REPO}/1").text
+    assert "waits for a co-reviewer</td>" not in client.get(f"/pr/{REPO}/2").text
+
+
+def test_give_to_someone_else_and_clear_the_block(client, github, db):
+    add_pr(db, 1)
+    add_run(db, 1)
+    a = add_assignment(db, 1, "alice")
+    log_in(client, github, "Bob")
+    token = csrf(client)
+    page = client.get(f"/pr/{REPO}/1").text
+    assert f'data-act="/assignment/{a}/give-to-someone-else"' in page
+    assert post(client, f"/assignment/{a}/give-to-someone-else", {}, token).json() == {"ok": True}
+    page = client.get(f"/pr/{REPO}/1").text
+    assert "<b>alice</b> is blocked from this PR" in page
+    assert f'data-act="/pr/{REPO}/1/unblock/alice"' in page
+    assert post(client, f"/pr/{REPO}/1/unblock/alice", {}, token).json() == {"ok": True}
+    assert "is blocked from this PR" not in client.get(f"/pr/{REPO}/1").text
+    r = post(client, f"/pr/{REPO}/1/unblock/alice", {}, token)
+    assert r.status_code == 422 and "alice is not blocked" in r.text

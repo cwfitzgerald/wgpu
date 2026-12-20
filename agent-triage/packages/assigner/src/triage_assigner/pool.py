@@ -70,7 +70,8 @@ def check(db: sqlite3.Connection, cfg, pr, s: dict, now: datetime) -> tuple:
 
 
 def given_back(db: sqlite3.Connection, repo: str, number: int) -> set[str]:
-    """The logins, in lower case, that gave the PR back."""
+    """The logins, in lower case, that are blocked from the PR: an assignment of theirs ended as
+    `given_back`."""
     rows = db.execute(
         "SELECT DISTINCT lower(reviewer) FROM assignment WHERE repo = ? AND number = ?"
         " AND end_reason = 'given_back'",
@@ -82,10 +83,10 @@ def given_back(db: sqlite3.Connection, repo: str, number: int) -> set[str]:
 def scan(db: sqlite3.Connection, cfg, now: datetime, reviewer: str | None = None) -> tuple:
     """`(entries, excluded)` for the open non-draft PRs, each sorted by `(repo, number)`.
 
-    `entries` is the pool, less the PRs of `reviewer` and the PRs that `reviewer` gave back. An
-    entry of a PR that a reviewer gave back has `given_back`, the sorted logins in lower case.
+    `entries` is the pool, less the PRs of `reviewer` and the PRs that `reviewer` is blocked from.
+    An entry of a PR with blocked reviewers has `given_back`, the sorted logins in lower case.
     `excluded` holds `{"repo", "number", "reason"}` for each other PR: the first pool rule that it
-    fails, `own PR` or `given back`.
+    fails, `own PR` or `blocked`.
     """
     s = settings(db)
     entries, excluded = [], []
@@ -95,7 +96,7 @@ def scan(db: sqlite3.Connection, cfg, now: datetime, reviewer: str | None = None
         if reason is None and reviewer is not None and pr["author"].lower() == reviewer.lower():
             reason = "own PR"
         if reason is None and reviewer is not None and reviewer.lower() in back:
-            reason = "given back"
+            reason = "blocked"
         if reason is None and back:
             entry["given_back"] = sorted(back)
         if reason is None:

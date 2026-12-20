@@ -1,4 +1,5 @@
-"""The changes that a maintainer makes: give back, move, assign and clear, and the run requests.
+"""The changes that a maintainer makes: give back, move, assign, unblock and clear, and the run
+requests.
 
 Each function runs in one `BEGIN IMMEDIATE` transaction and writes an `audit` row with the login of
 the maintainer for each change. It raises `ValueError` with a message for the user if it refuses,
@@ -23,8 +24,11 @@ from .tables import (
 )
 
 
-def give_back(db: sqlite3.Connection, assignment_id: int, actor: str, now: datetime) -> None:
-    """End an active assignment as `given_back`. No later dispatch gives the PR to that reviewer.
+def give_back(
+    db: sqlite3.Connection, assignment_id: int, actor: str, now: datetime, *, block: bool = False
+) -> None:
+    """End an active assignment as `returned`, or with `block` as `given_back`, which blocks the
+    reviewer from the PR until `unblock`.
 
     For a `co` assignment, its partner waits for a new co-reviewer. Else its partner ends as
     `partner`, and the PR goes back to the pool.
@@ -32,7 +36,33 @@ def give_back(db: sqlite3.Connection, assignment_id: int, actor: str, now: datet
     at = store.ts(now)
     with store.write(db):
         a = _active(db, assignment_id)
-        end(db, a, "given_back", f"given back by {actor}", at, actor)
+        if block:
+            end(db, a, "given_back", f"given to someone else by {actor}", at, actor)
+        else:
+            end(db, a, "returned", f"given back by {actor}", at, actor)
+
+
+def unblock(db: sqlite3.Connection, repo: str, number: int, login: str, actor: str, now) -> None:
+    """End the block of the reviewer `login` from a PR: its `given_back` assignments of the PR
+    become `returned`.
+    """
+    at = store.ts(now)
+    with store.write(db):
+        pr = {"repo": repo, "number": number}
+        if not _clear_block(db, pr, login, f"block cleared by {actor}", at, actor):
+            raise ValueError(f"{login} is not blocked from {repo}#{number}")
+
+
+def _clear_block(db, pr, login: str, reason: str, at: str, actor: str) -> int:
+    """Set the `given_back` assignments of `login` on `pr` to `returned`. Returns the count."""
+    rows = db.execute(
+        "SELECT * FROM assignment WHERE repo = ? AND number = ? AND reviewer = ?"
+        " AND end_reason = 'given_back'",
+        (pr["repo"], pr["number"], login),
+    ).fetchall()
+    for a in rows:
+        change(db, dict(a), {"end_reason": "returned"}, reason, at, actor)
+    return len(rows)
 
 
 def clear(db: sqlite3.Connection, actor: str, now: datetime) -> int:
@@ -60,8 +90,8 @@ def move(
     `active_since` of the assignment, and of its partner if active, becomes `now`. A `co`
     assignment moves only to a write reviewer. For another assignment, a move to a write reviewer
     ends the co-reviewer and clears `partner_id`, and a move to a reviewer with no write access
-    adds one or waits for one. An assignment of a repository that is not in the config does not
-    move.
+    adds one or waits for one. A block of `login` from the PR ends. An assignment of a repository
+    that is not in the config does not move.
     """
     at = store.ts(now)
     with store.write(db):
@@ -72,6 +102,7 @@ def move(
         to = _target(db, cfg, pr, login)
         if a["source"] == "co" and not to.write:
             raise ValueError(f"{to.login} has no write access, so cannot co-review")
+        _clear_block(db, pr, to.login, f"block cleared: given to {to.login} by {actor}", at, actor)
         old = a["reviewer"]
         partner = assignment(db, a["partner_id"]) if a["partner_id"] else None
         if partner and partner["state"] == "ended":
@@ -98,7 +129,8 @@ def assign(
     """Give an open non-draft PR with no assignment that is not ended to the reviewer `login`.
 
     The new assignment has `source = 'manual'`. A reviewer with no write access also gets a
-    co-reviewer, as in a dispatch, or waits for one. Returns the id of the new assignment.
+    co-reviewer, as in a dispatch, or waits for one. A block of `login` from the PR ends. Returns
+    the id of the new assignment.
     """
     at = store.ts(now)
     with store.write(db):
@@ -113,6 +145,7 @@ def assign(
         if held:
             raise ValueError(f"the PR has a {held[0]['state']} assignment of {held[0]['reviewer']}")
         to = _target(db, cfg, pr, login)
+        _clear_block(db, pr, to.login, f"block cleared: assigned by {actor}", at, actor)
         new_id = insert_assignment(db, pr, to.login, "manual", at)
         co = None
         reason = f"assigned by {actor}"
@@ -190,8 +223,8 @@ def _target(db, cfg, pr, login: str):
 def _add_co(db, cfg, a: dict, pr, at: str, skip: set[str] = frozenset()) -> tuple[int | None, str]:
     """Insert a `co` assignment for `a`, whose reviewer has no write access, as a dispatch does.
 
-    A write reviewer in `skip` (lower case), that gave the PR back or that holds an assignment of it
-    is not a choice. Returns the id and the audit reason, or None and the reason if no write
+    A write reviewer in `skip` (lower case), that is blocked from the PR or that holds an assignment
+    of it is not a choice. Returns the id and the audit reason, or None and the reason if no write
     reviewer has a free slot: then `a` waits for a co-reviewer. The caller sets `partner_id` of `a`.
     """
     free = {r["login"]: r["free"] for r in reviewers(db, cfg) if r["write"] and not r["paused"]}
