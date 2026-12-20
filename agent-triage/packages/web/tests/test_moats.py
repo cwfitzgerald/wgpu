@@ -36,7 +36,7 @@ def serve(monkeypatch, cfg) -> list:
 
 
 @pytest.mark.parametrize("name", ["GH_TOKEN", "GITHUB_TOKEN", "GH_READ_TOKEN"])
-def test_web_has_no_token_and_no_model(tmp_path, monkeypatch, name):
+def test_web_holds_no_token(tmp_path, monkeypatch, name):
     cfg = config_with_alice(tmp_path)
     for value in ("", "token"):
         with pytest.raises(SystemExit, match=name):
@@ -61,6 +61,8 @@ def test_web_has_no_token_and_no_model(tmp_path, monkeypatch, name):
     assert env["OTHER"] == "x" and not set(web.TOKEN_VARIABLES) & set(env)
     assert calls == []
 
+
+def test_web_imports_no_model():
     code = "import sys, triage_web.app; print(*(m for m in sys.modules if 'triage' in m))"
     run = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
     assert run.returncode == 0, run.stderr

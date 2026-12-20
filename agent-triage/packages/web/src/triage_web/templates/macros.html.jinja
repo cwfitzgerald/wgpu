@@ -206,8 +206,3 @@ the related items. A finding links to its file in the input of the page, if `anc
 <p class="muted">The run gave no label.</p>
 {% endif %}
 {% endmacro %}
-
-{# A button that copies the text of the element with id `target`. #}
-{% macro copy(target) -%}
-<button class="btn small" type="button" data-copy="{{ target }}">Copy</button>
-{%- endmacro %}

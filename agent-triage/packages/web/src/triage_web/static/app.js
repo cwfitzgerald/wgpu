@@ -5,7 +5,7 @@
 // - `autosave`: each field of a settings form saves by itself, with its state or the error.
 // - `browserZone`: a button that sets the time zone of `/me` to the zone of the browser.
 // - `drawButtons`: each `[data-draw]` button runs a draw and shows its picks.
-// - `filter`: a filter box before each `[data-filter]` table or select.
+// - `filter`: a filter box before each `[data-filter]` table.
 // - `sortable`: each header of a `[data-filter]` table sorts the rows.
 // - `slashKey`: the "/" key goes to the first filter or find box.
 // - `live`: each `[data-live]` region is fetched again every `LIVE_EVERY` ms.
@@ -84,15 +84,12 @@ function localTimes(root) {
 }
 
 /**
- * Adds a box before `target`, a table or a select, that hides each row or option whose text does
- * not hold each word of the box, and shows the count of the rows shown. `data-filter` names the rows.
- * A table with no row shown gets one row that says so, and keeps the widths of its columns. A select
- * selects its first option shown. When the focus leaves the box, but not for the select, the select
- * gets a `change` event, so that a form with `autosave` saves the option shown.
+ * Adds a box before the table `target` that hides each row whose text does not hold each word of
+ * the box, and shows the count of the rows shown. `data-filter` names the rows. A table with no row
+ * shown gets one row that says so, and keeps the widths of its columns.
  */
 function filter(target) {
-  const select = target.tagName === "SELECT";
-  const items = select ? [...target.options] : [...target.tBodies[0].rows];
+  const items = [...target.tBodies[0].rows];
   const box = document.createElement("div");
   box.className = "filter";
   const input = document.createElement("input");
@@ -104,17 +101,14 @@ function filter(target) {
   count.setAttribute("aria-live", "polite");
   box.append(input, count);
   (target.closest(".scroll") || target).before(box);
-  let none = null;
-  const heads = select ? [] : [...target.tHead.rows[0].cells];
-  if (!select) {
-    none = target.tBodies[0].insertRow(0);
-    none.setAttribute("role", "row");
-    const cell = none.insertCell();
-    cell.setAttribute("role", "cell");
-    cell.className = "head muted";
-    cell.colSpan = heads.length;
-    none.hidden = true;
-  }
+  const heads = [...target.tHead.rows[0].cells];
+  const none = target.tBodies[0].insertRow(0);
+  none.setAttribute("role", "row");
+  const cell = none.insertCell();
+  cell.setAttribute("role", "cell");
+  cell.className = "head muted";
+  cell.colSpan = heads.length;
+  none.hidden = true;
   const update = () => {
     const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
     const match = items.map((item) => {
@@ -122,32 +116,18 @@ function filter(target) {
       return words.every((word) => text.includes(word));
     });
     const shown = match.filter(Boolean).length;
-    if (none) {
-      // Measure the columns before the rows go.
-      if (shown > 0) {
-        for (const th of heads) th.style.minWidth = "";
-      } else if (none.hidden) {
-        for (const th of heads) th.style.minWidth = `${th.offsetWidth}px`;
-      }
-      none.hidden = shown > 0;
-      none.cells[0].textContent = `Nothing matches "${input.value.trim()}".`;
+    // Measure the columns before the rows go.
+    if (shown > 0) {
+      for (const th of heads) th.style.minWidth = "";
+    } else if (none.hidden) {
+      for (const th of heads) th.style.minWidth = `${th.offsetWidth}px`;
     }
+    none.hidden = shown > 0;
+    cell.textContent = `Nothing matches "${input.value.trim()}".`;
     items.forEach((item, i) => (item.hidden = !match[i]));
-    if (select) {
-      for (const group of target.querySelectorAll("optgroup")) {
-        group.hidden = ![...group.children].some((option) => !option.hidden);
-      }
-      const first = items.find((option) => !option.hidden);
-      if (first && target.selectedOptions[0]?.hidden) target.value = first.value;
-    }
     count.textContent = `${shown} of ${items.length} shown`;
   };
   input.addEventListener("input", update);
-  if (select) {
-    input.addEventListener("blur", (event) => {
-      if (event.relatedTarget !== target) target.dispatchEvent(new Event("change"));
-    });
-  }
   update();
 }
 
@@ -453,12 +433,12 @@ function showDraw(box, answer) {
  */
 function copyButtons() {
   for (const button of document.querySelectorAll("[data-copy]")) {
+    const name = button.textContent;
     button.addEventListener("click", async (event) => {
       // A button in a `<summary>` does not open or close its `<details>`.
       event.preventDefault();
       const target = document.getElementById(button.dataset.copy);
       if (!target) return;
-      const name = button.textContent;
       try {
         await navigator.clipboard.writeText(target.textContent);
         button.textContent = "Copied";
@@ -517,9 +497,12 @@ function find(region) {
   let ranges = [];
   let at = -1;
   let timer = 0;
+  // The text of the last search.
+  let searched = "";
 
   function search() {
-    const text = input.value.toLowerCase();
+    searched = input.value;
+    const text = searched.toLowerCase();
     ranges = [];
     at = -1;
     if (text) {
@@ -537,7 +520,12 @@ function find(region) {
         }
       }
     }
-    if (marks) marks.set("find", new Highlight(...ranges));
+    if (marks) {
+      // One argument for each range can go past the limit of arguments of a call.
+      const all = new Highlight();
+      for (const range of ranges) all.add(range);
+      marks.set("find", all);
+    }
     show();
   }
 
@@ -571,7 +559,7 @@ function find(region) {
     if (event.key !== "Enter") return;
     event.preventDefault();
     clearTimeout(timer);
-    if (!ranges.length) search();
+    if (input.value !== searched) search();
     go(event.shiftKey ? -1 : 1);
   });
 }

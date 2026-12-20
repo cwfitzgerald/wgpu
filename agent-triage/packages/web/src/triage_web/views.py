@@ -416,14 +416,16 @@ def run_page(db, cfg: Config, run_id: int) -> dict | None:
         attempt["turns"], attempt["unmatched"] = conversation(
             attempt["transcript"], attempt["tool_calls"], lambda r, n: pr_href(db, cfg, r, n)
         )
-        attempt["same_output"] = _same_json(a["raw_output"], run["output"])
         attempts.append(attempt)
     sections = input_sections(run["input"] or "")
     files = {s["path"]: s["id"] for s in sections if s.get("path")}
-    near = "SELECT {}(id) FROM run WHERE repo = ? AND number = ? AND id {} ?"
     key = (run["repo"], run["number"], run_id)
-    before = db.execute(near.format("max", "<"), key).fetchone()[0]
-    after = db.execute(near.format("min", ">"), key).fetchone()[0]
+    before = db.execute(
+        "SELECT max(id) FROM run WHERE repo = ? AND number = ? AND id < ?", key
+    ).fetchone()[0]
+    after = db.execute(
+        "SELECT min(id) FROM run WHERE repo = ? AND number = ? AND id > ?", key
+    ).fetchone()[0]
     return {
         "run": dict(run),
         "attempts": attempts,
@@ -437,14 +439,6 @@ def run_page(db, cfg: Config, run_id: int) -> dict | None:
     }
 
 
-def _same_json(a: str | None, b: str | None) -> bool:
-    """True if two JSON texts hold the same value."""
-    try:
-        return a is not None and b is not None and json.loads(a) == json.loads(b)
-    except ValueError:
-        return False
-
-
 def seconds(run) -> float | None:
     """The seconds from the start to the end of a run, or None if it has not ended."""
     try:
@@ -454,8 +448,8 @@ def seconds(run) -> float | None:
     return (end - start).total_seconds()
 
 
-# The header of an input section: the marker, the kind, and the metadata JSON if any.
-SECTION = re.compile(r"===== triage:([a-z-]+)(?: (.*))? =====")
+# The header line of an input section: the line, the kind, and the metadata JSON if any.
+SECTION = re.compile(r"^(===== triage:([a-z-]+)(?: (.*))? =====)(?:\n|\Z)", re.M)
 
 
 def input_sections(text: str) -> list[dict]:
@@ -465,43 +459,31 @@ def input_sections(text: str) -> list[dict]:
     for a file, the `path`. Text before the first header is a section of kind `start`. The `end`
     section goes. `document.defuse` makes sure that only a real header starts with the marker.
     """
+    parts = SECTION.split(text)
+    # After the text before the first header, each header gives four parts: the line, the kind,
+    # the metadata and the text up to the next header.
+    found = [("", "start", None, parts[0])]
+    found += zip(parts[1::4], parts[2::4], parts[3::4], parts[4::4], strict=True)
     out = []
-    current = {"kind": "start", "header": "", "meta": {}, "lines": []}
-
-    def close():
-        body = "".join(current["lines"])
-        if current["kind"] == "end" or (current["kind"] == "start" and not body):
-            return
-        meta = current["meta"]
-        path = meta.get("path") if isinstance(meta.get("path"), str) else None
+    for header, kind, meta, body in found:
+        if kind == "end" or (kind == "start" and not body):
+            continue
+        try:
+            meta = json.loads(meta or "{}")
+        except ValueError:
+            meta = {}
+        meta = meta if isinstance(meta, dict) else {}
+        path = meta.get("path")
         out.append(
             {
                 "id": f"in-{len(out) + 1}",
-                "kind": current["kind"],
-                "title": _section_title(current["kind"], meta),
-                "header": current["header"],
+                "kind": kind,
+                "title": _section_title(kind, meta),
+                "header": header,
                 "text": body,
-                "path": path if current["kind"] == "file" else None,
+                "path": path if kind == "file" and isinstance(path, str) else None,
             }
         )
-
-    for line in text.splitlines(keepends=True):
-        found = SECTION.fullmatch(line.rstrip("\n"))
-        if not found:
-            current["lines"].append(line)
-            continue
-        close()
-        try:
-            meta = json.loads(found[2] or "{}")
-        except ValueError:
-            meta = {}
-        current = {
-            "kind": found[1],
-            "header": line.rstrip("\n"),
-            "meta": meta if isinstance(meta, dict) else {},
-            "lines": [],
-        }
-    close()
     return out
 
 
@@ -528,20 +510,16 @@ TOKENS = {
 
 
 def usage(attempts: list[dict]) -> dict:
-    """The tokens of `TOKENS` summed over the attempts, the cost and duration sums, the tool
-    calls, and `cached`: the part of the input tokens that the cache gave, or None.
+    """The tokens of `TOKENS` summed over the attempts, `read_in`: all input tokens, `cached`: the
+    part of them that the cache gave or None, the CLI seconds and the tool calls.
     """
-    tokens = {
-        name: sum(a["usage"].get(key, 0) for a in attempts if isinstance(a["usage"], dict))
-        for key, name in TOKENS.items()
-    }
+    tokens = {name: sum(a["usage"].get(key, 0) for a in attempts) for key, name in TOKENS.items()}
     read_in = tokens["input"] + tokens["cache write"] + tokens["cache read"]
-    costs = [a["cost_usd"] for a in attempts if a["cost_usd"] is not None]
     times = [a["duration_ms"] for a in attempts if a["duration_ms"] is not None]
     return {
         "tokens": tokens,
+        "read_in": read_in,
         "cached": tokens["cache read"] / read_in if read_in else None,
-        "cost": sum(costs) if costs else None,
         "seconds": sum(times) / 1000 if times else None,
         "tool_calls": sum(len(a["tool_calls"]) for a in attempts),
     }
@@ -567,41 +545,20 @@ def verdicts(output: dict) -> list[dict]:
     """The classification and the verdicts of an output, each with `name`, `value`, `tone`,
     `confidence` (or None) and `reason`.
     """
-    out = []
     kind = output.get("type") or {}
-    out.append(
-        {
-            "name": "type",
-            "value": str(kind.get("value")),
-            "tone": "info",
-            "confidence": kind.get("confidence"),
-            "reason": kind.get("reason"),
-        }
-    )
+    rows = [("type", str(kind.get("value")), "info", kind.get("confidence"), kind.get("reason"))]
     if isinstance(output.get("webgpu"), dict):
         w = output["webgpu"]
-        out.append(
-            {
-                "name": "impact",
-                "value": "webgpu" if w.get("verdict") else "native",
-                "tone": "info",
-                "confidence": w.get("confidence"),
-                "reason": w.get("reason"),
-            }
-        )
+        impact = "webgpu" if w.get("verdict") else "native"
+        rows.append(("impact", impact, "info", w.get("confidence"), w.get("reason")))
     for name in ("injection", "security", "serious_fix", "trivial"):
         v = output.get(name) or {}
         true = v.get("verdict") is True
-        out.append(
-            {
-                "name": name.replace("_", " "),
-                "value": "yes" if true else "no",
-                "tone": TRUE_TONES[name] if true else "",
-                "confidence": None,
-                "reason": v.get("quote") if name == "injection" else v.get("reason"),
-            }
-        )
-    return out
+        reason = v.get("quote") if name == "injection" else v.get("reason")
+        tone = TRUE_TONES[name] if true else ""
+        rows.append((name.replace("_", " "), "yes" if true else "no", tone, None, reason))
+    keys = ("name", "value", "tone", "confidence", "reason")
+    return [dict(zip(keys, row, strict=True)) for row in rows]
 
 
 def model_said(db, cfg: Config, run, files: dict[str, str] | None = None) -> dict | None:
@@ -641,9 +598,9 @@ def conversation(transcript: list[dict], calls: list[dict], href) -> tuple[list[
     """The transcript of an attempt as turns, and the MCP tool calls that match no tool use.
 
     Each `tool_use` gets its `tool_result` by id and the first unmatched MCP call of the same
-    tool whose arguments hold its input: `args`, the input as `(key, JSON text)` pairs, and `call`
-    with `chars`, `items` and `error`. A result with no tool use is a turn of its own. `href`
-    gives the link of an item, or None.
+    tool whose arguments hold its input, which must be a JSON object: `args`, the input as
+    `(key, JSON text)` pairs, and `call` with `chars`, `items` and `error`. A result with no tool
+    use is a turn of its own. `href` gives the link of an item, or None.
     """
     results = {e.get("id"): e for e in transcript if e.get("kind") == "tool_result"}
     uses = {e.get("id") for e in transcript if e.get("kind") == "tool_use"}
@@ -684,11 +641,10 @@ def conversation(transcript: list[dict], calls: list[dict], href) -> tuple[list[
 
 
 def _matches(call: dict, tool: str, args) -> bool:
-    if call.get("tool") != tool:
-        return False
+    """True if `call` is of `tool` and its arguments hold each pair of the object `args`."""
     given = call.get("args")
-    if not isinstance(args, dict) or not isinstance(given, dict):
-        return True
+    if call.get("tool") != tool or not isinstance(args, dict) or not isinstance(given, dict):
+        return False
     return all(given.get(k) == v for k, v in args.items())
 
 

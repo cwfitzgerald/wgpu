@@ -1,6 +1,11 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, run_link, usd, status_badge, empty, model_said, run_label_list, copy %}
+{% from "macros.html.jinja" import pr_link, run_link, usd, status_badge, empty, model_said, run_label_list %}
 {% block title %}Run {{ run.id }}{% endblock %}
+
+{# A button that copies the text of the element with id `target`. #}
+{% macro copy(target) -%}
+<button class="btn small" type="button" data-copy="{{ target }}">Copy</button>
+{%- endmacro %}
 
 {# A closed block of text with its size and a copy button. `id` names the text. #}
 {% macro block(name, text, id, note="", open=False) -%}
@@ -18,10 +23,9 @@
 </details>
 {%- endmacro %}
 
-{# The MCP side of a tool call: the size of the result, the issues and PRs it gave, a server error. #}
-{% macro call_info(c, result_text="") -%}
+{# The MCP side of a tool call: the size of the result and the issues and PRs it gave. #}
+{% macro call_info(c) -%}
 <span class="muted">Server: {{ "{:,}".format(c.chars or 0) }} characters{% if c.get("items") %}, gave{% for i in c["items"] %} {% if i.href %}<a class="pr-ref" href="{{ i.href }}">{{ i.repo }}#{{ i.number }}</a>{% else %}{{ i.repo }}#{{ i.number }}{% endif %}{% endfor %}{% endif %}</span>
-{%- if c.get("error") and c.get("error") not in result_text %} <span class="badge bad">server error</span> <code>{{ c.get("error") }}</code>{% endif %}
 {%- endmacro %}
 
 {% block main %}
@@ -34,7 +38,7 @@
 <div class="stats">
 <div class="stat"><b>{{ usd(run.cost_usd) or "–" }}</b><span>cost</span></div>
 <div class="stat"><b>{{ seconds | duration or "–" }}</b><span>wall time{% if usage.seconds is not none %}, {{ usage.seconds | duration }} in the CLI{% endif %}</span></div>
-<div class="stat"><b>{{ "{:,}".format(usage.tokens.input + usage.tokens["cache write"] + usage.tokens["cache read"]) }}</b><span>input tokens: {{ "{:,}".format(usage.tokens.input) }} new, {{ "{:,}".format(usage.tokens["cache write"]) }} cache write, {{ "{:,}".format(usage.tokens["cache read"]) }} cache read</span></div>
+<div class="stat"><b>{{ "{:,}".format(usage.read_in) }}</b><span>input tokens: {{ "{:,}".format(usage.tokens.input) }} new, {{ "{:,}".format(usage.tokens["cache write"]) }} cache write, {{ "{:,}".format(usage.tokens["cache read"]) }} cache read</span></div>
 <div class="stat"><b>{{ "{:,}".format(usage.tokens.output) }}</b><span>output tokens</span></div>
 <div class="stat"><b>{% if usage.cached is not none %}{{ (usage.cached * 100) | round | int }}%{% else %}–{% endif %}</b><span>input from the cache</span></div>
 <div class="stat"><b>{{ usage.tool_calls }}</b><span>tool calls, {{ attempts | length }} {{ "attempt" if attempts | length == 1 else "attempts" }}</span></div>
@@ -74,7 +78,7 @@
 {{ block("System prompt", run.system_prompt, "system", note="exact text") }}
 {{ block("Schema", run.schema | pretty if run.schema else "", "schema", note="indented here for reading") }}
 {% if sections %}
-<div class="input">
+<div class="run-input">
 <details class="toc" open>
 <summary>Sections <span class="muted">{{ sections | length }}</span></summary>
 <ol>
@@ -111,11 +115,7 @@
 {% for e in a.errors %}<pre class="inline">{{ e }}</pre>{% endfor %}
 </div>
 {% endif %}
-{% if a.raw_output and a.same_output %}
-<p class="muted">The raw output of the CLI is the same as the validated output.</p>
-{% else %}
 {{ block("Raw output", a.raw_output | pretty if a.raw_output else "", aid ~ "-raw", note="as the CLI gave it") }}
-{% endif %}
 
 <h3>Transcript</h3>
 <div class="turns">
@@ -133,7 +133,7 @@
 {% else %}
 <details class="result"{% if t.tool != "StructuredOutput" %} open{% endif %}><summary>Input <span class="muted">{{ "{:,}".format(t.input | length) }} characters</span></summary><pre>{{ t.input | pretty }}</pre></details>
 {% endif %}
-{% if t.call %}<p class="call">{{ call_info(t.call, t.result.text if t.result else "") }}</p>{% endif %}
+{% if t.call %}<p class="call">{{ call_info(t.call) }}</p>{% endif %}
 {% if t.result %}{{ result(t.result, tid) }}{% else %}<p class="muted">No result.</p>{% endif %}
 </div>
 {% elif t.kind == "result" %}
@@ -149,7 +149,7 @@
 <h3>Tool calls not in the transcript</h3>
 <ul class="findings">
 {% for c in a.unmatched %}
-<li><b>{{ c.tool }}</b> <code class="json">{{ c.args | compact }}</code> {{ call_info(c) }}</li>
+<li><b>{{ c.tool }}</b> <code class="json">{{ c.args | compact }}</code> {{ call_info(c) }}{% if c.get("error") %} <span class="badge bad">server error</span> <code>{{ c.get("error") }}</code>{% endif %}</li>
 {% endfor %}
 </ul>
 {% endif %}

@@ -752,11 +752,6 @@ form.settings fieldset > .muted {
   min-width: 0;
 }
 
-.wide .filter {
-  flex-basis: 100%;
-  margin: 0;
-}
-
 .field .help {
   margin: 0;
   color: var(--muted);
@@ -1439,7 +1434,7 @@ ul.findings li + li {
 }
 
 /* The input: a table of contents beside the sections; above them on a narrow screen. */
-.input {
+.run-input {
   display: grid;
   grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr);
   gap: 1rem;
@@ -1525,7 +1520,7 @@ details.section > summary {
 }
 
 @media (max-width: 900px) {
-  .input {
+  .run-input {
     grid-template-columns: minmax(0, 1fr);
   }
 

@@ -187,6 +187,7 @@ def duration(value) -> str:
     """Seconds as `12.3 s`, `4 min 12 s` or `1 h 3 min`; nothing for None."""
     if value is None:
         return ""
+    value = round(value, 1)
     if value < 60:
         return f"{value:.1f} s"
     minutes, rest = divmod(round(value), 60)
@@ -642,7 +643,7 @@ def create_app(
 
 def main(argv: list[str] | None = None) -> None:
     """Serve the app. If the environment holds a GitHub token, start the process again with
-    `sys.argv` and with no token in the environment.
+    `sys.argv` (not `argv`) and with no token in the environment.
     """
     found = [name for name in TOKEN_VARIABLES if name in os.environ]
     if found:

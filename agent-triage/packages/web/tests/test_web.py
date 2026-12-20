@@ -1051,12 +1051,14 @@ def test_filter_boxes(client, github, db):
     add_run(db, 4)
     log_in(client, github)
     pages = {"/": 1, "/audit": 1, "/draws": 1, "/draws/1": 1, "/needs-look": 1, "/security": 1}
-    pages |= {"/disagreements": 1, "/me": 1, "/queues": 0, "/settings": 0}
+    pages |= {"/disagreements": 1, "/me": 0, "/queues": 0, "/settings": 0}
     for path, count in pages.items():
         assert client.get(path).text.count(" data-filter=") == count, path
     # The weight sorts by its number; `/me` has the time zone button of the script.
-    assert re.search(r'data-label="Weight" data-sort="[0-9.]+"', client.get("/").text)
-    assert "data-zone hidden" in client.get("/me").text
+    cells = re.findall(r"<td [^>]*>", client.get("/").text)
+    assert any('data-label="Weight"' in c and re.search(r'data-sort="[0-9.]+"', c) for c in cells)
+    zone = re.search(r"<button [^>]*\bdata-zone\b[^>]*>", client.get("/me").text)
+    assert zone and " hidden" in zone[0]
 
 
 def test_live_regions_are_on_maintainer_pages_only(client, github, db):
@@ -1113,6 +1115,9 @@ def test_input_sections():
     assert views.input_sections("===== triage:file {bad =====\nx\n")[0]["title"] == ""
     assert [s["kind"] for s in views.input_sections("no header\n")] == ["start"]
     assert views.input_sections("") == []
+    # Only a "\n" starts a line.
+    text = "===== triage:body =====\nx\r===== triage:facts =====\n"
+    assert [s["text"] for s in views.input_sections(text)] == ["x\r===== triage:facts =====\n"]
 
 
 def test_usage():
@@ -1128,13 +1133,26 @@ def test_usage():
     attempts[1]["tool_calls"] = []
     got = views.usage(attempts)
     assert got["tokens"] == {"input": 10, "output": 5, "cache write": 60, "cache read": 30}
-    assert (got["cached"], got["cost"], got["seconds"], got["tool_calls"]) == (0.3, 0.5, 1.5, 2)
+    assert (got["read_in"], got["cached"], got["seconds"], got["tool_calls"]) == (100, 0.3, 1.5, 2)
     assert views.usage([])["cached"] is None
+
+
+def test_duration():
+    got = [web.duration(v) for v in (None, 1.23, 59.96, 61, 3599.6)]
+    assert got == ["", "1.2 s", "1 min 0 s", "1 min 1 s", "1 h 0 min"]
 
 
 def test_conversation_pairs_uses_results_and_calls():
     transcript = [
         {"kind": "thinking", "text": "plan"},
+        # A cut input pairs with no call.
+        {
+            "kind": "tool_use",
+            "id": "d",
+            "tool": "mcp__harness__grep",
+            "input": '{"pat',
+            "cut": True,
+        },
         {"kind": "tool_use", "id": "a", "tool": "mcp__harness__grep", "input": '{"pattern": "x"}'},
         {"kind": "tool_use", "id": "b", "tool": "mcp__harness__grep", "input": '{"pattern": "y"}'},
         {"kind": "tool_result", "id": "b", "text": "y\n" * 20, "error": False},
@@ -1155,13 +1173,15 @@ def test_conversation_pairs_uses_results_and_calls():
     ]
     href = lambda repo, number: f"/pr/{repo}/{number}" if repo == REPO else None  # noqa: E731
     turns, free = views.conversation(transcript, calls, href)
-    assert [t["kind"] for t in turns] == ["thinking", "tool", "tool", "result", "tool", "cut"]
-    a, b = turns[1], turns[2]
+    kinds = ["thinking", "tool", "tool", "tool", "result", "tool", "cut"]
+    assert [t["kind"] for t in turns] == kinds
+    d, a, b = turns[1:4]
+    assert (d["args"], d["call"]) == (None, None)
     assert (a["tool"], a["args"], a["call"]["error"]) == ("grep", [("pattern", "x")], "boom")
     assert (a["result"]["text"], a["result"]["error"], a["result"]["short"]) == ("boom", True, True)
     assert (b["call"]["chars"], b["result"]["lines"], b["result"]["short"]) == (40, 21, False)
-    assert turns[3]["result"]["text"] == "lost"
-    assert (turns[4]["tool"], turns[4]["args"], turns[4]["result"]) == (
+    assert turns[4]["result"]["text"] == "lost"
+    assert (turns[5]["tool"], turns[5]["args"], turns[5]["result"]) == (
         "StructuredOutput",
         None,
         None,

@@ -122,7 +122,7 @@ parentheses.
 | One write: `add_labels`, only with `--apply`. No label removal, comment, close, approval or assignee change                                                                                                                                                                                                                                                                                                                                   | `triage_overseer.github`, `triage_overseer.triage`             | (overseer) `test_github::test_add_labels`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`                                                                                                                                                                                                                   |
 | `--apply` refuses a token whose login is a reviewer, so a label of the overseer never counts as human                                                                                                                                                                                                                                                                                                                                         | `triage_overseer.cli`                                          | `test_cli::test_apply_refuses_the_token_of_a_reviewer`                                                                                                                                                                                                                                                                                        |
 | Run budget: no `retry` or `head` run over `max_runs_per_hour` or `max_runs_per_day`, counted from the `retry` and `head` runs of the `run` table less the `interrupted` and `cli: ` runs, which `max_failures` caps per PR in `retriage_hours`. `first` and `manual` runs have no budget and do not count; the bound of `first` runs is one per PR. Runs in flight count. At most `max_concurrent_runs` `claude` processes run at one time    | `triage_overseer.daemon`                                       | `test_daemon::test_budget_stops_retry_and_head_runs`, `test_daemon::test_first_runs_have_no_budget_and_max_runs_stops`, `test_daemon::test_a_pr_that_breaks_the_cli_waits_after_max_failures`, `test_daemon::test_the_budget_counts_runs_in_flight`, `test_daemon::test_runs_are_made_with_max_concurrent_runs_at_once`                       |
-| The web process has no GitHub token and cannot start a model run: `main` starts again without `GH_TOKEN`, `GITHUB_TOKEN` and `GH_READ_TOKEN` in its environment, `create_app` refuses them, and importing `triage_web.app` loads no module of `triage_mcp` and none of `triage_overseer` other than `store` and `config`                                                                                                                      | `triage_web.app`                                               | (web) `test_moats::test_web_has_no_token_and_no_model`                                                                                                                                                                                                                                                                                        |
+| The web process has no GitHub token and cannot start a model run: `main` starts again without `GH_TOKEN`, `GITHUB_TOKEN` and `GH_READ_TOKEN` in its environment, `create_app` refuses them, and importing `triage_web.app` loads no module of `triage_mcp` and none of `triage_overseer` other than `store` and `config`                                                                                                                      | `triage_web.app`                                               | (web) `test_moats::test_web_holds_no_token`, `test_moats::test_web_imports_no_model`                                                                                                                                                                                                                                                          |
 | Private fields stay private: public pages get a view with fixed values and labels of the config only, never the security field, a confidence, a reason, a finding, a quote, the summary or run text                                                                                                                                                                                                                                           | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_no_model_text`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                                                                                                                  |
 | The security verdict is invisible on public pages: two PRs that differ only in it give the same public pages                                                                                                                                                                                                                                                                                                                                  | `triage_web.views.public_pr`                                   | `test_web::test_security_flag_is_invisible_on_public_pages`                                                                                                                                                                                                                                                                                   |
 | Maintainer routes give 404 to each other user; the login is checked against `[[reviewer]]` at each request                                                                                                                                                                                                                                                                                                                                    | `triage_web.app.guard`                                         | `test_web::test_maintainer_routes_refuse_others`, `test_web::test_removed_maintainer_loses_access`                                                                                                                                                                                                                                            |
@@ -1094,12 +1094,13 @@ The run page shows a run for a reader who wants to know what the model saw and d
   section header, with a table of contents. Each section is a `<details>` with its size and a copy
   button in its summary, then its header line in small text. A file section keeps its lines and
   scrolls to the side; other sections wrap.
-- Each attempt: its errors first, its tokens by the names of the header, the raw output of the CLI if it differs from the
-  validated output, and the transcript as turns. A tool use shows its arguments, the result of the
-  same id (closed if over 12 lines or 1,500 characters), and from the MCP trace the size, the issues
-  and PRs it gave, and a server error that the result does not hold. The first MCP call of the same
-  tool whose arguments hold the input of the tool use pairs with it; the calls that pair with no tool
-  use show in a list after the transcript.
+- Each attempt: its errors first, its cost, time and tokens, the raw output of the CLI as a closed
+  block, and the transcript as turns. A tool use shows its arguments, the result of the same id
+  (closed if over 12 lines or 1,500 characters), and from the MCP trace the size and the issues and
+  PRs it gave. The first MCP call of the same tool whose arguments hold each key and value of the
+  input of the tool use pairs with it. An input that is not a JSON object, such as a cut input,
+  pairs with no call. The calls that pair with no tool use show in a list after the transcript,
+  each with its server error.
 
 The script adds to the run page a find box over the user message, which marks each match with the
 CSS Highlight API and goes to the next or previous one; buttons that open or close all sections;
@@ -1108,14 +1109,14 @@ selects it where the browser has no clipboard API (a page over http that is not 
 table of contents starts closed on a narrow screen. The copied text is the text of the page, so a
 hidden character is the `\u{...}` text of `plain`.
 
-The script adds a filter box before each long list: the PRs of `/`, `/audit`, `/draws`, the pool
-and the excluded PRs of a draw, `/needs-look`, `/security`, `/disagreements`, and the time zones of
-`/me`. Each list has a `data-filter` attribute that names its rows. The box hides each row or option
-whose text does not hold each word of the box, case ignored, and shows the count of the rows shown.
-The "/" key puts the focus in the first filter or find box of the page. Each column header of a
-table with a filter box is a button that sorts the rows by that column, ascending, then descending.
-The key of a cell is its `data-sort` attribute (the weight on `/`), else the `datetime` of its
-`<time>`, else its text; two keys that are numbers compare as numbers.
+The script adds a filter box before each long table: the PRs of `/`, `/audit`, `/draws`, the pool
+and the excluded PRs of a draw, `/needs-look`, `/security` and `/disagreements`. Each table has a
+`data-filter` attribute that names its rows. The box hides each row whose text does not hold each
+word of the box, case ignored, and shows the count of the rows shown. The "/" key puts the focus in
+the first filter or find box of the page. Each column header of a table with a filter box is a
+button that sorts the rows by that column, ascending, then descending. The key of a cell is its
+`data-sort` attribute (the weight on `/`, the key and the weight of a draw), else the `datetime` of
+its `<time>`, else its text; two keys that are numbers compare as numbers.
 
 On `/me`, a button sets the time zone to the zone of the browser, if it is a name of the list and
 not the current zone. On a draw page, the free slots and the settings at the draw are `key: value`
@@ -1144,12 +1145,12 @@ saves of different fields at the same time both hold.
 
 Each field of the two forms saves by itself. A field saves when it changes: a text field when the
 user presses Enter or leaves it, a checkbox or a select at once. The script sends a POST of that one
-field. Then it shows a check mark next to the field that goes away after 2 s, or the error text of
-the 422 answer under it, and keeps the entered value. Each other answer, such as a 403 or the HTML
-page of a 404 or a 429, or no answer, shows a fixed "Not saved" text, and the next Enter or change
-sends the value again. A field sends one save at a time, and does not send again a value that the
-server refused; a newer value saves after the save in flight. A POST has `keepalive`, so a save when
-the field loses the focus also ends if the user follows a link.
+field. Next to the field it shows "Saving…", then "Saved", which fades out in 2 s, or the error text
+of the 422 answer under the field, and keeps the entered value. Each other answer, such as a 403 or
+the HTML page of a 404 or a 429, or no answer, shows a fixed "Not saved" text, and the next Enter or
+change sends the value again. A field sends one save at a time, and does not send again a value that
+the server refused; a newer value saves after the save in flight. A POST has `keepalive`, so a save
+when the field loses the focus also ends if the user follows a link.
 
 The draw buttons of `/queue` send a POST. The script then shows the picks below the buttons, each
 with a link to its PR, and a link to the draw page, or the error text of the 422 answer. Then it

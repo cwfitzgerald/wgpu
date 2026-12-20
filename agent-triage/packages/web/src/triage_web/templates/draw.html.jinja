@@ -54,8 +54,8 @@
 <td role="cell" class="head">{{ pr_link(e.repo, e.number) }}</td>
 <td role="cell" data-label="Author">{{ e.author }}</td>
 <td role="cell" data-label="Run">{{ run_link(e.run_id) }}</td>
-<td role="cell" data-label="Key" class="num">{{ e.key | num }}</td>
-<td role="cell" data-label="Weight" class="num"><b>{{ e.weight | num }}</b></td>
+<td role="cell" data-label="Key" data-sort="{{ e.key }}" class="num">{{ e.key | num }}</td>
+<td role="cell" data-label="Weight" data-sort="{{ e.weight }}" class="num"><b>{{ e.weight | num }}</b></td>
 {% for name in FACTORS %}<td role="cell" data-label="{{ name | capitalize }} factor" class="num">{{ e.factors[name] | num }}</td>{% endfor %}
 <td role="cell" data-label="Inputs" class="muted">{{ inputs_line(e.inputs) }}</td>
 </tr>
