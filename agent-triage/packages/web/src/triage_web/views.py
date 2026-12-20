@@ -381,6 +381,23 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], l
     return classified, others
 
 
+def freshness(db, cfg: Config, now: datetime) -> list[dict]:
+    """The time of the last PR facts refresh of each repository of the config, or None.
+
+    `stale` is true if it is None or older than 3 poll intervals.
+    """
+    at = {r["repo"]: r["at"] for r in db.execute("SELECT repo, at FROM refresh")}
+    limit = timedelta(minutes=3 * cfg.poll_minutes)
+    return [
+        {
+            "repo": r.slug,
+            "at": at.get(r.slug),
+            "stale": r.slug not in at or now - store.parse(at[r.slug]) > limit,
+        }
+        for r in cfg.repos
+    ]
+
+
 def not_classified(db, cfg: Config, pr, now: datetime) -> dict:
     """Why an open PR of the second group of `index` has no public classification.
 

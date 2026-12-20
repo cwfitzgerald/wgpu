@@ -55,6 +55,11 @@ CREATE TABLE IF NOT EXISTS label (
   PRIMARY KEY (repo, name)
 );
 
+CREATE TABLE IF NOT EXISTS refresh (
+  repo TEXT PRIMARY KEY,           -- owner/name
+  at TEXT NOT NULL                 -- start of the last PR facts refresh with no outage
+);
+
 CREATE TABLE IF NOT EXISTS run (
   id INTEGER PRIMARY KEY,
   repo TEXT NOT NULL,

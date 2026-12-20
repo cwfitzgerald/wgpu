@@ -254,6 +254,22 @@ nav a[aria-current="page"] {
   margin-bottom: 1.25rem;
 }
 
+/* The time of the last PR list read on `/`. */
+.fresh {
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin: -0.75rem 0 1.25rem;
+}
+
+.fresh > span {
+  display: block;
+}
+
+.fresh > .stale {
+  color: var(--warn);
+  font-weight: 600;
+}
+
 /* The line of facts under the `<h1>` of a PR, a run or a draw. */
 .meta {
   color: var(--muted);

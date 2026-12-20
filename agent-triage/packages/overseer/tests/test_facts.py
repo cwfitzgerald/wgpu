@@ -4,7 +4,7 @@ import pytest
 
 from conftest import NOW, SLUG, add_pr, connection, make_repo
 from triage_mcp.github import GraphQLError, RateLimited
-from triage_overseer import facts, github
+from triage_overseer import facts, github, store
 
 VIEWER = "triage-bot"
 
@@ -342,3 +342,6 @@ def test_most_reads_failed_stops_the_poll(cfg, db, reads, failed, stops):
             facts.refresh(db, cfg, client, NOW)
     else:
         facts.refresh(db, cfg, client, NOW)
+    # Only a refresh with no outage sets the time of the PR list.
+    refreshed = [tuple(r) for r in db.execute("SELECT repo, at FROM refresh")]
+    assert refreshed == ([] if stops else [(SLUG, store.ts(NOW))])

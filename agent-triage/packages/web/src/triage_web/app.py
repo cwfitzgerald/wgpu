@@ -197,9 +197,11 @@ def duration(value) -> str:
 
 
 def days(value) -> str:
-    """Days as `5 h` under 2 days, else as `3 days`; nothing for None."""
+    """Days as `4 min` under 1 hour, `5 h` under 2 days, else as `3 days`; nothing for None."""
     if value is None:
         return ""
+    if value < 1 / 24:
+        return f"{round(value * 1440)} min"
     if value < 2:
         return f"{round(value * 24)} h"
     return f"{round(value)} days"
@@ -373,6 +375,7 @@ def index(page: Page) -> Response:
         prs=prs,
         others=others,
         reasons=reasons,
+        fresh=views.freshness(page.db, page.cfg, now),
         settings=settings,
         colors=colors,
         held=held,

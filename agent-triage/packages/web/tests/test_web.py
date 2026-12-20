@@ -952,6 +952,22 @@ def test_security_flag_is_invisible_on_public_pages(client, db):
     assert normal(rows[0]) == normal(rows[1])
 
 
+def test_freshness(client, db, cfg):
+    cfg.repos.append(Repo("o/other"))
+    body = client.get("/").text
+    assert '<span class="stale">PR list of o/r not read yet; stale</span>' in body
+    # 3 poll intervals of 10 minutes: 30 minutes is fresh, 31 is stale.
+    db.execute("INSERT INTO refresh (repo, at) VALUES ('o/r', '2026-12-17T11:30:00Z')")
+    db.execute("INSERT INTO refresh (repo, at) VALUES ('o/other', '2026-12-17T11:29:00Z')")
+    body = client.get("/").text
+    assert (
+        '<span class="">PR list of o/r read 30 min ago, at <time datetime="2026-12-17T11:30:00Z">'
+        in body
+    )
+    assert "PR list of o/other read 31 min ago" in body and "31 min ago, at" in body
+    assert body.count("; stale</span>") == 1
+
+
 def test_reason_is_invisible_on_public_pages(client, github, db):
     """PRs of the second group that differ only in private state give the same public pages."""
     numbers = [101, 202, 303, 404]
@@ -1305,7 +1321,8 @@ def test_days_and_age(now):
     assert got == ["", "12 h", "48 h", "2 days", "10 days"]
     assert web.age("2026-12-16T12:00:00Z") == "24 h" and web.age(None) == ""
     # A time after now, such as from clock skew, gives 0.
-    assert web.age("2026-12-18T12:00:00Z") == "0 h"
+    assert web.age("2026-12-18T12:00:00Z") == "0 min"
+    assert web.age("2026-12-17T11:56:00Z") == "4 min" and web.age("2026-12-17T11:00:00Z") == "1 h"
 
 
 def test_index_shows_reviewers_to_maintainers(client, github, db):

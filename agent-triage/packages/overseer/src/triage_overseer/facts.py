@@ -177,7 +177,8 @@ def refresh(db: sqlite3.Connection, cfg: Config, client: github.Client, now: dat
 
     An error of one PR that `github.stops` does not match is logged, and the PR keeps its old row.
     The same goes for the label read of a repository and its old rows. If at least
-    `OUTAGE_ERRORS` reads of a repository fail, and more than half, raise `Outage`.
+    `OUTAGE_ERRORS` reads of a repository fail, and more than half, raise `Outage`. Else the
+    `refresh` row of the repository gets `now`, after the label read.
     """
     viewer = github.viewer(client)
     for repo in cfg.repos:
@@ -190,6 +191,11 @@ def refresh(db: sqlite3.Connection, cfg: Config, client: github.Client, now: dat
             if github.stops(e):
                 raise
             log.warning("%s: label read failed: %r", repo.slug, e)
+        with store.write(db):
+            db.execute(
+                "INSERT OR REPLACE INTO refresh (repo, at) VALUES (?, ?)",
+                (repo.slug, store.ts(now)),
+            )
 
 
 def refresh_labels(db: sqlite3.Connection, client: github.Client, slug: str) -> None:
