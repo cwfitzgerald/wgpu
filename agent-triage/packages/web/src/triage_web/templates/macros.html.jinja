@@ -183,11 +183,11 @@ Next: {% if r.next_draw is none %}none, paused{% elif r.next_draw.due %}due now,
 {# The fixed text of each label origin. #}
 {% set ORIGIN = {"path": "path", "model": "model", "both": "path + model", "human": "human", "bot": "not human"} %}
 
-{# A label in its color on GitHub, with its origin if `origin` is set. `colors` maps a label to
-its color; app.js shows it. #}
-{% macro chip(label, colors, origin=None) -%}
+{# A label in its color on GitHub, with its origin if `origin` is set, struck through if
+`dropped`. `colors` maps a label to its color; app.js shows it. #}
+{% macro chip(label, colors, origin=None, dropped=False) -%}
 {%- set color = colors.get(label_key(label)) -%}
-<span class="chip"{% if color %} data-color="{{ color }}"{% endif %}>{% if origin %}<span class="o">{{ ORIGIN[origin] }}</span>{% endif %}<span class="l">{{ label }}</span></span>
+<span class="chip{{ ' dropped' if dropped }}"{% if color %} data-color="{{ color }}"{% endif %}>{% if origin %}<span class="o">{{ ORIGIN[origin] }}</span>{% endif %}<span class="l">{{ label }}</span></span>
 {%- endmacro %}
 
 {% macro chips(labels, colors) -%}
@@ -230,7 +230,7 @@ the related items. A finding links to its file in the input of the page, if `anc
 {# The label table of `views.run_labels`: each label with its origin, its status and the model's
 reason. #}
 {% macro label_table(rl, colors) %}
-{% if rl.withheld %}<p><span class="badge bad">withheld</span> The run has an injection verdict: no model label goes on.</p>{% endif %}
+{% if rl.withheld %}<p><span class="badge bad">withheld</span> The run has an injection verdict: no model label goes on, and no path label is dropped.</p>{% endif %}
 {% if rl.labels %}
 <div class="scroll">
 <table class="cards labels" role="table">
@@ -238,7 +238,7 @@ reason. #}
 <tbody role="rowgroup">
 {% for x in rl.labels %}
 <tr role="row">
-<td role="cell" class="head">{{ chip(x.label, colors) }}</td>
+<td role="cell" class="head">{{ chip(x.label, colors, dropped=x.dropped) }}</td>
 <td role="cell" data-label="Origin">{{ ORIGIN[x.origin] }}</td>
 <td role="cell" data-label="Status">{{ x.status | join(", ") }}</td>
 <td role="cell" data-label="Reason">{{ x.reason or "" }}</td>
@@ -261,6 +261,7 @@ reason. #}
 <dt>new</dt><dd>The run would add it.</dd>
 <dt>virtual</dt><dd>It never goes to GitHub.</dd>
 <dt>skipped</dt><dd>The PR has a label of the same field.</dd>
+<dt>dropped by model</dt><dd>The model found that the change does not fit this path label, for example a stub in a backend. The run does not add it, and does not remove it from GitHub.</dd>
 <dt>on GitHub</dt><dd>The PR has it now.</dd>
 </dl>
 {% endmacro %}

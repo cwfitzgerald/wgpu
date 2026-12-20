@@ -72,20 +72,24 @@ def labels(repo: Repo, value: dict, changed: list[str], pr_labels: list[str]) ->
         selected.append(repo.field_tag(f"webgpu.{verdict}"))
     by_model = [t["label"] for t in value["tags"]] + [t.label for t in selected]
     withheld = value["injection"]["verdict"]
+    # An injection verdict withholds the drops too: the path labels stay.
+    dropped = [] if withheld else [d["label"] for d in value["drop"] if d["label"] in by_path]
     have = {label_key(label) for label in pr_labels}
     # The fields that a label of the PR sets.
     on_pr = repo.fields_on(pr_labels)
     skipped = [t.label for t in selected if t.field.partition(".")[0] in on_pr]
     virtual_tags = {t.label for t in repo.tags if t.virtual}
     virtual = [label for label in by_model if label in virtual_tags]
-    dropped = {label_key(x) for x in (*skipped, *virtual, *(by_model if withheld else ()))} | have
+    out = {label_key(x) for x in (*skipped, *virtual, *dropped, *(by_model if withheld else ()))}
+    out |= have
     return {
         "by_path": by_path,
         "by_model": by_model,
         "withheld": withheld,
+        "dropped": dropped,
         "skipped": skipped,
         "virtual": virtual,
-        "new": [x for x in dict.fromkeys(by_path + by_model) if label_key(x) not in dropped],
+        "new": [x for x in dict.fromkeys(by_path + by_model) if label_key(x) not in out],
     }
 
 
@@ -324,7 +328,7 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
     pr, diff, doc = p["pr"], p["diff"], p["doc"]
     state["head_sha"] = pr["headRefOid"]
     system = system_prompt(cfg, repo)
-    schema = output.schema(repo, cfg.readable)
+    schema = output.schema(repo, cfg.readable, doc["pr"]["path_labels"])
     text = document.message(doc)
     state["run_id"] = run_id = _insert(
         db,

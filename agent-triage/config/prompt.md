@@ -157,5 +157,14 @@ platform label when the change is about it although no path shows it: for exampl
 wgpu-core that only fixes a Vulkan path gets `backend: vulkan`. reason: at most 160 characters: the
 facts that show the label.
 
+drop: the labels of `pr.path_labels` that do not fit the change. A path label comes from a
+changed path only. Drop it when each change in its area has no effect of its own there: a stub or
+an empty implementation that a change of a shared interface needs, an import or a rename that
+follows a change elsewhere, or a generated file. For example, a Metal feature that adds a trait
+method and stubs it in the Vulkan and DX12 backends drops `backend: vulkan` and `backend: dx12`.
+Keep the label for any change of behavior in that area, also a small fix, and for tests of that
+area. The rule for doubt does not apply: when in doubt, keep the label. reason: at most 160
+characters: the facts that show that the change has no effect of its own in the area.
+
 summary: one sentence of at most 140 characters: what the PR changes. Not the conversation,
 not a judgment.

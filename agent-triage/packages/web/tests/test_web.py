@@ -162,6 +162,7 @@ def output(text: str = "", **over) -> dict:
             {"label": "crash", "reason": f"{text}tag"},
             {"label": f"{text}badtag", "reason": "r"},
         ],
+        "drop": [{"label": "area: ci", "reason": f"{text}drop"}],
         "summary": f"{text}summary",
     } | over
 
@@ -272,12 +273,13 @@ def paths():
 def seed_private(db):
     """Rows with a marker in each text.
 
-    PR 1 has a failed and an ok run, PR 2 an injection, PR 3 three failed runs. Also a draw, an
-    assignment and an audit row.
+    PR 1 has a failed and an ok run that drops a path label, PR 2 an injection, PR 3 three failed
+    runs. Also a draw, an assignment and an audit row.
     """
     add_pr(db, 1)
     add_run(db, 1, status="failed", text=MARK)
-    add_run(db, 1, text=MARK)
+    labels = {"by_path": ["area: ci"], "by_model": ["crash"], "dropped": ["area: ci"], "new": []}
+    add_run(db, 1, text=MARK, labels=labels)
     add_pr(db, 2)
     out = output(MARK, injection={"verdict": True, "quote": f"{MARK}injection"})
     add_run(db, 2, out=out, text=MARK)
@@ -332,7 +334,8 @@ def test_public_pages_hold_no_model_text(client, github, db, cfg):
     assert "No public classification." in client.get(f"/pr/{REPO}/2").text
     # The same pages hold the private text for a maintainer.
     log_in(client, github, "alice")
-    assert f"{MARK}security" in client.get(f"/pr/{REPO}/1").text
+    page = client.get(f"/pr/{REPO}/1").text
+    assert f"{MARK}security" in page and f"{MARK}drop" in page
 
 
 def test_public_pr_is_an_allowlist(db, cfg):
@@ -356,6 +359,10 @@ def test_public_pr_is_an_allowlist(db, cfg):
     cfg.repos[0].path_labels.append(PathLabel("crash", ["x/**"]))
     view = views.public_pr(pr, run, entry, cfg)
     assert view["labels"][1] == {"label": "crash", "origin": "both"}
+    # A path label that the model dropped is not public.
+    db.execute("UPDATE run SET labels = ?", (json.dumps(labels | {"dropped": ["area: core"]}),))
+    run = views.classification(db, REPO, 1)
+    assert views.public_pr(pr, run, entry, cfg)["labels"] == [{"label": "crash", "origin": "both"}]
     assert {k for x in view["labels"] for k in x} == {"label", "origin"}
     assert {x["origin"] for x in view["labels"]} <= {"path", "model", "both"}
     assert set(view) == {
@@ -379,11 +386,13 @@ def test_label_origins_on_the_maintainer_page(client, github, db):
     human = [
         {"name": "type: bug", "by": "x", "human": True},
         {"name": "ci", "by": "b", "human": False},
+        {"name": "Area: CI", "by": "x", "human": True},
     ]
     add_pr(db, 1, labels=human)
     labels = {
-        "by_path": ["area: core"],
+        "by_path": ["area: ci", "area: core"],
         "by_model": ["crash", "type: bug"],
+        "dropped": ["area: ci"],
         "skipped": ["type: bug"],
         "virtual": [],
         "new": ["area: core", "crash"],
@@ -394,18 +403,24 @@ def test_label_origins_on_the_maintainer_page(client, github, db):
     assert '<span class="o">model</span><span class="l">crash</span>' in public
     assert f"{MARK}tag" not in public and "type: bug" not in public
     assert '<span class="o">human' not in public and '"l">ci<' not in public
+    for page in (public, client.get("/").text):
+        assert "area: core" in page and "area: ci" not in page and f"{MARK}drop" not in page
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
     table = re.search(r'<table class="cards labels".*?</table>', page, re.S)[0]
     rows = re.findall(r'<td role="cell" class="head">(.*?)</tr>', table, re.S)
     cells = ["|".join(filter(None, (t.strip() for t in re.split("<[^>]+>", r)))) for r in rows]
-    # The run labels, then each other label on GitHub. Each status is fixed words.
+    # The run labels, then each other label on GitHub. Each status is fixed words. A dropped
+    # label stays on GitHub.
     assert cells == [
+        f"area: ci|path|dropped by model, on GitHub (human)|{MARK}drop",
         "area: core|path|new",
         f"crash|model|new|{MARK}tag",
         "type: bug|model|skipped, on GitHub (human)",
         "ci|not human|on GitHub",
     ]
+    assert '<span class="chip dropped"><span class="l">area: ci</span>' in table
+    assert table.count("chip dropped") == 1
 
 
 def test_label_table_without_a_run():

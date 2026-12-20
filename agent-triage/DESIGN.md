@@ -40,8 +40,8 @@ Every input to the model that a maintainer can change is in `config/`:
 - `config/triage.toml`, `[[repo.tag]]`: each label and its description. The description goes into
   the system prompt word for word.
 - `config/triage.toml`, `[[repo.path_label]]`: the labels that a changed path adds. The model sees
-  them in `pr.path_labels`. A path label can also be a tag, which the model adds when no path
-  shows it.
+  them in `pr.path_labels`, and drops one in `drop` when the change does not fit it. A path label
+  can also be a tag, which the model adds when no path shows it.
 - `config/guidance/<file>.md`: what to look for in a PR of that repository, and what a serious fix
   is.
 
@@ -81,6 +81,8 @@ model.
 
 - Labels, only from the fixed list of the config. An injection verdict withholds all model labels.
   Without `--apply`, no label goes to GitHub.
+- Which path labels of the PR go on: the model can drop each of them. A drop never removes a label
+  from GitHub. An injection verdict withholds all drops.
 - The `type` and `webgpu` fields, which select the tier of the priority. The maintainer tier comes
   from the author, a fact, so a steered model can raise a contributor PR at most to "webgpu bug". A
   repository with `impact` has no `webgpu` field.
@@ -115,7 +117,7 @@ parentheses.
 | Token split: the tools token goes only to the MCP server, through a 0600 file; the model process gets none                                                                                                                                                                                                                                                                                                                                                                                                                                | `triage_overseer.cli`, `triage_overseer.claude`                | `test_claude::test_run_isolates_the_process`                                                                                                                                                                                                                                                                                                  |
 | Section headers: in the user message, only a section header starts with `===== triage:`, and each header is one line of ASCII; each text and JSON value of the PR has the marker replaced                                                                                                                                                                                                                                                                                                                                                 | `triage_overseer.document.message`                             | `test_document::test_only_section_headers_start_with_the_marker`                                                                                                                                                                                                                                                                              |
 | `diff.omitted` holds at most 50 entries; it and `shared` list no path over 300 characters; a thread path is cut there                                                                                                                                                                                                                                                                                                                                                                                                                     | `triage_overseer.document`                                     | `test_document::test_build_shape`, `test_overlapping`, `test_conversation_classes_limits_and_threads`                                                                                                                                                                                                                                         |
-| Labels only from the config enum; an injection verdict withholds the model labels                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `triage_overseer.output`, `triage_overseer.triage`             | `test_output::test_schema_enums`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`                                                                                                                                                                                                                            |
+| Labels only from the config enum; an injection verdict withholds the model labels and drops                                                                                                                                                                                                                                                                                                                                                                                                                                               | `triage_overseer.output`, `triage_overseer.triage`             | `test_output::test_schema_enums`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`, `test_triage::test_the_model_can_drop_path_labels`                                                                                                                                                                        |
 | Virtual labels never reach GitHub, even with `--apply`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `triage_overseer.triage`                                       | `test_triage::test_virtual_labels_are_never_applied`                                                                                                                                                                                                                                                                                          |
 | Write allowlist: `add_labels` sends only labels of the config (tags that are not virtual, and path labels), never a label of `FORBIDDEN_LABELS` (`firefox: triaged`, `changelog: released entry changed`, `merge: rebase`, `queue: queued`, `queue: dequeued`), case and spaces ignored; it checks the field skip again against the current labels of the PR                                                                                                                                                                              | `triage_overseer.triage.add_labels`                            | `test_triage::test_add_labels_sends_only_labels_of_the_config`                                                                                                                                                                                                                                                                                |
 | The config refuses a label of `FORBIDDEN_LABELS`, two tags with one label, and a path label that is the label of a virtual tag, case and spaces ignored                                                                                                                                                                                                                                                                                                                                                                                   | `triage_overseer.config`                                       | `test_config::test_refuses_forbidden_labels`, `test_config::test_refuses_label_clashes`                                                                                                                                                                                                                                                       |
@@ -166,6 +168,7 @@ parentheses.
   `max_concurrent_runs`. A failed first run is a `retry`, which the budget limits.
 - `overlapping_prs` is as fresh as the last facts refresh. `triage` on a database that no poll
   filled has no overlapping PRs.
+- A steered model can drop each path label of the PR.
 - A steered model can add each free tag, which is each descriptive label of `gfx-rs/wgpu`. A
   future rule that routes PRs by label must look at the origin of the label in `run.labels`:
   `by_path` or `by_model`.
@@ -514,6 +517,7 @@ The evidence comes first in the schema, so the model writes it first.
 | `trivial`     | `{verdict, reason}`: a reviewer can confirm the change at a glance                                                                                                                                                           | 100 characters          |
 | `serious_fix` | `{verdict, reason}`: the PR fixes a problem of a kind that the guidance lists                                                                                                                                                | 100 characters          |
 | `tags[]`      | `{label, reason}`: a free tag of the config                                                                                                                                                                                  | 160 characters          |
+| `drop[]`      | `{label, reason}`: a path label of the PR that does not fit the change, such as a backend that only gets a stub                                                                                                              | 160 characters          |
 | `summary`     | What the PR changes, one sentence                                                                                                                                                                                            | 140 characters          |
 
 `confidence` is `low`, `medium` or `high`. It is debug data for maintainers; nothing uses it.
@@ -531,6 +535,9 @@ The evidence comes first in the schema, so the model writes it first.
   dependency bumps.
 - `security`: the threat model of `SECURITY.md`: web content that escapes to the GPU or the host,
   memory safety, data of other origins or applications, resource exhaustion.
+- `drop`: drop a path label only when each change in its area has no effect of its own there:
+  stubs that a shared interface needs, follow-up renames, generated files. Keep it for any change
+  of behavior and for tests of the area. The rule for doubt does not apply: when in doubt, keep it.
 
 `config/prompt-webgpu.md` must state the `webgpu` rule: true if a WebGPU implementation built on
 wgpu (Firefox, Deno, Servo) can observe the change in any way. False only if the change touches
@@ -545,8 +552,9 @@ maintainers through a private path, not through PRs.
 
 Validation:
 
-1. The output must match the schema. `tags[].label` is an enum of the free tags, and
-   `related[].repo` an enum of `readable`.
+1. The output must match the schema. `tags[].label` is an enum of the free tags,
+   `drop[].label` an enum of `pr.path_labels`, and `related[].repo` an enum of `readable`. The
+   schema is made for each run.
 2. Each text goes on one line, cut at its cap with `…`. A control character becomes a space. Format
    characters (such as bidi controls), surrogates, private use and unassigned characters go. An
    empty `summary` makes the output invalid.
@@ -555,8 +563,8 @@ Validation:
 4. A finding path that is not in `diff.files` or the listed `diff.omitted` entries becomes null,
    with its line.
 5. A `related` item stays only if a tool returned it in this run, or `pr.closes`,
-   `overlapping_prs` or `referenced` lists it, and it is not this PR. Duplicate tags and
-   duplicate related items go.
+   `overlapping_prs` or `referenced` lists it, and it is not this PR. Duplicate tags, drops and
+   related items go.
 
 ### Labels
 
@@ -565,9 +573,11 @@ Each `[[repo.tag]]` has `label` and `description`, and can have `field` and `vir
 - A tag with no `field` is a free tag: the model may choose it in `tags`. A free tag can also be
   the label of a `[[repo.path_label]]`. The model gets the path labels of the PR in
   `pr.path_labels`, and adds such a label only when no path shows it, such as `backend: vulkan`
-  for a change in `wgpu-core` that only fixes Vulkan. Each descriptive label of `gfx-rs/wgpu` (the
-  families `area:`, `backend:`, `external:`, `feature:`, `kind:`, `lang:`, `platform:`, `tag:`,
-  and `naga`) is a free tag.
+  for a change in `wgpu-core` that only fixes Vulkan. The model drops a path label of the PR in
+  `drop` when each change in its area has no effect of its own there, such as a stub of a new
+  trait method in a backend. Each descriptive label of `gfx-rs/wgpu` (the families `area:`,
+  `backend:`, `external:`, `feature:`, `kind:`, `lang:`, `platform:`, `tag:`, and `naga`) is a
+  free tag.
 - A tag with `field` is a field tag. `field` is `type.bug`, `type.enhancement`, `webgpu.true` or
   `webgpu.false`, and each of the four is on exactly one tag of the repository. A repository with
   `impact` has only the two `type` fields, and the config refuses a `webgpu` field. The model does
@@ -577,16 +587,17 @@ Each `[[repo.tag]]` has `label` and `description`, and can have `field` and `vir
 
 The labels of a run (`run.labels`):
 
-| Key        | Content                                                                                         |
-| ---------- | ----------------------------------------------------------------------------------------------- |
-| `by_path`  | The labels of `[[repo.path_label]]` that a changed file matches.                                |
-| `by_model` | The free tags, the `type` field tag, and the `webgpu` field tag if the output has `webgpu`.     |
-| `withheld` | True if `injection` is true. Then no label of `by_model` goes on.                               |
-| `skipped`  | Field tags that do not go on because the PR has a label of the same field.                      |
-| `virtual`  | The virtual labels of `by_model`.                                                               |
-| `new`      | `by_path` and `by_model`, less withheld, skipped and virtual labels, less the labels of the PR. |
-| `applied`  | True if `add_labels` ran: in the run with `--apply`, or in step 2 of a later poll.              |
-| `missing`  | Labels that `add_labels` did not add because they do not exist in the repository.               |
+| Key        | Content                                                                                                  |
+| ---------- | -------------------------------------------------------------------------------------------------------- |
+| `by_path`  | The labels of `[[repo.path_label]]` that a changed file matches.                                         |
+| `by_model` | The free tags, the `type` field tag, and the `webgpu` field tag if the output has `webgpu`.              |
+| `withheld` | True if `injection` is true. Then no label of `by_model` goes on, and `dropped` is empty.                |
+| `dropped`  | The labels of `by_path` that `drop` names. The reasons are in the output.                                |
+| `skipped`  | Field tags that do not go on because the PR has a label of the same field.                               |
+| `virtual`  | The virtual labels of `by_model`.                                                                        |
+| `new`      | `by_path` and `by_model`, less withheld, dropped, skipped and virtual labels, less the labels of the PR. |
+| `applied`  | True if `add_labels` ran: in the run with `--apply`, or in step 2 of a later poll.                       |
+| `missing`  | Labels that `add_labels` did not add because they do not exist in the repository.                        |
 
 `skipped` and `new` compare the labels of the PR with case and runs of spaces ignored
 (`config.label_key`).
@@ -1071,10 +1082,11 @@ Referrer-Policy: same-origin
 
 The public view of a PR holds only GitHub facts (title and author) and fixed values: the type and
 the impact with their sources, the labels, and the weight with its factors and inputs. The labels
-are the free tags of the run and the path labels (`by_path`) that are in the config, each with a
-fixed origin: `path`, `model` or `both`. A PR with no `ok` run, or with an injection verdict, gets
-the facts only. No model free text (reasons, findings, quotes, summary, transcript), no confidence,
-no security field, no run, no queue and no draw. Free text can reveal a security problem.
+are the free tags of the run and the path labels (`by_path`) that are in the config, less
+`dropped`, each with a fixed origin: `path`, `model` or `both`. A dropped label and its reason are
+not public. A PR with no `ok` run, or with an injection verdict, gets the facts only. No model free
+text (reasons, findings, quotes, summary, transcript), no confidence, no security field, no run, no
+queue and no draw. Free text can reveal a security problem.
 
 A label shows as a chip in the color of the label on GitHub, from the `label` table, where the
 names compare by `config.label_key` (case and runs of spaces ignored). The page puts
@@ -1110,8 +1122,9 @@ the origin.
 
 A maintainer sees the labels in one table: each label of the run (`by_path` and `by_model`), then
 each other label of the PR on GitHub. Each row has the label, its origin (`path`, `model`, `both`,
-or `human` or `not human` for a label only on GitHub), its status (`new`, `virtual`, `skipped`, and
-`on GitHub`, with the `human` flag for a label of the run) and the model's reason of a free tag. The
+or `human` or `not human` for a label only on GitHub), its status (`new`, `virtual`, `skipped`,
+`dropped by model`, and `on GitHub`, with the `human` flag for a label of the run) and the model's
+reason of a free tag or of a dropped path label. A dropped label has a struck-through chip. The
 closed "How this works" block of the page tells what the words mean. The run page shows the same
 table with the labels of the run only.
 

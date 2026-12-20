@@ -20,7 +20,8 @@ The model gets three inputs, and nothing else:
 3. The results of its tool calls: read-only git, doc and GitHub reads. The prompt tells it to read
    the code around the diff and to search GitHub for related PRs and issues in each run.
 
-What it can change: the labels that it proposes (only from the config list), the `type` and `webgpu`
+What it can change: the labels that it proposes (only from the config list), the path labels of
+the PR that it drops (they do not go on, and none comes off GitHub), the `type` and `webgpu`
 fields that pick the priority tier (a wgpu-native PR has no `webgpu` field), the injection verdict
 that takes a PR out of the pool, and short texts that only maintainers see.
 

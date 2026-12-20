@@ -203,6 +203,7 @@ def output_value(**over) -> dict:
         "trivial": {"verdict": True, "reason": "One line."},
         "serious_fix": {"verdict": False, "reason": "No listed problem."},
         "tags": [{"label": "bug", "reason": "Fixes a typo in an error."}],
+        "drop": [],
         "summary": "Fixes a typo.",
     } | over
 

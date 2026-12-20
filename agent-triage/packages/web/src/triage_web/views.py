@@ -212,8 +212,8 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
     """The public view of a PR: GitHub facts and fixed values only, copied into a new dict.
 
     It holds no model text. Its labels are the free tags and the path labels of the config that the
-    run holds, each with a fixed origin. A PR with no `ok` run, or whose run has an injection
-    verdict, gets the facts only.
+    run holds, less the path labels that the model dropped, each with a fixed origin. A PR with no
+    `ok` run, or whose run has an injection verdict, gets the facts only.
     """
     view = {
         "repo": str(pr["repo"]),
@@ -229,7 +229,8 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
         return view
     free, paths = _config_labels(cfg, view["repo"])
     tags = {t.get("label") for t in output.get("tags", []) if isinstance(t, dict)}
-    by_path = json.loads(run["labels"] or "{}").get("by_path", [])
+    found = json.loads(run["labels"] or "{}")
+    by_path = [x for x in found.get("by_path", []) if x not in found.get("dropped", [])]
     inputs = entry["inputs"]
     merged = inputs["author_merged"]
     view.update(
@@ -398,22 +399,34 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
     }
 
 
-# The marks of `run.labels` that the label table shows.
-MARKS = ("new", "virtual", "skipped")
+# The marks of `run.labels` that the label table shows, with their status words.
+MARKS = {
+    "new": "new",
+    "virtual": "virtual",
+    "skipped": "skipped",
+    "dropped": "dropped by model",
+}
 
 
 def run_labels(run, github: list[dict] = ()) -> dict:
     """The label table of a run or a PR, for maintainers.
 
     First each label of the `ok` run `run`, if not None, with its origin, the model's reason of a
-    free tag and the marks of `run.labels`. Then each other label of `github`, the labels of the
-    PR on GitHub, with the origin `human` or `bot`. A label of `github` has its `human` flag; each
-    other label has `human` None. `status` is the words of the marks and of `on GitHub`.
+    free tag or of a dropped path label, and the marks of `run.labels`. Then each other label of
+    `github`, the labels of the PR on GitHub, with the origin `human` or `bot`. A label of `github`
+    has its `human` flag; each other label has `human` None. `status` is the words of the marks
+    and of `on GitHub`.
     """
     found = json.loads(run["labels"] or "{}") if run else {}
     output = json.loads(run["output"]) if run else {}
     reasons = {
         t.get("label"): t.get("reason") for t in output.get("tags", []) if isinstance(t, dict)
+    }
+    # A drop that an injection verdict withholds is not in `dropped`, and shows no reason.
+    reasons |= {
+        d.get("label"): d.get("reason")
+        for d in output.get("drop", [])
+        if isinstance(d, dict) and d.get("label") in found.get("dropped", [])
     }
     # Matched as `label_key` matches: case and spaces ignored.
     on = {label_key(x["name"]): x for x in github}
@@ -429,7 +442,7 @@ def run_labels(run, github: list[dict] = ()) -> dict:
         for item in ran
     ]
     for item in items:
-        item["status"] = [m for m in MARKS if item[m]] + flag[item["human"]]
+        item["status"] = [word for m, word in MARKS.items() if item[m]] + flag[item["human"]]
     items += [
         {"label": x["name"], "origin": "human" if x["human"] else "bot", "reason": None}
         | {"human": x["human"]}

@@ -19,6 +19,7 @@ CAPS = {
     "related": 160,
     "reason": 100,
     "tag": 160,
+    "drop": 160,
     "summary": 140,
 }
 MAX_FINDINGS = 3
@@ -35,15 +36,16 @@ _VERDICT = {
 _CONFIDENCE = {"enum": CONFIDENCE}
 
 
-def schema(repo: Repo, readable: list[str]) -> dict:
+def schema(repo: Repo, readable: list[str], path_labels: list[str]) -> dict:
     """Return the output schema for a PR of `repo`. It has no length caps; `validate` cuts.
 
     The evidence (`findings`, `injection`, `security`, `related`) comes before the verdicts, so
-    the model writes it first. `tags` holds free tags only. A repository with `impact` gets no
-    `webgpu` field.
+    the model writes it first. `tags` holds free tags only, and `drop` only `path_labels`, the
+    path labels of the PR. A repository with `impact` gets no `webgpu` field.
     """
     labels = [t.label for t in repo.free_tags]
     tag_label = {"enum": labels} if labels else {"type": "string"}
+    drop_label = {"enum": path_labels} if path_labels else {"type": "string"}
     value = {
         "type": "object",
         "additionalProperties": False,
@@ -57,6 +59,7 @@ def schema(repo: Repo, readable: list[str]) -> dict:
             "trivial",
             "serious_fix",
             "tags",
+            "drop",
             "summary",
         ],
         "properties": {
@@ -126,6 +129,16 @@ def schema(repo: Repo, readable: list[str]) -> dict:
                     "properties": {"label": tag_label, "reason": {"type": "string"}},
                 },
             },
+            "drop": {
+                "type": "array",
+                **({} if path_labels else {"maxItems": 0}),
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["label", "reason"],
+                    "properties": {"label": drop_label, "reason": {"type": "string"}},
+                },
+            },
             "summary": {"type": "string", "minLength": 1},
         },
     }
@@ -182,6 +195,8 @@ def validate(
         v[key]["reason"] = _cut(v[key]["reason"], CAPS["reason"], f"{key}.reason", cuts)
     for t in v["tags"]:
         t["reason"] = _cut(t["reason"], CAPS["tag"], "tag.reason", cuts)
+    for d in v["drop"]:
+        d["reason"] = _cut(d["reason"], CAPS["drop"], "drop.reason", cuts)
     for r in v["related"]:
         r["reason"] = _cut(r["reason"], CAPS["related"], "related.reason", cuts)
     v["summary"] = _cut(v["summary"], CAPS["summary"], "summary", cuts)
@@ -198,6 +213,7 @@ def validate(
         if f["path"] not in paths:
             f["path"] = f["line"] = None
     v["tags"] = list({t["label"]: t for t in v["tags"]}.values())
+    v["drop"] = list({d["label"]: d for d in v["drop"]}.values())
     # An item that no tool returned, that the PR does not close, that does not overlap and that
     # is not in `referenced` can be an invention of the model.
     known = seen | {(c["repo"], c["number"]) for c in doc["pr"]["closes"]}

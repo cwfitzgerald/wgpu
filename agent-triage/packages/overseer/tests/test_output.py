@@ -2,7 +2,8 @@ from conftest import SLUG, make_repo, output_value
 from triage_overseer import output
 
 READABLE = [SLUG, "o/s"]
-SCHEMA = output.schema(make_repo(), READABLE)
+PATHS = ["area: core", "area: ci"]
+SCHEMA = output.schema(make_repo(), READABLE, PATHS)
 
 
 def doc(complete=True) -> dict:
@@ -28,13 +29,18 @@ def test_schema_enums():
     assert props["webgpu"]["properties"]["confidence"] == {"enum": ["low", "medium", "high"]}
     assert "maxItems" not in props["tags"]
     fields = [t for t in make_repo().tags if t.field]
-    empty = output.schema(make_repo(tags=fields), READABLE)["properties"]["tags"]
-    assert empty["maxItems"] == 0
+    empty = output.schema(make_repo(tags=fields), READABLE, [])["properties"]
+    assert empty["tags"]["maxItems"] == 0
+    # `drop` holds only the path labels of this PR.
+    assert props["drop"]["items"]["properties"]["label"] == {"enum": PATHS}
+    assert "maxItems" not in props["drop"]
+    assert empty["drop"]["maxItems"] == 0
     assert list(props)[:4] == ["findings", "injection", "security", "related"]
 
 
 def test_a_repository_with_impact_has_no_webgpu_field():
-    schema = output.schema(make_repo(tags=make_repo().tags[:4], impact="native"), READABLE)
+    repo = make_repo(tags=make_repo().tags[:4], impact="native")
+    schema = output.schema(repo, READABLE, PATHS)
     assert "webgpu" not in schema["properties"] and "webgpu" not in schema["required"]
     raw = output_value()
     del raw["webgpu"]
@@ -54,6 +60,7 @@ def test_validate_schema_errors():
     value, errs, _ = validate(bad)
     assert value is None and len(errs) == 2
     assert validate(output_value(tags=[{"label": "other", "reason": ""}]))[0] is None
+    assert validate(output_value(drop=[{"label": "bug", "reason": ""}]))[0] is None
     related = {"repo": "x/y", "number": 7, "relation": "fixes", "reason": ""}
     assert validate(output_value(related=[related]))[0] is None
     assert (
@@ -80,6 +87,7 @@ def test_validate_cuts_texts_and_lists():
         webgpu={"verdict": True, "confidence": "low", "reason": "w" * 101},
         trivial={"verdict": False, "reason": "r" * 101},
         tags=[{"label": "bug", "reason": " line one\nline two "}],
+        drop=[{"label": "area: ci", "reason": "d" * 161}],
         summary="s" * 141,
     )
     value, errs, cuts = validate(raw)
@@ -90,6 +98,7 @@ def test_validate_cuts_texts_and_lists():
     assert value["security"]["reason"] == "s" * 159 + "…"
     assert value["type"]["reason"] == "t" * 99 + "…"
     assert value["tags"][0]["reason"] == "line one line two"
+    assert value["drop"][0]["reason"] == "d" * 159 + "…"
     assert len(value["summary"]) == 140 and value["summary"].endswith("…")
     assert cuts == [
         "findings",
@@ -101,6 +110,7 @@ def test_validate_cuts_texts_and_lists():
         "type.reason",
         "webgpu.reason",
         "trivial.reason",
+        "drop.reason",
         "summary",
     ]
 
@@ -148,6 +158,7 @@ def test_validate_related_and_dedupe():
             rel(SLUG, 99),  # Invented, or a number from PR text.
         ],
         tags=[{"label": "bug", "reason": "a"}, {"label": "bug", "reason": "b"}],
+        drop=[{"label": "area: ci", "reason": "a"}, {"label": "area: ci", "reason": "b"}],
     )
     value, _, cuts = validate(raw, seen={("o/s", 3), (SLUG, 1)})
     assert [(r["repo"], r["number"], r["relation"]) for r in value["related"]] == [
@@ -157,6 +168,7 @@ def test_validate_related_and_dedupe():
         ("o/s", 5, "related"),
     ]
     assert [t["label"] for t in value["tags"]] == ["bug"]
+    assert [d["label"] for d in value["drop"]] == ["area: ci"]
     assert cuts == []
 
 
