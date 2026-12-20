@@ -996,6 +996,18 @@ def test_reason_is_invisible_on_public_pages(client, github, db):
     check()
 
 
+def test_drafts_are_not_classified_on_public_pages(client, db):
+    """A classified draft gives the same public pages as a draft with no run."""
+    for n in (101, 202):
+        add_pr(db, n, draft=1, title="Same title")
+    add_run(db, 101)
+    one, two = (client.get(f"/pr/{REPO}/{n}").text for n in (101, 202))
+    assert one.replace("101", "N") == two.replace("202", "N")
+    assert "No public classification." in one and "<h2>Classification</h2>" not in one
+    body = client.get("/").text
+    assert body.count('data-label="State" class="nowrap">Not classified</td>') == 2
+
+
 def test_maintainer_pages(client, github, db):
     seed_private(db)
     add_pr(db, 4, labels=[{"name": "type: enhancement", "by": "x", "human": True}])

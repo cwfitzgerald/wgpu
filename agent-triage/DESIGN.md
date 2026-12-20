@@ -1177,13 +1177,13 @@ Referrer-Policy: same-origin
 
 ### Views
 
-The public view of a PR holds only GitHub facts (title, author and draft flag) and fixed values: the type and
-the impact with their sources, the labels, and the weight with its factors and inputs. The labels
-are the free tags of the run and the path labels (`by_path`) that are in the config, less
+The public view of a PR holds only GitHub facts (title, author and draft flag) and fixed values: the
+type and the impact with their sources, the labels, and the weight with its factors and inputs. The
+labels are the free tags of the run and the path labels (`by_path`) that are in the config, less
 `dropped`, each with a fixed origin: `path`, `model` or `both`. A dropped label and its reason are
-not public. A PR with no `ok` run, or with an injection verdict, gets the facts only. No model free
-text (reasons, findings, quotes, summary, transcript), no confidence, no security field, no run, no
-queue and no draw. Free text can reveal a security problem.
+not public. A draft, a PR with no `ok` run, or a PR with an injection verdict gets the facts only.
+No model free text (reasons, findings, quotes, summary, transcript), no confidence, no security
+field, no run, no queue and no draw. Free text can reveal a security problem.
 
 A label shows as a chip in the color of the label on GitHub, from the `label` table, where the
 names compare by `config.label_key` (case and runs of spaces ignored). The page puts

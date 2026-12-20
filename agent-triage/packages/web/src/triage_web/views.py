@@ -224,8 +224,8 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
     """The public view of a PR: GitHub facts and fixed values only, copied into a new dict.
 
     It holds no model text. Its labels are the free tags and the path labels of the config that the
-    run holds, less the path labels that the model dropped, each with a fixed origin. A PR with no
-    `ok` run, or whose run has an injection verdict, gets the facts only.
+    run holds, less the path labels that the model dropped, each with a fixed origin. A draft, a PR
+    with no `ok` run, or a PR whose run has an injection verdict gets the facts only.
     """
     view = {
         "repo": str(pr["repo"]),
@@ -235,7 +235,7 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
         "draft": bool(pr["draft"]),
         "classified": False,
     }
-    if run is None or entry is None:
+    if view["draft"] or run is None or entry is None:
         return view
     output = json.loads(run["output"])
     if output["injection"]["verdict"] is not False:
@@ -362,8 +362,8 @@ def find_pr(db, repo: str, number: int) -> sqlite3.Row | None:
 def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], list[dict]]:
     """The public view of each open PR of the config, in two groups.
 
-    The first group holds each non-draft PR with an `ok` run and no injection, highest weight
-    first. The second group holds each other open PR, by repository, newest first.
+    The first group holds each PR that `public_pr` classifies, highest weight first. The second
+    group holds each other open PR, by repository, newest first.
     """
     runs = db.execute(
         f"SELECT {RUN_COLUMNS} FROM run JOIN pr USING (repo, number)"
@@ -373,7 +373,7 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], l
     by_pr = {(r["repo"], r["number"]): r for r in runs}
     classified, others = [], []
     for pr in store.open_prs(db, cfg):
-        run = None if pr["draft"] else by_pr.get((pr["repo"], pr["number"]))
+        run = by_pr.get((pr["repo"], pr["number"]))
         view = public_pr(pr, run, weigh(db, cfg, pr, run, settings, now), cfg)
         (classified if view["classified"] else others).append(view)
     classified.sort(key=lambda v: -v["weight"])
