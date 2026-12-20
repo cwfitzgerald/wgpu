@@ -1,39 +1,31 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import aria, field_error with context %}
 {% block title %}Me{% endblock %}
 {% block main %}
 <h1>{{ me.login }}</h1>
-<p class="lead">Your own queue settings. The audit log keeps each change.</p>
-{% if saved %}<p class="notice">Saved.</p>{% endif %}
-{% if errors %}<div class="error"><p>Nothing is saved. Correct the fields below.</p>{% if errors.form %}<p>{{ errors.form }}</p>{% endif %}</div>{% endif %}
-<form method="post" action="/me" class="settings">
-<input type="hidden" name="csrf" value="{{ csrf }}">
+<p class="lead">Your own queue settings. Each change saves when you leave the field or press Enter. The audit log keeps each change.</p>
+<form action="/me" class="settings">
 <fieldset class="card">
 <legend>Queue</legend>
-<div class="field{% if errors.queue_limit %} invalid{% endif %}">
+<div class="field">
 <label for="queue_limit">Queue limit</label>
-<span class="control"><input id="queue_limit" name="queue_limit" type="number" value="{{ values.queue_limit }}" min="{{ limit.low }}" max="{{ limit.high }}" step="1"{{ aria("queue_limit") }} required></span>
+<span class="control"><input id="queue_limit" name="queue_limit" type="number" value="{{ me.queue_limit }}" min="{{ limit.low }}" max="{{ limit.high }}" step="1" required></span>
 <p class="help">A draw fills your queue up to this number of active assignments. Integer, {{ limit.low }} to {{ limit.high }}.</p>
-{{ field_error("queue_limit") }}
 </div>
-<div class="field{% if errors.timezone %} invalid{% endif %}">
+<div class="field">
 <label for="timezone">Time zone</label>
-<span class="control wide"><select id="timezone" name="timezone" data-filter="time zones"{{ aria("timezone") }} required>
+<span class="control wide"><select id="timezone" name="timezone" data-filter="time zones" required>
 {% for region, names in timezones %}
 <optgroup label="{{ region }}">
-{% for name in names %}<option value="{{ name }}"{% if name == values.timezone %} selected{% endif %}>{{ name }}</option>{% endfor %}
+{% for name in names %}<option value="{{ name }}"{% if name == me.timezone %} selected{% endif %}>{{ name }}</option>{% endfor %}
 </optgroup>
 {% endfor %}
 </select></span>
 <p class="help">The scheduled draw comes each day at {{ "%02d:00" | format(hour) }} in this time zone.</p>
-{{ field_error("timezone") }}
 </div>
-<div class="field check{% if errors.paused %} invalid{% endif %}">
-<label><input type="checkbox" name="paused" value="1"{{ aria("paused") }}{% if values.paused == "1" %} checked{% endif %}> Paused</label>
+<div class="field check">
+<label><input type="checkbox" name="paused" value="1"{% if me.paused %} checked{% endif %}> Paused</label>
 <p class="help">No scheduled draws, and no co-reviews for others. The buttons on <a href="/queue">My queue</a> still draw.</p>
-{{ field_error("paused") }}
 </div>
 </fieldset>
-<div class="actions"><button class="primary" type="submit">Save</button></div>
 </form>
 {% endblock %}

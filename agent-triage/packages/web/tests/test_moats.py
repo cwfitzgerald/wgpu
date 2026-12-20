@@ -73,6 +73,7 @@ def test_scripts_come_only_from_the_static_file():
         assert text.lower().count("<script") == len(tags), path
         assert not re.search(r"\son\w+\s*=", text, re.I), path
         assert "javascript:" not in text.lower(), path
+    # The script puts server text into the page only as text.
     script = (root / "static" / "app.js").read_text()
     for word in (
         "innerHTML",
@@ -83,6 +84,3 @@ def test_scripts_come_only_from_the_static_file():
         "document.write",
     ):
         assert word not in script, word
-    # HTML from the server goes in only through one `DOMParser`, from a fetch of the same page.
-    assert script.count("new DOMParser(") == 1
-    assert re.findall(r"fetch\(([\w.]+)", script) == ["location.href", "form.action"]

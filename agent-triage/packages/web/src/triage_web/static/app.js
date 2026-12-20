@@ -1,16 +1,16 @@
-// The script of each page. Each page works without it; it adds:
+// The script of each page. Public pages show their content without it; the writes of maintainer
+// pages need it. It adds:
 //
 // - `localTimes`: each `<time>` element in the time zone of the browser.
 // - `showPage`: the nav scrolls to the item of the page.
 // - `autosave`: each field of a settings form saves by itself, with its state or the error.
+// - `drawButtons`: each `[data-draw]` button runs a draw and shows its picks.
 // - `filter`: a filter box before each `[data-filter]` table or select.
 // - `live`: each `[data-live]` region is fetched again every `LIVE_EVERY` ms.
 //
 // Text goes into the page only as text (`textContent`), never as HTML. The one exception is a
 // `[data-live]` region, which comes from a fetch of the same page, parsed by `DOMParser`.
 
-// The time a field waits after the last key before it saves.
-const DELAY = 1500;
 // The time between two fetches of a page with live regions.
 const LIVE_EVERY = 30000;
 // `YYYY-MM-DD HH:MM` and the zone abbreviation, in the time zone of the browser.
@@ -26,9 +26,39 @@ const TIME = new Intl.DateTimeFormat("en-US", {
 
 localTimes(document);
 showPage();
-live();
+const updateLive = live();
 autosave(document.querySelector("form.settings"));
+drawButtons();
+document.querySelector("[data-logout]")?.addEventListener("click", logout);
 document.querySelectorAll("[data-filter]").forEach(filter);
+
+/**
+ * Sends a POST of `body`, an object of text values, with the CSRF token of the page. Gives the
+ * answer, or throws if the server did not answer.
+ */
+function post(url, body = {}) {
+  return fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRF-Token": document.querySelector("meta[name=csrf]")?.content ?? "",
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+/** The error text of a 422 answer: the message of each field, one on each line. */
+async function errorText(answer) {
+  return Object.values((await answer.json()).errors).join("\n");
+}
+
+async function logout() {
+  try {
+    await post("/logout");
+  } finally {
+    location.assign("/");
+  }
+}
 
 /** Shows each `<time datetime>` under `root` in the time zone of the browser. */
 function localTimes(root) {
@@ -119,9 +149,10 @@ function filter(target) {
  * `[data-live]` region of the new page in place of the region of the same name. A line after the
  * `<h1>` shows the time of the last update. An error, or a new page that lacks a region (for
  * example a PR page after the session ended), stops the updates and the mark says "not live".
+ * Gives a function that updates now, or nothing if the page has no live region.
  */
 function live() {
-  if (!document.querySelector("[data-live]")) return;
+  if (!document.querySelector("[data-live]")) return null;
   const mark = document.createElement("p");
   mark.className = "live";
   document.querySelector("h1")?.after(mark);
@@ -135,6 +166,7 @@ function live() {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && Date.now() - last >= LIVE_EVERY) update();
   });
+  return update;
 
   // One timer at a time: each update sets the next one when it ends.
   function next() {
@@ -195,27 +227,20 @@ function inUse(region) {
   );
 }
 
-/** Makes each field of `form` save by itself. The Save button is hidden; a line says why. */
+/** Makes each field of `form` save by itself. */
 function autosave(form) {
   if (!form) return;
-  form.classList.add("autosave");
-  const note = document.createElement("p");
-  note.className = "muted";
-  note.textContent = "Changes save automatically.";
-  form.before(note);
-  // Enter on a checkbox must not post the whole form.
+  // Enter on a checkbox must not submit the form.
   form.addEventListener("submit", (event) => event.preventDefault());
-  for (const field of form.querySelectorAll("[name]:not([type=hidden])")) {
-    watch(form, field);
-  }
+  for (const field of form.querySelectorAll("[name]")) watch(form, field);
 }
 
-/** The value of a field as the form sends it; a checkbox gives "1" or "0". */
+/** The value of a field as the server takes it; a checkbox gives "1" or "0". */
 function read(field) {
   return field.type === "checkbox" ? (field.checked ? "1" : "0") : field.value;
 }
 
-/** Saves `field` of `form` on Enter, on change, or `DELAY` ms after the last key. */
+/** Saves `field` of `form` on change (for a text field, when the focus leaves it) and on Enter. */
 function watch(form, field) {
   const row = field.closest(".field");
   // The state of the last save: "Saving…", then "Saved", which fades; empty after an error.
@@ -226,12 +251,10 @@ function watch(form, field) {
   // The last value sent. A value that the server refused waits for an edit; after a failure of
   // the network or the session, the same value can be sent again.
   let sent = read(field);
-  let timer = 0;
   let busy = false;
   let again = false;
 
   async function save() {
-    clearTimeout(timer);
     if (busy) {
       again = true;
       return;
@@ -242,17 +265,11 @@ function watch(form, field) {
     sent = value;
     mark.classList.remove("saved");
     mark.textContent = "Saving…";
-    const body = new URLSearchParams({ csrf: form.elements.csrf.value, [field.name]: value });
     let error = "";
     try {
-      const answer = await fetch(form.action, {
-        method: "POST",
-        headers: { Accept: "text/plain" },
-        body,
-      });
-      const plain = (answer.headers.get("content-type") || "").startsWith("text/plain");
-      if (!answer.ok && plain) {
-        error = await answer.text();
+      const answer = await post(form.action, { [field.name]: value });
+      if (answer.status === 422) {
+        error = await errorText(answer);
       } else if (!answer.ok) {
         error = "Not saved. Load the page again.";
         sent = null;
@@ -297,19 +314,62 @@ function watch(form, field) {
     mark.classList.add("saved");
   }
 
-  if (field.type === "checkbox" || field.tagName === "SELECT") {
-    field.addEventListener("change", save);
-    return;
-  }
-  field.addEventListener("input", () => {
-    clearTimeout(timer);
-    timer = setTimeout(save, DELAY);
-  });
   field.addEventListener("change", save);
   field.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && field.tagName === "INPUT") {
       event.preventDefault();
       save();
     }
   });
+}
+
+/**
+ * Makes each `[data-draw]` button POST to its URL. The `.draw-result` box then shows the picks,
+ * each with a link to its PR, and a link to the draw page, or the error. The live regions update.
+ */
+function drawButtons() {
+  const result = document.querySelector(".draw-result");
+  for (const button of document.querySelectorAll("[data-draw]")) {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      result.className = "draw-result";
+      result.textContent = "Drawing…";
+      try {
+        const answer = await post(button.dataset.draw);
+        if (answer.ok) {
+          showDraw(result, await answer.json());
+        } else {
+          result.className = "draw-result error";
+          result.textContent =
+            answer.status === 422 ? await errorText(answer) : "No draw. Load the page again.";
+        }
+      } catch {
+        result.className = "draw-result error";
+        result.textContent = "No draw. The server did not answer.";
+      }
+      button.disabled = false;
+      updateLive?.();
+    });
+  }
+}
+
+/** Shows the draw `answer` in `box`: a line for the draw, then a line for each pick. */
+function showDraw(box, answer) {
+  box.className = "draw-result notice";
+  const head = document.createElement("p");
+  const link = document.createElement("a");
+  link.href = `/draws/${answer.draw}`;
+  link.textContent = `Draw ${answer.draw}`;
+  const n = answer.picks.length;
+  head.append(link, n ? `: ${n} ${n === 1 ? "pick" : "picks"}.` : ": no pick.");
+  box.replaceChildren(head);
+  for (const pick of answer.picks) {
+    const line = document.createElement("p");
+    const a = document.createElement("a");
+    a.href = `/pr/${pick.repo}/${pick.number}`;
+    a.textContent = `${pick.repo}#${pick.number}`;
+    line.append(a);
+    if (pick.co_reviewer) line.append(`, co-reviewer ${pick.co_reviewer}`);
+    box.append(line);
+  }
 }

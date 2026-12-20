@@ -121,12 +121,8 @@ def setting_text(value) -> str:
     return str(int(value)) if float(value).is_integer() else repr(float(value))
 
 
-def settings_form(current: dict, form: dict, errors: dict) -> list[dict]:
-    """The groups of the settings form, with each field: key, label, help, value, error and
-    limit.
-
-    A value of `form` replaces the current value.
-    """
+def settings_form(current: dict) -> list[dict]:
+    """The groups of the settings form, with each field: key, label, help, value and limit."""
     return [
         {
             "title": title,
@@ -136,8 +132,7 @@ def settings_form(current: dict, form: dict, errors: dict) -> list[dict]:
                     "key": key,
                     "label": LABELS[key],
                     "help": help,
-                    "value": form.get(key, setting_text(current[key])),
-                    "error": errors.get(key),
+                    "value": setting_text(current[key]),
                     "limit": assigner.limit(key),
                 }
                 for key, help in fields

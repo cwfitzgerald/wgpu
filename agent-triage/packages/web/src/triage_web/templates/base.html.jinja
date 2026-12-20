@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+{% if csrf %}
+<meta name="csrf" content="{{ csrf }}">
+{% endif %}
 <title>{% block title %}PRs{% endblock %} · wgpu triage</title>
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/app.js" defer></script>
@@ -19,10 +22,7 @@
 {% if login %}
 <span class="login">{{ login }}{% if not maintainer %} <span class="muted">(not a maintainer)</span>{% endif %}</span>
 {% if not dev_login %}
-<form method="post" action="/logout">
-<input type="hidden" name="csrf" value="{{ csrf }}">
-<button class="btn small" type="submit">Log out</button>
-</form>
+<button class="btn small" type="button" data-logout>Log out</button>
 {% endif %}
 {% else %}
 <a class="btn small" href="/login">Log in with GitHub</a>

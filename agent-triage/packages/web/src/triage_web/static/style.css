@@ -193,10 +193,6 @@ pre.inline {
   font-size: 0.9rem;
 }
 
-.user form {
-  margin: 0;
-}
-
 nav {
   order: 2;
   display: flex;
@@ -321,6 +317,10 @@ h1 + .card {
   background: var(--bad-soft);
   border-color: var(--bad);
   color: var(--bad);
+}
+
+.draw-result p {
+  margin: 0.2rem 0;
 }
 
 /* Key and value lists */
@@ -633,10 +633,6 @@ input[type="checkbox"] {
   margin: 1rem 0;
 }
 
-.actions form {
-  margin: 0;
-}
-
 /* Errors */
 
 .status {
@@ -765,10 +761,6 @@ form.settings fieldset > .muted {
 }
 
 /* The save state of `app.js` after each field, in a fixed width so that nothing moves. */
-
-.autosave .actions {
-  display: none;
-}
 
 .mark {
   width: 4rem;

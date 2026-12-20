@@ -1,9 +1,9 @@
 """The web UI: the app factory, the route table with the access of each route, and `main`.
 
 Each route goes through `guard`, which applies the rate limits, the access of the route table and
-the CSRF check of each POST. `Headers` adds the security headers to each response. The process
-removes the GitHub tokens from its environment and starts no model run; its only network calls are
-the two OAuth calls.
+the CSRF check of each POST. A POST sends a JSON object of text values and gets a JSON answer.
+`Headers` adds the security headers to each response. The process removes the GitHub tokens from
+its environment and starts no model run; its only network calls are the two OAuth calls.
 
 With `--dev-login LOGIN`, each request is logged in as `LOGIN` with no OAuth.
 """
@@ -21,7 +21,6 @@ import zoneinfo
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import parse_qsl
 
 import jinja2
 import uvicorn
@@ -32,7 +31,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -56,7 +55,7 @@ HEADERS = [
 # The GitHub tokens, which the web process removes from its environment.
 TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN", "GH_READ_TOKEN")
 OAUTH_PATHS = ("/login", "/auth/callback")
-MAX_FORM_BYTES = 16 * 1024
+MAX_BODY_BYTES = 16 * 1024
 # Path ids above this get 404: SQLite integers stop at 2^63 - 1.
 MAX_ID = 10**18 - 1
 # Unicode categories that `plain` shows as escapes: controls, format (such as bidi controls),
@@ -72,7 +71,7 @@ MAINTAINER = "maintainer"
 
 @dataclass
 class Page:
-    """One request after `guard`: the database, the user and the form."""
+    """One request after `guard`: the database, the user and the body of a POST."""
 
     request: Request
     db: sqlite3.Connection
@@ -81,7 +80,7 @@ class Page:
     """The GitHub login of the session."""
     maintainer: str | None
     """The login as `[[reviewer]]` spells it, if the user is a maintainer."""
-    form: dict[str, str]
+    body: dict[str, str]
 
     def render(self, template: str, status: int = 200, **data) -> HTMLResponse:
         zone = views.timezone(self.db, self.maintainer) if self.maintainer else "UTC"
@@ -116,18 +115,11 @@ def render(
     return HTMLResponse(html, status_code=status, headers={"Cache-Control": "no-store"})
 
 
-def text(status: int, message: str) -> PlainTextResponse:
-    return PlainTextResponse(message, status_code=status)
-
-
-def wants_text(page: Page) -> bool:
-    """True if the POST asks for a plain text answer, as `static/app.js` does."""
-    return page.request.headers.get("accept") == "text/plain"
-
-
-def save_answer(errors: dict) -> PlainTextResponse:
-    """The plain text answer of a save: 200, or 422 with each error on a line."""
-    return text(422, "\n".join(errors.values())) if errors else text(200, "Saved.")
+def answer(errors: dict, **data) -> JSONResponse:
+    """The answer of a POST: 422 with the error of each field, else `ok` and `data`."""
+    if errors:
+        return JSONResponse({"errors": views.field_errors(errors)}, status_code=422)
+    return JSONResponse({"ok": True} | data)
 
 
 def error(
@@ -253,22 +245,26 @@ def client_key(host: str) -> str:
     return host
 
 
-async def read_form(request: Request) -> dict[str, str] | None:
-    """The fields of a urlencoded form body, or None if the body is not a valid form."""
+async def read_body(request: Request) -> dict[str, str] | None:
+    """The JSON object of the body, or None if it is not an object of text values.
+
+    The `application/json` type also needs a CORS preflight, so no other site can send it.
+    """
     kind = request.headers.get("content-type", "").split(";")[0].strip()
-    if kind != "application/x-www-form-urlencoded":
+    if kind != "application/json":
         return None
     body = b""
     async for chunk in request.stream():
         body += chunk
-        if len(body) > MAX_FORM_BYTES:
+        if len(body) > MAX_BODY_BYTES:
             return None
     try:
-        pairs = parse_qsl(body.decode(), keep_blank_values=True, max_num_fields=64)
+        data = json.loads(body)
     except ValueError:
         return None
-    form = dict(pairs)
-    return form if len(form) == len(pairs) else None
+    if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
+        return None
+    return data
 
 
 def identify(request: Request) -> tuple[str | None, str | None]:
@@ -304,17 +300,17 @@ def guard(handler, who: str):
             return error(request, 404, "Not found.", login, maintainer)
         if any(isinstance(v, int) and v > MAX_ID for v in request.path_params.values()):
             return error(request, 404, "Not found.", login, maintainer)
-        form = {}
+        body = {}
         if request.method == "POST":
-            form = await read_form(request)
-            if form is None or not auth.csrf_ok(request.session, form):
-                message = "The form is not valid. Load the page again."
-                return error(request, 403, message, login, maintainer)
+            body = await read_body(request)
+            token = request.headers.get("x-csrf-token")
+            if body is None or not auth.csrf_ok(request.session, token):
+                return JSONResponse({"errors": {"request": "Load the page again."}}, 403)
 
         def call() -> Response:
             db = store.connect(state.db_path)
             try:
-                return handler(Page(request, db, state.cfg, login, maintainer, form))
+                return handler(Page(request, db, state.cfg, login, maintainer, body))
             finally:
                 db.close()
 
@@ -354,15 +350,17 @@ def run(page: Page) -> Response:
     return page.render("run.html.jinja", **data)
 
 
-def queue(page: Page, error: str | None = None, status: int = 200) -> Response:
+def queue(page: Page) -> Response:
     me = assigner.reviewer(page.db, page.cfg, page.maintainer)
     hour = int(assigner.settings(page.db)["draw_hour"])
     board = views.board(page.db, me, store.now(), views.rereviews(page.db), hour)
-    return page.render("queue.html.jinja", status, me=board, error=error)
+    return page.render("queue.html.jinja", me=board)
 
 
 def draw_button(kind: str):
-    """The handler of a draw button: a draw of `kind` for the logged-in maintainer only."""
+    """The handler of a draw button: a draw of `kind` for the logged-in maintainer only. The
+    answer has the id of the draw and its picks.
+    """
 
     def handler(page: Page) -> Response:
         try:
@@ -370,8 +368,9 @@ def draw_button(kind: str):
                 page.db, page.cfg, page.maintainer, kind, page.maintainer, store.now()
             )
         except ValueError as e:
-            return queue(page, str(e), 400)
-        return RedirectResponse(f"/draws/{draw_id}", status_code=303)
+            return answer({"draw": str(e)})
+        row = page.db.execute("SELECT picks FROM draw WHERE id = ?", (draw_id,)).fetchone()
+        return answer({}, draw=draw_id, picks=json.loads(row["picks"]))
 
     return handler
 
@@ -385,21 +384,10 @@ def queues(page: Page) -> Response:
     )
 
 
-def me(page: Page, form: dict | None = None, errors: dict | None = None) -> Response:
-    """The `/me` page. `form` and `errors` are the values and the field errors of a failed save."""
-    data = assigner.reviewer(page.db, page.cfg, page.maintainer)
-    values = {
-        "queue_limit": str(data["queue_limit"]),
-        "timezone": data["timezone"],
-        "paused": "1" if data["paused"] else "0",
-    } | (form or {})
+def me(page: Page) -> Response:
     return page.render(
         "me.html.jinja",
-        422 if errors else 200,
-        me=data,
-        values=values,
-        errors=errors or {},
-        saved="saved" in page.request.query_params,
+        me=assigner.reviewer(page.db, page.cfg, page.maintainer),
         limit=assigner.limit("queue_limit"),
         hour=int(assigner.settings(page.db)["draw_hour"]),
         timezones=views.timezones(),
@@ -407,69 +395,44 @@ def me(page: Page, form: dict | None = None, errors: dict | None = None) -> Resp
 
 
 def me_post(page: Page) -> Response:
-    """Save the fields of the form. A field that is not in the form keeps its value, but for the
-    form of the page a missing `paused` is 0: an unchecked box sends nothing.
-    """
-    form = {k: v for k, v in page.form.items() if k in ("queue_limit", "timezone", "paused")}
-    if not wants_text(page):
-        form.setdefault("paused", "0")
+    """Save the fields of the body. A field that is not in the body keeps its value."""
+    body = {k: v for k, v in page.body.items() if k in ("queue_limit", "timezone", "paused")}
     errors = {}
-    if "queue_limit" in form and not NUMBER.fullmatch(form["queue_limit"]):
+    if "queue_limit" in body and not NUMBER.fullmatch(body["queue_limit"]):
         errors["queue_limit"] = NOT_NUMBER
-    elif "queue_limit" in form:
+    elif "queue_limit" in body:
         try:
-            form["queue_limit"] = assigner.check_setting("queue_limit", form["queue_limit"])
+            body["queue_limit"] = assigner.check_setting("queue_limit", body["queue_limit"])
         except ValueError as e:
             errors["queue_limit"] = str(e)
-    if "timezone" in form and form["timezone"] not in zoneinfo.available_timezones():
-        errors["timezone"] = f"{form['timezone']} is not an IANA time zone"
-    if form.get("paused", "0") not in ("0", "1"):
+    if "timezone" in body and body["timezone"] not in zoneinfo.available_timezones():
+        errors["timezone"] = f"{body['timezone']} is not an IANA time zone"
+    if body.get("paused", "0") not in ("0", "1"):
         errors["paused"] = "paused must be 0 or 1"
     if not errors:
         convert = {"queue_limit": int, "timezone": str, "paused": lambda v: v == "1"}
-        changes = {k: convert[k](v) for k, v in form.items()}
+        changes = {k: convert[k](v) for k, v in body.items()}
         try:
             assigner.set_reviewer(
                 page.db, page.cfg, page.maintainer, actor=page.maintainer, **changes
             )
         except ValueError as e:
             errors["form"] = str(e)
-    errors = views.field_errors(errors)
-    if wants_text(page):
-        return save_answer(errors)
-    if errors:
-        return me(page, form, errors)
-    return RedirectResponse("/me?saved", status_code=303)
+    return answer(errors)
 
 
-def settings(page: Page, form: dict | None = None, errors: dict | None = None) -> Response:
-    """The `/settings` page. `form` and `errors` are the values and the errors of a failed save."""
+def settings(page: Page) -> Response:
     current = assigner.settings(page.db)
-    saved = page.request.query_params.get("saved")
-    if saved is not None:
-        saved = [key for key in saved.split(",") if key in current]
-    groups = views.settings_form(current, form or {}, errors or {})
-    return page.render(
-        "settings.html.jinja",
-        422 if errors else 200,
-        groups=groups,
-        errors=errors or {},
-        other_errors=[m for k, m in (errors or {}).items() if k not in current],
-        saved=saved,
-        settings=current,
-    )
+    return page.render("settings.html.jinja", groups=views.settings_form(current), settings=current)
 
 
 def settings_post(page: Page) -> Response:
-    """Save each setting of the form, or none if one is not valid."""
-    form = {k: v for k, v in page.form.items() if k != "csrf"}
+    """Save each setting of the body, or none if one is not valid. The answer names the settings
+    that changed.
+    """
     current = assigner.settings(page.db)
-    # A field the user did not edit keeps its exact value and gets no audit row.
-    form = {
-        k: v for k, v in form.items() if k not in current or v != views.setting_text(current[k])
-    }
     errors = {}
-    for key, value in form.items():
+    for key, value in page.body.items():
         if key not in current:
             errors[key] = f"unknown setting {key}"
         elif not NUMBER.fullmatch(value):
@@ -479,17 +442,13 @@ def settings_post(page: Page) -> Response:
                 assigner.check_setting(key, value)
             except ValueError as e:
                 errors[key] = str(e)
+    changed = []
     if not errors:
         try:
-            changed = assigner.set_settings(page.db, form, page.maintainer)
+            changed = assigner.set_settings(page.db, page.body, page.maintainer)
         except ValueError as e:
             errors["form"] = str(e)
-    errors = views.field_errors(errors)
-    if wants_text(page):
-        return save_answer(errors)
-    if errors:
-        return settings(page, form, errors)
-    return RedirectResponse(f"/settings?saved={','.join(changed)}", status_code=303)
+    return answer(errors, changed=changed)
 
 
 def audit(page: Page) -> Response:
@@ -546,7 +505,7 @@ def callback(page: Page) -> Response:
 
 def logout(page: Page) -> Response:
     page.request.session.clear()
-    return RedirectResponse("/", status_code=303)
+    return answer({})
 
 
 async def http_error(request: Request, exc: HTTPException) -> Response:

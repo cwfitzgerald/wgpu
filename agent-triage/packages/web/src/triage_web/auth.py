@@ -123,10 +123,9 @@ def session_login(session: dict, hours: int) -> str | None:
     return login
 
 
-def csrf_ok(session: dict, form: dict) -> bool:
-    """True if the form holds the CSRF token of the session. The compare takes constant time."""
+def csrf_ok(session: dict, given: str | None) -> bool:
+    """True if `given` is the CSRF token of the session. The compare takes constant time."""
     expected = session.get("csrf")
-    given = form.get("csrf")
     if not isinstance(expected, str) or not expected or not isinstance(given, str):
         return False
     return hmac.compare_digest(given.encode(), expected.encode())

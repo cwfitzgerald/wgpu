@@ -3,24 +3,17 @@
 {% block title %}My queue{% endblock %}
 {% block main %}
 <h1>My queue</h1>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
-{# The page of a failed draw has the URL of a POST route, so it is not live. #}
-<div class="boards"{% if not error %} data-live="board"{% endif %}>{{ board(me) }}</div>
+<div class="boards" data-live="board">{{ board(me) }}</div>
 {{ slot_legend() }}
 {% if not me.write %}<p class="muted">You have no write access: each pick gets a co-reviewer with write access.</p>{% endif %}
 <div class="actions">
-<form method="post" action="/queue/one-more">
-<input type="hidden" name="csrf" value="{{ csrf }}">
-<button class="primary" type="submit">One more</button>
-</form>
-<form method="post" action="/queue/fill">
-<input type="hidden" name="csrf" value="{{ csrf }}">
-<button type="submit">Fill my queue{% if me.free > 0 %} ({{ me.free }}){% endif %}</button>
-</form>
+<button class="primary" type="button" data-draw="/queue/one-more">One more</button>
+<button type="button" data-draw="/queue/fill">Fill my queue<span data-live="free">{% if me.free > 0 %} ({{ me.free }}){% endif %}</span></button>
 </div>
+<div class="draw-result" role="status"></div>
 <p class="muted">"One more" draws 1 PR, also at or over the limit. "Fill my queue" draws one PR for each free slot.</p>
 <h2>Assignments</h2>
-<div{% if not error %} data-live="assignments"{% endif %}>
+<div data-live="assignments">
 {% if me.queue %}
 <div class="scroll">
 <table class="cards" role="table">

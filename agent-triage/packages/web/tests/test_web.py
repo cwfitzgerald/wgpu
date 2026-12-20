@@ -231,9 +231,15 @@ def log_in(client, github, login="alice"):
     return query
 
 
-def csrf(client, path="/") -> str:
-    """The CSRF token of the session, from the first form of `path`."""
-    return re.search(r'name="csrf" value="([^"]+)"', client.get(path).text).group(1)
+def csrf(client) -> str:
+    """The CSRF token of the session, from the `<meta>` of a page."""
+    return re.search(r'<meta name="csrf" content="([^"]+)">', client.get("/").text).group(1)
+
+
+def post(client, path: str, body: dict | None = None, token: str | None = None):
+    """A POST as `static/app.js` sends it: a JSON body and the CSRF token in a header."""
+    token = csrf(client) if token is None else token
+    return client.post(path, json=body or {}, headers={"X-CSRF-Token": token})
 
 
 def session(client) -> dict:
@@ -298,7 +304,7 @@ def test_public_pages_hold_no_model_text(client, github, db, cfg):
         token = csrf(client) if client.cookies.get("session") else ""
         for m, path, _ in paths():
             if m == "POST" and path != "/logout":
-                body = client.post(path, data={"csrf": token}).text
+                body = post(client, path, token=token).text
                 assert MARK not in body, path
         for path in every:
             body = client.get(path, follow_redirects=False).text
@@ -489,15 +495,20 @@ def test_post_without_csrf_fails(client, github, db):
     add_run(db, 1)
     log_in(client, github)
     token = csrf(client)
-    assert client.post("/queue/fill").status_code == 403
-    assert client.post("/queue/fill", data={"csrf": "wrong"}).status_code == 403
-    assert client.post("/queue/fill", json={"csrf": token}).status_code == 403
-    assert client.post("/settings", data={"size_half": "5"}).status_code == 403
-    assert client.post("/logout").status_code == 403
+    header = {"X-CSRF-Token": token}
+    assert client.post("/queue/fill", json={}).status_code == 403
+    assert post(client, "/queue/fill", token="wrong").status_code == 403
+    # Only a JSON object of text values, of at most 16 KiB, passes.
+    assert client.post("/queue/fill", data={"csrf": token}, headers=header).status_code == 403
+    text = header | {"Content-Type": "text/plain"}
+    assert client.post("/queue/fill", content=b"{}", headers=text).status_code == 403
+    for body in ([], {"size_half": 5}, {"size_half": "5", "x": "1" * 16_384}):
+        assert client.post("/settings", json=body, headers=header).status_code == 403, body
+    assert client.post("/logout", json={}).status_code == 403
     assert db.execute("SELECT count(*) FROM draw").fetchone()[0] == 0
     assert assigner.settings(db)["size_half"] == 400
-    r = client.post("/logout", data={"csrf": token}, follow_redirects=False)
-    assert r.status_code == 303
+    r = post(client, "/logout", token=token)
+    assert r.status_code == 200 and r.json() == {"ok": True}
     assert "Log in with GitHub" in client.get("/").text
 
 
@@ -505,12 +516,14 @@ def test_post_without_csrf_fails(client, github, db):
 def test_maintainer_routes_refuse_others(client, github, db, method, path):
     seed_private(db)
     assert client.request(method, path).status_code == 404
+
+    def send():
+        return post(client, path) if method == "POST" else client.get(path)
+
     log_in(client, github, "mallory")
-    data = {"csrf": csrf(client)} if method == "POST" else None
-    assert client.request(method, path, data=data).status_code == 404
+    assert send().status_code == 404
     log_in(client, github, "ALICE")
-    data = {"csrf": csrf(client)} if method == "POST" else None
-    assert client.request(method, path, data=data).status_code != 404
+    assert send().status_code != 404
 
 
 def test_removed_maintainer_loses_access(client, github, cfg, db):
@@ -613,99 +626,66 @@ def test_settings_validation(client, github, db):
     before = assigner.settings(db)
     rows = db.execute("SELECT count(*) FROM audit").fetchone()[0]
     for key, value, message in bad:
-        # A good value in the same form is not saved either.
-        form = {"csrf": token, "wait_cap": "2", key: value}
-        r = client.post("/settings", data=form)
-        assert r.status_code == 422 and message in r.text, (key, value)
-        assert f'value="{value}"' in r.text or key == "bogus", (key, value)
-        assert 'name="wait_cap" type="number" value="2"' in r.text
+        # A good value in the same save is not saved either.
+        r = post(client, "/settings", {"wait_cap": "2", key: value}, token)
+        assert r.status_code == 422 and message in r.json()["errors"][key], (key, value)
     assert assigner.settings(db) == before
     assert db.execute("SELECT count(*) FROM audit").fetchone()[0] == rows
-    form = {"csrf": token, "tier_native_bug": "0", "size_half": "400", "wait_cap": "2.5"}
-    r = client.post("/settings", data=form, follow_redirects=False)
-    assert (
-        r.status_code == 303 and r.headers["location"] == "/settings?saved=tier_native_bug,wait_cap"
-    )
+    body = {"tier_native_bug": "0", "size_half": "400", "wait_cap": "2.5"}
+    r = post(client, "/settings", body, token)
+    assert r.json() == {"ok": True, "changed": ["tier_native_bug", "wait_cap"]}
     s = assigner.settings(db)
     assert (s["tier_native_bug"], s["size_half"], s["wait_cap"]) == (0, 400, 2.5)
     audit = db.execute("SELECT subject FROM audit WHERE actor = 'alice' ORDER BY id").fetchall()
     assert [a["subject"] for a in audit] == ["tier_native_bug", "wait_cap"]
     assert '<span class="fields">2</span>' in client.get("/audit").text
-    assert "Saved: tier_native_bug, wait_cap." in client.get(r.headers["location"]).text
-    assert "Saved: bogus" not in client.get("/settings?saved=bogus").text
     page = client.get("/settings").text
     assert 'name="draw_hour" type="number" value="3" min="0" max="23" step="1"' in page
     assert 'name="wait_cap" type="number" value="2.5" min="0" step="any"' in page
     assert 'name="author_floor" type="number" value="0.5" min="0" max="1" step="any"' in page
-    assert page.count('type="submit">Save</button>') == 1
     assert 'Maintainer enhancement <code class="key">tier_maintainer_enhancement</code>' in page
 
 
-def test_settings_form_keeps_values_it_cannot_show(client, github, db):
-    # The form shows 0.1 + 0.2 exactly, so a save that does not touch it changes nothing.
-    assigner.set_settings(db, {"wait_cap": 0.1 + 0.2}, "test")
-    log_in(client, github)
-    page = client.get("/settings").text
-    form = dict(re.findall(r'name="(\w+)" type="number" value="([^"]*)"', page))
-    assert form["wait_cap"] == "0.30000000000000004" and set(form) == set(assigner.settings(db))
-    rows = db.execute("SELECT count(*) FROM audit").fetchone()[0]
-    r = client.post("/settings", data={"csrf": csrf(client)} | form, follow_redirects=False)
-    assert r.headers["location"] == "/settings?saved="
-    assert assigner.settings(db)["wait_cap"] == 0.1 + 0.2
-    assert db.execute("SELECT count(*) FROM audit").fetchone()[0] == rows
-
-
-def test_saves_of_the_script(client, github, db, cfg):
+def test_one_field_saves(client, github, db, cfg):
     log_in(client, github, "bob")
-    token = csrf(client, "/settings")
-    assert '<script src="/static/app.js" defer></script>' in client.get("/settings").text
+    token = csrf(client)
     script = client.get("/static/app.js")
     assert script.status_code == 200 and "javascript" in script.headers["content-type"]
 
-    def save(path, data, token=token):
-        r = client.post(path, data={"csrf": token} | data, headers={"Accept": "text/plain"})
-        assert r.headers["content-type"].startswith("text/plain"), r.text
-        return r.status_code, r.text
+    def save(path, body):
+        r = post(client, path, body, token)
+        assert r.headers["content-type"] == "application/json", r.text
+        return r.status_code, r.json()
 
     def audit():
         return db.execute("SELECT subject, old, new FROM audit ORDER BY id").fetchall()
 
     rows = len(audit())
-    assert save("/settings", {"size_half": "300"}) == (200, "Saved.")
+    assert save("/settings", {"size_half": "300"}) == (200, {"ok": True, "changed": ["size_half"]})
     assert [tuple(a) for a in audit()[rows:]] == [("size_half", "400.0", "300.0")]
-    assert save("/settings", {"size_half": "300"}) == (200, "Saved.")
-    assert save("/settings", {"size_half": "0"}) == (422, "Lines for 0.5 must be above 0")
+    assert save("/settings", {"size_half": "300"}) == (200, {"ok": True, "changed": []})
+    error = {"errors": {"size_half": "Lines for 0.5 must be above 0"}}
+    assert save("/settings", {"size_half": "0"}) == (422, error)
     assert save("/settings", {"size_half": "x"})[0] == 422
     assert assigner.settings(db)["size_half"] == 300 and len(audit()) == rows + 1
-    # No CSRF token: the guard answers 403 and saves nothing.
-    assert client.post("/settings", data={"size_half": "5"}).status_code == 403
-    r = client.post(
-        "/settings", data={"csrf": "x", "size_half": "5"}, headers={"Accept": "text/plain"}
-    )
-    assert r.status_code == 403 and assigner.settings(db)["size_half"] == 300
 
     # `/me` saves one field and keeps the others, also `paused`.
     assigner.set_reviewer(
         db, cfg, "Bob", queue_limit=3, timezone="Asia/Tokyo", paused=True, actor="test"
     )
     rows = len(audit())
-    assert save("/me", {"queue_limit": "5"}) == (200, "Saved.")
-    assert save("/me", {"queue_limit": "5"}) == (200, "Saved.")
-    assert save("/me", {"timezone": "Mars/Base"}) == (422, "Mars/Base is not an IANA time zone")
-    assert save("/me", {"queue_limit": "51"}) == (
-        422,
-        "Queue limit must be an integer 0 to 50",
-    )
+    assert save("/me", {"queue_limit": "5"}) == (200, {"ok": True})
+    assert save("/me", {"queue_limit": "5"}) == (200, {"ok": True})
+    error = {"errors": {"timezone": "Mars/Base is not an IANA time zone"}}
+    assert save("/me", {"timezone": "Mars/Base"}) == (422, error)
+    error = {"errors": {"queue_limit": "Queue limit must be an integer 0 to 50"}}
+    assert save("/me", {"queue_limit": "51"}) == (422, error)
     row = db.execute("SELECT * FROM reviewer WHERE login = 'Bob'").fetchone()
     assert (row["queue_limit"], row["timezone"], row["paused"]) == (5, "Asia/Tokyo", 1)
     assert [a["subject"] for a in audit()[rows:]] == ["Bob"]
     for paused in (0, 1):
-        assert save("/me", {"paused": str(paused)}) == (200, "Saved.")
+        assert save("/me", {"paused": str(paused)}) == (200, {"ok": True})
         assert db.execute("SELECT paused FROM reviewer WHERE login = 'Bob'").fetchone()[0] == paused
-    # The form of the page sends no `paused` for an unchecked box.
-    form = {"csrf": token, "queue_limit": "5", "timezone": "Asia/Tokyo"}
-    assert client.post("/me", data=form, follow_redirects=False).status_code == 303
-    assert db.execute("SELECT paused FROM reviewer WHERE login = 'Bob'").fetchone()[0] == 0
 
 
 def test_audit_values():
@@ -734,17 +714,14 @@ def test_me_validation(client, github, db, cfg):
         ({"queue_limit": "3", "timezone": "Mars/Base"}, "Mars/Base is not an IANA time zone"),
         ({"queue_limit": "3", "timezone": "UTC", "paused": "yes"}, "Paused must be 0 or 1"),
     ]
-    for form, message in bad:
-        r = client.post("/me", data={"csrf": token} | form)
-        assert r.status_code == 422 and message in r.text, form
-        assert f'value="{form["queue_limit"]}"' in r.text
-    form = {"csrf": token, "queue_limit": "7", "timezone": "Europe/Berlin", "paused": "1"}
-    r = client.post("/me", data=form, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/me?saved"
+    for body, message in bad:
+        r = post(client, "/me", body, token)
+        assert r.status_code == 422 and message in "\n".join(r.json()["errors"].values()), body
+    body = {"queue_limit": "7", "timezone": "Europe/Berlin", "paused": "1"}
+    assert post(client, "/me", body, token).json() == {"ok": True}
     row = db.execute("SELECT * FROM reviewer WHERE login = 'Bob'").fetchone()
     assert (row["queue_limit"], row["timezone"], row["paused"]) == (7, "Europe/Berlin", 1)
-    page = client.get("/me?saved").text
-    assert "Saved." in page
+    page = client.get("/me").text
     assert '<option value="Europe/Berlin" selected>' in page
     assert '<optgroup label="Europe">' in page
     assert "each day at 03:00 in this time zone" in page
@@ -755,17 +732,22 @@ def test_me_validation(client, github, db, cfg):
     assert (alice["queue_limit"], alice["paused"]) == (3, 0)
 
 
-def test_draw_buttons_draw_for_the_session_login(client, github, db):
+def test_draw_buttons_draw_for_the_session_login(client, github, db, monkeypatch):
     for n in range(1, 6):
         add_pr(db, n)
         add_run(db, n)
     log_in(client, github, "ALICE")
     token = csrf(client)
-    form = {"csrf": token, "reviewer": "Bob"}
-    r = client.post("/queue/one-more", data=form, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/draws/1"
-    r = client.post("/queue/fill", data=form, follow_redirects=False)
-    assert r.headers["location"] == "/draws/2"
+
+    def picks(draw_id: int) -> list:
+        return json.loads(
+            db.execute("SELECT picks FROM draw WHERE id = ?", (draw_id,)).fetchone()[0]
+        )
+
+    r = post(client, "/queue/one-more", {"reviewer": "Bob"}, token)
+    assert r.json() == {"ok": True, "draw": 1, "picks": picks(1)} and len(picks(1)) == 1
+    r = post(client, "/queue/fill", {"reviewer": "Bob"}, token)
+    assert r.json() == {"ok": True, "draw": 2, "picks": picks(2)}
     rows = db.execute("SELECT reviewer, actor, kind, wanted FROM draw ORDER BY id").fetchall()
     assert [tuple(r) for r in rows] == [
         ("alice", "alice", "one_more", 1),
@@ -774,14 +756,20 @@ def test_draw_buttons_draw_for_the_session_login(client, github, db):
     page = client.get("/draws/2").text
     assert "gives the stored picks and skips" in page
     queue = client.get("/queue").text
-    drawn = [p for r in db.execute("SELECT picks FROM draw") for p in json.loads(r[0])]
+    drawn = picks(1) + picks(2)
     assert len(drawn) == 3
     for p in drawn:
         assert f'class="slot k-draw" href="/pr/{p["repo"]}/{p["number"]}"' in queue
     log_in(client, github, "dan")
-    client.post("/queue/one-more", data={"csrf": csrf(client)}, follow_redirects=False)
-    picks = json.loads(db.execute("SELECT picks FROM draw WHERE id = 3").fetchone()[0])
-    assert picks[0]["co_reviewer"] == "Bob"
+    post(client, "/queue/one-more")
+    assert picks(3)[0]["co_reviewer"] == "Bob"
+
+    def fail(*args):
+        raise ValueError("no PR")
+
+    monkeypatch.setattr(web.assigner, "draw", fail)
+    r = post(client, "/queue/one-more")
+    assert r.status_code == 422 and r.json() == {"errors": {"draw": "no PR"}}
 
 
 def test_huge_ids_give_404(client, github):
@@ -884,7 +872,7 @@ def test_dev_login(cfg, db):
         assert client.get("/login").status_code == 404
         assert client.get("/auth/callback").status_code == 404
         # Dev login does not remove the CSRF check.
-        assert client.post("/settings", data={"size_half": "5"}).status_code == 403
+        assert client.post("/settings", json={"size_half": "5"}).status_code == 403
         assert assigner.settings(db)["size_half"] == 400
 
 
@@ -1038,7 +1026,7 @@ def test_filter_boxes(client, github, db):
         assert client.get(path).text.count(" data-filter=") == count, path
 
 
-def test_live_regions_are_on_maintainer_pages_only(client, github, db, monkeypatch):
+def test_live_regions_are_on_maintainer_pages_only(client, github, db):
     seed_private(db)
     public = ["/", f"/pr/{REPO}/1", f"/pr/{REPO}/2"]
     for login in (None, "mallory"):
@@ -1047,18 +1035,10 @@ def test_live_regions_are_on_maintainer_pages_only(client, github, db, monkeypat
         for path in public:
             assert "data-live" not in client.get(path).text, (login, path)
     log_in(client, github)
-    live = {"/queues": ["system", "boards"], "/queue": ["board", "assignments"]}
+    live = {"/queues": ["system", "boards"], "/queue": ["board", "free", "assignments"]}
     live[f"/pr/{REPO}/1"] = ["run-state", "runs"]
     for path, names in live.items():
         assert re.findall(r'data-live="([^"]+)"', client.get(path).text) == names, path
-
-    # The page of a failed draw has the URL of a POST route: it has no live region.
-    def fail(*args):
-        raise ValueError("no PR")
-
-    monkeypatch.setattr(web.assigner, "draw", fail)
-    r = client.post("/queue/one-more", data={"csrf": csrf(client)})
-    assert r.status_code == 400 and "data-live" not in r.text
 
 
 def test_no_impact_tile(db, cfg):

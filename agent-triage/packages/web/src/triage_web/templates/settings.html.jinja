@@ -1,36 +1,24 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import formula, aria, field_error with context %}
+{% from "macros.html.jinja" import formula %}
 {% block title %}Settings{% endblock %}
 {% block main %}
 <h1>Settings</h1>
-<p class="lead">These settings are in the database. The config gives only their start values. The <a href="/audit">audit log</a> keeps each change with the old value.</p>
-{% if saved is not none %}
-<p class="notice">{% if saved %}Saved: {{ saved | join(", ") }}.{% else %}Saved. No value changed.{% endif %}</p>
-{% endif %}
-{% if errors %}
-<div class="error">
-<p>Nothing is saved. Correct the fields below.</p>
-{% for message in other_errors %}<p>{{ message }}</p>{% endfor %}
-</div>
-{% endif %}
-<form method="post" action="/settings" class="settings">
-<input type="hidden" name="csrf" value="{{ csrf }}">
+<p class="lead">These settings are in the database. The config gives only their start values. The <a href="/audit">audit log</a> keeps each change with the old value. Each change saves when you leave the field or press Enter.</p>
+<form action="/settings" class="settings">
 {% for g in groups %}
 <fieldset class="card">
 <legend>{{ g.title }}</legend>
 {% if g.about %}<p class="muted">{{ g.about }}</p>{% endif %}
 {% for f in g.fields %}
 {% set lim = f.limit %}
-<div class="field{% if f.error %} invalid{% endif %}">
+<div class="field">
 <label for="s-{{ f.key }}">{{ f.label }} <code class="key">{{ f.key }}</code></label>
-<span class="control"><input id="s-{{ f.key }}" name="{{ f.key }}" type="number" value="{{ f.value }}" min="{{ lim.low }}"{% if lim.high is not none %} max="{{ lim.high }}"{% endif %} step="{{ 1 if lim.integer else 'any' }}" required{{ aria(f.key) }}></span>
+<span class="control"><input id="s-{{ f.key }}" name="{{ f.key }}" type="number" value="{{ f.value }}" min="{{ lim.low }}"{% if lim.high is not none %} max="{{ lim.high }}"{% endif %} step="{{ 1 if lim.integer else 'any' }}" required></span>
 <p class="help">{{ f.help }} <span class="range">{% if lim.integer %}Integer, {{ lim.low | num }}{% if lim.high is not none %} to {{ lim.high | num }}{% else %} or more{% endif %}{% else %}{{ "Above" if lim.above else "At least" }} {{ lim.low | num }}{% if lim.high is not none %}, at most {{ lim.high | num }}{% endif %}{% endif %}.</span></p>
-{{ field_error(f.key) }}
 </div>
 {% endfor %}
 </fieldset>
 {% endfor %}
-<div class="actions"><button class="primary" type="submit">Save</button></div>
 </form>
 <h2>Formula</h2>
 {{ formula(settings) }}
