@@ -359,10 +359,24 @@ def guard(handler, who: str):
 
 def index(page: Page) -> Response:
     settings = assigner.settings(page.db)
-    prs = views.index(page.db, page.cfg, settings, store.now())
+    now = store.now()
+    prs, others = views.index(page.db, page.cfg, settings, now)
     colors = views.label_colors(page.db)
-    held = views.holders(page.db) if page.maintainer else {}
-    return page.render("index.html.jinja", prs=prs, settings=settings, colors=colors, held=held)
+    held, reasons = {}, {}
+    if page.maintainer:
+        held = views.holders(page.db)
+        for v in others:
+            pr = views.find_pr(page.db, v["repo"], v["number"])
+            reasons[v["repo"], v["number"]] = views.not_classified(page.db, page.cfg, pr, now)
+    return page.render(
+        "index.html.jinja",
+        prs=prs,
+        others=others,
+        reasons=reasons,
+        settings=settings,
+        colors=colors,
+        held=held,
+    )
 
 
 def pr(page: Page) -> Response:

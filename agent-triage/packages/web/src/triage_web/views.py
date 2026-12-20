@@ -232,6 +232,7 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
         "number": int(pr["number"]),
         "title": str(pr["title"]),
         "author": str(pr["author"]),
+        "draft": bool(pr["draft"]),
         "classified": False,
     }
     if run is None or entry is None:
@@ -358,10 +359,11 @@ def find_pr(db, repo: str, number: int) -> sqlite3.Row | None:
     return db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (repo, number)).fetchone()
 
 
-def index(db, cfg: Config, settings: dict, now: datetime) -> list[dict]:
-    """The public view of each open non-draft PR of the config with an `ok` run and no injection.
+def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], list[dict]]:
+    """The public view of each open PR of the config, in two groups.
 
-    The order is highest weight first.
+    The first group holds each non-draft PR with an `ok` run and no injection, highest weight
+    first. The second group holds each other open PR, by repository, newest first.
     """
     runs = db.execute(
         f"SELECT {RUN_COLUMNS} FROM run JOIN pr USING (repo, number)"
@@ -369,11 +371,33 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> list[dict]:
         " GROUP BY run.repo, run.number"
     )
     by_pr = {(r["repo"], r["number"]): r for r in runs}
-    views = []
-    for pr in (p for p in store.open_prs(db, cfg) if not p["draft"]):
-        run = by_pr.get((pr["repo"], pr["number"]))
-        views.append(public_pr(pr, run, weigh(db, cfg, pr, run, settings, now), cfg))
-    return sorted((v for v in views if v["classified"]), key=lambda v: -v["weight"])
+    classified, others = [], []
+    for pr in store.open_prs(db, cfg):
+        run = None if pr["draft"] else by_pr.get((pr["repo"], pr["number"]))
+        view = public_pr(pr, run, weigh(db, cfg, pr, run, settings, now), cfg)
+        (classified if view["classified"] else others).append(view)
+    classified.sort(key=lambda v: -v["weight"])
+    others.sort(key=lambda v: (v["repo"], -v["number"]))
+    return classified, others
+
+
+def not_classified(db, cfg: Config, pr, now: datetime) -> dict:
+    """Why an open PR of the second group of `index` has no public classification.
+
+    `text` is the reason, and `run` the run that it names, if any.
+    """
+    runs = store.runs(db, pr["repo"], pr["number"])
+    if running := [r for r in runs if r["status"] == "running"]:
+        return {"text": "running", "run": dict(running[-1])}
+    if pr["draft"]:
+        return {"text": "draft", "run": None}
+    if run := store.classification(db, pr["repo"], pr["number"]):
+        return {"text": "injection verdict", "run": dict(run)}
+    if not runs:
+        return {"text": "waiting for a first run", "run": None}
+    trigger, reason = store.run_state(pr, runs, cfg, now)
+    text = "waiting for a retry" if trigger == "retry" else reason
+    return {"text": text, "run": dict(runs[-1])}
 
 
 def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:

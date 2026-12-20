@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, formula, factor_legend, empty, weight_mini, chips %}
+{% from "macros.html.jinja" import pr_link, run_link, error_text, formula, factor_legend, empty, weight_mini, chips %}
 {% block main %}
 <h1>Open PRs</h1>
 <p class="lead">Highest weight first. A draw picks a PR with a chance in proportion to its weight.</p>
@@ -26,6 +26,28 @@
 </div>
 {% else %}
 {% call empty() %}No PR has a classification yet.{% if maintainer %} Run <code>triage-overseer poll</code>.{% endif %}{% endcall %}
+{% endif %}
+{% if others %}
+<h2>Not classified</h2>
+<p class="lead">Open PRs with no public classification, newest first.</p>
+<div class="scroll">
+<table class="cards" role="table" data-filter="PRs that are not classified">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">State</th></tr></thead>
+<tbody role="rowgroup">
+{% for p in others %}
+<tr role="row">
+<td role="cell" class="head title">{{ pr_link(p.repo, p.number, p.title) }}{% if p.draft %} <span class="muted">(draft)</span>{% endif %}</td>
+<td role="cell" data-label="Author">{{ p.author }}</td>
+{% if maintainer %}{% set r = reasons[(p.repo, p.number)] %}
+<td role="cell" data-label="State">{{ r.text }}{% if r.run %} <span class="muted">({{ run_link(r.run.id) }})</span>{% if r.run.status == "failed" %}<div class="muted">{{ error_text(r.run.error) }}</div>{% endif %}{% endif %}</td>
+{% else %}
+<td role="cell" data-label="State">Not classified</td>
+{% endif %}
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
 {% endif %}
 <details class="block">
 <summary>How the weight works</summary>

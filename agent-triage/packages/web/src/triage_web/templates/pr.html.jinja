@@ -9,7 +9,7 @@
 {% set f = private.facts %}
 <p class="meta">By {{ f.author }} <span class="muted">({{ f.author_class }}{% if f.author_merged is not none %}, {{ f.author_merged }} merged{% endif %})</span> · {{ "draft" if f.draft else f.state }} · {{ plural(f.size, "line") }}{% if not f.draft %} · ready {{ f.ready_at | age }} ago{% endif %} · updated {{ f.updated_at | age }} ago{% if url %} · <a href="{{ url }}">GitHub</a>{% endif %}</p>
 {% else %}
-<p class="meta">By {{ pr.author }}{% if pr.classified %} · {{ plural(pr.inputs.size, "line") }} · ready {{ pr.inputs.days | days }} ago{% endif %}{% if url %} · <a href="{{ url }}">GitHub</a>{% endif %}</p>
+<p class="meta">By {{ pr.author }}{% if pr.draft %} · draft{% endif %}{% if pr.classified %} · {{ plural(pr.inputs.size, "line") }} · ready {{ pr.inputs.days | days }} ago{% endif %}{% if url %} · <a href="{{ url }}">GitHub</a>{% endif %}</p>
 {% endif %}
 
 {% if not private %}

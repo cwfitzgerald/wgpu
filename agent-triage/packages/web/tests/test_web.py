@@ -398,6 +398,7 @@ def test_public_pr_is_an_allowlist(db, cfg):
         "number",
         "title",
         "author",
+        "draft",
         "classified",
         "type",
         "type_source",
@@ -892,13 +893,44 @@ def test_no_slash_redirect(client):
     assert r.status_code == 404 and "location" not in r.headers
 
 
-def test_index_lists_no_drafts(client, db):
-    add_pr(db, 1)
+def test_index_groups(client, github, db):
+    # A classified draft and each PR with no public classification go to the second group.
+    add_pr(db, 1, title="LIGHT", size=5000)
     add_run(db, 1)
-    add_pr(db, 2, draft=1, title="DRAFTPR")
+    add_pr(db, 2, title="HEAVY")
     add_run(db, 2)
+    add_pr(db, 3, draft=1, title="DRAFTPR")
+    add_run(db, 3)
+    add_pr(db, 4, title="FAILEDPR")
+    add_run(db, 4, status="failed", text="first line\n")
+    add_pr(db, 5, title="NEWPR")
+    out = output(injection={"verdict": True, "quote": "q"})
+    add_pr(db, 6, title="INJECTEDPR")
+    add_run(db, 6, out=out)
+    add_pr(db, 7, state="closed", title="CLOSEDPR")
     body = client.get("/").text
-    assert "PR 1" in body and "DRAFTPR" not in body
+    top, bottom = body.split("<h2>Not classified</h2>")
+    order = ["HEAVY", "LIGHT"]
+    assert [t for t in re.findall(r"[A-Z]{4,}PR|HEAVY|LIGHT", top) if t in order] == order
+    titles = re.findall(r"[A-Z]+PR\b", bottom)
+    assert titles == ["INJECTEDPR", "NEWPR", "FAILEDPR", "DRAFTPR"]
+    assert "(draft)" in bottom and "CLOSEDPR" not in body
+    assert bottom.count('<td role="cell" data-label="State">Not classified</td>') == 4
+    assert "run " not in bottom and "first line" not in bottom
+    # A maintainer sees the reason and the run.
+    log_in(client, github)
+    bottom = client.get("/").text.split("<h2>Not classified</h2>")[1]
+    for text in [
+        "injection verdict",
+        "waiting for a first run",
+        "waiting for a retry",
+        'href="/run/4"',
+        'href="/run/5"',
+        "first line",
+        "draft</td>",
+    ]:
+        assert text in bottom, text
+    assert "Not classified</td>" not in bottom
 
 
 def test_security_flag_is_invisible_on_public_pages(client, db):
@@ -918,6 +950,33 @@ def test_security_flag_is_invisible_on_public_pages(client, db):
     rows = re.findall(r"<tr role=\"row\">\n<td.*?</tr>", client.get("/").text, re.S)
     assert len(rows) == 2 and rows[0] != rows[1]
     assert normal(rows[0]) == normal(rows[1])
+
+
+def test_reason_is_invisible_on_public_pages(client, github, db):
+    """PRs of the second group that differ only in private state give the same public pages."""
+    numbers = [101, 202, 303, 404]
+    for n in numbers:
+        add_pr(db, n, title="Same title")
+    add_run(db, 202, status="failed", text=MARK)
+    add_run(db, 303, out=output(MARK, injection={"verdict": True, "quote": "q"}), text=MARK)
+    add_run(db, 404, status="running", text=MARK)
+
+    def normal(body: str) -> str:
+        for n in numbers:
+            body = body.replace(str(n), "N")
+        return body
+
+    def check():
+        pages = {normal(client.get(f"/pr/{REPO}/{n}").text) for n in numbers}
+        assert len(pages) == 1 and MARK not in pages.pop()
+        body = client.get("/").text
+        rows = re.findall(r"<tr role=\"row\">\n<td.*?</tr>", body, re.S)
+        assert len(rows) == 4 and len({normal(r) for r in rows}) == 1
+        assert MARK not in body
+
+    check()
+    log_in(client, github, "mallory")
+    check()
 
 
 def test_maintainer_pages(client, github, db):
@@ -1144,7 +1203,7 @@ def test_filter_boxes(client, github, db):
     add_run(db, 4)
     log_in(client, github)
     pages = {
-        "/": 1,
+        "/": 2,
         "/runs": 1,
         "/audit": 1,
         "/draws": 1,
