@@ -23,6 +23,9 @@ ACTOR = "daemon"
 # End reasons that also end the partner of the assignment.
 PARTNER_ENDS = ("expired", "returned", "unassigned", "removed", "given_back")
 
+# End reasons of a `co` assignment after which its partner waits for a new co-reviewer.
+CO_LEAVES = ("returned", "removed", "given_back")
+
 
 def sync(db: sqlite3.Connection, cfg, now: datetime) -> None:
     """Apply the `removed` rule and the sync rules 1 to 7 to the assignments, in one transaction."""
@@ -91,14 +94,22 @@ def change(db, a: dict, new: dict, reason: str, at: str, actor: str = ACTOR) -> 
 
 
 def end(db, a: dict, end_reason: str, reason: str, at: str, actor: str = ACTOR) -> None:
-    """End an assignment, and its partner if the end reason is in `PARTNER_ENDS`."""
+    """End an assignment. If it is a `co` and the end reason is in `CO_LEAVES`, its partner waits
+    for a new co-reviewer; else if the end reason is in `PARTNER_ENDS`, its partner ends.
+    """
     new = {"state": "ended", "ended_at": at, "end_reason": end_reason}
     change(db, a, new, reason, at, actor)
-    if end_reason in PARTNER_ENDS and a["partner_id"] is not None:
-        partner = assignment(db, a["partner_id"])
-        if partner["state"] != "ended":
-            why = f"partner of assignment {a['id']}, which ended as {end_reason}"
-            end(db, partner, "partner", why, at, actor)
+    if a["partner_id"] is None:
+        return
+    partner = assignment(db, a["partner_id"])
+    if partner["state"] == "ended":
+        return
+    if a["source"] == "co" and end_reason in CO_LEAVES:
+        why = f"co-reviewer {a['id']} ended as {end_reason}, so it waits for a co-reviewer"
+        change(db, partner, {"partner_id": None}, why, at, actor)
+    elif end_reason in PARTNER_ENDS:
+        why = f"partner of assignment {a['id']}, which ended as {end_reason}"
+        end(db, partner, "partner", why, at, actor)
 
 
 def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
@@ -129,7 +140,7 @@ def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str
     """Rule 6: end active `dispatch` and `co` assignments of an over-limit reviewer as `returned`.
 
     `dispatch` assignments go first, then `co`. In each, the lowest current weight goes first; ties
-    by the newest assignment. The `co` of a `manual` assignment stays, as its end ends the partner.
+    by the newest assignment.
     """
     limit = find_reviewer_row(db, login)["queue_limit"]
     active = db.execute(
@@ -138,12 +149,7 @@ def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str
     over = len(active) - limit
     if over <= 0:
         return
-    bot = [
-        a
-        for a in active
-        if a["source"] == "dispatch"
-        or (a["source"] == "co" and assignment(db, a["partner_id"])["source"] != "manual")
-    ]
+    bot = [a for a in active if a["source"] in ("dispatch", "co")]
     weighed = [(a["source"] == "co", _weight(db, cfg, a, s, now), -a["id"]) for a in bot]
     for _, weight, minus_id in sorted(weighed)[:over]:
         a = assignment(db, -minus_id)

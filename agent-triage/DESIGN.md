@@ -771,8 +771,9 @@ counts, and no `ok` run on it.
 - `active`: waits for a review of the reviewer. It uses one slot.
 - `reviewed`: the reviewer submitted a review after `active_since`. It uses no slot. The PR stays
   out of the pool.
-- `ended`: see `end_reason`. When an assignment ends as `expired`, `returned`, `unassigned`,
-  `removed` or `given_back`, its partner ends as `partner`.
+- `ended`: see `end_reason`. When a `co` assignment ends as `returned`, `removed` or `given_back`,
+  its partner stays and waits for a new co-reviewer. Else, when an assignment ends as `expired`,
+  `returned`, `unassigned`, `removed` or `given_back`, its partner ends as `partner`.
 - `free = queue_limit - (count of active assignments)`. It can be below 0.
 - Each pick has exactly one reviewer with `write = true`. A pick of a `write = false` reviewer also
   makes a `co` assignment for a write reviewer, which uses one slot of that reviewer. If no write
@@ -838,8 +839,9 @@ function runs in one `BEGIN IMMEDIATE` transaction, writes an `audit` row with t
 login for each change, and refuses with a message, with no change, if a rule fails. Nothing writes
 to GitHub.
 
-- `give_back(db, id, actor, now)`: end the assignment as `given_back`; its partner ends as
-  `partner`. The PR goes back to the pool, and no later dispatch gives it to that reviewer.
+- `give_back(db, id, actor, now)`: end the assignment as `given_back`. For a `co` assignment, its
+  partner waits for a new co-reviewer. Else its partner ends as `partner`, and the PR goes back to
+  the pool. No later dispatch gives the PR to that reviewer.
 - `clear(db, actor, now)`: end each assignment that is not `ended` and not `human` as `returned`,
   with the audit reason `cleared by <actor>`. A `human` assignment stays: sync makes it again from
   the GitHub assignees. The PRs go back to the pool, with no block for a reviewer.
@@ -884,7 +886,7 @@ If `simulate_no_assignments` is false, also:
    the assign event, else the time of the sync. The rules above apply to the new row first. If it
    is still `active` and that reviewer's `free` is below 0, end their active `dispatch`, then `co`,
    assignments as `returned`, lowest current weight first, ties by newest assignment, until `free`
-   is 0 or none are left. The `co` of a `manual` assignment is not returned.
+   is 0 or none are left.
 7. A `human` assignment whose reviewer is no longer an assignee of the PR ends (`unassigned`).
 
 The bot does not change a `human` assignment in any other way, and does not add a co-reviewer to

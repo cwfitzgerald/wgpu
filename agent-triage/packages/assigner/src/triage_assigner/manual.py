@@ -24,9 +24,10 @@ from .tables import (
 
 
 def give_back(db: sqlite3.Connection, assignment_id: int, actor: str, now: datetime) -> None:
-    """End an active assignment as `given_back`, and its partner as `partner`.
+    """End an active assignment as `given_back`. No later dispatch gives the PR to that reviewer.
 
-    The PR goes back to the pool, and no later dispatch gives it to that reviewer.
+    For a `co` assignment, its partner waits for a new co-reviewer. Else its partner ends as
+    `partner`, and the PR goes back to the pool.
     """
     at = store.ts(now)
     with store.write(db):
