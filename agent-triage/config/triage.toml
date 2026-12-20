@@ -56,9 +56,6 @@ login = "cwfitzgerald"
 login = "jimblandy"
 
 [[reviewer]]
-login = "nical"
-
-[[reviewer]]
 login = "ErichDonGubler"
 
 [[reviewer]]
@@ -68,12 +65,6 @@ login = "kpreid"
 login = "Wumpf"
 
 [[reviewer]]
-login = "jamienicol"
-
-[[reviewer]]
-login = "bradwerth"
-
-[[reviewer]]
 login = "teoxoy"
 
 [[reviewer]]
@@ -81,9 +72,6 @@ login = "andyleiserson"
 
 [[reviewer]]
 login = "Vecvec"
-
-[[reviewer]]
-login = "crowlKats"
 
 [[reviewer]]
 login = "inner-daemons"
