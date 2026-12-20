@@ -1248,9 +1248,9 @@ daemon reads it with the CodexBar CLI. The block shows the state of the usage li
 "Runs go on" if no window holds them; or "Limiter off" with no row or a stale row. The header of
 each maintainer page shows the used percent of the first two windows, such as "Session 7% · Weekly
 74%", as a link to the block. While the runs are held, the header adds the last reset time of the
-windows that hold them, such as "runs held until Sun 08:50 UTC", in the time zone of the
-maintainer. The values are text
-and numbers of a local tool: they are escaped, and none is a link. Public pages do not show them.
+windows that hold them, such as "runs held until 2026-12-20 08:50 UTC". A window with no label shows
+as "Unnamed window". The values are text and numbers of a local tool: they are escaped, and none is
+a link. Public pages do not show them.
 
 The Jinja filter `when` makes each time: a `<time>` element with the UTC time in `datetime`. Its
 text is `YYYY-MM-DD HH:MM` and the zone abbreviation, in the time zone of the logged-in maintainer

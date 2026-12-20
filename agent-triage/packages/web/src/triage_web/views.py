@@ -910,6 +910,7 @@ def subscription(db, now: datetime) -> dict | None:
 
     `minutes` counts from the read to now. `stale` is `store.usage_stale`. `held` is
     `store.usage_holds`, and `until` is the last reset time of `held`, or None if one is unknown.
+    A window with no label gets the label "Unnamed window".
     """
     row = db.execute("SELECT read_at, data FROM usage").fetchone()
     if row is None:
@@ -917,10 +918,16 @@ def subscription(db, now: datetime) -> dict | None:
     minutes = max(0, int((now - store.parse(row["read_at"])).total_seconds() // 60))
     held = store.usage_holds(db, now)
     resets = [w["resets_at"] for w in held or []]
-    return json.loads(row["data"]) | {
+    data = json.loads(row["data"])
+
+    def named(windows):
+        return windows and [w | {"label": w["label"] or "Unnamed window"} for w in windows]
+
+    return data | {
+        "windows": named(data["windows"]),
+        "held": named(held),
         "minutes": minutes,
         "stale": store.usage_stale(row["read_at"], now),
-        "held": held,
         "until": None if None in resets else max(resets, default=None),
     }
 
