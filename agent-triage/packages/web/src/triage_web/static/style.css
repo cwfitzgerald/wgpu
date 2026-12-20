@@ -561,8 +561,9 @@ td.title {
     margin-bottom: 0.6rem;
   }
 
+  /* The label floats in the left padding; `flow-root` makes the cell as tall as a wrapped label. */
   table.cards td {
-    position: relative;
+    display: flow-root;
     border: 0;
     padding: 0.2rem 0 0.2rem 6.5rem;
     text-align: left;
@@ -573,10 +574,9 @@ td.title {
 
   table.cards td::before {
     content: attr(data-label);
-    position: absolute;
-    left: 0;
-    top: 0.3rem;
+    float: left;
     width: 6rem;
+    margin: 0.1rem 0 0 -6.5rem;
     color: var(--muted);
     font-size: 0.8rem;
   }
