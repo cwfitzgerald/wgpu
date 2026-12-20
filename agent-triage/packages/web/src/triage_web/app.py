@@ -544,7 +544,8 @@ def me_post(page: Page) -> Response:
 
 def settings(page: Page) -> Response:
     current = assigner.settings(page.db)
-    return page.render("settings.html.jinja", groups=views.settings_form(current), settings=current)
+    groups = views.settings_form(current, page.cfg, store.now())
+    return page.render("settings.html.jinja", groups=groups, settings=current)
 
 
 def settings_post(page: Page) -> Response:

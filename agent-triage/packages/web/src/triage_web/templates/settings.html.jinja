@@ -4,6 +4,7 @@
 {% block main %}
 <h1>Settings</h1>
 <p class="lead">Each change saves when you leave the field or press Enter. The config gives only the start values; the <a href="/audit">audit log</a> keeps each change.</p>
+<p class="lead">The weight of a PR is its tier times its size, author, concurrency and wait factors. A draw gives a PR with a higher weight more often.</p>
 <form action="/settings" class="settings">
 {% for g in groups %}
 <fieldset class="card">
@@ -17,6 +18,9 @@
 <p class="help">{{ f.help }} <span class="range">{% if lim.integer %}Integer, {{ lim.low | num }}{% if lim.high is not none %} to {{ lim.high | num }}{% else %} or more{% endif %}{% else %}{{ "Above" if lim.above else "At least" }} {{ lim.low | num }}{% if lim.high is not none %}, at most {{ lim.high | num }}{% endif %}{% endif %}.</span></p>
 </div>
 {% endfor %}
+{% if g.example %}{% set e = g.example %}
+<p class="example" data-live="example-{{ e.factor }}">Example: {% for x, v in e.points %}{{ "{:,}".format(x) }}{% if loop.first %} {{ e.unit }}{% endif %} → ×{{ "%.2f" | format(v) }}{{ " · " if not loop.last }}{% endfor %}</p>
+{% endif %}
 </fieldset>
 {% endfor %}
 </form>

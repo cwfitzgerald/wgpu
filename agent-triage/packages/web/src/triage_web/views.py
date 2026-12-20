@@ -26,64 +26,78 @@ SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 LIMIT = 500
 
 
-# The groups of the settings form, each key with its help text.
+# The groups of the settings form: title, text, each key with its help text, and the example of a
+# factor group: the factor, the unit of its input and the example inputs.
 SETTING_GROUPS = [
     (
         "Tiers",
-        "The base weight of each kind of PR. 0 takes that kind of PR out of the pool.",
+        "The start weight of each kind of PR. 0: no draw gives that kind of PR.",
         [
             ("tier_maintainer_bug", "A bug fix by a maintainer."),
             ("tier_maintainer_enhancement", "Each other PR by a maintainer."),
-            ("tier_webgpu_bug", "A bug fix that a WebGPU implementation can observe."),
-            ("tier_webgpu_enhancement", "Each other PR that a WebGPU implementation can observe."),
+            (
+                "tier_webgpu_bug",
+                "A bug fix that a WebGPU implementation, such as Firefox, can see.",
+            ),
+            (
+                "tier_webgpu_enhancement",
+                "Each other PR that a WebGPU implementation, such as Firefox, can see.",
+            ),
             ("tier_native_bug", "A bug fix for native users only."),
             ("tier_native_enhancement", "Each other PR for native users only."),
         ],
+        None,
     ),
     (
         "Size",
-        "Small PRs first. The size factor goes down from 1 as the changed lines go up.",
-        [
-            (
-                "size_half",
-                "A PR with this many changed lines gets a size factor of 0.5. Tests and generated"
-                " files do not count.",
-            )
-        ],
+        "Large PRs get a lower weight. Tests and generated files do not count as changed lines.",
+        [("size_half", "At this many changed lines, a PR has half the weight of a tiny PR.")],
+        ("size", "lines", (10, 100, 500, 2000)),
     ),
     (
         "Author",
-        "Contributors with more merged PRs first. Maintainers and bots always get 1.",
+        "PRs of authors with few merged PRs get a lower weight. PRs of maintainers and bots do not"
+        " change.",
         [
             (
                 "author_floor",
-                "The author factor of a contributor with no merged PR. 1 turns this factor off.",
+                "The part of its weight that a PR keeps if its author has no merged PR, such as 0.5"
+                " for half. 1 turns this off.",
             ),
             (
                 "author_half",
-                "A contributor with this many merged PRs gets an author factor halfway from the"
-                " new contributor factor to 1.",
+                "With this many merged PRs, an author is halfway from the first-PR weight to the"
+                " full weight.",
             ),
         ],
+        ("author", "merged PRs", (0, 1, 3, 10)),
     ),
     (
         "Concurrency",
-        "The oldest open PR of a contributor first. Maintainers and bots always get 1.",
+        "When a contributor has more than one open PR, the newer PRs get a lower weight. PRs of"
+        " maintainers and bots do not change.",
         [
             (
                 "concurrency_half",
-                "The oldest open PR of a contributor gets 1. A PR of the same contributor with"
-                " this many older open PRs gets 0.5.",
+                "With this many older open PRs of the same author, a PR has half the weight of the"
+                " author's oldest PR.",
             )
         ],
+        ("concurrency", "older open PRs", (0, 1, 2, 4)),
     ),
     (
         "Wait",
-        "PRs that wait longer first. The wait counts from the time the PR became ready.",
+        "PRs that wait longer get a higher weight. The wait starts when the PR becomes ready for"
+        " review.",
         [
-            ("wait_days", "The wait factor starts at 1 and goes up by 1 in this many days."),
-            ("wait_cap", "The wait factor stops at this value."),
+            (
+                "wait_days",
+                "After this many days, a PR has twice the weight of a new PR; after twice as many"
+                " days, three times.",
+            ),
+            ("wait_cap", "The wait factor never goes above this value."),
         ],
+        ("wait", "days", (0, 7, 14, 30, 60)),
     ),
     (
         "Queue and draws",
@@ -91,15 +105,22 @@ SETTING_GROUPS = [
         [
             (
                 "queue_limit",
-                "The queue limit of a new reviewer. Each reviewer sets their own on /me.",
+                "Draws fill the queue of a reviewer up to this many PRs. This is the start value"
+                " of a new reviewer; each reviewer sets their own on /me.",
             ),
-            ("draw_hour", "The local hour of the daily scheduled draw of each reviewer."),
+            (
+                "draw_hour",
+                "Each day at this hour, in the time zone of each reviewer, a draw fills their"
+                " queue. Paused reviewers get no draw.",
+            ),
             (
                 "expire_days",
-                "An active assignment ends after this many days. A human assignment does not"
-                " end. 0 turns this off.",
+                "Take a PR back from the queue of a reviewer when it has waited this many days for"
+                " their review. A draw can then give it again, also to the same reviewer. A PR"
+                " that a GitHub assignee holds is never taken back. 0: never.",
             ),
         ],
+        None,
     ),
     (
         "Usage limits",
@@ -110,6 +131,7 @@ SETTING_GROUPS = [
             ("max_session_percent", "The limit of the session window (5 h), in used percent."),
             ("max_weekly_percent", "The limit of the weekly window (7 days), in used percent."),
         ],
+        None,
     ),
 ]
 
@@ -122,15 +144,15 @@ LABELS = {
     "tier_webgpu_enhancement": "WebGPU enhancement",
     "tier_native_bug": "Native bug",
     "tier_native_enhancement": "Native enhancement",
-    "size_half": "Changed lines for 0.5",
-    "author_floor": "New contributor factor",
+    "size_half": "Lines for half weight",
+    "author_floor": "First-PR weight",
     "author_half": "Merged PRs for halfway",
-    "concurrency_half": "Older open PRs for 0.5",
-    "wait_days": "Days to add 1",
+    "concurrency_half": "Older PRs for half weight",
+    "wait_days": "Days to double",
     "wait_cap": "Highest wait factor",
     "queue_limit": "Queue limit",
-    "draw_hour": "Draw hour",
-    "expire_days": "Days to expire",
+    "draw_hour": "Daily draw hour",
+    "expire_days": "Days to take back",
     "max_session_percent": "Session limit (%)",
     "max_weekly_percent": "Weekly limit (%)",
     "timezone": "Time zone",
@@ -153,8 +175,10 @@ def setting_text(value) -> str:
     return str(int(value)) if float(value).is_integer() else repr(float(value))
 
 
-def settings_form(current: dict) -> list[dict]:
-    """The groups of the settings form, with each field: key, label, help, value and limit."""
+def settings_form(current: dict, cfg: Config, now: datetime) -> list[dict]:
+    """The groups of the settings form, with each field: key, label, help, value and limit, and
+    the `example` of a factor group.
+    """
     return [
         {
             "title": title,
@@ -169,9 +193,33 @@ def settings_form(current: dict) -> list[dict]:
                 }
                 for key, help in fields
             ],
+            "example": example and factor_example(*example, current, cfg, now),
         }
-        for title, about, fields in SETTING_GROUPS
+        for title, about, fields, example in SETTING_GROUPS
     ]
+
+
+def factor_example(factor: str, unit: str, inputs: tuple, settings: dict, cfg, now) -> dict:
+    """The value of `factor` at each of `inputs`, from `assigner.priority` with `settings`, for a
+    PR of a contributor that is ready now, with no merged PR and no other open PR.
+    """
+    values = []
+    for x in inputs:
+        pr = {
+            "repo": "",
+            "number": 0,
+            "author": "",
+            "author_class": "contributor",
+            "author_merged": x if factor == "author" else 0,
+            "size": x if factor == "size" else 0,
+            "labels": "[]",
+            "ready_at": store.ts(now - timedelta(days=x if factor == "wait" else 0)),
+        }
+        run = {"id": 0, "output": '{"type": {"value": "bug"}}'}
+        rank = x + 1 if factor == "concurrency" else 1
+        entry = assigner.priority(pr, run, settings, now, rank, cfg)
+        values.append((x, entry["factors"][factor]))
+    return {"factor": factor, "unit": unit, "points": values}
 
 
 @functools.cache

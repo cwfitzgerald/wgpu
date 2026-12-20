@@ -1325,25 +1325,27 @@ The nav shows "PRs", and for a maintainer also a link to each other maintainer p
 on a narrow screen. The login of a maintainer links to `/me`.
 
 Some regions of maintainer pages are live: the system state, the Claude subscription and the boards
-of `/queues`, the board, the free slots and the assignments of `/queue`, and the run state and the
-runs of a PR page. Each has a `data-live` attribute with a name. Every 30 s while the tab is
-visible, the script fetches the URL of the page again, parses it with `DOMParser` (which runs no
-script), and puts each region of the new page in place of the region of the same name. One fetch
-runs at a time. It does not replace a region that has the focus, an open `<details>` or selected
-text. A mark after the `<h1>` shows the time of the last update. An answer that is not 2xx, no
-answer, or a page that lacks a region (for example a PR page after the session ended) stops the
-updates, and the mark says "not live". The fetch goes through the same route and access as the page,
-so it gets only what the page shows to that user. Public pages have no live region, so only
-maintainer pages poll, and maintainers have no rate limit. The other parts of a PR page, such as the
-labels, the priority and the assignments, change only on a reload. A live region holds no filtered
-list: a swap would drop the filter box.
+of `/queues`, the board, the free slots and the assignments of `/queue`, the run state and the runs
+of a PR page, and the factor examples of `/settings`. Each has a `data-live` attribute with a name.
+Every 30 s while the tab is visible, the script fetches the URL of the page again, parses it with
+`DOMParser` (which runs no script), and puts each region of the new page in place of the region of
+the same name. One fetch runs at a time. It does not replace a region that has the focus, an open
+`<details>` or selected text. A mark after the `<h1>` shows the time of the last update. An answer
+that is not 2xx, no answer, or a page that lacks a region (for example a PR page after the session
+ended) stops the updates, and the mark says "not live". The fetch goes through the same route and
+access as the page, so it gets only what the page shows to that user. Public pages have no live
+region, so only maintainer pages poll, and maintainers have no rate limit. The other parts of a PR
+page, such as the labels, the priority and the assignments, change only on a reload. A live region
+holds no filtered list: a swap would drop the filter box.
 
-`/settings` is one form for all settings. A POST changes all of the settings in its body in one
-transaction (`triage_assigner.set_settings`), or none if one is not valid. Each changed setting
-writes an `audit` row; an unchanged one writes none. `/me` works the same way: its time zone is a
-list of the IANA names, grouped by region. `triage_assigner.set_reviewer` changes only the fields
-in the body: it reads the row, changes it and writes the `audit` row in one transaction, so two
-saves of different fields at the same time both hold.
+`/settings` is one form for all settings. Under the settings of each factor, an example line shows
+the factor at a few inputs, such as "10 lines → ×0.98 · 100 → ×0.83", from
+`triage_assigner.priority` with the current settings. A POST changes all of the settings in its body
+in one transaction (`triage_assigner.set_settings`), or none if one is not valid. Each changed
+setting writes an `audit` row; an unchanged one writes none. `/me` works the same way: its time zone
+is a list of the IANA names, grouped by region. `triage_assigner.set_reviewer` changes only the
+fields in the body: it reads the row, changes it and writes the `audit` row in one transaction, so
+two saves of different fields at the same time both hold.
 
 Each field of the two forms saves by itself. A field saves when it changes: a text field when the
 user presses Enter or leaves it, a checkbox or a select at once. The script sends a POST of that one
@@ -1352,7 +1354,8 @@ of the 422 answer under the field, and keeps the entered value. Each other answe
 the HTML page of a 404 or a 429, or no answer, shows a fixed "Not saved" text, and the next Enter or
 change sends the value again. A field sends one save at a time, and does not send again a value that
 the server refused; a newer value saves after the save in flight. A POST has `keepalive`, so a save
-when the field loses the focus also ends if the user follows a link.
+when the field loses the focus also ends if the user follows a link. After a save, the script
+updates the live regions of the page.
 
 The draw buttons of `/queue` send a POST. The script then shows the picks below the buttons, each
 with a link to its PR, and a link to the draw page, or the error text of the 422 answer. Then it

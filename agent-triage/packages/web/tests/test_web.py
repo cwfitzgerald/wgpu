@@ -711,15 +711,34 @@ def test_rate_limits(cfg, db, github):
         assert all(client.get("/").status_code == 200 for _ in range(5))
 
 
+def test_settings_examples(client, github, db):
+    """Each factor group shows the factor at a few inputs, as `assigner.priority` computes it."""
+    values = {"size_half": 500, "author_floor": 0.5, "author_half": 3}
+    values |= {"concurrency_half": 2, "wait_days": 14, "wait_cap": 3}
+    assigner.set_settings(db, values, "alice")
+    log_in(client, github)
+    page = client.get("/settings").text
+    for text in [
+        '<p class="example" data-live="example-size">Example: 10 lines → ×0.98'
+        " · 100 → ×0.83 · 500 → ×0.50 · 2,000 → ×0.20</p>",
+        "Example: 0 merged PRs → ×0.50 · 1 → ×0.62 · 3 → ×0.75 · 10 → ×0.88</p>",
+        "Example: 0 older open PRs → ×1.00 · 1 → ×0.67 · 2 → ×0.50 · 4 → ×0.33</p>",
+        "Example: 0 days → ×1.00 · 7 → ×1.50 · 14 → ×2.00 · 30 → ×3.00 · 60 → ×3.00</p>",
+    ]:
+        assert text in page, text
+    assigner.set_settings(db, {"size_half": 100}, "alice")
+    assert "100 → ×0.50" in client.get("/settings").text
+
+
 def test_settings_validation(client, github, db):
     log_in(client, github)
     token = csrf(client)
     bad = [
         ("size_half", "abc", "must be a number"),
         ("size_half", "-1", "must be a number"),
-        ("size_half", "0", "Changed lines for 0.5 must be above 0"),
-        ("draw_hour", "24", "Draw hour must be an integer 0 to 23"),
-        ("expire_days", "1.5", "Days to expire must be an integer 0 to 3650"),
+        ("size_half", "0", "Lines for half weight must be above 0"),
+        ("draw_hour", "24", "Daily draw hour must be an integer 0 to 23"),
+        ("expire_days", "1.5", "Days to take back must be an integer 0 to 3650"),
         ("max_session_percent", "0", "Session limit (%) must be an integer 1 to 100"),
         ("max_weekly_percent", "101", "Weekly limit (%) must be an integer 1 to 100"),
         ("bogus", "1", "unknown setting bogus"),
@@ -766,7 +785,7 @@ def test_one_field_saves(client, github, db, cfg):
     assert save("/settings", {"size_half": "300"}) == (200, {"ok": True, "changed": ["size_half"]})
     assert [tuple(a) for a in audit()[rows:]] == [("size_half", "400.0", "300.0")]
     assert save("/settings", {"size_half": "300"}) == (200, {"ok": True, "changed": []})
-    error = {"errors": {"size_half": "Changed lines for 0.5 must be above 0"}}
+    error = {"errors": {"size_half": "Lines for half weight must be above 0"}}
     assert save("/settings", {"size_half": "0"}) == (422, error)
     assert save("/settings", {"size_half": "x"})[0] == 422
     assert assigner.settings(db)["size_half"] == 300 and len(audit()) == rows + 1
@@ -800,7 +819,7 @@ def test_audit_values():
 
 
 def test_setting_groups_hold_each_setting_once(db):
-    keys = [key for _, _, fields in views.SETTING_GROUPS for key, _ in fields]
+    keys = [key for _, _, fields, _ in views.SETTING_GROUPS for key, _ in fields]
     assert sorted(keys) == sorted(assigner.settings(db))
     assert set(keys) <= set(views.LABELS)
 

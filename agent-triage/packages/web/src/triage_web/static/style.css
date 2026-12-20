@@ -829,6 +829,13 @@ form.settings fieldset > .muted {
   font-size: 0.9rem;
 }
 
+/* The values of a factor at a few inputs, under its settings. */
+.settings .example {
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .field .wide + .help {
   grid-column: 2 / 4;
 }
