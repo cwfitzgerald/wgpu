@@ -766,7 +766,7 @@ CREATE TABLE IF NOT EXISTS assignment (
   repo TEXT NOT NULL,
   number INTEGER NOT NULL,
   reviewer TEXT NOT NULL COLLATE NOCASE,
-  source TEXT NOT NULL CHECK (source IN ('draw', 'co', 'human')),
+  source TEXT NOT NULL CHECK (source IN ('draw', 'co', 'human', 'manual')),
   draw_id INTEGER REFERENCES draw (id),
   partner_id INTEGER REFERENCES assignment (id),  -- links the draw and co rows of one pick
   state TEXT NOT NULL CHECK (state IN ('active', 'reviewed', 'ended')),
@@ -774,8 +774,9 @@ CREATE TABLE IF NOT EXISTS assignment (
   active_since TEXT NOT NULL,      -- creation or GitHub assign event, or the last re-request
   ended_at TEXT,
   end_reason TEXT CHECK (end_reason IN
-    ('closed', 'merged', 'draft', 'expired', 'returned', 'unassigned', 'removed', 'partner')),
-  weight REAL                      -- the weight at the draw; NULL for human
+    ('closed', 'merged', 'draft', 'expired', 'returned', 'unassigned', 'removed', 'partner',
+     'given_back')),
+  weight REAL                      -- the weight at the draw; NULL for human and manual
 );
 CREATE UNIQUE INDEX IF NOT EXISTS assignment_open ON assignment (repo, number, reviewer)
   WHERE state != 'ended';
@@ -896,12 +897,13 @@ counts, and no `ok` run on it.
 - `active`: waits for a review of the reviewer. It uses one slot.
 - `reviewed`: the reviewer submitted a review after `active_since`. It uses no slot. The PR stays
   out of the pool.
-- `ended`: see `end_reason`. When an assignment ends as `expired`, `returned`, `unassigned` or
-  `removed`, its partner ends as `partner`.
+- `ended`: see `end_reason`. When an assignment ends as `expired`, `returned`, `unassigned`,
+  `removed` or `given_back`, its partner ends as `partner`.
 - `free = queue_limit - (count of active assignments)`. It can be below 0.
 - Each pick has exactly one reviewer with `write = true`. A pick of a `write = false` reviewer also
   makes a `co` assignment for a write reviewer, which uses one slot of that reviewer.
 - A reviewer never gets a PR that they wrote.
+- A draw never gives a reviewer a PR that they gave back, also not as a co-reviewer.
 
 ### Draw
 
@@ -909,17 +911,18 @@ counts, and no `ok` run on it.
 for a reviewer of the config:
 
 1. `wanted`: `fill` and `scheduled`: `max(0, free)`; `one_more`: 1, also at or over the limit.
-2. The pool for the reviewer: the pool less the PRs that the reviewer wrote, sorted by
-   `(repo, number)`. Each other open non-draft PR goes to `excluded` with the first pool rule that
-   it fails, else `own PR`.
+2. The pool for the reviewer: the pool less the PRs that the reviewer wrote or gave back, sorted
+   by `(repo, number)`. Each other open non-draft PR goes to `excluded` with the first pool rule
+   that it fails, else `own PR`, else `given back`. The entry of a PR that a reviewer gave back has
+   `given_back`, the sorted logins in lower case.
 3. `seed = secrets.randbits(63)`, `rng = random.Random(seed)`.
 4. For each entry in pool order: `u = rng.random()`; `key = math.log(u) / weight`, or `-inf` if `u`
    is 0.
 5. The candidates: the entries sorted by `key`, highest first; equal keys keep pool order.
 6. For each candidate, until there are `wanted` picks:
    - If the reviewer has `write = true`: pick it.
-   - Else the co-reviewer is the write reviewer that is not paused, is not the author, and has the
-     most free slots, at least 1; ties by login. If there is none, add a skip
+   - Else the co-reviewer is the write reviewer that is not paused, is not the author, is not in
+     `given_back`, and has the most free slots, at least 1; ties by login. If there is none, add a skip
      (`no free write reviewer`) and go to the next candidate. Else pick it, and the free slots of
      the co-reviewer go down by 1.
 7. Store the `draw` row. For each pick, insert an `assignment` with `source = 'draw'`, and for a
@@ -944,6 +947,31 @@ example, weights 1, 2 and 5 with two picks give a PR inclusion chances of about 
   run a `scheduled` draw. A day that the daemon misses gets no draw later.
 - "One more" and "Fill my queue" in the web UI run a `one_more` or a `fill` draw for the logged-in
   reviewer, also when paused.
+
+### Manual changes
+
+A maintainer can change any assignment that is `active` and not `human` from the web UI. Each
+function runs in one `BEGIN IMMEDIATE` transaction, writes an `audit` row with the login of the
+maintainer for each change, and refuses with a message, with no change, if a rule fails. Nothing
+writes to GitHub.
+
+- `give_back(db, cfg, id, actor, now)`: end the assignment as `given_back`; its partner ends as
+  `partner`. The PR goes back to the pool, and no later draw gives it to that reviewer.
+- `move(db, cfg, id, login, actor, now)`: give the assignment to the reviewer `login`, also over its
+  limit. The row keeps its id, source and draw; `active_since` becomes the time of the move. A `co`
+  assignment moves only to a write reviewer. For another assignment, a move to a write reviewer
+  ends its co-reviewer as `partner`, and a move to a reviewer with no write access adds one. A move
+  does not keep the PR from the old reviewer in later draws.
+- `assign(db, cfg, repo, number, login, actor, now)`: give an open non-draft PR of the config with
+  no assignment that is not ended to the reviewer `login`, also over its limit
+  (`source = 'manual'`). It also assigns a PR that is not in the pool for another reason, and a PR
+  that the reviewer gave back.
+
+The target is a reviewer of the config that did not write the PR and has no open assignment of it.
+A co-reviewer that `move` or `assign` adds is the one that step 6 of a draw picks, less the write
+reviewers that hold an assignment of the PR; if there is none, the change is refused. A `human`
+assignment follows the GitHub assignees, so these functions refuse it: change the assignee on
+GitHub.
 
 ### Sync
 
@@ -971,7 +999,13 @@ If `simulate_no_assignments` is false, also:
 7. A `human` assignment whose reviewer is no longer an assignee of the PR ends (`unassigned`).
 
 The bot does not change a `human` assignment in any other way, and does not add a co-reviewer to
-it.
+it. A `manual` assignment follows rules 1 to 5 as a `draw` assignment does; rule 6 does not end it.
+
+Sync changes only assignments that are not `ended`, so it does not undo a give back. A GitHub
+review request for the reviewer of a given-back PR does not bring the assignment back: rule 4
+applies only to a `reviewed` assignment, and rule 6 reads only the assignees. If that reviewer is
+also a GitHub assignee of the PR, rule 6 gives them a `human` assignment at the next sync, as for
+any assignee.
 
 Each change writes an `audit` row with actor `daemon` (or the login, for a button) and a `reason`
 that names the rule and the fact, for example `rule 3: review at 2026-12-17T10:00:00Z`.

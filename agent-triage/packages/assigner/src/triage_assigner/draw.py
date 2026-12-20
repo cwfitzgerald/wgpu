@@ -16,6 +16,19 @@ from .tables import assignment, audit, reviewers, settings
 KINDS = ("scheduled", "one_more", "fill")
 
 
+def co_reviewer(free: dict[str, int], author: str, given_back=()) -> str | None:
+    """The write reviewer of `free` with the most free slots, at least 1, ties by login; or None.
+
+    It is not the author, and not a login of `given_back` (lower case).
+    """
+    able = [
+        x
+        for x, n in free.items()
+        if n >= 1 and x.lower() != author.lower() and x.lower() not in given_back
+    ]
+    return min(able, key=lambda x: (-free[x], x.lower()), default=None)
+
+
 def choose(
     entries: list[dict], seed: int, wanted: int, write: bool, write_free: dict[str, int]
 ) -> tuple[list[float], list[dict], list[dict]]:
@@ -35,12 +48,11 @@ def choose(
         if write:
             picks.append({"repo": e["repo"], "number": e["number"], "co_reviewer": None})
             continue
-        able = [x for x, n in free.items() if n >= 1 and x.lower() != e["author"].lower()]
-        if not able:
+        co = co_reviewer(free, e["author"], e.get("given_back", ()))
+        if co is None:
             reason = "no free write reviewer"
             skips.append({"repo": e["repo"], "number": e["number"], "reason": reason})
             continue
-        co = min(able, key=lambda x: (-free[x], x.lower()))
         free[co] -= 1
         picks.append({"repo": e["repo"], "number": e["number"], "co_reviewer": co})
     return keys, picks, skips

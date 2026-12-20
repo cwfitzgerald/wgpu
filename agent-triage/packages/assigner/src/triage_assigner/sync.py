@@ -13,7 +13,7 @@ from .tables import assignment, audit, find_reviewer_row, settings
 ACTOR = "daemon"
 
 # End reasons that also end the partner of the assignment.
-PARTNER_ENDS = ("expired", "returned", "unassigned", "removed")
+PARTNER_ENDS = ("expired", "returned", "unassigned", "removed", "given_back")
 
 
 def sync(db: sqlite3.Connection, cfg, now: datetime) -> None:
@@ -74,23 +74,24 @@ def _rules(db, cfg, assignment_id: int, s: dict, now: datetime, at: str) -> None
         _end(db, a, "expired", f"rule 5: active since {since}, over {days} days", at)
 
 
-def _change(db, a: dict, new: dict, reason: str, at: str) -> None:
+def _change(db, a: dict, new: dict, reason: str, at: str, actor: str = ACTOR) -> None:
     """Set columns of an assignment and write the audit row."""
     old = {k: a[k] for k in new}
     sets = ", ".join(f"{k} = ?" for k in new)
     db.execute(f"UPDATE assignment SET {sets} WHERE id = ?", (*new.values(), a["id"]))
-    audit(db, at, ACTOR, "assignment", a["id"], old, new, reason)
+    audit(db, at, actor, "assignment", a["id"], old, new, reason)
     a.update(new)
 
 
-def _end(db, a: dict, end_reason: str, reason: str, at: str) -> None:
+def _end(db, a: dict, end_reason: str, reason: str, at: str, actor: str = ACTOR) -> None:
     """End an assignment, and its partner if the end reason is in `PARTNER_ENDS`."""
-    _change(db, a, {"state": "ended", "ended_at": at, "end_reason": end_reason}, reason, at)
+    new = {"state": "ended", "ended_at": at, "end_reason": end_reason}
+    _change(db, a, new, reason, at, actor)
     if end_reason in PARTNER_ENDS and a["partner_id"] is not None:
         partner = assignment(db, a["partner_id"])
         if partner["state"] != "ended":
             why = f"partner of assignment {a['id']}, which ended as {end_reason}"
-            _end(db, partner, "partner", why, at)
+            _end(db, partner, "partner", why, at, actor)
 
 
 def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
@@ -138,7 +139,7 @@ def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str
     over = len(active) - limit
     if over <= 0:
         return
-    bot = [a for a in active if a["source"] != "human"]
+    bot = [a for a in active if a["source"] in ("draw", "co")]
     weighed = [(a["source"] == "co", _weight(db, cfg, a, s, now), -a["id"]) for a in bot]
     for _, weight, minus_id in sorted(weighed)[:over]:
         a = assignment(db, -minus_id)
