@@ -1665,6 +1665,10 @@ details.error-result > pre {
   color: var(--warn);
 }
 
+.user a.usage.held {
+  color: var(--bad);
+}
+
 .subscription .stat span {
   display: block;
 }

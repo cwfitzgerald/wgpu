@@ -44,21 +44,22 @@ def parse(data) -> dict:
     """Return the usage of the `claude` entry of the CodexBar output. Raise `ValueError` if it has
     no valid window.
 
-    The shape: `{"plan", "updated_at", "windows": [{"label", "used_percent", "resets_at",
+    The shape: `{"plan", "updated_at", "windows": [{"key", "label", "used_percent", "resets_at",
     "window_minutes", "pace_stage", "pace_summary"}], "cost": {"used", "limit", "currency",
-    "period"} or None}`. A value that is not valid is None.
+    "period"} or None}`. A value that is not valid is None. `key` is `primary` (the session
+    window), `secondary` (the weekly window) or `tertiary`, and None for each other window.
     """
     entries = data if isinstance(data, list) else [data]
     entry = next((e for e in entries if isinstance(e, dict) and e.get("provider") == "claude"), {})
     use, pace, labels = (_dict(entry.get(k)) for k in ("usage", "pace", "rateWindowLabels"))
     windows = [
-        _window(use.get(key), labels.get(key) or key.title(), _dict(pace.get(key)))
+        _window(use.get(key), key, labels.get(key) or key.title(), _dict(pace.get(key)))
         for key in ("primary", "secondary", "tertiary")
     ]
     extra = use.get("extraRateWindows")
     for w in extra if isinstance(extra, list) else []:
         w = _dict(w)
-        windows.append(_window(w.get("window"), w.get("title"), {}))
+        windows.append(_window(w.get("window"), None, w.get("title"), {}))
     windows = [w for w in windows if w]
     if not windows:
         raise ValueError("codexbar gave no usage window of claude")
@@ -123,7 +124,7 @@ def _time(value) -> str | None:
     return store.ts(dt) if dt.tzinfo else None
 
 
-def _window(value, label, pace: dict) -> dict | None:
+def _window(value, key: str | None, label, pace: dict) -> dict | None:
     """A rate window with a used percent from 0 to 100, else None."""
     w = _dict(value)
     used = _number(w.get("usedPercent"))
@@ -131,6 +132,7 @@ def _window(value, label, pace: dict) -> dict | None:
         return None
     minutes = _number(w.get("windowMinutes"))
     return {
+        "key": key,
         "label": _text(label),
         "used_percent": used,
         "resets_at": _time(w.get("resetsAt")),

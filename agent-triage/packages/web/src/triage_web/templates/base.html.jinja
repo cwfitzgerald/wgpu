@@ -20,7 +20,7 @@
 <a class="brand" href="/">wgpu triage</a>
 <div class="user">
 {% if subscription %}
-<a class="usage{% if subscription.stale %} stale{% endif %}" href="/queues#subscription" title="Claude subscription">{% for w in subscription.windows[:2] %}{{ w.label or "Window" }} {{ w.used_percent | num }}%{% if not loop.last %} · {% endif %}{% endfor %}{% if subscription.stale %} (stale){% endif %}</a>
+<a class="usage{% if subscription.stale %} stale{% endif %}{% if subscription.held %} held{% endif %}" href="/queues#subscription" title="Claude subscription">{% for w in subscription.windows[:2] %}{{ w.label or "Window" }} {{ w.used_percent | num }}%{% if not loop.last %} · {% endif %}{% endfor %}{% if subscription.stale %} (stale){% endif %}{% if subscription.held %} · runs held until {% if subscription.until %}{{ subscription.until | when(zone, short=True) }}{% else %}an unknown time{% endif %}{% endif %}</a>
 {% endif %}
 {% if maintainer %}
 <a href="/me"{% if path == "/me" %} aria-current="page"{% endif %}>{{ login }}</a>

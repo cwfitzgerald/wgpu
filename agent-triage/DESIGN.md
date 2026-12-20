@@ -49,8 +49,8 @@ Two words name the two kinds of values:
 
 - **Config**: `config/triage.toml` in the repository. A PR changes it.
 - **Settings**: the values in `var/triage.sqlite`. Maintainers change them in the web UI, and the
-  audit log keeps each change. They are the priority weights, `queue_limit`, the draw hour and the
-  expiry, and each reviewer's queue limit, time zone and pause. `[defaults]` and `[[reviewer]]` of
+  audit log keeps each change. They are the priority weights, `queue_limit`, the draw hour, the
+  expiry, the usage limits, and each reviewer's queue limit, time zone and pause. `[defaults]` and `[[reviewer]]` of
   the config give their start values.
 
 ## Threat model
@@ -124,6 +124,7 @@ parentheses.
 | One write: `add_labels`, only with `--apply`. No label removal, comment, close, approval or assignee change                                                                                                                                                                                                                                                                                                                                                                                                                               | `triage_overseer.github`, `triage_overseer.triage`             | (overseer) `test_github::test_add_labels`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`                                                                                                                                                                                                                   |
 | `--apply` refuses a token whose login is a reviewer, so a label of the overseer never counts as human                                                                                                                                                                                                                                                                                                                                                                                                                                     | `triage_overseer.cli`                                          | `test_cli::test_apply_refuses_the_token_of_a_reviewer`                                                                                                                                                                                                                                                                                        |
 | Run budget: no `retry` or `head` run over `max_runs_per_hour` or `max_runs_per_day`, counted from the `retry` and `head` runs of the `run` table less the `interrupted` and `cli: ` runs, which `max_failures` caps per PR in `retriage_hours`. `first` and `manual` runs have no budget and do not count; the bound of `first` runs is one per PR. Runs in flight count. At most `max_concurrent_runs` `claude` processes run at one time                                                                                                | `triage_overseer.daemon`                                       | `test_daemon::test_budget_stops_retry_and_head_runs`, `test_daemon::test_first_runs_have_no_budget_and_max_runs_stops`, `test_daemon::test_a_pr_that_breaks_the_cli_waits_after_max_failures`, `test_daemon::test_the_budget_counts_runs_in_flight`, `test_daemon::test_runs_are_made_with_max_concurrent_runs_at_once`                       |
+| Usage limits: no run of any trigger starts while the session or weekly window of the last fresh `usage` row is at or over `max_session_percent` or `max_weekly_percent` and has not reset. With no fresh row the limits are off                                                                                                                                                                                                                                                                                                           | `triage_overseer.store.usage_holds`, `triage_overseer.daemon`  | `test_daemon::test_usage_limits_hold_each_run`, `test_daemon::test_no_usage_read_holds_no_run`, `test_cli::test_triage`                                                                                                                                                                                                                       |
 | The web process uses no GitHub token and cannot start a model run: importing `triage_web.app` loads no module of `triage_mcp` and none of `triage_overseer` other than `store` and `config`                                                                                                                                                                                                                                                                                                                                               | `triage_web.app`                                               | (web) `test_moats::test_web_imports_no_model`                                                                                                                                                                                                                                                                                                 |
 | Private fields stay private: public pages get a view with fixed values and labels of the config only, never the security field, a confidence, a reason, a finding, a quote, the summary or run text                                                                                                                                                                                                                                                                                                                                       | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_no_model_text`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                                                                                                                  |
 | The security verdict is invisible on public pages: two PRs that differ only in it give the same public pages                                                                                                                                                                                                                                                                                                                                                                                                                              | `triage_web.views.public_pr`                                   | `test_web::test_security_flag_is_invisible_on_public_pages`                                                                                                                                                                                                                                                                                   |
@@ -231,27 +232,28 @@ One poll:
 2. With `--apply`: for each open PR whose newest `ok` run is on the current head and has
    `labels.applied` false, `add_labels` adds the labels of its `labels.new` (see "Labels"). No
    model run.
-3. Make the due runs (see "Runs"), with at most `max_concurrent_runs` at one time. The budget
-   limits `retry` and `head` runs.
+3. Make the due runs (see "Runs"), with at most `max_concurrent_runs` at one time. The usage
+   limits hold all runs, and the budget limits `retry` and `head` runs.
 
 The daemon loop runs the assigner steps (`triage_assigner.sync`, then
 `triage_assigner.scheduled_draws`) after steps 2 and 3. A failure in step 2 or 3 is logged and does
 not skip the assigner steps. A failed refresh is logged and skips the rest of that loop. In the
 daemon, step 3 makes at most `daemon.BATCH_RUNS` runs. If step 3 stops at that limit and a due run
 remains, the next loop starts with no sleep. Else the loop sleeps `poll_minutes`: also when the run
-budget stops step 3 while due runs remain, and when the refresh or step 3 raised. So the assigner
+budget or the usage limits stop step 3 while due runs remain, and when the refresh or step 3 raised. So the assigner
 steps run after each 10 runs, also while a backlog of first runs takes hours.
 
 Each daemon loop starts with a read of the use of the Claude subscription of the model runs:
 `codexbar usage --provider claude --format json` of the CodexBar CLI on `PATH`, with a timeout of
 60 s (`triage_overseer.usage`). `usage.parse` keeps a fixed shape: the plan, the update time, each
-rate window (label, used percent from 0 to 100, reset time, window minutes, pace stage and
+rate window (key, label, used percent from 0 to 100, reset time, window minutes, pace stage and
 summary) and the cost (used, limit, currency, period). It drops each other value, such as the
 account email, the organization and the identity, and each value that is not valid. A read with
 no valid window fails. The `usage` table keeps the last good read with its time. A failure (no
 program, an exit code that is not 0, a timeout, output that is not JSON or has no window) keeps
 the old row and logs only a change of the error. A failure never stops the loop or a run. The
-model process and the MCP server do not see this data. `poll` does not read it.
+model process and the MCP server do not see this data. `poll` does not read it. The usage limits
+(see "Runs") use the row.
 
 `triage-web` serves the web UI (see "Web"). A draw from a button runs in the web process through
 `triage_assigner`.
@@ -322,6 +324,18 @@ more runs (each later due run is `retry` or `head` too) and logs the counts. `fi
 budget and do not count. Their bound is one per PR: a failed first run makes the next run of the PR
 a `retry`. So the first poll makes one run for each open PR, and later polls one for each new
 PR. `triage` runs (`trigger = 'manual'`) have no budget and do not count.
+
+The usage limits keep the runs under the limits of the Claude subscription. Two settings set them:
+`max_session_percent` (80) for the session window (key `primary`, 5 h) and `max_weekly_percent`
+(90) for the weekly window (key `secondary`, 7 days). Each is an integer from 1 to 100. Each other
+window, such as "Fable only", has no limit. A window holds all runs if its used percent in the
+`usage` row is at or over its setting and its reset time is after now or unknown
+(`store.usage_holds`). Before a poll hands out each run, of each trigger, it checks the row; while a
+window holds the runs, it makes no more runs. The daemon logs a line only when the runs become held
+or go on again. `triage` checks the row too and exits with the reason. The limits are off with no
+row, and with a row older than `store.USAGE_STALE_MINUTES` (30): a failed read does not stop the
+runs, and an old read over a limit does not hold them for ever. The row is read at the start of
+each daemon loop, so the runs of one loop can go a little over a limit.
 
 `triage_overseer.store.run_state(pr, runs, cfg, now)` gives the reason a PR has or has no run due.
 The web PR page shows it.
@@ -1167,9 +1181,14 @@ of today or tomorrow.
 The Claude subscription block of `/queues` shows the last good read of the `usage` table (see
 "Processes"): each window as a tile with its used percent and a bar, its length, its reset time and
 its pace summary; the cost used of the limit; the plan; and the minutes since the read. A read over
-30 minutes old (`views.STALE_MINUTES`) is marked stale. With no row, the block says that the daemon
-reads it with the CodexBar CLI. The header of each maintainer page shows the used percent of the
-first two windows, such as "Session 7% · Weekly 74%", as a link to the block. The values are text
+30 minutes old (`store.USAGE_STALE_MINUTES`) is marked stale. With no row, the block says that the
+daemon reads it with the CodexBar CLI. The block shows the state of the usage limits (see "Runs"):
+"Runs held" with each window that holds the runs, its used percent, its limit and its reset time;
+"Runs go on" if no window holds them; or "Limiter off" with no row or a stale row. The header of
+each maintainer page shows the used percent of the first two windows, such as "Session 7% · Weekly
+74%", as a link to the block. While the runs are held, the header adds the last reset time of the
+windows that hold them, such as "runs held until Sun 08:50 UTC", in the time zone of the
+maintainer. The values are text
 and numbers of a local tool: they are escaped, and none is a link. Public pages do not show them.
 
 The Jinja filter `when` makes each time: a `<time>` element with the UTC time in `datetime`. Its
@@ -1185,7 +1204,8 @@ of a PR. `age` counts from a stored time to now.
 
 A setting change is valid only if the value is a finite number, each tier weight is at least 0,
 `queue_limit` is an integer from 0 to 50, `draw_hour` is an integer from 0 to 23, `expire_days` is
-an integer of at least 0, each other setting is above 0, and `author_floor` is at most 1.
+an integer of at least 0, `max_session_percent` and `max_weekly_percent` are integers from 1 to
+100, each other setting is above 0, and `author_floor` is at most 1.
 `triage_assigner.limit` gives these limits, and the fields of the form take their `min`, `max` and
 `step` from it. A change of `queue_limit` does not change the limit of a reviewer who has a row.
 A POST takes a number as text of at most 9 digits before and after the point.
@@ -1331,6 +1351,8 @@ author_half = 3
 concurrency_half = 2
 wait_days = 14
 wait_cap = 3
+max_session_percent = 80 # no run starts at or over this use of the session window
+max_weekly_percent = 90
 
 [[reviewer]]
 login = "inner-daemons"

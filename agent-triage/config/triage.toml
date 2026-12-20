@@ -34,6 +34,8 @@ author_half = 3
 concurrency_half = 2
 wait_days = 14
 wait_cap = 3
+max_session_percent = 80 # no run starts at or over this use of the session window
+max_weekly_percent = 90
 
 [web]
 base_url = "https://triage.example.org"

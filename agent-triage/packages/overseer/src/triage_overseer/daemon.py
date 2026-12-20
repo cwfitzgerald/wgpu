@@ -26,6 +26,8 @@ BATCH_RUNS = 10
 # The longest time in seconds that `make_runs` blocks. Python runs the handler of a SIGINT that a
 # worker thread gets only in the main thread, and only when it wakes.
 TICK = 0.1
+# True while the usage limits hold the runs, so that only a change is logged.
+_held = False
 
 
 def interrupt(db: sqlite3.Connection) -> None:
@@ -67,6 +69,31 @@ def budget(
         f"{hour} retry and head runs in the last hour (limit {cfg.max_runs_per_hour}),"
         f" {day} in the last 24 hours (limit {cfg.max_runs_per_day})"
     )
+
+
+def usage_hold(db: sqlite3.Connection, now: datetime) -> str | None:
+    """Return why the usage limits hold all runs (`store.usage_holds`), else None."""
+    return (
+        "; ".join(
+            f"{w['label'] or w['key']} {w['used_percent']:g}% (limit {w['limit']}%)"
+            f" until {w['resets_at'] or 'an unknown time'}"
+            for w in store.usage_holds(db, now) or []
+        )
+        or None
+    )
+
+
+def _check_usage(db: sqlite3.Connection, now: datetime) -> bool:
+    """Return True if the usage limits hold all runs. Log only a change."""
+    global _held
+    reason = usage_hold(db, now)
+    if bool(reason) != _held:
+        if reason:
+            log.warning("runs held at the usage limits: %s", reason)
+        else:
+            log.info("runs go on: under the usage limits")
+    _held = bool(reason)
+    return _held
 
 
 def due(db: sqlite3.Connection, cfg: Config, now: datetime) -> list[tuple[sqlite3.Row, str]]:
@@ -134,10 +161,11 @@ def make_runs(
     """Steps 2 and 3 of a poll: with `apply`, apply the stored labels; then make the due runs.
 
     Hand out at most `max_runs` runs, or no limit if None, with at most `cfg.max_concurrent_runs`
-    in flight. Return True if it stopped at `max_runs` and a due run remains. After an error that
-    is not `triage.Failed`, hand out no more runs, wait for the runs in flight, and raise the
-    error of this thread, else the first error of a run in hand-out order. An error of this thread
-    that is not an `Exception`, such as Ctrl-C, sets `claude.STOP`, which stops the runs in flight.
+    in flight. No run starts while the usage limits hold the runs (`usage_hold`). Return True if
+    it stopped at `max_runs` and a due run remains. After an error that is not `triage.Failed`,
+    hand out no more runs, wait for the runs in flight, and raise the error of this thread, else
+    the first error of a run in hand-out order. An error of this thread that is not an
+    `Exception`, such as Ctrl-C, sets `claude.STOP`, which stops the runs in flight.
     """
     claude.STOP.clear()
     if apply:
@@ -156,9 +184,11 @@ def make_runs(
                 errors += new
                 if errors:
                     break
+                now = store.now()
+                if _check_usage(db, now):
+                    break
                 # Due runs are in `TRIGGER_RANK` order, so each run after a budgeted run is budgeted
                 # too. The check is here, in this thread, so that the runs in flight count.
-                now = store.now()
                 if trigger in BUDGETED and (counts := budget(db, cfg, now, budgeted, last_id)):
                     log.info("run budget spent: %s", counts)
                     break
@@ -229,8 +259,8 @@ def daemon(
     Never returns.
 
     The assigner steps run only if the PR facts refresh did not raise. The loop sleeps unless the
-    runs stopped at `BATCH_RUNS` with a due run left. So it also sleeps when the run budget stops
-    the due runs, or when the refresh or the run step raised.
+    runs stopped at `BATCH_RUNS` with a due run left. So it also sleeps when the run budget or the
+    usage limits stop the due runs, or when the refresh or the run step raised.
     """
     triage_assigner.init(db, cfg)
     usage_error = None

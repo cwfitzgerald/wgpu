@@ -17,6 +17,10 @@ TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 INTERRUPTED = "interrupted"
 # The start of the error of a run that a failure of the Claude CLI itself ended.
 CLI_ERROR = "cli: "
+# The setting that limits the used percent of a window of `usage.parse`, by window key.
+USAGE_LIMITS = {"primary": "max_session_percent", "secondary": "max_weekly_percent"}
+# The age in minutes after which a usage read is stale. The usage limits ignore a stale read.
+USAGE_STALE_MINUTES = 30
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS pr (
@@ -248,3 +252,34 @@ def run_state(
     if now >= due:
         return "head", f"run {ok[-1]['id']} classified another head"
     return None, f"run {ok[-1]['id']} classified another head; a run is due at {ts(due)}"
+
+
+def usage_stale(read_at: str, now: datetime) -> bool:
+    """True if a usage read at `read_at` is older than `USAGE_STALE_MINUTES` at `now`."""
+    return now - parse(read_at) > timedelta(minutes=USAGE_STALE_MINUTES)
+
+
+def usage_holds(db: sqlite3.Connection, now: datetime) -> list[dict] | None:
+    """The windows of the usage read that hold all runs, each with its setting as `limit`.
+
+    A window of `USAGE_LIMITS` holds the runs if its used percent is at or over its setting and its
+    reset time is after `now` or unknown. Return None if there is no read or the read is stale:
+    then the usage limits are off.
+    """
+    row = db.execute("SELECT read_at, data FROM usage").fetchone()
+    if row is None or usage_stale(row["read_at"], now):
+        return None
+    keys = tuple(USAGE_LIMITS.values())
+    query = f"SELECT key, value FROM setting WHERE key IN ({', '.join('?' * len(keys))})"
+    limits = {r["key"]: json.loads(r["value"]) for r in db.execute(query, keys)}
+    held = []
+    for w in json.loads(row["data"])["windows"]:
+        limit = limits.get(USAGE_LIMITS.get(w.get("key")))
+        resets = w["resets_at"]
+        if (
+            limit is not None
+            and w["used_percent"] >= limit
+            and (resets is None or parse(resets) > now)
+        ):
+            held.append(w | {"limit": limit})
+    return held

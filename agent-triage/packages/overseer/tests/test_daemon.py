@@ -8,7 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import NOW, SLUG, add_pr, add_run
+import triage_assigner
+from conftest import NOW, SLUG, add_pr, add_run, add_usage
 from triage_mcp.github import GraphQLError, RateLimited
 from triage_overseer import claude, daemon, facts, github, store, triage, usage
 
@@ -24,6 +25,7 @@ def fakes(cfg, db, monkeypatch):
     cfg.max_concurrent_runs = 1
     monkeypatch.setattr(facts, "refresh", lambda db, cfg, client, now: None)
     monkeypatch.setattr(store, "now", lambda: NOW)
+    monkeypatch.setattr(daemon, "_held", False)
 
     def run(db, cfg, client, token, slug, number, trigger, apply):
         made.runs.append((number, trigger, apply))
@@ -107,6 +109,52 @@ def test_budget_ignores_interrupted_runs_and_cli_errors(cfg, db):
     assert daemon.budget(db, cfg, NOW) is None
     add_run(db, status="running", trigger="retry")
     assert daemon.budget(db, cfg, NOW).startswith("2 retry and head runs in the last hour")
+
+
+@pytest.mark.parametrize(
+    "session,weekly,read_at,resets_at,held",
+    [
+        (80, 10, NOW, "2026-12-17T14:00:00Z", True),
+        (10, 95, NOW, "2026-12-17T14:00:00Z", True),
+        (80, 10, NOW, None, True),
+        (79.5, 89, NOW, "2026-12-17T14:00:00Z", False),
+        # A past reset time, or a stale read, does not hold the runs.
+        (100, 100, NOW, "2026-12-17T11:00:00Z", False),
+        (100, 100, NOW - timedelta(minutes=31), "2026-12-17T14:00:00Z", False),
+    ],
+)
+def test_usage_limits_hold_each_run(cfg, db, fakes, session, weekly, read_at, resets_at, held):
+    triage_assigner.init(db, cfg)
+    add_pr(db, 1)
+    add_pr(db, 2)
+    add_run(db, 2, status="failed", started=NOW - timedelta(days=2))
+    add_usage(db, session, weekly, read_at, resets_at)
+    daemon.make_runs(db, cfg, None, "t", False, None)
+    # The `Fable only` window at 100% has no limit.
+    assert [r[:2] for r in fakes.runs] == ([] if held else [(1, "first"), (2, "retry")])
+
+
+def test_no_usage_read_holds_no_run(cfg, db, fakes):
+    add_pr(db)
+    daemon.make_runs(db, cfg, None, "t", False, None)
+    assert [r[0] for r in fakes.runs] == [1]
+
+
+def test_usage_limits_log_only_a_change(cfg, db, fakes, caplog):
+    caplog.set_level(logging.INFO)
+    triage_assigner.init(db, cfg)
+    triage_assigner.set_settings(db, {"max_weekly_percent": 50}, "alice")
+    add_pr(db)
+    add_usage(db, weekly=50)
+    daemon.make_runs(db, cfg, None, "t", False, None)
+    daemon.make_runs(db, cfg, None, "t", False, None)
+    held = "runs held at the usage limits: Weekly 50% (limit 50%) until 2026-12-17T14:00:00Z"
+    assert caplog.text.count(held) == 1 and fakes.runs == []
+    add_usage(db, weekly=49)
+    daemon.make_runs(db, cfg, None, "t", False, None)
+    daemon.make_runs(db, cfg, None, "t", False, None)
+    assert caplog.text.count("runs go on: under the usage limits") == 1
+    assert [r[0] for r in fakes.runs] == [1, 1]
 
 
 def test_first_runs_have_no_budget_and_max_runs_stops(cfg, db, fakes):

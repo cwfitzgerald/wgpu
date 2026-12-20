@@ -50,7 +50,7 @@ database: maintainers change them in the web UI, and the audit log keeps each ch
 | `[[reviewer]]`                         | The maintainers, write access and start time zone.                                     |
 | Top-level keys                         | The run budget, the runs at one time, retries, model and effort.                       |
 | `[defaults]`                           | The start values of the settings.                                                      |
-| Web UI, `/settings`                    | The settings: the weights of the formula, `queue_limit`, the draw hour, the expiry.    |
+| Web UI, `/settings`                    | The settings: the weights, `queue_limit`, the draw hour, the expiry, the usage limits. |
 | Web UI, `/me`                          | Your own queue limit, time zone and pause.                                             |
 
 ## Why it is safe
@@ -75,6 +75,8 @@ The design assumes that a PR author steers the model. These hold even then:
   pages only. Public pages get fixed values.
 - A run budget caps the retry and head runs per hour and per day. First runs have no budget: each PR
   gets one.
+- Usage limits: no run starts while the session or weekly window of the Claude subscription is at
+  or over its setting (80% and 90% at the start). With no fresh `codexbar` read, the limits are off.
 
 Each of these rules has a test. See the table in `DESIGN.md`, "Safety moats", and its known gaps.
 
@@ -82,7 +84,8 @@ Each of these rules has a test. See the table in `DESIGN.md`, "Safety moats", an
 
 You need `uv`, `git`, the `claude` CLI logged in, and a GitHub token. Run the commands in this
 folder. The [CodexBar](https://github.com/steipete/CodexBar) CLI `codexbar` is optional: with it,
-the daemon reads the use of the Claude subscription, and `/queues` shows it.
+the daemon reads the use of the Claude subscription, `/queues` shows it, and the usage limits use
+it.
 
 ```sh
 uv sync
@@ -100,7 +103,7 @@ of a reviewer: use a bot account. Deployment of the web UI is not set up.
 
 The first poll makes a run for each open PR and takes hours. At most `max_concurrent_runs` (2) runs
 go at one time. The daemon does them in batches of 10, with the assigner steps between. It sleeps
-when no run is due, when the run budget stops the due runs, and after an error.
+when no run is due, when the run budget or the usage limits stop the due runs, and after an error.
 
 | Variable                                           | Process  | Content                                                                                          |
 | -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |

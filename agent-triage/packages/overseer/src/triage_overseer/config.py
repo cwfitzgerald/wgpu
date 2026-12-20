@@ -29,6 +29,8 @@ SETTINGS = (
     "concurrency_half",
     "wait_days",
     "wait_cap",
+    "max_session_percent",
+    "max_weekly_percent",
 )
 # The highest value of `Config.max_concurrent_runs`.
 MAX_CONCURRENT_RUNS = 8

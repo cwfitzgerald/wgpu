@@ -28,6 +28,8 @@ DEFAULTS = {
     "concurrency_half": 2,
     "wait_days": 14,
     "wait_cap": 3,
+    "max_session_percent": 80,
+    "max_weekly_percent": 90,
 }
 
 

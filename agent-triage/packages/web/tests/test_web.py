@@ -37,6 +37,8 @@ DEFAULTS = {
     "concurrency_half": 2,
     "wait_days": 14,
     "wait_cap": 3,
+    "max_session_percent": 80,
+    "max_weekly_percent": 90,
 }
 
 
@@ -315,8 +317,15 @@ def add_usage(db, read_at="2026-12-17T11:50:00Z", **over):
         "plan": "Claude Enterprise",
         "updated_at": read_at,
         "windows": [
-            window | {"label": "Session", "used_percent": 7, "window_minutes": 300},
-            window | {"label": "Weekly", "used_percent": 74.5, "window_minutes": 10080},
+            window
+            | {"key": "primary", "label": "Session", "used_percent": 7, "window_minutes": 300},
+            window
+            | {
+                "key": "secondary",
+                "label": "Weekly",
+                "used_percent": 74.5,
+                "window_minutes": 10080,
+            },
         ],
         "cost": {"used": 12.5, "limit": 500, "currency": "USD", "period": "Monthly cap"},
     } | over
@@ -710,6 +719,8 @@ def test_settings_validation(client, github, db):
         ("size_half", "0", "Lines for 0.5 must be above 0"),
         ("draw_hour", "24", "Draw hour must be an integer 0 to 23"),
         ("expire_days", "1.5", "Days to expire must be an integer at least 0"),
+        ("max_session_percent", "0", "Session limit (%) must be an integer 1 to 100"),
+        ("max_weekly_percent", "101", "Weekly limit (%) must be an integer 1 to 100"),
         ("bogus", "1", "unknown setting bogus"),
     ]
     before = assigner.settings(db)
@@ -732,6 +743,7 @@ def test_settings_validation(client, github, db):
     assert 'name="draw_hour" type="number" value="3" min="0" max="23" step="1"' in page
     assert 'name="wait_cap" type="number" value="2.5" min="0" step="any"' in page
     assert 'name="author_floor" type="number" value="0.5" min="0" max="1" step="any"' in page
+    assert 'name="max_weekly_percent" type="number" value="90" min="1" max="100" step="1"' in page
     assert 'Maintainer enhancement <code class="key">tier_maintainer_enhancement</code>' in page
 
 
@@ -1491,5 +1503,33 @@ def test_claude_subscription(client, github, db):
     body = client.get("/queues").text
     assert 'read 60 min ago <span class="badge warn">stale</span>' in body
     assert "Weekly 74.5% (stale)</a>" in body
+    assert "Limiter off: the usage reading is stale." in body
     log_in(client, github, "mallory")
     assert "Session 7%" not in client.get("/").text
+
+
+def test_usage_limits_show_why_runs_are_held(client, github, db):
+    log_in(client, github)
+    assert "Limiter off: no usage reading." in client.get("/queues").text
+    add_usage(db)
+    body = client.get("/queues").text
+    assert "Runs go on: each window is under its limit." in body and "held" not in body
+    assigner.set_settings(db, {"max_session_percent": 7}, "alice")
+    window = {"key": None, "label": "Fable only", "used_percent": 100, "resets_at": None}
+    db.execute(
+        "UPDATE usage SET data = json_set(data, '$.windows[2]', json(?))", (json.dumps(window),)
+    )
+    body = client.get("/queues").text
+    held = (
+        '<p><span class="badge bad">Runs held</span> Session is at 7%, at or over its limit of 7%;'
+    )
+    assert held + ' it resets <time datetime="2026-12-20T08:50:00Z">' in body
+    assert "Fable only is at" not in body
+    header = '<a class="usage held" href="/queues#subscription" title="Claude subscription">'
+    assert header + "Session 7% · Weekly 74.5% · runs held until Sun 08:50 UTC</a>" in body
+    # A past reset time does not hold the runs.
+    db.execute(
+        "UPDATE usage SET data = json_set(data, '$.windows[0].resets_at', ?)",
+        (store.ts(datetime(2026, 12, 17, 11, tzinfo=UTC)),),
+    )
+    assert "Runs go on" in client.get("/queues").text

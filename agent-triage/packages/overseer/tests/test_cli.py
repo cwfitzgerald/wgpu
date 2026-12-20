@@ -3,7 +3,8 @@ import sqlite3
 
 import pytest
 
-from conftest import SLUG, add_pr, add_run, make_repo, output_value, pr_node
+import triage_assigner
+from conftest import SLUG, add_pr, add_run, add_usage, make_repo, output_value, pr_node
 from triage_overseer import cli, config, daemon, docs, document, facts, github, store, triage
 
 
@@ -86,7 +87,7 @@ def test_apply_refuses_the_token_of_a_reviewer(calls, monkeypatch):
     assert calls == [("poll", "client", "read-token", False, None)]
 
 
-def test_triage(db, calls, monkeypatch, capsys):
+def test_triage(cfg, db, calls, monkeypatch, capsys):
     add_pr(db)
     labels = {"new": ["bug"], "applied": False}
     run_id = add_run(db, output=json.dumps(output_value()), labels=json.dumps(labels))
@@ -104,6 +105,12 @@ def test_triage(db, calls, monkeypatch, capsys):
     assert out == {"run": run_id, "output": output_value(), "labels": labels}
     with pytest.raises(SystemExit, match="does not exist"):
         cli.main(["triage", SLUG, "2"])
+    # A manual run waits for the usage limits too.
+    triage_assigner.init(db, cfg)
+    add_usage(db, session=100, read_at=store.now(), resets_at=None)
+    with pytest.raises(SystemExit, match="runs held at the usage limits: Session 100%"):
+        cli.main(["triage", SLUG, "1"])
+    assert len(given) == 1
 
 
 def test_dry_run_prints_the_exact_prompt_and_message(cfg, db, calls, monkeypatch, capsys):

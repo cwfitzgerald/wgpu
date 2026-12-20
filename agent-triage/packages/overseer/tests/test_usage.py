@@ -89,6 +89,7 @@ def test_parse_keeps_the_fixed_shape():
         "updated_at": "2026-12-20T04:04:50Z",
         "windows": [
             {
+                "key": "primary",
                 "label": "Session",
                 "used_percent": 7,
                 "resets_at": "2026-12-20T08:50:00Z",
@@ -98,13 +99,20 @@ def test_parse_keeps_the_fixed_shape():
             },
             window
             | {
+                "key": "secondary",
                 "label": "Weekly",
                 "used_percent": 74.5,
                 "pace_stage": "behind",
                 "pace_summary": "8% in reserve | Expected 82% used | Lasts until reset",
             },
             window
-            | {"label": "Fable only", "used_percent": 39, "pace_stage": None, "pace_summary": None},
+            | {
+                "key": None,
+                "label": "Fable only",
+                "used_percent": 39,
+                "pace_stage": None,
+                "pace_summary": None,
+            },
         ],
         "cost": {"used": 0, "limit": 500, "currency": "USD", "period": "Monthly cap"},
     }
@@ -125,6 +133,7 @@ def test_parse_drops_values_that_are_not_valid():
     found = usage.parse(entry)
     assert found["windows"] == [
         {
+            "key": "primary",
             "label": "Primary",
             "used_percent": 7,
             "resets_at": None,

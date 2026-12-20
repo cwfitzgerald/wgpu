@@ -33,6 +33,8 @@ def _check_apply(cfg, client) -> None:
 
 
 def _triage(db, cfg, client, read_token, args) -> None:
+    if reason := daemon.usage_hold(db, store.now()):
+        raise SystemExit(f"runs held at the usage limits: {reason}")
     if not facts.refresh_pr(db, cfg, client, args.repo, args.number):
         raise SystemExit(f"{args.repo}#{args.number} does not exist")
     try:

@@ -24,8 +24,6 @@ FACTORS = ("tier", "size", "author", "concurrency", "wait")
 SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 # The most rows that a list page shows.
 LIMIT = 500
-# The age in minutes after which a read of the Claude subscription is stale.
-STALE_MINUTES = 30
 
 
 # The groups of the settings form, each key with its help text.
@@ -83,6 +81,16 @@ SETTING_GROUPS = [
             ),
         ],
     ),
+    (
+        "Usage limits",
+        "No model run starts while a window of the Claude subscription is at or over its limit."
+        f" With no usage read, or one over {store.USAGE_STALE_MINUTES} minutes old, the limits are"
+        " off.",
+        [
+            ("max_session_percent", "The used percent of the session window (5 h)."),
+            ("max_weekly_percent", "The used percent of the weekly window (7 days)."),
+        ],
+    ),
 ]
 
 
@@ -103,6 +111,8 @@ LABELS = {
     "queue_limit": "Queue limit",
     "draw_hour": "Draw hour",
     "expire_days": "Days to expire",
+    "max_session_percent": "Session limit (%)",
+    "max_weekly_percent": "Weekly limit (%)",
     "timezone": "Time zone",
     "paused": "Paused",
 }
@@ -852,13 +862,21 @@ def system(db, cfg: Config, now: datetime) -> dict:
 def subscription(db, now: datetime) -> dict | None:
     """The `usage` row of the Claude subscription (see `triage_overseer.usage.parse`), or None.
 
-    `minutes` counts from the read to now. `stale` is True after `STALE_MINUTES`.
+    `minutes` counts from the read to now. `stale` is `store.usage_stale`. `held` is
+    `store.usage_holds`, and `until` is the last reset time of `held`, or None if one is unknown.
     """
     row = db.execute("SELECT read_at, data FROM usage").fetchone()
     if row is None:
         return None
     minutes = max(0, int((now - store.parse(row["read_at"])).total_seconds() // 60))
-    return json.loads(row["data"]) | {"minutes": minutes, "stale": minutes > STALE_MINUTES}
+    held = store.usage_holds(db, now)
+    resets = [w["resets_at"] for w in held or []]
+    return json.loads(row["data"]) | {
+        "minutes": minutes,
+        "stale": store.usage_stale(row["read_at"], now),
+        "held": held,
+        "until": None if None in resets else max(resets, default=None),
+    }
 
 
 def runs(db) -> list[dict]:

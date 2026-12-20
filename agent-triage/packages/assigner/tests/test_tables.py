@@ -42,8 +42,10 @@ def test_set_settings(db):
     assigner.set_settings(db, {"tier_native_bug": 0}, "alice")
     assigner.set_settings(db, {"draw_hour": "23"}, "alice")
     assigner.set_settings(db, {"expire_days": 7.0}, "alice")
+    assigner.set_settings(db, {"max_session_percent": "100", "max_weekly_percent": 1}, "alice")
     assigner.set_settings(db, {"wait_cap": 2.5}, "alice")
     s = assigner.settings(db)
+    assert (s["max_session_percent"], s["max_weekly_percent"]) == (100, 1)
     assert (s["tier_native_bug"], s["draw_hour"], s["expire_days"], s["wait_cap"]) == (
         0,
         23,
@@ -71,6 +73,9 @@ def test_set_settings(db):
         ("author_floor", 1.5),
         ("queue_limit", 51),
         ("queue_limit", 2.5),
+        ("max_session_percent", 0),
+        ("max_session_percent", 80.5),
+        ("max_weekly_percent", 101),
     ]
     for key, value in bad:
         with pytest.raises(ValueError):
@@ -90,7 +95,8 @@ def test_set_settings_is_one_change_and_audits_changed_keys(db):
 
 
 def test_limits_match_the_checks():
-    for key in ("draw_hour", "tier_webgpu_bug", "author_floor", "size_half", "expire_days"):
+    keys = ("draw_hour", "tier_webgpu_bug", "author_floor", "size_half", "expire_days")
+    for key in (*keys, "max_session_percent", "max_weekly_percent"):
         lim = assigner.limit(key)
         assert assigner.check_setting(key, lim.low + (1 if lim.above else 0)) is not None
         if not lim.above:
