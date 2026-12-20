@@ -1,3 +1,4 @@
+import contextlib
 import json
 import logging
 import signal
@@ -117,9 +118,11 @@ def test_poll_runs_each_due_pr(cfg, db, fakes, caplog):
     for n in (1, 2, 3):
         add_pr(db, n)
     fakes.fail = {1}
+    caplog.set_level(logging.INFO)
     daemon.poll(db, cfg, None, "t", apply=True)
     assert fakes.runs == [(1, "first", True), (2, "first", True), (3, "first", True)]
-    assert "run failed: 'o/r#1: boom'" in caplog.text
+    # The fake runs end as failed, and `triage.run` logs each run.
+    assert caplog.messages[-1] == "poll: 3 runs in 0 s: 3 failed"
 
 
 def test_poll_stops_at_a_cli_error(cfg, db, fakes):
@@ -215,21 +218,37 @@ def test_no_usage_read_holds_no_run(cfg, db, fakes):
     assert [r[0] for r in fakes.runs] == [1]
 
 
-def test_usage_limits_log_only_a_change(cfg, db, fakes, caplog):
+def test_usage_state_is_logged_once_per_poll(cfg, db, fakes, caplog):
     caplog.set_level(logging.INFO)
     triage_assigner.init(db, cfg)
     triage_assigner.set_settings(db, {"max_weekly_percent": 50}, "alice")
     add_pr(db)
     add_usage(db, weekly=50)
     daemon.make_runs(db, cfg, None, "t", False, None)
-    daemon.make_runs(db, cfg, None, "t", False, None)
     held = "runs held at the usage limits: Weekly 50% (limit 50%) until 2026-12-17T14:00:00Z"
-    assert caplog.text.count(held) == 1 and fakes.runs == []
+    # The header gives the state, and the check before the run does not log it again.
+    assert caplog.messages == [f"poll: 1 open PR, 1 run due (1 first); {held}"]
+    assert fakes.runs == []
+    caplog.clear()
     add_usage(db, weekly=49)
     daemon.make_runs(db, cfg, None, "t", False, None)
+    assert caplog.messages[0] == (
+        "poll: 1 open PR, 1 run due (1 first); under the usage limits (Session 10%, Weekly 49%)"
+    )
+    assert "runs go on" not in caplog.text
+    # A change during a poll is logged once.
+    caplog.clear()
+    add_pr(db, 2)
+
+    def hook(number):
+        with contextlib.closing(store.connect(store.path(cfg))) as other:
+            add_usage(other, weekly=50)
+
+    fakes.hook = hook
     daemon.make_runs(db, cfg, None, "t", False, None)
-    assert caplog.text.count("runs go on: under the usage limits") == 1
-    assert [r[0] for r in fakes.runs] == [1, 1]
+    # #2 runs, then the limit holds the retry of #1.
+    assert [r[0] for r in fakes.runs] == [1, 2]
+    assert caplog.text.count(held) == 1
 
 
 def test_the_daemon_reads_the_usage_again_between_runs(cfg, db, fakes, monkeypatch):
@@ -411,6 +430,15 @@ def test_ctrl_c_stops_the_runs_in_flight_at_once(cfg, db, monkeypatch, caplog, p
     assert "another error" not in caplog.text
     daemon.interrupt(db)
     assert {r["error"] for r in db.execute("SELECT * FROM run")} == {store.INTERRUPTED}
+
+
+def test_the_runs_in_progress_are_logged(cfg, db, fakes, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(daemon, "PROGRESS_SECONDS", 0)
+    add_pr(db, 1)
+    fakes.hook = lambda number: time.sleep(3 * daemon.TICK)
+    daemon.make_runs(db, cfg, None, "t", False, None)
+    assert any(m.startswith("1 run in progress: o/r#1 (") for m in caplog.messages)
 
 
 def test_max_runs_counts_the_runs_handed_out(cfg, db, fakes):

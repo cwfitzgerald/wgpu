@@ -34,6 +34,16 @@ FIELD_TEXT = {
 }
 
 
+# The token kinds of the CLI usage that count as input in the end line of a run.
+INPUT_TOKENS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+
+
+def tag(slug: str, number: int, run_id: int | None = None, attempt: int | None = None) -> str:
+    """Return the start of each log line of a run: `owner/name#n run id attempt n:`."""
+    text = f"{slug}#{number}" + (f" run {run_id}" if run_id is not None else "")
+    return text + (f" attempt {attempt}" if attempt else "") + ":"
+
+
 class Failed(RuntimeError):
     """The run of the PR failed. Its `run` row holds the reason."""
 
@@ -152,7 +162,7 @@ def run(
     pr = db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (slug, number)).fetchone()
     state = {"head_sha": pr["head_sha"], "started_at": store.ts(store.now()), "run_id": None}
     try:
-        return _run(db, cfg, client, read_token, pr, trigger, apply, state)
+        run_id = _run(db, cfg, client, read_token, pr, trigger, apply, state)
     except Exception as e:
         if github.stops(e) and state["run_id"] is None:
             raise
@@ -165,9 +175,12 @@ def run(
             # A failure before the model process: the run has no prompt and no input.
             state["run_id"] = _insert(db, cfg, slug, number, trigger, state, finish)
         _finish(db, state["run_id"], finish)
+        _log_end(db, state["run_id"])
         if cli or github.stops(e):
             raise
         raise Failed(f"{slug}#{number}: {text}") from e
+    _log_end(db, run_id)
+    return run_id
 
 
 def _insert(db, cfg, slug, number, trigger, state, values: dict) -> int:
@@ -182,6 +195,27 @@ def _insert(db, cfg, slug, number, trigger, state, values: dict) -> int:
         "effort": cfg.effort,
     } | values
     return store.insert(db, "run", row)
+
+
+def _log_end(db, run_id: int) -> None:
+    """Log the end line of a run: the state, the wall time, the cost, the tokens and the error.
+
+    The first line of the error goes as a repr: it can hold text of the CLI or of GitHub.
+    """
+    run = db.execute("SELECT * FROM run WHERE id = ?", (run_id,)).fetchone()
+    seconds = (store.parse(run["finished_at"]) - store.parse(run["started_at"])).total_seconds()
+    parts = [f"{run['status']} in {store.span(seconds)}"]
+    if run["cost_usd"] is not None:
+        parts.append(f"${run['cost_usd']:.2f}")
+    query = "SELECT usage FROM attempt WHERE run_id = ? AND usage IS NOT NULL"
+    if used := [json.loads(a["usage"]) for a in db.execute(query, (run_id,))]:
+        tokens = sum(u.get(k, 0) for u in used for k in INPUT_TOKENS)
+        parts.append(f"{tokens:,} tokens in, {sum(u.get('output_tokens', 0) for u in used):,} out")
+    text = ", ".join(parts)
+    if run["error"]:
+        text += f": {run['error'].splitlines()[0]!r}"
+    level = logging.INFO if run["status"] == "ok" else logging.WARNING
+    log.log(level, "%s %s", tag(run["repo"], run["number"], run_id), text)
 
 
 def _finish(db, run_id: int, values: dict) -> None:
@@ -360,6 +394,15 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
             "docs": store.json_text(p["docs"]),
         },
     )
+    head = pr["headRefOid"][:12]
+    log.info(
+        "%s start: %s, %s %s, head %s",
+        tag(slug, number, run_id),
+        trigger,
+        cfg.model,
+        cfg.effort,
+        head,
+    )
     with tempfile.TemporaryDirectory(prefix="triage-overseer-trace-") as directory:
         trace_file = Path(directory) / "trace.jsonl"
         context_file = Path(directory) / "context.json"
@@ -404,6 +447,12 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
             )
             if value is not None:
                 break
+            if n == 1:
+                log.info(
+                    "%s output not valid, attempt 2 starts: %r",
+                    tag(slug, number, run_id, 1),
+                    "; ".join(errors[:1]),
+                )
         else:
             raise Failed("invalid output: " + "; ".join(errors[:3]))
     found = labels(repo, value, diff["changed"], doc["pr"]["labels"])
@@ -413,7 +462,7 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
             found["missing"] = add_labels(cfg, client, slug, pr["id"], found["new"])
         except Exception as e:
             # `daemon.apply_stored` tries again at the next poll with `--apply`.
-            log.warning("%s#%d: label write failed: %r", slug, number, e)
+            log.warning("%s label write failed: %r", tag(slug, number, run_id), e)
             found["applied"] = False
     _finish(
         db,

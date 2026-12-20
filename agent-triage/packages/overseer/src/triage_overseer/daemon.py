@@ -5,6 +5,7 @@ import json
 import logging
 import sqlite3
 import time
+from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
@@ -30,6 +31,8 @@ USAGE_REREAD = timedelta(minutes=5)
 TICK = 0.1
 # True while the usage limits hold the runs, so that only a change is logged.
 _held = False
+# The seconds between two log lines of the runs in progress.
+PROGRESS_SECONDS = 60
 
 
 def interrupt(db: sqlite3.Connection) -> None:
@@ -83,6 +86,22 @@ def usage_hold(db: sqlite3.Connection, now: datetime) -> str | None:
         )
         or None
     )
+
+
+def usage_state(db: sqlite3.Connection, now: datetime) -> str:
+    """Return the state of the usage limits for a log line: off, held or under the limits."""
+    holds = store.usage_holds(db, now)
+    if holds is None:
+        return "usage limiter off: no fresh usage read"
+    if holds:
+        return f"runs held at the usage limits: {usage_hold(db, now)}"
+    windows = json.loads(db.execute("SELECT data FROM usage").fetchone()["data"])["windows"]
+    used = ", ".join(
+        f"{w['label'] or w['key']} {w['used_percent']:g}%"
+        for w in windows
+        if w["key"] in store.USAGE_LIMITS
+    )
+    return f"under the usage limits ({used})"
 
 
 def _check_usage(db: sqlite3.Connection, now: datetime) -> bool:
@@ -153,7 +172,7 @@ def apply_stored(db: sqlite3.Connection, cfg: Config, client: github.Client) -> 
                 db.execute(
                     "UPDATE run SET labels = ? WHERE id = ?", (store.json_text(found), run["id"])
                 )
-            log.info("%s#%d: applied the labels of run %d", pr["repo"], pr["number"], run["id"])
+            log.info("%s labels applied", triage.tag(pr["repo"], pr["number"], run["id"]))
 
 
 def poll(
@@ -212,11 +231,33 @@ def make_runs(
     made, budgeted, errors, running, more = 0, [], [], set(), False
     # The hand-out index of each run, so that errors come in hand-out order.
     order = {}
+    todo = due(db, cfg, store.now())
+    _log_header(db, cfg, todo, max_runs)
+    start = time.monotonic()
+    # The PR and the start time of each run handed out, for `progress`.
+    handed = {}
+    shown = [start]
+
+    def progress() -> None:
+        """Log the runs in flight, at most once in `PROGRESS_SECONDS`."""
+        clock = time.monotonic()
+        busy = [v for f, v in handed.items() if not f.done()]
+        if clock - shown[0] < PROGRESS_SECONDS or not busy:
+            return
+        shown[0] = clock
+        query = "SELECT repo, number, id FROM run WHERE status = 'running' AND id > ?"
+        ids = {(r["repo"], r["number"]): r["id"] for r in db.execute(query, (last_id,))}
+        text = ", ".join(
+            f"{triage.tag(slug, n, ids.get((slug, n)))[:-1]} ({store.span(clock - t)})"
+            for slug, n, t in busy
+        )
+        log.info("%s in progress: %s", store.count(len(busy), "run"), text)
+
     with ThreadPoolExecutor(limit, thread_name_prefix="run") as pool:
         try:
-            for pr, trigger in due(db, cfg, store.now()):
+            for pr, trigger in todo:
                 # Wait for a free worker if all are busy; else only collect the finished runs.
-                new, running = _collect(running, limit - 1, order)
+                new, running = _collect(running, limit - 1, order, progress)
                 errors += new
                 if errors:
                     break
@@ -240,28 +281,56 @@ def make_runs(
                 args = (cfg, client, read_token, slug, number, trigger, apply)
                 future = pool.submit(_run_one, *args)
                 order[future] = made
+                handed[future] = (slug, number, time.monotonic())
                 running.add(future)
-            errors += _collect(running, 0, order)[0]
+            errors += _collect(running, 0, order, progress)[0]
         except BaseException as e:
             if not isinstance(e, Exception):
                 claude.STOP.set()
             errors.insert(0, e)
-            errors += _collect(running, 0, order)[0]
+            errors += _collect(running, 0, order, progress)[0]
     for e in errors[1:]:
         if not isinstance(e, claude.Stopped):
             log.error("another error while the runs stopped: %r", e)
+    if made:
+        query = "SELECT status, count(*) FROM run WHERE id > ? GROUP BY status"
+        counts = dict(db.execute(query, (last_id,)).fetchall())
+        text = ", ".join(f"{n} {status}" for status, n in sorted(counts.items())) or "no run row"
+        log.info(
+            "poll: %s in %s: %s",
+            store.count(made, "run"),
+            store.span(time.monotonic() - start),
+            text,
+        )
     if errors:
         raise errors[0]
     return more
 
 
-def _collect(running: set, keep: int, order: dict) -> tuple[list, set]:
-    """Wait until at most `keep` runs of `running` are in flight, in steps of `TICK`.
+def _log_header(db: sqlite3.Connection, cfg: Config, todo: list, max_runs: int | None) -> None:
+    """Log the header of the runs of a poll: the open PRs, the due runs and the usage state."""
+    global _held
+    now = store.now()
+    triggers = Counter(trigger for _, trigger in todo)
+    due_text = ", ".join(f"{triggers[t]} {t}" for t in TRIGGER_RANK if triggers[t])
+    text = f"{store.count(len(todo), 'run')} due ({due_text})" if todo else "no run due"
+    if todo and max_runs is not None and max_runs < len(todo):
+        text += f", at most {max_runs} in this poll"
+    prs = len(store.open_prs(db, cfg))
+    log.info("poll: %s, %s; %s", store.count(prs, "open PR"), text, usage_state(db, now))
+    # The header shows the usage state, so `_check_usage` logs only a later change.
+    _held = bool(store.usage_holds(db, now))
+
+
+def _collect(running: set, keep: int, order: dict, progress) -> tuple[list, set]:
+    """Wait until at most `keep` runs of `running` are in flight, in steps of `TICK`. Call
+    `progress()` at each step.
 
     Return the errors of the finished runs in hand-out order (`order`), and the runs in flight.
     """
     done = set()
     while True:
+        progress()
         finished, running = wait(running, TICK if len(running) > keep else 0, FIRST_COMPLETED)
         done |= finished
         if len(running) <= keep:
@@ -272,24 +341,21 @@ def _collect(running: set, keep: int, order: dict) -> tuple[list, set]:
 def _run_one(cfg, client, read_token, slug, number, trigger, apply) -> None:
     """Make one run in a worker thread, on its own database connection.
 
-    Log `triage.Failed`. Raise each other error. Raise `claude.Stopped` if `claude.STOP` is set.
-    After a `manual` run, delete the `request` row of the PR, also if the run raised, so that a
-    request gives one run.
+    `triage.run` logs the run. Raise each error but `triage.Failed`. Raise `claude.Stopped` if
+    `claude.STOP` is set. After a `manual` run, delete the `request` row of the PR, also if the run
+    raised, so that a request gives one run.
     """
     if claude.STOP.is_set():
         raise claude.Stopped
     with contextlib.closing(store.connect(store.path(cfg))) as db:
         try:
-            run_id = triage.run(db, cfg, client, read_token, slug, number, trigger, apply)
-        except triage.Failed as e:
-            log.warning("run failed: %r", str(e))
-            run_id = None
+            triage.run(db, cfg, client, read_token, slug, number, trigger, apply)
+        except triage.Failed:
+            pass
         finally:
             if trigger == "manual":
                 with store.write(db):
                     db.execute("DELETE FROM request WHERE repo = ? AND number = ?", (slug, number))
-    if run_id is not None:
-        log.info("%s#%d: run %d (%s)", slug, number, run_id, trigger)
 
 
 def daemon(
@@ -332,4 +398,5 @@ def daemon(
             except Exception:
                 log.exception("the assigner steps stopped")
         if not more:
+            log.info("daemon: sleep %d min", cfg.poll_minutes)
             sleep(cfg.poll_minutes * 60)

@@ -337,7 +337,7 @@ def test_a_failed_label_write_keeps_the_output(cfg, db, setup, monkeypatch, capl
     # The run is ok, so it does not count toward `max_failures`, and the next poll adds the labels.
     assert row["status"] == "ok" and json.loads(row["output"]) is not None
     assert json.loads(row["labels"])["applied"] is False
-    assert "o/r#1: label write failed: GraphQLError('no')" in caplog.text
+    assert "o/r#1 run 1: label write failed: GraphQLError('no')" in caplog.text
 
 
 def test_the_run_stores_the_exact_prompt_and_message(cfg, db, setup, monkeypatch):
@@ -367,10 +367,19 @@ def test_a_lone_surrogate_of_the_model_is_stored_as_a_question_mark(cfg, db, set
     assert json.loads(attempt["raw_output"])["summary"] == "b?"
 
 
-def test_invalid_output_runs_again_once(cfg, db, setup):
+def test_invalid_output_runs_again_once(cfg, db, setup, caplog):
+    caplog.set_level("INFO")
     answers, _, _ = setup
     answers += [(TRACE, result("text", cost=0.5)), ([], result(output_value(), cost=0.25))]
     run_id = run(db, cfg)
+    # Each line of the run starts with its tag. The end line has the state, the time, the cost and
+    # the tokens of all attempts.
+    assert caplog.messages[0].startswith(f"o/r#1 run {run_id}: start: first, ")
+    assert caplog.messages[1].startswith(f"o/r#1 run {run_id} attempt 1: output not valid, ")
+    end = caplog.messages[2]
+    assert end.startswith(f"o/r#1 run {run_id}: ok in ") and end.endswith(
+        " s, $0.75, 10 tokens in, 0 out"
+    )
     assert [len(json.loads(a["errors"])) for a in attempts(db, run_id)] == [1, 0]
     assert [json.loads(a["tool_calls"]) for a in attempts(db, run_id)] == [TRACE, []]
     assert runs(db)[0]["cost_usd"] == 0.75
@@ -383,6 +392,12 @@ def test_invalid_output_runs_again_once(cfg, db, setup):
     assert failed["status"] == "failed" and failed["output"] is None
     assert failed["error"].startswith("invalid output: (root): 'findings' is a required")
     assert len(attempts(db, failed["id"])) == 2 and failed["system_prompt"]
+    # A failed run logs the first line of its error as a repr, at WARNING.
+    end = caplog.records[-1]
+    assert end.levelname == "WARNING" and end.message.startswith(
+        f"o/r#1 run {failed['id']}: failed in "
+    )
+    assert ": \"invalid output: (root): 'findings' is a required property; " in end.message
 
 
 def test_failures(cfg, db, setup, monkeypatch):

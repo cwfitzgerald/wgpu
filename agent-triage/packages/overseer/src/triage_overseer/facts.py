@@ -289,6 +289,14 @@ def _refresh_repo(
                     (state, slug, number),
                 )
         failed += bool(errors)
+    failures = f", {failed} failed" if failed else ""
+    log.info(
+        "%s: %s, %s%s",
+        slug,
+        store.count(len(listed), "open PR"),
+        store.count(reads, "PR read"),
+        failures,
+    )
     return reads, failed
 
 

@@ -263,6 +263,24 @@ model process and the MCP server do not see this data. `triage` does not read it
 `triage_assigner`. The "Triage now" button starts no run: it writes a `request` row, and the next
 poll of the daemon or of `poll` makes the run.
 
+### Log
+
+`daemon`, `poll` and `triage` log to stderr: the time, the level if it is not `INFO`, and the
+message. httpx logs at `WARNING` and up only. Each line about a run starts with its tag,
+`owner/name#n run id:`, with `attempt n` after the id for a line of one attempt. The lines:
+
+- For each repository of the facts refresh: the open PRs and the PR reads, with the failed reads.
+- A header before the runs: the open PRs, the due runs by trigger, the limit of `--max-runs` or
+  `daemon.BATCH_RUNS` if it stops some, and the state of the usage limits: held with the reason,
+  under the limits with the used percents, or the limiter off.
+- For each run, one start line (trigger, model, effort and the first 12 hex digits of the head)
+  and one end line (state, wall time, cost and tokens if known, and the first line of the error,
+  as a repr). A failed run ends at `WARNING`. An invalid output logs a line of attempt 1.
+- While runs are in flight, at most each `daemon.PROGRESS_SECONDS` (60), one line with each run in
+  progress and its time.
+- After the runs, if the poll made any: the count of runs, the time and the count of each state.
+- The daemon logs each sleep.
+
 ### Errors
 
 - A network error, an HTTP 401, 403 or 429 from GitHub, a GraphQL `RATE_LIMITED` error or a
@@ -345,8 +363,8 @@ The usage limits keep the runs under the limits of the Claude subscription. Two 
 window, such as "Fable only", has no limit. A window holds all runs if its used percent in the
 `usage` row is at or over its setting and its reset time is after now or unknown
 (`store.usage_holds`). Before a poll hands out each run, of each trigger, it checks the row; while a
-window holds the runs, it makes no more runs. The daemon logs a line only when the runs become held
-or go on again. `triage` checks the row too and exits with the reason. The limits are off with no
+window holds the runs, it makes no more runs. The header line of the poll gives the state of the limits
+(see "Log"), and the poll logs a line only when the runs become held or go on again after it. `triage` checks the row too and exits with the reason. The limits are off with no
 row, and with a row older than `store.USAGE_STALE_MINUTES` (30): a failed read does not stop the
 runs, and an old read over a limit does not hold them for ever. Each poll reads the usage at its start and its end,
 and again before it hands out a run if the last read, good or failed, is `daemon.USAGE_REREAD` (5

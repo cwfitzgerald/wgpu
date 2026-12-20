@@ -23,6 +23,22 @@ def _lock(cfg):
     return lock
 
 
+class _Format(logging.Formatter):
+    """The time, the level if it is not INFO, and the message."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        record.level = "" if record.levelno == logging.INFO else f"{record.levelname} "
+        return super().format(record)
+
+
+def setup_logging() -> None:
+    """Log INFO and up to stderr, with `_Format`. httpx logs each request at INFO: not those."""
+    handler = logging.StreamHandler()
+    handler.setFormatter(_Format("%(asctime)s %(level)s%(message)s", "%Y-%m-%d %H:%M:%S"))
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
 def _check_apply(cfg, client) -> None:
     """Refuse `--apply` if the token is of a reviewer, whose labels the facts count as human."""
     login = github.viewer(client)
@@ -91,9 +107,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     sub.add_parser("docs", help="fetch each doc of config/triage.toml and write the doc store")
     args = p.parse_args(argv)
-    # The thread name tells the lines of two runs at once apart: `run_0`, `run_1`.
-    fmt = "%(asctime)s %(levelname)s %(threadName)s %(message)s"
-    logging.basicConfig(level=logging.INFO, format=fmt)
+    setup_logging()
     cfg = config.load(config.find())
     if args.command == "docs":
         return docs.build(cfg)

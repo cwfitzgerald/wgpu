@@ -171,6 +171,21 @@ def parse(text: str) -> datetime:
     return datetime.strptime(text, TIME_FORMAT).replace(tzinfo=UTC)
 
 
+def count(n: int, noun: str) -> str:
+    """Return `n` and `noun`, with an `s` if `n` is not 1, for a log line: `1 run`, `2 runs`."""
+    return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
+def span(seconds: float) -> str:
+    """Return a time span for a log line, such as `45 s`, `3 min 12 s` or `2 h 05 min`."""
+    s = int(seconds)
+    if s < 60:
+        return f"{s} s"
+    if s < 3600:
+        return f"{s // 60} min {s % 60} s"
+    return f"{s // 3600} h {s % 3600 // 60:02} min"
+
+
 def now() -> datetime:
     """Return the current time in UTC, to the second."""
     return datetime.now(UTC).replace(microsecond=0)
