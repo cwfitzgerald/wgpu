@@ -48,7 +48,7 @@ database: maintainers change them in the web UI, and the audit log keeps each ch
 | `[[repo.path_label]]`                  | Labels that a changed path adds. The model can add a tag that no path shows.           |
 | `impact` in `[[repo]]`                 | `"native"`: each PR of the repository is native, and the model gets no `webgpu` field. |
 | `[[reviewer]]`                         | The maintainers, write access and start time zone.                                     |
-| Top-level keys                         | The run budget, the runs at one time, retries, model and effort.                       |
+| Top-level keys                         | The run budget, the runs at one time, retries, model, effort and token limits.         |
 | `[defaults]`                           | The start values of the settings.                                                      |
 | Web UI, `/settings`                    | The settings: the weights, `queue_limit`, the draw hour, the expiry, the usage limits. |
 | Web UI, `/me`                          | Your own queue limit, time zone and pause.                                             |
@@ -106,15 +106,14 @@ The first poll makes a run for each open PR and takes hours. At most `max_concur
 go at one time. The daemon does them in batches of 10, with the assigner steps between. It sleeps
 when no run is due, when the run budget or the usage limits stop the due runs, and after an error.
 
-| Variable                                               | Process  | Content                                                                                          |
-| ------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------ |
-| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token`     | overseer | The token of the reads and of `add_labels`.                                                      |
-| `GH_READ_TOKEN`                                        | overseer | The token of the tools, with public read access only. Without it, the tools get the write token. |
-| `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, `MAX_THINKING_TOKENS` | overseer | Go to `claude`. Set them to raise the output limits of the CLI if the output of a run is cut.    |
-| `TRIAGE_OAUTH_CLIENT_SECRET`                           | web      | The secret of the GitHub OAuth App.                                                              |
-| `TRIAGE_SESSION_SECRET`                                | web      | The key of the session cookie, 32 characters or more.                                            |
-| `TRIAGE_BASE_URL`                                      | web      | Replaces `web.base_url` of the config.                                                           |
-| `TRIAGE_OAUTH_CLIENT_ID`                               | web      | Replaces `web.github_client_id` of the config.                                                   |
+| Variable                                           | Process  | Content                                                                                          |
+| -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
+| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of `add_labels`.                                                      |
+| `GH_READ_TOKEN`                                    | overseer | The token of the tools, with public read access only. Without it, the tools get the write token. |
+| `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the GitHub OAuth App.                                                              |
+| `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, 32 characters or more.                                            |
+| `TRIAGE_BASE_URL`                                  | web      | Replaces `web.base_url` of the config.                                                           |
+| `TRIAGE_OAUTH_CLIENT_ID`                           | web      | Replaces `web.github_client_id` of the config.                                                   |
 
 ### Local web UI
 

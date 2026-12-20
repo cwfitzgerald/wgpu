@@ -372,7 +372,16 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
             transcript = claude.Transcript()
             try:
                 result = claude.run(
-                    system, text, schema, cfg.model, cfg.effort, server_args, read_token, transcript
+                    system,
+                    text,
+                    schema,
+                    cfg.model,
+                    cfg.effort,
+                    server_args,
+                    read_token,
+                    transcript,
+                    max_output_tokens=cfg.max_output_tokens,
+                    max_thinking_tokens=cfg.max_thinking_tokens,
                 )
             except claude.ClaudeError as e:
                 errors = store.json_text([str(e)])

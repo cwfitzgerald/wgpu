@@ -1,6 +1,9 @@
 model = "claude-sonnet-5-5"
 # At lower levels the model reads little code: a run ends after 0 to 8 tool calls.
 effort = "xhigh"
+# The output and thinking token limits of the `claude` CLI.
+max_output_tokens = 64000
+max_thinking_tokens = 32000
 # The repositories that the GitHub tools of the model can read.
 readable = ["gfx-rs/wgpu", "gfx-rs/wgpu-native"]
 poll_minutes = 10

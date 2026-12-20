@@ -137,10 +137,11 @@ def setup(cfg, db, work, monkeypatch):
     monkeypatch.setattr(git, "fetch_pr", lambda var, slug, n, ref: (work / ".git", base))
     answers, labels = [], []
 
-    def run(system, message, schema, model, effort, server_args, token, transcript):
+    def run(system, message, schema, model, effort, server_args, token, transcript, **limits):
         """Write the trace lines of the answer, add a note to `transcript`, then return or raise
         its result."""
         assert token == TOKEN and '"number": 1,' in message
+        assert limits == {"max_output_tokens": 64000, "max_thinking_tokens": 32000}
         context = Path(server_args[server_args.index("--context") + 1]).read_text()
         assert Context.load(context) == Context(
             slug=SLUG,
@@ -344,9 +345,9 @@ def test_the_run_stores_the_exact_prompt_and_message(cfg, db, setup, monkeypatch
     answers.append(([], result(output_value())))
     given, fake = [], claude.run
 
-    def run_model(system, message, *args):
+    def run_model(system, message, *args, **kwargs):
         given.append((system, message))
-        return fake(system, message, *args)
+        return fake(system, message, *args, **kwargs)
 
     monkeypatch.setattr(claude, "run", run_model)
     run(db, cfg)

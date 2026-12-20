@@ -25,9 +25,7 @@ STDERR_TAIL = 1000
 ENTRY_LIMIT = 200_000
 TRANSCRIPT_LIMIT = 4_000_000
 # The environment of the process: the variables that the CLI login needs, and no tokens.
-# The output limits of the CLI hold numbers only, so the operator can raise them.
-LIMITS = ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "MAX_THINKING_TOKENS")
-ENV = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR", "CLAUDE_CONFIG_DIR", *LIMITS)
+ENV = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TMPDIR", "CLAUDE_CONFIG_DIR")
 SERVER = "harness"
 # The tools of `triage_mcp.server`. `tests/test_moats.py` checks that the lists match.
 TOOLS = [
@@ -300,10 +298,15 @@ def run(
     server_args: list[str],
     token: str,
     transcript: Transcript,
+    *,
+    max_output_tokens: int,
+    max_thinking_tokens: int,
     timeout: float = TIMEOUT,
 ) -> Result:
     """Run one process on the user message `message` in an empty directory with the environment
     `ENV`. Add its events to `transcript`, also when it fails.
+
+    The token limits go to the CLI as `CLAUDE_CODE_MAX_OUTPUT_TOKENS` and `MAX_THINKING_TOKENS`.
 
     Raise `ClaudeError` if the CLI fails, and `TaskError` if it fails only on this input. Raise
     `Stopped` when `STOP` is set.
@@ -312,6 +315,10 @@ def run(
         raise Stopped
     seen, stderr = {}, bytearray()
     env = {k: os.environ[k] for k in ENV if k in os.environ}
+    env |= {
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(max_output_tokens),
+        "MAX_THINKING_TOKENS": str(max_thinking_tokens),
+    }
     with (
         tempfile.TemporaryDirectory(prefix="triage-overseer-") as directory,
         tempfile.TemporaryDirectory(prefix="triage-overseer-mcp-") as private,

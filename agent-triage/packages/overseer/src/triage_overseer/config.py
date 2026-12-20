@@ -173,6 +173,10 @@ class Config:
     docs: list[Doc] = field(default_factory=list)
     model: str = "claude-sonnet-5-5"
     effort: str = "medium"
+    max_output_tokens: int = 64000
+    """`CLAUDE_CODE_MAX_OUTPUT_TOKENS` of the CLI."""
+    max_thinking_tokens: int = 32000
+    """`MAX_THINKING_TOKENS` of the CLI."""
     poll_minutes: int = 10
     retriage_hours: int = 24
     max_runs_per_hour: int = 10
@@ -284,6 +288,8 @@ def load(path: Path) -> Config:
     keys = (
         "model",
         "effort",
+        "max_output_tokens",
+        "max_thinking_tokens",
         "poll_minutes",
         "retriage_hours",
         "max_runs_per_hour",
@@ -292,6 +298,10 @@ def load(path: Path) -> Config:
         "max_concurrent_runs",
         "simulate_no_assignments",
     )
+    for key in ("max_output_tokens", "max_thinking_tokens"):
+        value = raw.get(key)
+        if value is not None and (type(value) is not int or value < 1):
+            raise SystemExit(f"{key} must be a positive integer")
     runs = raw.get("max_concurrent_runs")
     if runs is not None and (type(runs) is not int or not 1 <= runs <= MAX_CONCURRENT_RUNS):
         raise SystemExit(f"max_concurrent_runs must be an integer from 1 to {MAX_CONCURRENT_RUNS}")

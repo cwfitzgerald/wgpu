@@ -115,6 +115,8 @@ def run(transcript=None, **over):
         "server_args": ["--limit", "40"],
         "token": "gh-secret",
         "transcript": transcript or claude.Transcript(),
+        "max_output_tokens": 64000,
+        "max_thinking_tokens": 32000,
     }
     return claude.run(**args | over)
 
@@ -123,7 +125,7 @@ def test_run_isolates_the_process(fake_cli, monkeypatch):
     monkeypatch.setenv("GH_TOKEN", "secret")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/config")
-    monkeypatch.setenv("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "64000")
+    monkeypatch.setenv("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "1")
     before = "assert os.listdir('.') == []\nassert json.load(sys.stdin) == {'pr': {'number': 1}}\n"
     script = printer(
         init(),
@@ -142,9 +144,11 @@ def test_run_isolates_the_process(fake_cli, monkeypatch):
         duration_ms=1200,
     )
     [(args, kwargs, config, mode)] = calls
-    assert set(kwargs["env"]) <= set(claude.ENV)
+    # The token limits come from the arguments, not from the environment of the overseer.
+    limits = {"CLAUDE_CODE_MAX_OUTPUT_TOKENS": "64000", "MAX_THINKING_TOKENS": "32000"}
+    assert set(kwargs["env"]) <= set(claude.ENV) | set(limits)
+    assert {k: kwargs["env"][k] for k in limits} == limits
     assert "GH_TOKEN" not in kwargs["env"] and kwargs["env"]["CLAUDE_CONFIG_DIR"] == "/config"
-    assert kwargs["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == "64000"
     assert args[args.index("--system-prompt") + 1] == "rules"
     assert args[args.index("--tools") + 1] == ""
     assert json.loads(args[args.index("--json-schema") + 1]) == SCHEMA

@@ -469,10 +469,9 @@ The `init` event must list exactly `StructuredOutput` and the tools of the serve
 `harness` as connected. Else the overseer stops the process, and it is a failure of the CLI. A call
 of another tool stops the process, and it is a failure of the PR.
 
-The environment holds only `HOME`, `USER`, `LOGNAME`, `PATH`, `LANG`, `LC_ALL`, `TMPDIR`,
-`CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_MAX_OUTPUT_TOKENS` and `MAX_THINKING_TOKENS` (`claude.ENV`). The
-operator can set the last two to raise the output and thinking limits of the CLI, if the output of
-a run is cut. The process stops after 10 minutes or 32 MiB of output. The MCP server allows
+The environment holds only `HOME`, `USER`, `LOGNAME`, `PATH`, `LANG`, `LC_ALL`, `TMPDIR` and
+`CLAUDE_CONFIG_DIR` of the overseer (`claude.ENV`), and `CLAUDE_CODE_MAX_OUTPUT_TOKENS` and
+`MAX_THINKING_TOKENS` from `max_output_tokens` and `max_thinking_tokens` of the config. The process stops after 10 minutes or 32 MiB of output. The MCP server allows
 40 tool calls.
 
 The overseer keeps the transcript of each process from its `assistant` and `user` events, in
@@ -1363,6 +1362,8 @@ answer is 429. Static files and unknown paths do not count.
 ```toml
 model = "claude-sonnet-5-5"
 effort = "xhigh" # lower levels read little code: a run ends after 0 to 8 tool calls
+max_output_tokens = 64000 # CLAUDE_CODE_MAX_OUTPUT_TOKENS of the CLI
+max_thinking_tokens = 32000 # MAX_THINKING_TOKENS of the CLI
 readable = ["gfx-rs/wgpu", "gfx-rs/wgpu-native"] # default: the slugs of [[repo]]
 poll_minutes = 10
 retriage_hours = 24
@@ -1424,7 +1425,8 @@ guidance = "gfx-rs-wgpu-native.md"
 impact = "native" # each PR is native; no `webgpu` field. Default: the model decides
 ```
 
-The config also refuses: a `max_concurrent_runs` that is not an integer from 1 to 8, an `impact`
+The config also refuses: a `max_concurrent_runs` that is not an integer from 1 to 8, a
+`max_output_tokens` or `max_thinking_tokens` that is not a positive integer, an `impact`
 other than `native`, a field of the repository that is not on exactly one tag, a tag with a field
 that the repository does not have, a pin named `base`, `head` or like another pin, two reviewers
 with one login, an unknown time zone, a doc that does not have exactly one source (`repo` with
@@ -1434,15 +1436,14 @@ the keys of `config.SETTINGS`, a config with no `[web]`, and the label clashes o
 
 The environment:
 
-| Variable                                               | Process  | Content                                                                                                     |
-| ------------------------------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------- |
-| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token`     | overseer | The token of the reads and of `add_labels`.                                                                 |
-| `GH_READ_TOKEN`                                        | overseer | The token of the MCP server, with public read access only. Without it, the MCP server gets the write token. |
-| `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, `MAX_THINKING_TOKENS` | overseer | Go to the `claude` process (see "Model process"). Set them to raise the output limits of the CLI.           |
-| `TRIAGE_OAUTH_CLIENT_SECRET`                           | web      | The secret of the OAuth App. Needed.                                                                        |
-| `TRIAGE_SESSION_SECRET`                                | web      | The key of the session cookie, at least 32 characters. Needed.                                              |
-| `TRIAGE_BASE_URL`                                      | web      | Replaces `web.base_url`, for example for a local web UI.                                                    |
-| `TRIAGE_OAUTH_CLIENT_ID`                               | web      | Replaces `web.github_client_id`.                                                                            |
+| Variable                                           | Process  | Content                                                                                                     |
+| -------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of `add_labels`.                                                                 |
+| `GH_READ_TOKEN`                                    | overseer | The token of the MCP server, with public read access only. Without it, the MCP server gets the write token. |
+| `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the OAuth App. Needed.                                                                        |
+| `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, at least 32 characters. Needed.                                              |
+| `TRIAGE_BASE_URL`                                  | web      | Replaces `web.base_url`, for example for a local web UI.                                                    |
+| `TRIAGE_OAUTH_CLIENT_ID`                           | web      | Replaces `web.github_client_id`.                                                                            |
 
 ## Tuning
 
