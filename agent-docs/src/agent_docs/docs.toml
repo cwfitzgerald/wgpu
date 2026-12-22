@@ -14,9 +14,10 @@ repo = "KhronosGroup/Vulkan-Docs"
 ref = "main"
 paths = ["xml/vk.xml", "xml/video.xml", "proposals/*", "chapters/**"]
 description = """\
-The registry of Vulkan (xml/vk.xml), the proposals of extensions with their design \
-(proposals/VK_EXT_shader_object.adoc), and the AsciiDoc source of the spec (chapters/), which has \
-the formulas. For other text, use vulkan-spec."""
+The AsciiDoc source of the Vulkan spec (chapters/), the registry (xml/vk.xml), and the proposals \
+of extensions with their design (proposals/VK_EXT_shader_object.adoc). Rules are easier to find in \
+vulkan-spec and vulkan-vuids: use chapters/ for formulas. Its names have markup, so search for \
+pname:apiVersion, not VkApplicationInfo::apiVersion."""
 
 [[doc]]
 name = "vulkan-vuids"
@@ -46,6 +47,20 @@ paths = ["proposals/**", "design/*", "correspondence/index.bs"]
 description = """\
 The proposals of new WebGPU and WGSL features (proposals/), design notes, and how WebGPU maps to \
 Vulkan, Metal and D3D12 (correspondence/index.bs)."""
+
+[[doc]]
+name = "webidl"
+urls = ["https://webidl.spec.whatwg.org/index.html"]
+description = """\
+The Web IDL spec: how a JavaScript value becomes an argument of the WebGPU API, and which exception \
+a bad value throws. Search for ConvertToInt or EnforceRange."""
+
+[[doc]]
+name = "html-canvas"
+urls = ["https://html.spec.whatwg.org/multipage/canvas.html"]
+description = """\
+The canvas section of the HTML spec: canvas elements, OffscreenCanvas, color spaces and \
+premultiplied alpha. Search for origin-clean. GPUCanvasContext is in webgpu-spec."""
 
 [[doc]]
 name = "spirv-spec"
@@ -83,6 +98,26 @@ urls = ["https://microsoft.github.io/DirectX-Specs/d3d/archive/D3D11_3_Functiona
 description = """\
 The D3D11.3 functional spec, which also defines much of the behavior of D3D12: rasterization, \
 resources, formats, and shader model 4 and 5 instructions."""
+
+[[doc]]
+name = "dxc"
+repo = "microsoft/DirectXShaderCompiler"
+ref = "main"
+paths = ["docs/DXIL.rst", "docs/SPIR-V.rst", "docs/SPIRV-Cookbook.rst"]
+description = """\
+The docs of DXC: the DXIL format with its validation rules (docs/DXIL.rst), and how HLSL becomes \
+SPIR-V (docs/SPIR-V.rst): search for vk::binding. The API of DXC is in win32-api (dxcapi/)."""
+
+[[doc]]
+name = "hlsl-specs"
+repo = "microsoft/hlsl-specs"
+ref = "main"
+paths = ["proposals/**/*.md", "!proposals/templates/*", "specs/language/*.tex"]
+description = """\
+The proposals of new HLSL and DXIL features (proposals/0026-hlsl-long-vector-type.md), and the \
+incomplete draft of the HLSL spec in LaTeX (specs/language/conversions.tex). DXC does not have \
+each proposal, and the status of a proposal is only at its source. For released HLSL, use win32 \
+(direct3dhlsl/)."""
 
 [[doc]]
 name = "win32"
@@ -239,3 +274,80 @@ sdk = [
 description = """\
 The Metal, MetalFX and CAMetalLayer headers of the macOS SDK, with Apple's comments, the OS \
 version of each API and its deprecation."""
+
+# Source code, last: a search of all docs of agent-triage goes in this order and has a limit.
+[[doc]]
+name = "webgpu-cts"
+repo = "gpuweb/cts"
+ref = "main"
+paths = ["src/webgpu/**/*.ts", "docs/fp_primer.md", "docs/organization.md", "docs/terms.md"]
+description = """\
+The source of the WebGPU CTS: the tests, and tables such as src/webgpu/format_info.ts. The test \
+webgpu:api,validation,createBindGroup:binding_count_mismatch:* is g.test('binding_count_mismatch') \
+in src/webgpu/api/validation/createBindGroup.spec.ts. wgpu runs the revision in \
+cts_runner/revision.txt, which can be older. A test is no proof of correct behavior: the spec \
+decides."""
+
+[[doc]]
+name = "spirv-val"
+repo = "KhronosGroup/SPIRV-Tools"
+ref = "main"
+paths = ["source/val/**"]
+description = """\
+The source of the SPIR-V validator: what spirv-val checks, and its error messages. For \
+VUID-StandaloneSpirv-OpImage-04777, search for VkErrorID(4777). It can miss a rule: spirv-spec and \
+vulkan-vuids say what is valid."""
+
+[[doc]]
+name = "firefox-webgpu"
+urls = [
+    "https://github.com/mozilla-firefox/firefox/raw/main/gfx/wgpu_bindings/Cargo.toml",
+    "https://github.com/mozilla-firefox/firefox/raw/main/gfx/wgpu_bindings/src/client.rs",
+    "https://github.com/mozilla-firefox/firefox/raw/main/gfx/wgpu_bindings/src/command.rs",
+    "https://github.com/mozilla-firefox/firefox/raw/main/gfx/wgpu_bindings/src/error.rs",
+    "https://github.com/mozilla-firefox/firefox/raw/main/gfx/wgpu_bindings/src/lib.rs",
+    "https://github.com/mozilla-firefox/firefox/raw/main/gfx/wgpu_bindings/src/server.rs",
+    "https://github.com/mozilla-firefox/firefox/raw/main/gfx/wgpu_bindings/src/telemetry.rs",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webidl/WebGPU.webidl",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/Adapter.cpp",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/Buffer.cpp",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/CanvasContext.cpp",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/CommandEncoder.cpp",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/Device.cpp",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/ExternalTexture.cpp",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/Instance.cpp",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/Queue.cpp",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/RenderPassEncoder.cpp",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/SupportedLimits.cpp",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/Utility.cpp",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/ipc/WebGPUChild.cpp",
+    "https://github.com/mozilla-firefox/firefox/raw/main/dom/webgpu/ipc/WebGPUParent.cpp",
+]
+description = """\
+The main files of WebGPU in Firefox. server.rs calls wgpu-core: search for \
+wgpu_server_queue_submit. WebGPU.webidl and Adapter.cpp show the API and the features that Firefox \
+exposes, and Cargo.toml has the wgpu revision that it uses. Other files of Firefox are not here."""
+
+[[doc]]
+name = "dawn"
+repo = "google/dawn"
+ref = "main"
+paths = [
+    "docs/dawn/**/*.md",
+    "docs/tint/**/*.md",
+    "src/dawn/native/**/*.cpp",
+    "src/dawn/native/**/*.h",
+    "src/dawn/native/**/*.mm",
+    "src/tint/api/**/*.h",
+    "src/tint/lang/**/*.cc",
+    "src/tint/lang/**/*.def",
+    "src/tint/lang/**/*.h",
+    "!**/*_test.*",
+    # Generated from the .def files.
+    "!src/tint/lang/*/intrinsic/data.cc",
+]
+description = """\
+The source of Dawn (src/dawn/native/) and Tint (src/tint/), the WebGPU and WGSL of Chrome. This is \
+ANOTHER IMPLEMENTATION, not a spec: it shows how Chrome handles a case (workarounds, limits, driver \
+bugs), not what the spec requires. Do not copy its code into wgpu: its license is BSD-3-Clause. \
+src/dawn/native/Toggles.cpp describes the workarounds: search for metal_disable_sampler_compare."""

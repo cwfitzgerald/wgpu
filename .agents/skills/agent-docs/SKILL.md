@@ -1,11 +1,14 @@
 ---
 name: agent-docs
-description: Look up and cite the specs and API docs that wgpu depends on - WebGPU, WGSL, Vulkan (with VUIDs), SPIR-V, D3D12, D3D11, DXGI, HLSL, DXC, Metal, MSL, OpenGL, GLSL, EGL and WebGL. Use it to check what a spec, a validation rule, a limit, a format or a driver API requires, before you rely on it or state it.
+description: Look up and cite the specs and API docs that wgpu depends on - WebGPU, WGSL, Vulkan (with VUIDs), SPIR-V, D3D12, D3D11, DXGI, HLSL, DXC, DXIL, Metal, MSL, OpenGL, GLSL, EGL, WebGL, Web IDL and the HTML canvas - and read the source of spirv-val, the WebGPU CTS, Firefox's use of wgpu, and Dawn and Tint. Use it to check what a spec, a validation rule, a limit, a format or a driver API requires, before you rely on it or state it, or to see what a test expects or how a browser handles a case.
 allowed-tools: "Bash(uv run -q --project agent-docs agent-docs:*)"
 ---
 
 The docs are plain text files in `agent-docs/docs/`, one directory for each doc. Each checkout has its
 own. `agent-docs/docs/INDEX.md` says what each doc has and how to search it: read it first.
+
+`webgpu-cts`, `spirv-val`, `firefox-webgpu` and `dawn` are source code, not specs: do not cite them for
+what a spec requires. `dawn` is another implementation: do not copy its code into wgpu.
 
 ## Get the docs
 
@@ -14,7 +17,7 @@ of a doc that you need is more than a month old. It needs [uv](https://docs.astr
 network.
 
 ```sh
-uv run -q --project agent-docs agent-docs                         # all docs: 2 minutes, 115 MB
+uv run -q --project agent-docs agent-docs                         # all docs: 2 minutes, 150 MB
 uv run -q --project agent-docs agent-docs webgpu-spec wgsl-spec   # only these: seconds
 ```
 
@@ -52,6 +55,7 @@ line `Source: <URL>`, plus the place:
   other files. A file of `metal-docs` has one for each member of a type: use the last one above.
 - Use the slug on the line, or the last one above it. If a heading with no slug or a `Source:` line
   comes between, or the slug names another subject, give the URL alone and name the heading.
+- The links of `firefox-webgpu` go to the `main` branch, where a line can move: also name the function.
 - `metal-api` has no source: name the header, or cite the page of `metal-docs`.
 
 For example, `createBuffer(descriptor)  {#dom-gpudevice-createbuffer}` in `webgpu-spec` is

@@ -20,7 +20,7 @@ Safe `wgpu` APIs must not cause undefined behavior unless the user first accepte
 
 We use deno's webgpu bindings to run the WebGPU CTS. Change `deno_webgpu` only if the issue is specific to Deno. If the issue also affects Firefox or the `wgpu` Rust API, fix it in the shared crate that supplies the affected behavior.
 
-Do not state from memory what a spec or a graphics API requires. The `agent-docs` skill gives you the text of the WebGPU, WGSL, Vulkan, SPIR-V, D3D12, HLSL, Metal, OpenGL and WebGL docs, with links to cite.
+Do not state from memory what a spec or a graphics API requires. The `agent-docs` skill gives you the text of the WebGPU, WGSL, Vulkan, SPIR-V, D3D12, HLSL, Metal, OpenGL, WebGL, Web IDL and HTML canvas docs, with links to cite. It also has the source of the SPIR-V validator, the WebGPU CTS, Firefox's use of wgpu, and Dawn.
 
 Repository documentation exists in `docs/`. For info on where tests live, read `docs/testing.md`. For info about cargo dependencies, read `docs/managing-cargo-dependencies.md`.
 
