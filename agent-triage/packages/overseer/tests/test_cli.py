@@ -1,4 +1,6 @@
 import json
+import os
+import signal
 import sqlite3
 
 import pytest
@@ -75,6 +77,21 @@ def test_a_stopped_command_interrupts_its_runs(db, calls, monkeypatch):
         cli.main(["poll"])
     [run] = store.runs(db, SLUG, 1)
     assert (run["status"], run["error"]) == ("failed", "interrupted")
+
+
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP"])
+def test_a_signal_stops_a_command_as_ctrl_c_does(db, calls, monkeypatch, name):
+    sent = getattr(signal, name)
+    monkeypatch.setattr(daemon, "poll", lambda *args: os.kill(os.getpid(), sent))
+    old = signal.signal(sent, signal.SIG_DFL)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            cli.main(["poll"])
+        # With `nohup`, the signal stays ignored.
+        signal.signal(sent, signal.SIG_IGN)
+        cli.main(["poll"])
+    finally:
+        signal.signal(sent, old)
 
 
 def test_max_runs_refuses_a_negative_count(calls, capsys):

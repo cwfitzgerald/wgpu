@@ -566,6 +566,26 @@ def test_a_failed_read_of_the_referenced_items_leaves_them_out(cfg, db, setup, m
     assert "read of the referenced items failed" in caplog.text
 
 
+def test_the_model_gets_the_tree_of_the_dependencies(cfg, setup, work, monkeypatch):
+    seen = []
+
+    def tree(var, packages):
+        seen.append([p["name"] for p in packages])
+        return Tree(work / ".git", "d" * 40)
+
+    monkeypatch.setattr(triage.crates, "tree", tree)
+    monkeypatch.setattr(triage, "locked_packages", lambda git_dir, base: [{"name": "a"}])
+    p = triage.prepare(None, cfg, None, SLUG, 1)
+    assert p["context"].trees["deps"] == Tree(work / ".git", "d" * 40) and seen == [["a"]]
+    assert "Cargo.lock" in p["doc"]["trees"]["deps"]
+
+    def fail(var, packages):
+        raise subprocess.TimeoutExpired("git", 60)
+
+    monkeypatch.setattr(triage.crates, "tree", fail)
+    assert "deps" not in triage.prepare(None, cfg, None, SLUG, 1)["context"].trees
+
+
 SHA = "a" * 40
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 

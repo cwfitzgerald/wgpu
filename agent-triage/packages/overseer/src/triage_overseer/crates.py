@@ -18,7 +18,7 @@ import httpx
 from triage_mcp.git import BIG_FILE, run
 from triage_mcp.server import Tree
 
-from . import docs, git
+from . import claude, docs, git
 
 log = logging.getLogger(__name__)
 
@@ -62,15 +62,23 @@ def _stored(git_dir: Path) -> dict[str, str]:
 
 
 def _add(git_dir: Path, crates: dict[str, tuple[str, str]]) -> None:
-    """Download `crates`, `(url, checksum)` by `<name>-<version>`, and store each as a commit."""
+    """Download `crates`, `(url, checksum)` by `<name>-<version>`, and store each as a commit.
+
+    The downloads stop at Ctrl-C, and after `DOWNLOADS` network errors: the next run tries again.
+    """
+    down = []
 
     def download(crate: str) -> bytes | Exception:
         url, checksum = crates[crate]
+        if claude.STOP.is_set() or len(down) >= DOWNLOADS:
+            return ConnectionError(f"{url}: the downloads stopped")
         try:
             data = docs.download(url)
             if hashlib.sha256(data).hexdigest() != checksum:
                 raise ValueError(f"{url} does not have the checksum of Cargo.lock")
         except (httpx.HTTPError, ValueError) as error:
+            if isinstance(error, httpx.TransportError):
+                down.append(crate)
             return error
         return data
 

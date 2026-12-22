@@ -528,6 +528,21 @@ class Stop(Exception):
     pass
 
 
+def test_the_daemon_ends_a_run_whose_end_was_not_written(cfg, db, fakes, monkeypatch):
+    add_pr(db)
+    add_run(db, status="running")
+    monkeypatch.setattr(docs, "stale", lambda cfg, now: False)
+    monkeypatch.setattr(usage, "update", lambda db, last: None)
+    monkeypatch.setattr(facts, "refresh", lambda *args: None)
+
+    def sleep(seconds):
+        raise Stop
+
+    with pytest.raises(Stop):
+        daemon.daemon(db, cfg, None, "t", False, sleep=sleep)
+    assert store.runs(db, SLUG, 1)[0]["error"] == "interrupted"
+
+
 def test_daemon_loop(cfg, db, monkeypatch):
     calls = []
     assigner = SimpleNamespace(

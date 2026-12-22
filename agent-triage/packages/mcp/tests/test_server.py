@@ -133,12 +133,13 @@ def test_git_tools(server):
     log = call("git_log", tree="head", path="src/new.rs").splitlines()
     assert len(log) == 1 and log[0].startswith(head) and log[0].endswith("t: head")
     assert len(call("git_log", tree="head", count=99).splitlines()) == 2
+    assert len(call("git_log", tree="head", path=":(exclude)x").splitlines()) == 1
     assert call("show_commit", sha=head[:10].upper()).startswith(f"{head}\nt ")
     for sha in ("HEAD", "--all", "trunk~1"):
         with pytest.raises(ToolError):
             call("show_commit", sha=sha)
     entries = lines(trace)
-    assert len(entries) == 15
+    assert len(entries) == 16
     assert entries[0] == {
         "tool": "read_file",
         "args": {"tree": "base", "path": "src/lib.rs", "start_line": 2, "end_line": None},
@@ -152,6 +153,15 @@ def test_git_tools(server):
         "no commit '--all'",
         "no commit 'trunk~1'",
     ]
+
+
+def test_the_caps_of_a_directory_and_a_commit(server, work, monkeypatch):
+    call = server[0]
+    monkeypatch.setattr(tools, "LIST_LIMIT", 2)
+    assert call("list_dir", tree="base") == ":(exclude)x\nimg.png\n[1 more]"
+    (work / "a").write_text("a")
+    sha = commit(work, "long " * 9999)
+    assert len(call("show_commit", sha=sha)) == tools.COMMIT_CHARS
 
 
 def test_a_tool_error_message_reaches_the_model(server):

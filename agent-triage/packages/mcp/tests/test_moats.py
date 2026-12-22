@@ -36,6 +36,8 @@ def test_git_ignores_config_and_programs_from_the_environment(work, tmp_path, mo
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(script))
     monkeypatch.setenv("GIT_EXTERNAL_DIFF", str(script))
     monkeypatch.setenv("GH_TOKEN", "secret")
+    hook = work / ".git" / "hooks" / "reference-transaction"
+    hook.parent.mkdir(exist_ok=True)
     (work / "a.rs").write_text("a\n")
     base = commit(work, "base")
     (work / "a.rs").write_text("b\n")
@@ -43,8 +45,10 @@ def test_git_ignores_config_and_programs_from_the_environment(work, tmp_path, mo
     assert "+b" in git.diff(work / ".git", base, head)
     assert "+b" in git.diff(work / ".git", base, head, "a.rs")
     assert git.commit(work / ".git", head)
+    hook.symlink_to(script)
+    git.run(work / ".git", "update-ref", "refs/x", head)
     assert not canary.exists()
-    assert "GH_TOKEN" not in git._env(work / ".git")
+    assert not {"GH_TOKEN", "HOME"} & set(git._env(work / ".git"))
 
 
 def test_a_large_file_is_binary_to_diff_and_too_large_to_read(work):

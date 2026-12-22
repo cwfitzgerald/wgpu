@@ -265,7 +265,8 @@ def is_failure(run: sqlite3.Row, cfg: Config, now: datetime) -> bool:
     """True if a run counts toward `max_failures`. See DESIGN.md, "Errors"."""
     if run["status"] != "failed":
         return False
-    if is_interrupted_or_cli_error(run):
+    # A run with no prompt failed before the model, for example in a git fetch.
+    if is_interrupted_or_cli_error(run) or run["system_prompt"] is None:
         return now < parse(run["started_at"]) + timedelta(hours=cfg.retriage_hours)
     return True
 

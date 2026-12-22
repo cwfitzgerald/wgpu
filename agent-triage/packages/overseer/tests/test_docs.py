@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import sqlite3
 import subprocess
 import tarfile
 from datetime import UTC, datetime, timedelta
@@ -142,6 +143,21 @@ def test_build_fetches_only_the_docs_that_changed(tmp_path, monkeypatch):
     docs.build(cfg)
     assert texts()[0] == {"a": "v2", "b": "v1"}
     assert mcp_docs.connect(tmp_path / "none.sqlite") is None and docs.versions(None) == {}
+
+
+@pytest.mark.parametrize("bad", ["text", "table"])
+def test_a_store_that_cannot_be_read_is_written_again(tmp_path, monkeypatch, bad):
+    cfg = SimpleNamespace(var=tmp_path, docs_hours=24, docs=[SimpleNamespace(name="a")])
+    monkeypatch.setattr(docs, "_state", lambda doc: "1")
+    monkeypatch.setattr(docs, "fetch", lambda doc: ("v", {"f.txt": "x"}))
+    path = docs.store_path(tmp_path)
+    if bad == "text":
+        path.write_text("not a database " * 99)
+    else:
+        with contextlib.closing(sqlite3.connect(path)) as db:
+            db.execute("CREATE TABLE doc (name, version)")
+    assert docs.stale(cfg, datetime.now(UTC))
+    assert docs.build(cfg) == [] and not docs.stale(cfg, datetime.now(UTC))
 
 
 def test_state(monkeypatch):

@@ -193,8 +193,8 @@ def pdf_text(data: bytes) -> str:
 
     out = []
     with pdfplumber.open(io.BytesIO(data)) as pdf:
-        for n, page in enumerate(pdf.pages, 1):
-            page = _repair(page)
+        for n, original in enumerate(pdf.pages, 1):
+            page = _repair(original)
             out.append(f"[page {n}]")
             top = 0.0
             for table in sorted(page.find_tables(), key=lambda t: t.bbox[1]):
@@ -204,6 +204,8 @@ def pdf_text(data: bytes) -> str:
                     out.append(" | ".join(" ".join((cell or "").split()) for cell in row))
                 top = max(top, table_bottom)
             out += text(page, top, page.height)
+            # Without this, pdfplumber keeps the objects of each page: 2.7 GB for the GL spec.
+            original.close()
     return "\n".join(out) + "\n"
 
 
@@ -245,10 +247,23 @@ def _state(doc: Doc) -> str:
     return hashlib.sha256(json.dumps([marks, source, code]).encode()).hexdigest()
 
 
+def _readable(path: Path) -> bool:
+    """True if `path` is a store with the tables of `build`."""
+    if not path.exists():
+        return False
+    try:
+        with contextlib.closing(sqlite3.connect(path)) as db:
+            db.execute("SELECT name, version, state FROM doc").fetchall()
+            db.execute("SELECT doc, name, text FROM file LIMIT 1").fetchall()
+    except sqlite3.DatabaseError:
+        return False
+    return True
+
+
 def stale(cfg: Config, now: datetime) -> bool:
-    """True if there is no store, or `build` wrote it `docs_hours` or more ago."""
+    """True if there is no store that can be read, or `build` wrote it `docs_hours` or more ago."""
     path = store_path(cfg.var)
-    return not path.exists() or now.timestamp() - path.stat().st_mtime >= cfg.docs_hours * 3600
+    return not _readable(path) or now.timestamp() - path.stat().st_mtime >= cfg.docs_hours * 3600
 
 
 def build(cfg: Config) -> list[str]:
@@ -264,7 +279,7 @@ def build(cfg: Config) -> list[str]:
         try:
             with contextlib.closing(sqlite3.connect(temp)) as db:
                 # With no old store, this attaches an empty database in memory.
-                db.execute("ATTACH ? AS old", (str(path) if path.exists() else ":memory:",))
+                db.execute("ATTACH ? AS old", (str(path) if _readable(path) else ":memory:",))
                 for name in ("old", "main"):
                     db.execute(
                         f"CREATE TABLE IF NOT EXISTS {name}.doc"

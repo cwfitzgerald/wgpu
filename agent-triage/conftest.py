@@ -133,6 +133,7 @@ def add_run(db, number=1, status="ok", head=HEAD, started=NOW, **over) -> int:
         "started_at": store.ts(started),
         "model": "m",
         "effort": "e",
+        "system_prompt": "p",
         "labels": json.dumps({"new": [], "applied": False}),
     } | over
     return store.insert(db, "run", row)

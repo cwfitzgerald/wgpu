@@ -110,8 +110,17 @@ def test_is_failure(cfg, db):
     for error in ["interrupted", "cli: ClaudeError: Not logged in", "invalid output", None]:
         add_run(db, status="failed", error=error)
     add_run(db)
+    # A git error before the model.
+    add_run(db, status="failed", error="CalledProcessError: x", system_prompt=None)
     runs = store.runs(db, SLUG, 1)
-    assert [store.is_failure(r, cfg, NOW) for r in runs] == [True, True, True, True, False]
+    assert [store.is_failure(r, cfg, NOW) for r in runs] == [True, True, True, True, False, True]
     # After `retriage_hours`, only the ordinary failures count.
     later = NOW + hours
-    assert [store.is_failure(r, cfg, later) for r in runs] == [False, False, True, True, False]
+    assert [store.is_failure(r, cfg, later) for r in runs] == [
+        False,
+        False,
+        True,
+        True,
+        False,
+        False,
+    ]

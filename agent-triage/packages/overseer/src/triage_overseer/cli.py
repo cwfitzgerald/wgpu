@@ -7,6 +7,7 @@ import fcntl
 import json
 import logging
 import os
+import signal
 import sys
 
 import triage_assigner
@@ -25,6 +26,14 @@ def _lock(cfg):
         lock.close()
         raise SystemExit("another daemon, poll or triage runs") from None
     return lock
+
+
+def _stop_on_signals() -> None:
+    """Make SIGTERM and SIGHUP stop the command as Ctrl-C does, so that no `claude` process and no
+    file with a token stays. A signal that the parent process ignores (`nohup`) stays ignored."""
+    for s in (signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(s) == signal.SIG_DFL:
+            signal.signal(s, signal.default_int_handler)
 
 
 class _Format(logging.Formatter):
@@ -146,6 +155,7 @@ def main(argv: list[str] | None = None) -> None:
     sync.add_argument("--apply", action="store_true", help="set the descriptions on GitHub")
     args = p.parse_args(argv)
     setup_logging()
+    _stop_on_signals()
     cfg = config.load(config.find())
     if args.command == "docs":
         if failed := docs.build(cfg):

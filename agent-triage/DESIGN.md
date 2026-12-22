@@ -197,11 +197,12 @@ repository, only from `labels --apply`, which a maintainer runs. Without `--appl
 the labels that it would add. `--apply` of `daemon`, `poll` and `triage` refuses a token whose login is in `[[reviewer]]`: the PR facts count a reviewer's labels as
 human, so a write needs a bot account.
 
-Ctrl-C stops `daemon`, `poll` and `triage` at once. The `claude` processes are in their own session,
+Ctrl-C, SIGTERM and SIGHUP stop `daemon`, `poll` and `triage` at once. The `claude` processes are in their own session,
 so SIGINT does not get to them: the overseer sets `claude.STOP`, and each run in flight stops its
 process group within a few seconds and leaves its row `running`, as does a run whose git fetch
 SIGINT stopped. As the command stops, it sets these rows to `failed` with the error `interrupted`.
-The next start does the same for the rows of a process that was killed.
+The next start does the same for the rows of a process that was killed, and each loop of the daemon
+for the row of a run whose end could not be written.
 
 | Command                                                   | Function                                                                                                                                                                |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -281,9 +282,10 @@ runs, the count of each end state. The daemon logs each sleep.
   that does not exist), or a second invalid output.
 
 `triage_core.store.is_failure(run, cfg, now)` tells if a failed run counts toward `max_failures`. A
-failed run whose error is `interrupted` or starts with `cli: ` counts for `retriage_hours` after its
-start, and not after that. Each other failed run counts always. So a CLI outage ends by itself after
-`retriage_hours`, and a PR that makes the CLI fail (or stops the daemon) gets at most `max_failures`
+failed run whose error is `interrupted` or starts with `cli: `, or that failed before the model
+process (it has no `system_prompt`), counts for `retriage_hours` after its start, and not after that.
+Each other failed run counts always. So an outage of the CLI, of git or of the disk ends by itself
+after `retriage_hours`, and a PR that makes the CLI fail (or stops the daemon) gets at most `max_failures`
 tries in `retriage_hours`.
 
 ### Shared database
@@ -511,7 +513,7 @@ The trees:
 - `deps`: the source of each crates.io crate that `Cargo.lock` of the base branch names, in a
   directory `<name>-<version>`. `var/git/crates.git` keeps each crate, so a run downloads only the
   new ones. A file with a NUL byte or over 4 MiB is not in it, and a crate whose download fails is
-  not in it either.
+  not in it either. After 8 network errors, the run downloads no more crates.
 - One for each `[[repo.pin]]` that `Cargo.lock` of the base branch names: the commit of a git
   source from the pin's repository, or the tag `tag` of the version of a crates.io source, fetched
   into the mirror of the pinned repository. The package's first entry in `Cargo.lock` is used.
@@ -537,7 +539,8 @@ and PRs that it returned, and an error.
 The daemon refreshes `var/docs.sqlite` each `docs_hours`, and `triage-overseer docs` does it at once.
 A refresh reads the `ETag` or `Last-Modified` header of each URL, or the build of the SDK. It fetches
 only a doc for which this, its source in the config, or the code of the conversion changed. A doc
-whose fetch fails keeps its old text, and the next refresh tries again.
+whose fetch fails keeps its old text, and the next refresh tries again. A store that cannot be read
+is written again from nothing.
 
 - Repository doc (`repo` and `ref`): it reads the GitHub tarball of the branch over https. It keeps
   each regular file of at most 8 MiB with no NUL byte, at most 512 MiB in total. `paths` limits it to

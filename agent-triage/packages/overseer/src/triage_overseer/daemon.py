@@ -393,6 +393,8 @@ def daemon(
             except Exception:
                 log.exception("the refresh of the docs stopped")
         try:
+            # No run is in flight here. A run can stay `running` if the write of its end failed.
+            interrupt(db)
             facts.refresh(db, cfg, client, store.now())
         except Exception:
             log.exception("the PR facts refresh stopped")

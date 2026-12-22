@@ -1,12 +1,13 @@
 import hashlib
 import io
 import tarfile
+import threading
 
 import httpx
 import pytest
 
 from triage_mcp import git as mcp_git
-from triage_overseer import crates, docs
+from triage_overseer import claude, crates, docs
 
 BIG = b"x" * (mcp_git.BIG_FILE + 1)
 
@@ -81,3 +82,14 @@ def test_a_crate_that_does_not_match_the_lock_file_is_not_in_the_tree(tmp_path, 
     data = crate("a-1.0.0", {"src/lib.rs": b"x"})
     registry[0]["https://static.crates.io/crates/a/a-1.0.0.crate"] = data
     assert crates.tree(tmp_path, [package("a", "1.0.0", data) | changes]) is None
+
+
+def test_the_downloads_stop_after_network_errors(tmp_path, registry, monkeypatch):
+    lock = [package(f"a{n}", "1.0.0", b"") for n in range(99)]
+    assert crates.tree(tmp_path, lock) is None
+    # Each worker can have one more download in flight.
+    assert crates.DOWNLOADS <= len(registry[1]) < 2 * crates.DOWNLOADS
+    registry[1].clear()
+    monkeypatch.setattr(claude, "STOP", threading.Event())
+    claude.STOP.set()
+    assert crates.tree(tmp_path, lock) is None and registry[1] == []

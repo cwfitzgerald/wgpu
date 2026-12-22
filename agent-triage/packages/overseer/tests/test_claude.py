@@ -150,7 +150,7 @@ def test_run_isolates_the_process(fake_cli, monkeypatch):
     assert {k: kwargs["env"][k] for k in limits} == limits
     assert "GH_TOKEN" not in kwargs["env"] and kwargs["env"]["CLAUDE_CONFIG_DIR"] == "/config"
     assert args[args.index("--system-prompt") + 1] == "rules"
-    assert args[args.index("--tools") + 1] == ""
+    assert args[args.index("--tools") + 1] == args[args.index("--setting-sources") + 1] == ""
     assert json.loads(args[args.index("--json-schema") + 1]) == SCHEMA
     assert {"--restricted", "--strict-mcp-config", "--no-session-persistence"} <= set(args)
     assert "--safe-mode" not in args
