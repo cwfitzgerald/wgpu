@@ -1,11 +1,9 @@
 """Loading of `config/triage.toml`. See DESIGN.md, "Config"."""
 
-import re
 import tomllib
 import zoneinfo
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
-from urllib.parse import urlparse
+from pathlib import Path
 
 # The values of `Tag.field`. Each is on exactly one tag of each repository, less the `webgpu`
 # fields in a repository with `impact`.
@@ -85,41 +83,6 @@ class Pin:
     """The tag of a version from a registry, with `{version}` for the version."""
 
 
-# The suffix of the text of a file of `Doc.urls`, by the suffix of the file.
-DOC_SUFFIXES = {".pdf": ".txt", ".html": ".html", ".json": ".md"}
-
-
-@dataclass
-class Doc:
-    """Docs or specs that `triage-overseer docs` fetches and the model reads.
-
-    A doc is a branch of a GitHub repository (`repo` and `ref`), a list of files (`urls`),
-    headers of the macOS SDK (`sdk`) or pages of Apple's docs (`apple`).
-    """
-
-    name: str
-    description: str
-    repo: str | None = None
-    """The repository as `owner/name`."""
-    ref: str | None = None
-    """The branch."""
-    paths: list[str] = field(default_factory=list)
-    """Globs of the files of `repo` to keep. Empty: all."""
-    sdk: list[str] = field(default_factory=list)
-    """Globs of headers in the frameworks directory of the macOS SDK."""
-    apple: list[str] = field(default_factory=list)
-    """Globs of pages below `developer.apple.com/documentation/`, in lower case. Each starts with a
-    framework."""
-    urls: list[str] = field(default_factory=list)
-    """The https URLs of PDFs, HTML pages and Vulkan's `validusage.json`."""
-
-    def url_names(self) -> list[str]:
-        """Return the file name of the text of each file of `urls`. The keys of `DOC_SUFFIXES` are
-        the kinds of file."""
-        paths = [PurePosixPath(urlparse(url).path) for url in self.urls]
-        return [p.stem + DOC_SUFFIXES[p.suffix] for p in paths if p.suffix in DOC_SUFFIXES]
-
-
 @dataclass
 class Repo:
     slug: str
@@ -188,7 +151,6 @@ class Config:
     """The start value of each setting, by key of `SETTINGS`."""
     web: Web
     reviewers: list[Reviewer] = field(default_factory=list)
-    docs: list[Doc] = field(default_factory=list)
     model: str = "claude-sonnet-5-5"
     effort: str = "medium"
     max_output_tokens: int = 64000
@@ -254,30 +216,6 @@ def _check_repo(repo: Repo) -> None:
         raise SystemExit(f"{repo.slug}: each of {repo.fields} must be the field of exactly one tag")
 
 
-def _check_docs(docs: list[Doc]) -> None:
-    for doc in docs:
-        one = sum(map(bool, (doc.repo, doc.urls, doc.sdk, doc.apple))) == 1
-        if not one or bool(doc.repo) != bool(doc.ref) or (doc.paths and not doc.repo):
-            raise SystemExit(
-                f"doc {doc.name}: give repo and ref, urls, sdk, or apple; paths needs repo"
-            )
-        # `sdk` globs read files of this computer.
-        if any(".." in g.split("/") or g.startswith("/") for g in doc.sdk):
-            raise SystemExit(f"doc {doc.name}: an sdk glob must stay in the SDK")
-        if any(not re.fullmatch(r"[a-z-]+/[^A-Z]+", g) for g in doc.apple):
-            raise SystemExit(f"doc {doc.name}: an apple glob must be framework/..., in lower case")
-        if doc.repo and not re.fullmatch(r"[\w.-]+/[\w.-]+", doc.repo):
-            raise SystemExit(f"doc {doc.name}: repo must be owner/name")
-        https = all(url.startswith("https://") for url in doc.urls)
-        if not https or len(set(doc.url_names())) != len(doc.urls):
-            raise SystemExit(
-                f"doc {doc.name}: each URL must be https, with its own file name that ends in"
-                f" {', '.join(DOC_SUFFIXES)}"
-            )
-    if len({d.name for d in docs}) != len(docs):
-        raise SystemExit("two docs have the same name")
-
-
 def _check_reviewers(reviewers: list[Reviewer]) -> None:
     logins = [r.login.casefold() for r in reviewers]
     if len(set(logins)) != len(logins):
@@ -307,8 +245,6 @@ def load(path: Path) -> Config:
     ]
     for repo in repos:
         _check_repo(repo)
-    docs = [Doc(**d) for d in raw.get("doc", [])]
-    _check_docs(docs)
     reviewers = [Reviewer(**r) for r in raw.get("reviewer", [])]
     _check_reviewers(reviewers)
     defaults = raw.get("defaults", {})
@@ -340,6 +276,5 @@ def load(path: Path) -> Config:
         defaults=defaults,
         web=Web(**raw["web"]),
         reviewers=reviewers,
-        docs=docs,
         **{k: raw[k] for k in keys if k in raw},
     )

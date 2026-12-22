@@ -1,24 +1,27 @@
 import time
-from types import SimpleNamespace
 
 import pytest
 
 from triage_mcp import docs
-from triage_overseer import docs as builder
+
+
+def write(root, files):
+    """Write the doc `d` as `agent-docs` does."""
+    for name, text in {**files, docs.STATE: '{"version": "two"}'}.items():
+        file = root / "d" / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+    return root
 
 
 @pytest.fixture
-def store(tmp_path, monkeypatch):
+def store(tmp_path):
     files = {
-        "a.txt": "one two two\r\nthree\r\n\r\nfour two\n\n",
-        "dir/b.txt": "two" * 100,
+        "a.txt": "one two two\nthree\n\nfour two\n",
+        "dir/b.txt": "two" * 100 + "\n",
         "empty.txt": "",
     }
-    cfg = SimpleNamespace(var=tmp_path, docs=[SimpleNamespace(name="d")])
-    monkeypatch.setattr(builder, "_state", lambda doc: "s")
-    monkeypatch.setattr(builder, "fetch", lambda doc: ("v", files))
-    builder.build(cfg)
-    return docs.connect(builder.store_path(tmp_path))
+    return write(tmp_path, files)
 
 
 def test_grep(store):
@@ -45,16 +48,46 @@ def test_grep(store):
             grep(bad)
 
 
-def test_grep_of_a_long_line_with_many_matches_is_fast(tmp_path, monkeypatch):
-    cfg = SimpleNamespace(var=tmp_path, docs=[SimpleNamespace(name="d")])
-    monkeypatch.setattr(builder, "WRAP", 3_000_000)
-    monkeypatch.setattr(builder, "_state", lambda doc: "s")
-    monkeypatch.setattr(builder, "fetch", lambda doc: ("v", {"x.svg": "a" * 2_000_000 + "\nb"}))
-    builder.build(cfg)
-    db = docs.connect(builder.store_path(tmp_path))
+def test_grep_of_a_long_line_with_many_matches_is_fast(tmp_path):
+    store = write(tmp_path, {"x.svg": "a" * 2_000_000 + "\nb"})
     start = time.monotonic()
-    assert docs.grep(db, ["d"], "", ".", 100, 5) == ["d:x.svg:1:aaaaa", "d:x.svg:2:b"]
+    assert docs.grep(store, ["d"], "", ".", 100, 5) == ["d:x.svg:1:aaaaa", "d:x.svg:2:b"]
     assert time.monotonic() - start < 2
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "../secret.txt",
+        "dir/../../secret.txt",
+        "{root}/secret.txt",
+        "link.txt",
+        "up/secret.txt",
+        "../d2/x.txt",
+        "x" * 300,
+    ],
+)
+def test_a_read_stays_in_the_directory_of_the_doc(store, name):
+    (store / "secret.txt").write_text("two")
+    (store / "d" / "link.txt").symlink_to(store / "secret.txt")
+    (store / "d" / "up").symlink_to(store)
+    # The name of another doc can start with the name of this one.
+    (store / "d2").mkdir()
+    (store / "d2" / "x.txt").write_text("two")
+    name = name.format(root=store)
+    assert docs.read(store, "d", name) is None and docs.outline(store, "d", name) is None
+    assert docs.grep(store, ["d"], name, "two", 9, 9) == []
+    for path in ("..", "up", str(store)):
+        assert docs.list_dir(store, "d", path) is None
+        assert docs.grep(store, ["d"], path, "two", 9, 9) == []
+    assert not any("link" in x or "up" in x for x in docs.grep(store, ["d"], "", "two", 99, 9))
+
+
+def test_the_state_is_not_a_file_of_the_doc(store):
+    assert docs.list_dir(store, "d", "") == ["a.txt", "dir/", "empty.txt"]
+    for name in (docs.STATE, docs.STATE.upper()):
+        assert docs.read(store, "d", name) is None
+    assert docs.grep(store, ["d"], "", "version", 9, 9) == []
 
 
 SPEC = """= Title
@@ -78,15 +111,11 @@ word
 
 
 @pytest.fixture
-def spec(tmp_path, monkeypatch):
+def spec(tmp_path):
     header = "/*!\n @abstract word\n */\n@interface A : B\n@protocol C;\n"
     pdf = "1.2 Types ......... 9\n1.2 Types . . . . 9\n1.2 Types\nword\n1.0 | X\n"
     files = {"s.adoc": SPEC, "a.h": header, "p.txt": pdf, "x.json": "# word"}
-    cfg = SimpleNamespace(var=tmp_path, docs=[SimpleNamespace(name="d")])
-    monkeypatch.setattr(builder, "_state", lambda doc: "s")
-    monkeypatch.setattr(builder, "fetch", lambda doc: ("v", files))
-    builder.build(cfg)
-    return docs.connect(builder.store_path(tmp_path))
+    return write(tmp_path, files)
 
 
 def test_outline(spec):

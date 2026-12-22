@@ -11,7 +11,7 @@ import pytest
 from conftest import SLUG, add_pr, commit, make_repo, output_value, pr_node
 from conftest import git as git_cmd
 from triage_core import config, store
-from triage_core.config import Doc, Pin
+from triage_core.config import Pin
 from triage_mcp.github import URL, GraphQLError, RateLimited
 from triage_mcp.server import Context, Tree
 from triage_overseer import claude, docs, git, github, output, triage
@@ -150,9 +150,10 @@ def setup(cfg, db, work, monkeypatch):
             readable=cfg.readable,
             trees={"base": Tree(work / ".git", base), "head": Tree(work / ".git", head)},
             checks={},
-            store=str(cfg.var / "docs.sqlite"),
-            docs=[],
+            store=str(cfg.var / "docs"),
+            docs=["spec"],
         )
+        assert '"spec": "The spec."' in message
         trace, result = answers.pop(0)
         path = server_args[server_args.index("--trace") + 1]
         with open(path, "a") as f:
@@ -166,6 +167,7 @@ def setup(cfg, db, work, monkeypatch):
         labels.append((slug, pr_id, new))
         return ["bug"]
 
+    monkeypatch.setattr(docs, "stored", lambda var: {"spec": ("v1", "The spec.")})
     monkeypatch.setattr(claude, "run", run)
     monkeypatch.setattr(github, "add_labels", add_labels)
     monkeypatch.setattr(github, "pr_labels", lambda client, pr_id: [])
@@ -219,7 +221,7 @@ def test_run_stores_the_run(cfg, db, work, setup):
         "input": None,
         "schema": json.dumps(output.schema(cfg.repo(SLUG), cfg.readable, ["area: core"])),
         "trees": json.dumps({"base": tip, "head": pr["headRefOid"]}),
-        "docs": "{}",
+        "docs": '{"spec": "v1"}',
         "output": json.dumps(output_value(tags=tags, related=[RELATED])),
         "cuts": "[]",
         "labels": json.dumps(
@@ -717,15 +719,3 @@ def test_a_bad_lock_file_gives_no_pins(cfg, work, monkeypatch, text):
     pins = [Pin("naga", "gfx-rs/wgpu", "naga", "v{version}")]
     found, fetches = pin_setup(cfg, work, monkeypatch, text, pins)
     assert found == {} and fetches == []
-
-
-def test_stored_docs(cfg, monkeypatch):
-    cfg.docs = [Doc("spec", "S", urls=["u"]), Doc("other", "O", urls=["u"])]
-    assert triage.stored_docs(cfg) == {}
-    monkeypatch.setattr(docs, "_state", lambda doc: "s")
-    monkeypatch.setattr(docs, "fetch", lambda doc: ("v1", {"a.txt": "text"}))
-    cfg.docs.append(Doc("gone", "G", urls=["u"]))
-    docs.build(cfg)
-    cfg.docs = cfg.docs[:2]
-    # A doc that is in the store but not in the config is not offered.
-    assert triage.stored_docs(cfg) == {"spec": "v1", "other": "v1"}

@@ -7,10 +7,10 @@ license = "MIT OR Apache-2.0 OR Zlib"
 dependencies = [
     "httpx>=0.28",
     "jsonschema>=4.23",
-    "pdfplumber>=0.11",
     "triage-assigner",
     "triage-core",
     "triage-mcp",
+    "agent-docs",
 ]
 
 [project.scripts]
@@ -24,3 +24,4 @@ build-backend = "hatchling.build"
 triage-assigner = { workspace = true }
 triage-core = { workspace = true }
 triage-mcp = { workspace = true }
+agent-docs = { path = "../../../agent-docs", editable = true }

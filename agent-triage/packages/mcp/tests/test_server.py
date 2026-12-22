@@ -1,6 +1,5 @@
 import asyncio
 import json
-from types import SimpleNamespace
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
@@ -8,7 +7,6 @@ from mcp.server.mcpserver.exceptions import ToolError
 from conftest import SLUG, FakeClient, commit, init
 from triage_mcp import git, github
 from triage_mcp import server as tools
-from triage_overseer import docs
 
 READABLE = [SLUG, "o/s"]
 # The PR under triage of the `server` fixture.
@@ -36,15 +34,16 @@ DOCS = {
 
 
 @pytest.fixture
-def server(work, tmp_path, monkeypatch):
+def server(work, tmp_path):
     """A server on a repository with a base and a head commit, a `spec` tree in another
     repository, and a doc store with the docs `vk` and `metal`. Return `(call, trace, client,
     base, head)`.
     """
-    cfg = SimpleNamespace(var=tmp_path, docs=[SimpleNamespace(name=n) for n in DOCS])
-    monkeypatch.setattr(docs, "_state", lambda doc: "s")
-    monkeypatch.setattr(docs, "fetch", lambda doc: ("v", DOCS[doc.name]))
-    docs.build(cfg)
+    for doc, files in DOCS.items():
+        for name, text in files.items():
+            file = tmp_path / "docs" / doc / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(text)
     (work / "src").mkdir()
     (work / "src" / "lib.rs").write_text("".join(f"line {n}\n" for n in range(1, 501)))
     (work / ":(exclude)x").write_text("needle\n")
@@ -66,7 +65,7 @@ def server(work, tmp_path, monkeypatch):
             "spec": tools.Tree(spec / ".git", spec_commit),
         },
         checks={"CI / test": 42},
-        store=str(docs.store_path(tmp_path)),
+        store=str(tmp_path / "docs"),
         docs=["metal", "vk"],
     )
     trace = tmp_path / "trace.jsonl"
@@ -346,6 +345,8 @@ def test_doc_tools(server):
         ("read_doc", {"doc": "hidden", "file": "x.txt"}, "no doc 'hidden'"),
         ("search_docs", {"pattern": "x", "doc": "hidden"}, "no doc 'hidden'"),
         ("read_doc", {"doc": "vk", "file": "nope"}, "no file 'nope' in vk"),
+        ("read_doc", {"doc": "vk", "file": "../hidden/x.txt"}, "no file"),
+        ("list_doc", {"doc": "vk", "path": "../hidden"}, "no directory"),
         ("list_doc", {"doc": "vk", "path": "nope"}, "no directory 'nope' in vk"),
         ("outline_doc", {"doc": "vk", "file": "nope"}, "no file 'nope' in vk"),
         ("outline_doc", {"doc": "hidden", "file": "x.txt"}, "no doc 'hidden'"),
@@ -474,7 +475,7 @@ def test_context_round_trip(tmp_path):
         readable=READABLE,
         trees={"base": tools.Tree(tmp_path / "a.git", "b" * 40)},
         checks={"CI": 1},
-        store=str(tmp_path / "docs.sqlite"),
+        store=str(tmp_path / "docs"),
         docs=["spec"],
     )
     assert tools.Context.load(context.dump()) == context

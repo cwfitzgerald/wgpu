@@ -1,13 +1,12 @@
 """The doc store reads of the tools.
 
-The store is one SQLite file that `triage_overseer.docs.build` writes. It holds the text of each
-file of each doc. A file name is a key in the store, never a path on the disk.
+The store is a directory that `agent-docs` writes: a directory of text files for each doc. The model
+chooses the names of the files, so each read checks that the file is in the directory of its doc.
 """
 
-import json
 import re
-import sqlite3
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import re2
@@ -29,32 +28,44 @@ NUMBERED = re.compile(r"(\d+|[A-Z])(\.\d+)+ [A-Z](?!.*((\. ?){4}| \| ))")
 CHAPTER = re.compile(r"(Chapter \d+|Appendix [A-Z])$")
 # The time limit of one search, in seconds. The check runs between files.
 SEARCH_TIME = 20
+# The file of a doc that holds its version. It is not a part of the doc.
+STATE = ".state.json"
 
 
-def connect(path: Path) -> sqlite3.Connection | None:
-    """Open the store to read, or return None if there is none."""
-    if not path.is_file():
+def _path(store: Path, doc: str, name: str) -> Path | None:
+    """Return the path of `name` in `doc`, or None if there is none in the directory of the doc."""
+    root = (store / doc).resolve()
+    try:
+        path = (root / name).resolve(strict=True)
+    except OSError:
         return None
-    return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
+    # The file system can ignore case.
+    return path if path.is_relative_to(root) and path.name.casefold() != STATE else None
 
 
-def read(db: sqlite3.Connection, doc: str, name: str) -> str | None:
-    row = db.execute("SELECT text FROM file WHERE doc = ? AND name = ?", (doc, name)).fetchone()
-    return row[0] if row else None
+def read(store: Path, doc: str, name: str) -> str | None:
+    path = _path(store, doc, name)
+    return path.read_text("utf-8") if path and path.is_file() else None
 
 
-def list_dir(db: sqlite3.Connection, doc: str, path: str) -> list[str] | None:
-    """Return the entries of the directory `path` of `doc`, with `/` after a directory."""
-    prefix = f"{path}/" if path else ""
-    names = db.execute(
-        "SELECT name FROM file WHERE doc = ? AND substr(name, 1, ?) = ?",
-        (doc, len(prefix), prefix),
-    )
-    entries = set()
-    for (name,) in names:
-        first, slash, _ = name[len(prefix) :].partition("/")
-        entries.add(first + slash)
-    return sorted(entries) or None
+def list_dir(store: Path, doc: str, name: str) -> list[str] | None:
+    """Return the entries of the directory `name` of `doc`, with `/` after a directory."""
+    path = _path(store, doc, name)
+    if not path or not path.is_dir():
+        return None
+    return sorted(p.name + "/" * p.is_dir() for p in path.iterdir() if p.name != STATE)
+
+
+def _files(store: Path, doc: str, name: str) -> Iterator[tuple[str, Path]]:
+    """Yield the name and the path of the file `name` of `doc`, or of each file below it."""
+    path = _path(store, doc, name)
+    if path and path.is_file():
+        yield name, path
+    elif path:
+        root = (store / doc).resolve()
+        for file in sorted(path.rglob("*")):
+            if file.name != STATE and file.is_file() and not file.is_symlink():
+                yield file.relative_to(root).as_posix(), file
 
 
 def headings(name: str, lines: list[str]) -> list[tuple[int, str]]:
@@ -89,17 +100,17 @@ def headings(name: str, lines: list[str]) -> list[tuple[int, str]]:
     return out
 
 
-def outline(db: sqlite3.Connection, doc: str, name: str, start: int = 1) -> list[str] | None:
+def outline(store: Path, doc: str, name: str, start: int = 1) -> list[str] | None:
     """Return `line<tab>heading` for each heading of a file from the line `start`, or None if there
     is no such file."""
-    text = read(db, doc, name)
+    text = read(store, doc, name)
     if text is None:
         return None
     return [f"{n}\t{heading}" for n, heading in headings(name, text.splitlines()) if n >= start]
 
 
 def grep(
-    db: sqlite3.Connection,
+    store: Path,
     names: list[str],
     path: str,
     pattern: str,
@@ -129,26 +140,20 @@ def grep(
         regex = re2.compile(f"(?m)(?:{pattern})".encode(), options)
     except re2.error as e:
         raise ValueError(f"bad pattern: {e}") from e
-    rows = db.execute(
-        "SELECT doc, name, text FROM file WHERE doc IN (SELECT value FROM json_each(?1))"
-        " AND (?2 = '' OR name = ?2 OR substr(name, 1, length(?2) + 1) = ?2 || '/')"
-        " ORDER BY doc, name",
-        (json.dumps(names), path),
-    )
     out, deadline = [], time.monotonic() + SEARCH_TIME
-    for doc_name, name, text in rows:
-        if time.monotonic() > deadline:
-            raise ValueError(f"the search took more than {SEARCH_TIME} seconds; narrow it")
-        out += _file(f"{doc_name}:{name}", name, text, regex, limit - len(out), chars, context)
-        if len(out) >= limit:
-            return out[:limit]
+    for doc in names:
+        for name, file in _files(store, doc, path):
+            if time.monotonic() > deadline:
+                raise ValueError(f"the search took more than {SEARCH_TIME} seconds; narrow it")
+            data = file.read_bytes()
+            out += _file(f"{doc}:{name}", name, data, regex, limit - len(out), chars, context)
+            if len(out) >= limit:
+                return out[:limit]
     return out
 
 
-def _file(where: str, name: str, text: str, regex, limit: int, chars: int, context: int):
+def _file(where: str, name: str, data: bytes, regex, limit: int, chars: int, context: int):
     """The result lines of `grep` for one file, named `where`. It stops soon after `limit`."""
-    # Bytes: a search from an offset in a str encodes all of the str again.
-    data = text.encode()
     matches, line, counted, pos = [], 1, 0, 0
     # `splitlines`, which `read_doc` uses, counts no line after a last line break.
     size = len(data) - data.endswith(b"\n")
@@ -163,7 +168,7 @@ def _file(where: str, name: str, text: str, regex, limit: int, chars: int, conte
         pos = end + 1
     if not matches:
         return []
-    lines = text.splitlines()
+    lines = data.decode().splitlines()
     # In a header, the comment of a declaration comes before it.
     heads = [] if name.endswith(".h") else headings(name, lines)
     shown = {

@@ -17,7 +17,7 @@ def test_claude_allows_exactly_the_tools_of_the_server(tmp_path):
         readable=["o/r"],
         trees={"base": tools.Tree(tmp_path, "b"), "head": tools.Tree(tmp_path, "h")},
         checks={},
-        store=str(tmp_path / "none.sqlite"),
+        store=str(tmp_path / "none"),
         docs=[],
     )
     app = tools.server(context, SimpleNamespace(), tmp_path / "trace", 1)

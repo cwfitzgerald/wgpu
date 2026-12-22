@@ -15,7 +15,6 @@ from pathlib import Path
 
 from triage_core import store
 from triage_core.config import FORBIDDEN_LABELS, Config, Repo, label_key
-from triage_mcp import docs as mcp_docs
 from triage_mcp import git as mcp_git
 from triage_mcp.server import Context, Tree
 
@@ -305,17 +304,6 @@ def pins(cfg: Config, repo: Repo, git_dir: Path, base: str) -> dict[str, tuple[T
     return out
 
 
-def stored_docs(cfg: Config) -> dict[str, str]:
-    """Return the version of each doc of the config that the store has, by name."""
-    db = mcp_docs.connect(docs.store_path(cfg.var))
-    try:
-        stored = docs.versions(db)
-    finally:
-        if db:
-            db.close()
-    return {d.name: stored[d.name] for d in cfg.docs if d.name in stored}
-
-
 def prepare(
     db: sqlite3.Connection | None,
     cfg: Config,
@@ -352,7 +340,7 @@ def prepare(
         "head": (Tree(git_dir, head), "the head of the PR"),
     }
     trees |= deps(cfg, git_dir, base) | pins(cfg, repo, git_dir, base)
-    versions = stored_docs(cfg)
+    stored = docs.stored(cfg.var)
     context = Context(
         slug=slug,
         number=number,
@@ -360,11 +348,12 @@ def prepare(
         trees={name: t for name, (t, _) in trees.items()},
         checks={c["name"]: c["job"] for c in checks if c["job"] is not None},
         store=str(docs.store_path(cfg.var)),
-        docs=sorted(versions),
+        docs=sorted(stored),
     )
     ci = document.ci_facts(pr, checks)
     descriptions = {name: text for name, (_, text) in trees.items()}
-    doc_descriptions = {d.name: d.description for d in cfg.docs if d.name in versions}
+    doc_descriptions = {name: text for name, (_, text) in stored.items()}
+    versions = {name: version for name, (version, _) in stored.items()}
     doc = document.build(cfg, repo, pr, diff, ci, overlap, descriptions, doc_descriptions)
     if refs := document.references(cfg, doc):
         # The facts are complete without it, so an error of one PR leaves `referenced` empty.

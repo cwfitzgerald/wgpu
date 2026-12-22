@@ -150,7 +150,7 @@ def main(argv: list[str] | None = None) -> None:
     mode.add_argument(
         "--dry-run", action="store_true", help="print the prompt and the input; run no model"
     )
-    sub.add_parser("docs", help="write the doc store, with a fetch of the docs that changed")
+    sub.add_parser("docs", help="fetch the docs that changed to the doc store")
     sync = sub.add_parser("labels", help="compare the label descriptions of GitHub to the config")
     sync.add_argument("--apply", action="store_true", help="set the descriptions on GitHub")
     args = p.parse_args(argv)

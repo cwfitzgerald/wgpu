@@ -19,6 +19,12 @@ from triage_overseer import claude, daemon, docs, facts, github, triage, usage
 UPDATE = usage.update
 
 
+@pytest.fixture(autouse=True)
+def fresh_docs(monkeypatch):
+    """The docs are up to date, so that the daemon does not use the network."""
+    monkeypatch.setattr(docs, "stale", lambda cfg, now: False)
+
+
 def set_runs(db, cfg, n: int) -> None:
     """Set the `max_concurrent_runs` setting."""
     triage_assigner.init(db, cfg)
@@ -531,7 +537,6 @@ class Stop(Exception):
 def test_the_daemon_ends_a_run_whose_end_was_not_written(cfg, db, fakes, monkeypatch):
     add_pr(db)
     add_run(db, status="running")
-    monkeypatch.setattr(docs, "stale", lambda cfg, now: False)
     monkeypatch.setattr(usage, "update", lambda db, last: None)
     monkeypatch.setattr(facts, "refresh", lambda *args: None)
 

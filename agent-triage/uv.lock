@@ -29,6 +29,27 @@ dev = [
 ]
 
 [[package]]
+name = "agent-docs"
+version = "0.1.0"
+source = { editable = "../agent-docs" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pdfplumber" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "pdfplumber", specifier = ">=0.11" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "ruff", specifier = ">=0.11" },
+]
+
+[[package]]
 name = "annotated-types"
 version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1161,9 +1182,9 @@ name = "triage-overseer"
 version = "0.1.0"
 source = { editable = "packages/overseer" }
 dependencies = [
+    { name = "agent-docs" },
     { name = "httpx" },
     { name = "jsonschema" },
-    { name = "pdfplumber" },
     { name = "triage-assigner" },
     { name = "triage-core" },
     { name = "triage-mcp" },
@@ -1171,9 +1192,9 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "agent-docs", editable = "../agent-docs" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "jsonschema", specifier = ">=4.23" },
-    { name = "pdfplumber", specifier = ">=0.11" },
     { name = "triage-assigner", editable = "packages/assigner" },
     { name = "triage-core", editable = "packages/core" },
     { name = "triage-mcp", editable = "packages/mcp" },

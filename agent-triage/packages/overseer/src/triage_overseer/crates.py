@@ -14,11 +14,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
+from agent_docs import fetch
 
 from triage_mcp.git import BIG_FILE, run
 from triage_mcp.server import Tree
 
-from . import claude, docs, git
+from . import claude, git
 
 log = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ def _add(git_dir: Path, crates: dict[str, tuple[str, str]]) -> None:
         if claude.STOP.is_set() or len(down) >= DOWNLOADS:
             return ConnectionError(f"{url}: the downloads stopped")
         try:
-            data = docs.download(url)
+            data = fetch.download(url)
             if hashlib.sha256(data).hexdigest() != checksum:
                 raise ValueError(f"{url} does not have the checksum of Cargo.lock")
         except (httpx.HTTPError, ValueError) as error:

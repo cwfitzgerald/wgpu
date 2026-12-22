@@ -152,30 +152,3 @@ tag = "v{{version}}"
     )
     with pytest.raises(SystemExit, match="a pin is named"):
         config.load(path)
-
-
-@pytest.mark.parametrize(
-    "doc",
-    [
-        'repo = "o/r"',
-        'urls = ["p"]\nrepo = "o/r"\nref = "main"',
-        'repo = "o/r/x"\nref = "main"',
-        "urls = []",
-        'urls = ["p"]\nref = "main"',
-        'urls = ["http://a.example/s.pdf"]',
-        'urls = ["https://a.example/s.pdf", "https://b.example/s.pdf"]',
-        'urls = ["https://a.example/s.txt"]',
-        'sdk = ["A.h"]\nrepo = "o/r"\nref = "main"',
-        'sdk = ["A.h"]\npaths = ["a/**"]',
-        'sdk = ["../A.h"]',
-        'sdk = ["/etc/*"]',
-        'apple = ["metal/**"]\nsdk = ["A.h"]',
-        'apple = ["metal"]',
-        'apple = ["**/mtldevice"]',
-        'apple = ["metal/MTLDevice/**"]',
-    ],
-)
-def test_a_doc_needs_one_valid_source(tmp_path, doc):
-    path = write_config(tmp_path, f'[[doc]]\nname = "d"\ndescription = "D"\n{doc}\n')
-    with pytest.raises(SystemExit, match="doc d|same name"):
-        config.load(path)

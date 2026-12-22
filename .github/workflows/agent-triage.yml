@@ -5,10 +5,12 @@ on:
     branches: [trunk]
     paths:
       - "agent-triage/**"
+      - "agent-docs/**"
       - ".github/workflows/agent-triage.yml"
   pull_request:
     paths:
       - "agent-triage/**"
+      - "agent-docs/**"
       - ".github/workflows/agent-triage.yml"
 
 # Every time a PR is pushed to, cancel any previous jobs. This

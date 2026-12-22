@@ -208,7 +208,7 @@ class Context:
     checks: dict[str, int]
     """The GitHub Actions job of each check of the PR head, by check name."""
     store: str
-    """The path of the doc store."""
+    """The directory of the doc store."""
     docs: list[str]
     """The docs of the store that the tools can read."""
 
@@ -232,11 +232,11 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
     git_dir = context.trees["head"].git_dir
     base, head = context.trees["base"].commit, context.trees["head"].commit
 
-    db = doc_store.connect(Path(context.store)) if context.docs else None
+    store = Path(context.store)
     all_docs = context.docs
 
     def doc_of(name: str) -> str:
-        if db is None or name not in context.docs:
+        if name not in context.docs:
             raise ValueError(f"no doc {name!r}; docs: {context.docs}")
         return name
 
@@ -354,7 +354,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         """
 
         def body():
-            text = doc_store.read(db, doc_of(doc), file.strip("/"))
+            text = doc_store.read(store, doc_of(doc), file.strip("/"))
             if text is None:
                 raise ValueError(f"no file {file!r} in {doc}")
             return _lines(text, start_line, end_line), ()
@@ -367,7 +367,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         """List a directory of a doc. A directory entry ends with `/`."""
 
         def body():
-            entries = doc_store.list_dir(db, doc_of(doc), path.strip("/"))
+            entries = doc_store.list_dir(store, doc_of(doc), path.strip("/"))
             if entries is None:
                 raise ValueError(f"no directory {path!r} in {doc}")
             return _capped(entries, LIST_LIMIT), ()
@@ -383,7 +383,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         """
 
         def body():
-            found = doc_store.outline(db, doc_of(doc), file.strip("/"), start_line)
+            found = doc_store.outline(store, doc_of(doc), file.strip("/"), start_line)
             if found is None:
                 raise ValueError(f"no file {file!r} in {doc}")
             lines = [line[:LINE_CHARS] for line in found]
@@ -402,12 +402,12 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         """
 
         def body():
-            if db is None:
+            if not all_docs:
                 raise ValueError("there are no docs")
             names = all_docs if doc is None else [doc_of(doc)]
             n = max(0, min(context, GREP_CONTEXT))
             limits = GREP_LIMIT + 1, LINE_CHARS, n
-            lines = doc_store.grep(db, names, path.strip("/"), pattern, *limits)
+            lines = doc_store.grep(store, names, path.strip("/"), pattern, *limits)
             return _capped(lines, GREP_LIMIT, "[more matches not shown]") or "[no matches]", ()
 
         args = {"pattern": pattern, "doc": doc, "path": path, "context": context}

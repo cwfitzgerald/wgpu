@@ -5,9 +5,10 @@ import threading
 
 import httpx
 import pytest
+from agent_docs import fetch
 
 from triage_mcp import git as mcp_git
-from triage_overseer import claude, crates, docs
+from triage_overseer import claude, crates
 
 BIG = b"x" * (mcp_git.BIG_FILE + 1)
 
@@ -41,7 +42,7 @@ def registry(monkeypatch):
             raise httpx.ConnectError("no route")
         return files[url]
 
-    monkeypatch.setattr(docs, "download", download)
+    monkeypatch.setattr(fetch, "download", download)
     return files, urls
 
 

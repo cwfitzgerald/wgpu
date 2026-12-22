@@ -31,9 +31,10 @@ The folder `agent-triage/` of the wgpu repository is a uv workspace.
 | `packages/assigner`       | `triage_assigner`: priority, pool, dispatches and assignments. Database only: no network, token or model.    |
 | `packages/web`            | `triage_web`: the web UI. Uses `triage_assigner` and `triage_core`. No GitHub token, no model.               |
 | `packages/*/tests`        | Tests with fakes. No network, GitHub or model.                                                               |
-| `var/`                    | Not in git: `triage.sqlite`, `docs.sqlite`, `git/` (mirrors), `lock`.                                        |
+| `var/`                    | Not in git: `triage.sqlite`, `docs/`, `git/` (mirrors), `lock`.                                              |
 
-`triage_overseer` depends on `triage_core`, `triage_mcp` and `triage_assigner` (the daemon only).
+`triage_overseer` depends on `triage_core`, `triage_mcp`, `triage_assigner` (the daemon only) and
+`agent_docs`, the package in `../agent-docs` that fetches the docs.
 
 ## Threat model
 
@@ -73,9 +74,9 @@ Nothing else: not the reviewers, the weights, the queues, other runs, a token or
 
 The tools run in their own process, `python -I -m triage_mcp.server`, which `claude` starts over
 stdio. The model picks only the arguments of fixed reads: git objects of mirrors that the overseer
-fetched, the doc store opened read-only, fixed GraphQL queries on the `readable` repositories, and
+fetched, the files of the doc store, fixed GraphQL queries on the `readable` repositories, and
 the CI logs of the checks of the PR head. It cannot choose a host, a URL, a commit outside the PR's
-mirror, a path on disk or a query. GraphQL goes only through `ReadClient`, which refuses a mutation;
+mirror, a path outside the doc store or a query. GraphQL goes only through `ReadClient`, which refuses a mutation;
 the server's token should be read-only. The server has no access to `triage.sqlite`, no write and no
 shell. `triage_mcp` imports nothing from the other packages. Each call is a line of the trace, which
 the run stores.
@@ -90,13 +91,14 @@ parentheses.
 | No PR code runs: bare mirrors, object reads only, no checkout                                                               | `triage_mcp.git`, `triage_overseer.git`                        | (overseer) `test_moats::test_git_has_no_command_that_makes_a_working_tree`                                                                                                                                                                                                                                                                    |
 | git runs no hook or program, reads no machine config, gets a fresh env ("Not in the table")                                 | `triage_mcp.git.SAFE`, `DIFF_ARGS`, `_env`                     | (mcp) `test_moats::test_git_ignores_config_and_programs_from_the_environment`                                                                                                                                                                                                                                                                 |
 | Crates only from crates.io, with the checksum of the base branch's `Cargo.lock` ("Not in the table")                        | `triage_overseer.crates`                                       | `test_crates::test_a_crate_that_does_not_match_the_lock_file_is_not_in_the_tree`                                                                                                                                                                                                                                                              |
-| Size caps ("Tools", "Model process", "Doc store")                                                                           | `triage_mcp`, `triage_overseer.claude`, `triage_overseer.docs` | (mcp) `test_moats::test_a_large_file_is_binary_to_diff_and_too_large_to_read`, `test_server::test_search_snippets_are_capped`, (mcp) `test_github::test_job_log_tail_follows_no_redirect_and_stops_at_the_limit`, (overseer) `test_docs::test_download`, (overseer) `test_docs::test_tarball_size_limit`, `test_claude::test_transcript_caps` |
+| Size caps ("Tools", "Model process", "Doc store")                                                                           | `triage_mcp`, `triage_overseer.claude`, `agent_docs.fetch`     | (mcp) `test_moats::test_a_large_file_is_binary_to_diff_and_too_large_to_read`, `test_server::test_search_snippets_are_capped`, (mcp) `test_github::test_job_log_tail_follows_no_redirect_and_stops_at_the_limit`, (agent-docs) `test_fetch::test_download`, `test_fetch::test_tarball_size_limit`, `test_claude::test_transcript_caps`        |
 | Model jail ("Model process")                                                                                                | `triage_overseer.claude`                                       | `test_claude::test_run_isolates_the_process`, `test_claude::test_check_refuses`, (overseer) `test_moats::test_claude_allows_exactly_the_tools_of_the_server`                                                                                                                                                                                  |
 | Fixed reads: arguments only, trees not commits, literal pathspecs, scoped GraphQL ("Tools")                                 | `triage_mcp.server`                                            | `test_server::test_git_tools`, `test_diff_file`, `test_github_tools`, `test_scoped_query`                                                                                                                                                                                                                                                     |
 | Read-only client and `python -I` ("Why the MCP server is safe")                                                             | `triage_mcp.github`, `triage_overseer.claude`                  | (mcp) `test_moats::test_the_read_client_refuses_mutations`, (overseer) `test_moats::test_the_server_config_is_isolated`                                                                                                                                                                                                                       |
 | `triage_mcp.server` loads no module outside `triage_mcp`                                                                    | `packages/mcp`                                                 | (mcp) `test_moats::test_the_server_loads_only_triage_mcp`                                                                                                                                                                                                                                                                                     |
 | Token split ("Model process")                                                                                               | `triage_overseer.cli`, `triage_overseer.claude`                | `test_claude::test_run_isolates_the_process`                                                                                                                                                                                                                                                                                                  |
 | Only a section header starts with the marker ("Input")                                                                      | `triage_overseer.document.message`                             | `test_document::test_only_section_headers_start_with_the_marker`                                                                                                                                                                                                                                                                              |
+| A doc read stays in the directory of its doc ("Doc store")                                                                  | `triage_mcp.docs`                                              | (mcp) `test_docs::test_a_read_stays_in_the_directory_of_the_doc`, `test_server::test_doc_tools`                                                                                                                                                                                                                                               |
 | Path caps of `diff.omitted`, `shared` and threads ("Input")                                                                 | `triage_overseer.document`                                     | `test_document::test_build_shape`, `test_overlapping`, `test_conversation_classes_limits_and_threads`                                                                                                                                                                                                                                         |
 | Labels only from the config enum; injection withholds labels and drops ("Labels")                                           | `triage_overseer.output`, `triage_overseer.triage`             | `test_output::test_schema_enums`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`, `test_triage::test_the_model_can_drop_path_labels`                                                                                                                                                                        |
 | Virtual labels never reach GitHub ("Labels")                                                                                | `triage_overseer.triage`                                       | `test_triage::test_virtual_labels_are_never_applied`                                                                                                                                                                                                                                                                                          |
@@ -118,10 +120,10 @@ parentheses.
 
 ### Not in the table
 
-- The model cannot choose the host or URL of a request. Doc URLs come from the config, and only
-  the daemon and `triage-overseer docs` fetch them. The model never makes the overseer download or parse
-  anything. A PDF URL must be a source that the operator trusts: pdfplumber parses it in the
-  overseer process.
+- The model cannot choose the host or URL of a request. Doc URLs come from the list of `agent-docs`,
+  and only the daemon and `triage-overseer docs` fetch them. The model never makes the overseer
+  download or parse anything. A PDF URL must be a source that the operator trusts: pdfplumber parses
+  it in a child process of the overseer.
 - A pin comes from `Cargo.lock` of the base branch, not of the PR head, so only a user with push
   access to the upstream repository can change it. Its source must be crates.io or the pin's git
   repository, and its version or commit id must match a strict pattern.
@@ -131,8 +133,7 @@ parentheses.
 - `ci_log` reads only the jobs of the checks that the overseer read for the PR head, by check name.
   GitHub answers with a redirect to a signed URL on another host; that request gets no token and
   follows no redirect.
-- The doc tools read the doc store, where a file name is a key and never a path on disk. Search
-  patterns are RE2, so a search takes time linear in the size of the text.
+- Search patterns of the docs are RE2, so a search takes time linear in the size of the text.
 - git runs no hook, fsmonitor, pager, external diff or textconv, and reads no system or global
   config. It gets only the locale, `PATH`, `TMPDIR`, the proxy and CA variables (`git.ENV`) and its
   own `GIT_*` settings: no `HOME`, so no credential helper or user config.
@@ -210,7 +211,7 @@ for the row of a run whose end could not be written.
 | `poll [--apply] [--max-runs N] [--max-concurrent-runs N]` | One poll, and no assigner step. `--max-runs N` (0 or more) makes at most N runs of any trigger. `--max-concurrent-runs N` (1 to 16) replaces the setting for this poll. |
 | `triage <owner/name> <n> [--apply \| --dry-run]`          | Refreshes one PR's facts and makes one `manual` run on it, with no due or budget check.                                                                                 |
 | `labels [--apply]`                                        | Prints each label whose description on GitHub is not the one of the config. `--apply` sets it. It takes no lock.                                                        |
-| `docs`                                                    | Fetches each `[[doc]]` and writes a new doc store. It takes no lock and no GitHub token.                                                                                |
+| `docs`                                                    | Brings the doc store up to date. It takes no lock and no GitHub token.                                                                                                  |
 
 One poll:
 
@@ -425,7 +426,7 @@ U+2029, U+0085). Each part:
   left out. If the read fails with an error of one PR, the list is empty and the overseer logs the
   error.
 - `trees`: the name and a description of each tree that the git tools can read (see "Tools").
-- `docs`: the name and the description of each doc of the config that the store has.
+- `docs`: the name and the description of each doc that the store has (see "Doc store").
 - `body`: the description with no HTML comments, at most 6,000 characters.
 - `conversation`: the last 100 comments and the last 100 reviews (2,000 characters each, 300 for a
   bot), with no minimized comment and no empty `COMMENTED` review; the last 100 review threads,
@@ -527,8 +528,8 @@ before its declaration. A match cannot cross a
 line break, `^` and `$` match at each line, and `\A` and `\z` match at the start and the end of the
 file. `\C` is not allowed. A pattern that needs more than 8 MiB of RE2 memory is an error. A search
 that runs over about 20 s stops with an error; the check runs between files. `run.docs` holds the
-doc versions at step 3. If a refresh replaces the store before the model starts, the
-tools read the new store.
+doc versions at step 3. If `triage-overseer docs` changes a doc during a run, the tools read the new
+files.
 
 An error, such as a missing file or the tool call limit, goes to the model as the text of the tool
 error. Each call is a line of the trace: the tool, the arguments, the size of the result, the issues
@@ -536,40 +537,20 @@ and PRs that it returned, and an error.
 
 ### Doc store
 
-The daemon refreshes `var/docs.sqlite` each `docs_hours`, and `triage-overseer docs` does it at
-once. A refresh reads the `ETag` or `Last-Modified` header of each URL or index, or the build of the
-SDK. It fetches only a doc for which this, its source in the config, or the code of the conversion
-changed. A doc whose fetch fails keeps its old text, and the next refresh tries again. A store that
-cannot be read is written again from nothing.
+`agent-docs`, which also serves the agents that work in the repository, has the list of the docs
+(`../agent-docs/src/agent_docs/docs.toml`) and the code that fetches them and converts them to text.
+The triage tools keep their own copy in `var/docs/`: a directory of text files for each doc. The
+daemon brings it up to date each `docs_hours`, and `triage-overseer docs` does it at once.
 
-- Repository doc (`repo` and `ref`): it reads the GitHub tarball of the branch over https. It keeps
-  each regular file of at most 8 MiB with no NUL byte, at most 512 MiB in total. `paths` limits it to
-  the files that match one of its globs. The version is the tarball's commit.
-- An HTML page or a Markdown file becomes plain Markdown (`triage_overseer.markup`): the
-  headings, lists, code and table rows stay, with `|` between cells. A short cell that spans rows or
-  columns is repeated in each. An image becomes `[image: alt text]`, and a formula of KaTeX with a
-  fraction, an exponent or a subscript becomes `[formula]`, because its text is out of order. Styles, link targets and the
-  front matter go, except its title.
-- File doc (`urls`): it downloads each PDF, HTML page or `validusage.json` over https. pdfplumber
-  converts a PDF to text: a line `[page N]` starts each page, and each table row is one line with `|`
-  between cells. `triage_overseer.pdf` also turns sideways tables, joins hyphenated words, and
-  restores symbols, underscores, superscripts (`2^(27)`), subscripts (`c_s`) and footnote marks
-  (`[^1]`). A fraction loses its bar. `validusage.json`, the valid usage rules of
-  Vulkan, becomes a line for each VUID below a heading for its command or struct. The version is the
-  first 12 hex digits of each file's SHA-256.
-- SDK doc (`sdk`): it reads the headers that match the globs from the frameworks directory of the
-  macOS SDK, which `xcrun` finds, so it needs a Mac with the command line tools. A
-  computer with no `xcrun` skips it, which is not a failure. The version is the version of the SDK.
-  These files have no size cap.
-- Apple doc (`apple`): it reads the pages of `developer.apple.com/documentation/` that match the
-  globs, in the Markdown that Apple makes for agents. The index of each framework, a JSON file, lists
-  its pages. It uses 8 connections and tries a page three times. Most pages have Swift names, so the
-  line `Symbol:` keeps the Objective-C name of the metadata. The version is the first 12 hex digits of
-  the SHA-256 of each index. A page that changes with no change of its index stays old in the store.
-- A glob that matches no file is an error.
-- Each download stops at 256 MiB. Each file is stored with `\n` line breaks, and a line wraps at 300
-  characters, so that the line cut of the tools loses no text.
-- The new store replaces the old one in one step. The model does not see a doc that is not in the store.
+- Only a doc whose source, entry in the list or conversion code changed is fetched. A doc whose fetch
+  fails keeps its old files, and the next refresh tries again.
+- The new files of a doc replace the old directory when all are written. For a moment between, the doc
+  is empty, so run `triage-overseer docs` when no run is in progress.
+- A computer that is not a Mac skips the headers of the macOS SDK, which is not a failure.
+- `.state.json` in the directory of a doc has its version. The tools do not show this file.
+- A line has at most 300 characters, so that the line cut of the tools loses no text.
+- The model sees only a doc that is in the list and in the store. A file name that leaves the
+  directory of the doc, also through a symlink, is a missing file.
 
 ## Output
 
@@ -1179,8 +1160,7 @@ lists the environment variables.
 
 `config/triage.toml` holds `[[repo]]` (`slug`, `guidance`, `impact`, `bots`, `test_paths`,
 `generated_paths`, `[[repo.tag]]`, `[[repo.path_label]]` with `label` and `paths`, `[[repo.pin]]`
-with `name`, `slug`, `package` and `tag`), `[[doc]]` (`name`, `description`, and `repo` with `ref`
-and `paths`, `urls`, `sdk`, or `apple`), `[[reviewer]]` (`login`, `write`, default true, and
+with `name`, `slug`, `package` and `tag`), `[[reviewer]]` (`login`, `write`, default true, and
 `timezone`, default `America/New_York`), `[defaults]`, `[web]`, and these top-level keys:
 
 | Key                       | Default                 | Content                                                         |
@@ -1204,13 +1184,9 @@ and `paths`, `urls`, `sdk`, or `apple`), `[[reviewer]]` (`login`, `write`, defau
 
 The config also refuses: an `impact` other than `native`, a field of the repository that is not on
 exactly one tag, a tag with a field that the repository does not have, a pin named `base`, `head`,
-`deps` or like another pin, two reviewers with one login, an unknown time zone, a doc that does not
-have exactly one source (`repo` with `ref`, `urls`, `sdk`, or `apple`), `paths` with no `repo`, an
-`sdk` glob that leaves the SDK, an `apple` glob that has no framework or is not in lower case, a doc
-`repo` that is not `owner/name`, a doc URL that is not https or whose suffix is not `.pdf`, `.html`
-or `.json`, two files of a doc with the same name, two docs with one name, a `[defaults]` that does
-not have exactly the keys of `config.SETTINGS`, a config with no `[web]`, and the label clashes of
-"Labels".
+`deps` or like another pin, two reviewers with one login, an unknown time zone, a `[defaults]` that
+does not have exactly the keys of `config.SETTINGS`, a config with no `[web]`, and the label clashes
+of "Labels".
 
 ## Not built
 
