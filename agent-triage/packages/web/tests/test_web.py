@@ -1220,6 +1220,10 @@ def test_shares(client, github, db):
         ("native enhancement", 75, 25),
     ]
     assert [x["percent"] for x in views.shares(s | dict.fromkeys(keys, 0))] == [0] * 4
+    small = views.shares(s | dict(zip(keys, (300, 1, 1, 0), strict=True)))
+    macros = web.templates().get_template("macros.html.jinja").module
+    bars = macros.share_bars(small)
+    assert "native bug <b>&lt;1%</b>" in bars and "native enhancement <b>0%</b>" in bars
     log_in(client, github)
     values = dict(zip(keys, ("3", "1", "0", "0"), strict=True))
     values |= {"size_floor": "0.5", "size_half": "400", "author_floor": "0.5", "author_half": "3"}
@@ -1544,16 +1548,30 @@ def test_live_regions_are_on_maintainer_pages_only(client, github, db):
         assert re.findall(r'data-live="([^"]+)"', client.get(path).text) == names, path
 
 
+def test_the_audit_page_shows_each_field_of_a_reviewer(client, github, db):
+    log_in(client, github)
+    assert post(client, "/me", {"paused": "1"}).json() == {"ok": True}
+    assert "paused: true\ntheme: system</span></td>" in client.get("/audit").text
+
+
 def test_each_page_has_the_time_of_its_data(client, github, db):
     seed_private(db)
     log_in(client, github)
-    updated = '<p class="fresh" id="updated"></p>'
+    updated = '<span id="updated"></span>'
     for path in (f"/pr/{REPO}/1", "/queue", "/queues", "/settings", "/runs", "/audit"):
         assert client.get(path).text.count(updated) == 1, path
     page = client.get("/").text
     assert updated not in page and page.index('<p class="fresh">') < page.index("<h1>")
     for path in ("/me", "/nope"):
         assert 'class="fresh"' not in client.get(path).text, path
+    # A PR page has the last read of its repository, also for a visitor.
+    db.execute(
+        "INSERT OR REPLACE INTO refresh (repo, at) VALUES (?, '2026-12-17T11:57:00Z')", (REPO,)
+    )
+    assert "3 min ago</time>" in client.get(f"/pr/{REPO}/1").text
+    post(client, "/logout")
+    page = client.get(f"/pr/{REPO}/1").text
+    assert f"<span>{REPO}: read " in page and "3 min ago</time>" in page and updated not in page
 
 
 def test_input_sections():

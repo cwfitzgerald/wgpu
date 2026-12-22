@@ -743,8 +743,9 @@ limits are in memory.
 - `usage` has at most one row; each good read replaces it. `daemon` has at most one row; each
   check-in replaces it.
 - The classification of a PR is its newest `ok` run, on any head.
-- No schema migration. Each table is made with `CREATE TABLE IF NOT EXISTS`, so a changed table does
-  not change in an old database. After a schema change, delete `var/triage.sqlite`. The PR facts
+- Each table is made with `CREATE TABLE IF NOT EXISTS`, so a changed table does not change in an old
+  database. `triage_assigner.init` adds the one later column, `reviewer.theme`. There is no other
+  migration: after another change of a table, delete `var/triage.sqlite`. The PR facts
   come back at the next poll, but the run history, the settings, the assignments, the dispatches and
   the audit log are lost.
 
@@ -1095,9 +1096,9 @@ page, so it gets only what the page shows to that user. Public pages have no liv
 maintainer pages poll, and maintainers have no rate limit. A live region holds no filtered list: a
 swap would drop the filter box.
 
-The top right of each page, opposite the title, has the time of its data: on `/` the last read of
-each repository, else the load or the last update of the live regions. `/me` and the error pages
-have none.
+The top right of each page, opposite the title, has a time: on `/` and a PR page the last read of the
+repository from GitHub; on a maintainer page, but not `/`, the load or the last update of the live
+regions. `/me` and the error pages have none.
 
 ### Routes
 
@@ -1169,7 +1170,8 @@ in `var/triage.sqlite`: maintainers change them in the web UI, and the audit log
 The settings are the keys of `[defaults]` (`config.SETTINGS`: the category shares, the factor
 settings, `queue_limit`, `dispatch_hour`, `expire_days`, `max_session_percent`, `max_weekly_percent`
 and `max_concurrent_runs`) and each reviewer's queue limit, time zone, pause and theme. `[defaults]`
-and `[[reviewer]]` give their start values; a theme starts as `system`.
+and `[[reviewer]]` give their start values; a theme starts as `system`. A page with no maintainer (the
+public view) and the 404 of an unknown path use `system`.
 `README.md`, "What you can change", maps each file to what it controls, and `README.md`, "Run it",
 lists the environment variables.
 

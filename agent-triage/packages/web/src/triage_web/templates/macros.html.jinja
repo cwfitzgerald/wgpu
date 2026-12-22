@@ -23,6 +23,11 @@
 <time class="ago" datetime="{{ at }}" title="{{ at | when(zone) }}">{{ at | until }}</time>
 {%- endmacro %}
 
+{# The last read of a repository, from `views.freshness`. #}
+{% macro freshness(f) -%}
+<span>{{ f.repo }}: {% if f.at %}read {{ ago(f.at) }}{% else %}not read yet{% endif %}{% if f.stale %} <span class="stale">(stale)</span>{% endif %}</span>
+{%- endmacro %}
+
 {# The name of each step of the daemon. #}
 {% set JOB = {"PRs": "Read the PRs", "runs": "Model runs", "dispatches": "Dispatches", "docs": "Docs"} %}
 
@@ -43,9 +48,9 @@
 {% for c in columns %}<th role="columnheader">{{ c | capitalize }}</th>{% endfor %}
 {%- endmacro %}
 
-{# The cells of the audit `columns` of a row. A value of more than 3 fields starts closed. #}
+{# The cells of the audit `columns` of a row. A value of more than 4 fields starts closed. #}
 {% macro audit_cells(a, columns) -%}
-{% for c in columns %}<td role="cell" data-label="{{ c | capitalize }}"{% if c != "reason" %} class="change"{% endif %}>{% if a[c] %}{% set text = a[c] if c == "reason" else a[c] | fields %}{% set lines = text.count("\n") + 1 %}{% if lines > 3 and c != "reason" %}<details class="more"><summary>{{ lines }} fields</summary><span class="fields">{{ text }}</span></details>{% else %}<span class="fields">{{ text }}</span>{% endif %}{% endif %}</td>{% endfor %}
+{% for c in columns %}<td role="cell" data-label="{{ c | capitalize }}"{% if c != "reason" %} class="change"{% endif %}>{% if a[c] %}{% set text = a[c] if c == "reason" else a[c] | fields %}{% set lines = text.count("\n") + 1 %}{% if lines > 4 and c != "reason" %}<details class="more"><summary>{{ lines }} fields</summary><span class="fields">{{ text }}</span></details>{% else %}<span class="fields">{{ text }}</span>{% endif %}{% endif %}</td>{% endfor %}
 {%- endmacro %}
 
 {# An error: its first line, and the rest in a closed block. #}
@@ -104,7 +109,7 @@ With `settings`, also the weight in each. #}
 <svg aria-hidden="true"><rect class="maintainer" width="100%" height="100%" rx="4"/></svg>
 </li>
 <li>
-<ul>{% for s in shares %}<li><svg aria-hidden="true"><rect class="{{ s.key }}" width="100%" height="100%" rx="2"/></svg>{{ s.name }} <b>{{ s.percent | round | int }}%</b></li>{% endfor %}</ul>
+<ul>{% for s in shares %}<li><svg aria-hidden="true"><rect class="{{ s.key }}" width="100%" height="100%" rx="2"/></svg>{{ s.name }} <b>{{ "<1" if 0 < s.percent < 0.5 else s.percent | round | int }}%</b></li>{% endfor %}</ul>
 <svg aria-hidden="true">{% for s in shares if s.percent %}<rect class="{{ s.key }}" x="{{ s.x | round(2) }}%" width="{{ s.percent | round(2) }}%" height="100%" rx="4"><title>{{ s.name }} {{ s.percent | round | int }}%</title></rect>{% endfor %}</svg>
 </li>
 {% if settings %}<li>{{ formula("Shares", settings) }}</li>{% endif %}

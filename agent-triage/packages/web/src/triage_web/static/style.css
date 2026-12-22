@@ -245,7 +245,7 @@ nav a[aria-current="page"] {
   font-weight: 600;
 }
 
-.fresh.off {
+.fresh .off {
   color: var(--bad);
   font-weight: 600;
 }
@@ -1283,6 +1283,7 @@ svg.curve {
   display: block;
   width: 100%;
   height: 150px;
+  overflow: visible;
 }
 
 .curve .grid,
@@ -1435,9 +1436,13 @@ ul.queue .acts {
   align-self: flex-start;
 }
 
-/* On a narrow screen, "Reassign" wraps to the start of a second line. */
+/* On a narrow screen, "Reassign" has its own line, so its box starts below it. */
 @media (max-width: 720px) {
-  ul.queue details.change > .act {
+  .acts details.change {
+    flex-basis: 100%;
+  }
+
+  .acts details.change > .act {
     right: auto;
     left: 0;
   }

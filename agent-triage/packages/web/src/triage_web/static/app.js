@@ -478,14 +478,19 @@ function changeButtons() {
   });
 }
 
-/** Closes each open "Reassign" box on a click outside it and on Escape. */
+/** Closes each open "Reassign" box when a click or the focus goes outside it, and on Escape. */
 function closeBoxes() {
   const close = (keep) => {
     for (const box of document.querySelectorAll("details.change[open]")) {
-      if (box !== keep) box.open = false;
+      if (box === keep) continue;
+      // The focus must not be lost with the box.
+      if (box.contains(document.activeElement)) box.querySelector("summary").focus();
+      box.open = false;
     }
   };
-  document.addEventListener("click", (event) => close(event.target.closest("details.change")));
+  for (const type of ["click", "focusin"]) {
+    document.addEventListener(type, (event) => close(event.target.closest("details.change")));
+  }
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") close();
   });

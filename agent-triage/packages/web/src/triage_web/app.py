@@ -421,6 +421,7 @@ def pr(page: Page) -> Response:
         "pr.html.jinja",
         pr=public,
         private=private,
+        fresh=next(f for f in views.freshness(page.db, page.cfg, now) if f["repo"] == row["repo"]),
         settings=settings,
         colors=colors,
         logins=logins(page.cfg),
