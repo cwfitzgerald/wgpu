@@ -1318,8 +1318,13 @@ ul.flags > li {
   align-content: flex-start;
 }
 
-.acts .act {
+.acts .act,
+.user .act {
   margin: 0;
+}
+
+.user .btn {
+  white-space: nowrap;
 }
 
 /* Wide enough for "Confirm", so that the second click finds the button. */

@@ -27,6 +27,9 @@
 {%- if s.held %} · runs held until {{ s.until | when if s.until else "an unknown time" }}{% endif -%}
 </a>
 {% endif %}
+{% if public or (maintainer and (path == "/" or path.startswith("/pr/"))) %}
+<span class="act"><button class="btn small" type="button" data-act="/public-view/{{ "stop" if public else "start" }}">{{ "Exit public view" if public else "Public view" }}</button><span class="act-error" role="alert"></span></span>
+{% endif %}
 {% if maintainer %}
 <a href="/me"{% if path == "/me" %} aria-current="page"{% endif %}>{{ login }}</a>
 {% elif login %}
@@ -34,7 +37,7 @@
 {% endif %}
 {% if login and not dev_login %}
 <button class="btn small" type="button" data-logout>Log out</button>
-{% elif not login %}
+{% elif not login and not public %}
 <a class="btn small" href="/login">Log in with GitHub</a>
 {% endif %}
 </div>

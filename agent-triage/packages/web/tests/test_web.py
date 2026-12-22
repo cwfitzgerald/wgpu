@@ -1146,6 +1146,31 @@ def test_maintainer_pages(client, github, db):
     assert "<details" not in nav
 
 
+@pytest.mark.parametrize("dev", [False, True])
+def test_public_view(cfg, client, github, db, dev):
+    seed_private(db)
+    pages = ["/", f"/pr/{REPO}/1"]
+    main = re.compile("<main.*</main>", re.S)
+    visitor = [main.search(client.get(path).text)[0] for path in pages]
+    if dev:
+        client = dev_client(cfg)
+    else:
+        log_in(client, github)
+    assert "Exit public view" not in client.get("/").text
+    # The button is only on the pages that a visitor can open.
+    assert "/public-view/start" in client.get("/").text
+    assert "/public-view/start" not in client.get("/queue").text
+    assert post(client, "/public-view/start").json() == {"ok": True}
+    assert [main.search(client.get(path).text)[0] for path in pages] == visitor
+    page = client.get("/").text
+    assert "Exit public view" in page and "alice" not in page.split("<main")[0]
+    assert "Log in with GitHub" not in page and '"/queue"' not in page
+    assert client.get("/queue").status_code == 404
+    assert post(client, "/queue/fill").status_code == 404
+    assert post(client, "/public-view/stop").json() == {"ok": True}
+    assert client.get("/queue").status_code == 200
+
+
 @pytest.mark.parametrize(
     "env,message",
     [

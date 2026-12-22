@@ -110,6 +110,7 @@ def render(
         maintainer=maintainer,
         csrf=request.session.get("csrf", ""),
         dev_login=state.dev_login,
+        public=request.session.get("public"),
         path=request.url.path,
         **data,
     )
@@ -310,13 +311,15 @@ async def read_body(request: Request) -> dict[str, str] | None:
 
 
 def identify(request: Request) -> tuple[str | None, str | None]:
-    """The login and the maintainer login of `request`."""
+    """The login and the maintainer login of `request`, both None in the public view."""
     state = request.app.state
     if state.dev_login:
         request.session.setdefault("csrf", secrets.token_urlsafe(32))
         login = state.dev_login
     else:
         login = auth.session_login(request.session, state.cfg.web.session_hours)
+    if request.session.get("public"):
+        return None, None
     return login, reviewer_login(state.cfg, login)
 
 
@@ -715,6 +718,16 @@ def logout(page: Page) -> Response:
     return answer({})
 
 
+def public_view(on: bool):
+    """Handle the start or the end of the public view of the session."""
+
+    def handler(page: Page) -> Response:
+        page.request.session["public"] = on
+        return answer({})
+
+    return handler
+
+
 async def http_error(request: Request, exc: HTTPException) -> Response:
     """The error page of an unknown path or method."""
     message = "Not found." if exc.status_code == 404 else "The request is not valid."
@@ -759,6 +772,8 @@ ROUTES = [
     ("GET", "/login", login, ALL),
     ("GET", "/auth/callback", callback, ALL),
     ("POST", "/logout", logout, ALL),
+    ("POST", "/public-view/start", public_view(on=True), MAINTAINER),
+    ("POST", "/public-view/stop", public_view(on=False), ALL),
 ]
 
 

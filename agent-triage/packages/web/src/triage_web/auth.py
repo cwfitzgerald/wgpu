@@ -2,7 +2,7 @@
 
 The login asks for no scopes. The callback trades the code for a user token, reads the login with
 `GET /user`, and drops the token. The session holds only the login, the login time, the CSRF
-token, and during login the state and the PKCE verifier.
+token, the public view flag, and during login the state and the PKCE verifier.
 """
 
 import base64

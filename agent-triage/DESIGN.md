@@ -953,16 +953,20 @@ summary tells what it holds and how much.
 - A login in `[[reviewer]]` is a maintainer, checked at each request. Any other user, or no user,
   gets the public view, and a 404 on a maintainer route. The process reads `[[reviewer]]` at start,
   so a change of the list needs a restart of the web process.
+- A maintainer can turn on the public view ("Public view" on `/` and on a PR page). Until "Exit
+  public view", each request of the session has no login: it gets what a visitor gets, also the 404
+  on a maintainer route.
 - The session is a cookie signed with `TRIAGE_SESSION_SECRET` (Starlette `SessionMiddleware`),
   `HttpOnly; SameSite=Lax`, and `Secure` if the base URL starts with `https://`. It ends
   `session_hours` after the login, also if it is in use. It holds the login, the login time, the
-  CSRF token, and during login the state and the PKCE verifier.
+  CSRF token, the public view flag, and during login the state and the PKCE verifier.
 - Dev login, for local development: `triage-web --dev-login LOGIN`. Only this flag turns it on; no
   variable and no config key does. `LOGIN` must be in `[[reviewer]]`, else the process does not
   start. Each request is logged in as `LOGIN`. The process needs no OAuth App, no
   `TRIAGE_OAUTH_CLIENT_SECRET` and no `TRIAGE_SESSION_SECRET`: it makes a random session key at
-  start. `/login` and `/auth/callback` give 404. The session holds only the CSRF token, and the
-  cookie is not `Secure`. The CSRF check, the headers and the route access stay the same.
+  start. `/login` and `/auth/callback` give 404. The session holds only the CSRF token and the
+  public view flag, and the cookie is not `Secure`. The CSRF check, the headers and the route access
+  stay the same.
 - Each POST needs the session's CSRF token in an `X-CSRF-Token` header, and a body of type
   `application/json` that is a JSON object of text values, of at most 16 KiB. Else the answer is
   403 `{"errors": {"request": "Load the page again."}}`. A page has the token in
@@ -1070,6 +1074,8 @@ swap would drop the filter box.
 | `GET /disagreements`                               | maintainer | Open PRs where a human label and the classification do not agree.                                                               |
 | `GET /login`, `GET /auth/callback`                 | all        | The OAuth flow.                                                                                                                 |
 | `POST /logout`                                     | all        | Clears the session.                                                                                                             |
+| `POST /public-view/start`                          | maintainer | Turns on the public view of the session.                                                                                        |
+| `POST /public-view/stop`                           | all        | Turns it off.                                                                                                                   |
 | `GET /static/style.css`                            | all        | The CSS.                                                                                                                        |
 | `GET /static/app.js`                               | all        | The script of each page.                                                                                                        |
 
