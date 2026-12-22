@@ -33,7 +33,7 @@ TICK = 0.1
 # True while the usage limits hold the runs, so that only a change is logged.
 _held = False
 # The minutes in which each step of the daemon must check in again. Each run handed out is a
-# check-in of `runs`, and a run has at most two attempts of `claude.TIMEOUT`.
+# check-in of `runs`: the limit is two attempts of `claude.TIMEOUT`, and time to fetch the trees.
 STEP_MINUTES = {"docs": 60, "PRs": 15, "runs": 60, "dispatches": 5}
 # The seconds between two log lines of the runs in progress.
 PROGRESS_SECONDS = 60
@@ -370,7 +370,7 @@ def _run_one(cfg, client, read_token, slug, number, trigger, apply) -> None:
 def checker(db: sqlite3.Connection, cfg: Config) -> Callable[..., None]:
     """Return `check_in(step, failed=())`, which writes the `daemon` row that `/queues` shows.
 
-    A step of None is the stop of the daemon. An error of the database is only logged.
+    A step of None is the stop of the daemon. An error is only logged.
     """
     started = store.ts(store.now())
 
@@ -378,16 +378,16 @@ def checker(db: sqlite3.Connection, cfg: Config) -> Callable[..., None]:
         now = store.now()
         minutes = STEP_MINUTES.get(step, cfg.poll_minutes)
         due = None if step is None else store.ts(now + timedelta(minutes=minutes))
-        docs_at = docs.built(cfg)
         row = (started, store.ts(now), step or "stopped", due, store.json_text(sorted(failed)))
         try:
+            docs_at = docs.built(cfg)
             with store.write(db):
                 db.execute(
                     "INSERT OR REPLACE INTO daemon (id, started_at, at, step, due, failed, docs_at)"
                     " VALUES (1, ?, ?, ?, ?, ?, ?)",
                     (*row, docs_at and store.ts(docs_at)),
                 )
-        except sqlite3.Error:
+        except Exception:
             log.exception("the check-in of the daemon failed")
 
     return check_in
@@ -438,7 +438,8 @@ def daemon(
             if docs.stale(cfg, store.now()):
                 log.info("daemon: refresh the docs")
                 with step("docs", "the refresh of the docs stopped"):
-                    docs.build(cfg)
+                    if bad := docs.build(cfg):
+                        raise RuntimeError(f"no fetch of {', '.join(bad)}")
             with step("PRs", "the PR facts refresh stopped"):
                 read_usage(False)
                 # No run is in flight here. A run can stay `running` if the write of its end failed.

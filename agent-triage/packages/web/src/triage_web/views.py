@@ -1022,13 +1022,17 @@ def boards(db, cfg: Config, now: datetime) -> list[dict]:
 
 
 def system(db, cfg: Config, now: datetime) -> dict:
-    """The pool size, the open PRs that wait for a run by trigger, and the `running` runs."""
-    waiting = dict.fromkeys(("manual", "first", "retry", "head"), 0)
+    """The pool size, the open PRs that wait for a run by trigger, the count of the due runs, also
+    the requested ones, and the `running` runs.
+    """
+    waiting = dict.fromkeys(("first", "retry", "head"), 0)
     requests = store.requests(db)
+    due = 0
     for pr in store.open_prs(db, cfg):
-        trigger, _ = store.run_state(pr, store.runs(db, pr["repo"], pr["number"]), cfg, now)
-        if (pr["repo"], pr["number"]) in requests:
-            trigger = "manual"
+        found = store.runs(db, pr["repo"], pr["number"])
+        trigger, _ = store.run_state(pr, found, cfg, now)
+        asked = (pr["repo"], pr["number"]) in requests
+        due += bool(trigger or (asked and not any(r["status"] == "running" for r in found)))
         if trigger in waiting:
             waiting[trigger] += 1
     running = db.execute(
@@ -1037,6 +1041,7 @@ def system(db, cfg: Config, now: datetime) -> dict:
     return {
         "pool": len(assigner.pool(db, cfg, now)),
         "waiting": waiting,
+        "due": due,
         "running": [dict(r) for r in running],
     }
 
@@ -1062,23 +1067,32 @@ def daemon_status(db, now: datetime) -> dict:
     return out | {"status": "Working"}
 
 
-def daemon_jobs(db, cfg: Config, status: dict, waiting: int, boards: list[dict]) -> list[dict]:
+def daemon_jobs(db, cfg: Config, status: dict, due: int, boards: list[dict], now) -> list[dict]:
     """The jobs of the daemon: the step, the last time and the next time of each.
 
-    `status` is of `daemon_status`, and `waiting` the count of the due runs. A job that is due waits
-    for the next loop.
+    `status` is of `daemon_status`, and `due` the count of the due runs. A job that is due waits for
+    the next loop. The runs wait for the reset of a usage limit that holds them. Only a daemon that
+    is "Sleeping" or "Working" has next times.
     """
     loop = status["next"]
-    read = [r["at"] for r in db.execute("SELECT at FROM refresh")]
+    read = [f["at"] for f in freshness(db, cfg, now)]
     run = db.execute("SELECT max(finished_at) AS at FROM run").fetchone()
     dispatch = db.execute("SELECT max(at) AS at FROM dispatch WHERE kind = 'scheduled'").fetchone()
     coming = [b["next_dispatch"] for b in boards if b["next_dispatch"]]
     later = [store.ts(d["at"]) for d in coming if not d["due"]]
     docs = status["docs_at"]
     docs_next = docs and store.ts(store.parse(docs) + timedelta(hours=cfg.docs_hours))
-    return [
-        {"step": "PRs", "last": min(read, default=None), "next": loop},
-        {"step": "runs", "last": run["at"], "next": loop if waiting else None, "due": waiting},
+    usage = subscription(db, now)
+    held = bool(usage and usage["held"])
+    jobs = [
+        {"step": "PRs", "last": None if None in read else min(read), "next": loop},
+        {
+            "step": "runs",
+            "last": run["at"],
+            "next": usage["until"] if held else loop,
+            "due": due,
+            "held": held,
+        },
         {
             "step": "dispatches",
             "last": dispatch["at"],
@@ -1086,6 +1100,12 @@ def daemon_jobs(db, cfg: Config, status: dict, waiting: int, boards: list[dict])
         },
         {"step": "docs", "last": docs, "next": max(docs_next, loop or docs_next) if docs else loop},
     ]
+    if not due:
+        jobs[1]["next"] = None
+    if status["status"] not in ("Sleeping", "Working"):
+        for job in jobs:
+            job["next"] = None
+    return jobs
 
 
 def subscription(db, now: datetime) -> dict | None:

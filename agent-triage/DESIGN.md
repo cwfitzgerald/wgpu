@@ -174,7 +174,7 @@ parentheses.
   from these events too.
 - A poll stop error (for example a network error) after a run started ends that run as `failed`,
   and it counts toward `max_failures`.
-- No schema migration (see "Storage").
+- No schema migration but one (see "Storage").
 - A `reviewed` assignment stays until the PR closes, or until the author asks for a new review.
 - Mirrors only grow. The overseer never deletes `refs/pr/<n>`.
 - The overseer reads the whole output of `git diff` into memory. Files over 4 MiB are binary, but a
@@ -237,7 +237,8 @@ it stops (`daemon.checker`): it writes the step, the time, the time when the nex
 `daemon` row. A check-in that fails is logged and does not stop the loop. `/queues` shows the row
 with the last and the next time of each job. The daemon is overdue 2 minutes after a check-in was due
 (`views.DAEMON_GRACE`), such as after a crash that wrote no stop. The header of each maintainer page
-has a warning while the daemon is overdue, stopped or not started.
+has a warning while the daemon is overdue, stopped or not started. After the computer slept, the
+daemon can be overdue until its next check-in.
 
 The usage read: `codexbar usage --provider claude --format json` of the CodexBar CLI on `PATH`, with
 a 60 s timeout (`triage_overseer.usage`). A poll reads it at its start and at its end (`poll` also
@@ -1093,7 +1094,8 @@ fetch runs at a time. It does not replace a region that has the focus, an open `
 selected text. An answer that is not 2xx, no answer, or a page that lacks a region stops the
 updates, and the page says "not live". The fetch goes through the same route and access as the
 page, so it gets only what the page shows to that user. Public pages have no live region, so only
-maintainer pages poll, and maintainers have no rate limit. A live region holds no filtered list: a
+maintainer pages poll, and maintainers have no rate limit. The state in the header (the daemon and
+the Claude use) is live on a page whose `<main>` has a live region. A live region holds no filtered list: a
 swap would drop the filter box.
 
 The top right of each page, opposite the title, has a time: on `/` and a PR page the last read of the

@@ -1230,7 +1230,7 @@ def test_shares(client, github, db):
     values |= {"concurrency_half": "2", "wait_cap": "1.5", "wait_days": "180"}
     assert post(client, "/settings", values).json()["ok"]
     page = client.get("/settings").text
-    names = ["Shares", "Size", "Author", "Concurrency", "Wait"]
+    names = ["state", "Shares", "Size", "Author", "Concurrency", "Wait"]
     assert re.findall(r'data-live="([^"]+)"', page) == names
     for formula in (
         "weight = size × author × concurrency × wait",
@@ -1543,9 +1543,9 @@ def test_live_regions_are_on_maintainer_pages_only(client, github, db):
         "/queues": ["system", "daemon", "subscription", "boards"],
         "/queue": ["count", "free", "next", "assignments"],
     }
-    live[f"/pr/{REPO}/1"] = ["run-state", "runs"]
+    live[f"/pr/{REPO}/1"] = ["read", "run-state", "runs"]
     for path, names in live.items():
-        assert re.findall(r'data-live="([^"]+)"', client.get(path).text) == names, path
+        assert re.findall(r'data-live="([^"]+)"', client.get(path).text) == ["state", *names], path
 
 
 def test_the_audit_page_shows_each_field_of_a_reviewer(client, github, db):
@@ -2078,14 +2078,18 @@ def test_daemon_status(client, github, db):
 
 def test_daemon_jobs(client, github, db, cfg):
     log_in(client, github)
-    db.execute("INSERT INTO refresh (repo, at) VALUES ('o/r', '2026-12-17T11:54:00Z')")
+    # The row of a repository that is not in the config does not count.
+    for repo, at in (
+        (cfg.repos[0].slug, "11:54:00"),
+        ("o/x", "01:00:00"),
+    ):
+        db.execute("INSERT INTO refresh (repo, at) VALUES (?, ?)", (repo, f"2026-12-17T{at}Z"))
     add_pr(db, 1)
 
     def jobs():
         now = store.now()
-        found = views.daemon_jobs(
-            db, cfg, views.daemon_status(db, now), 1, views.boards(db, cfg, now)
-        )
+        status, due = views.daemon_status(db, now), views.system(db, cfg, now)["due"]
+        found = views.daemon_jobs(db, cfg, status, due, views.boards(db, cfg, now), now)
         return {j["step"]: (j["last"], j["next"]) for j in found}
 
     loop = "2026-12-17T12:05:00Z"
@@ -2105,6 +2109,36 @@ def test_daemon_jobs(client, github, db, cfg):
     add_daemon(db, "2026-12-17T11:55:00Z", "runs", "2026-12-17T12:55:00Z")
     assert jobs()["PRs"][1] is None and jobs()["runs"][1] is None
     assert '<span class="badge info">now</span>' in client.get("/queues").text
+    # A limit holds the runs until its reset.
+    add_daemon(db, "2026-12-17T11:55:00Z", due=loop)
+    window = {"key": "primary", "label": "Session", "used_percent": 99, "window_minutes": 300}
+    window |= {"resets_at": "2026-12-17T15:00:00Z", "pace_stage": None, "pace_summary": None}
+    add_usage(db, windows=[window])
+    assert jobs()["runs"][1] == "2026-12-17T15:00:00Z"
+    # A daemon that does not run has no next times.
+    for row in (
+        ("2026-12-17T09:00:00Z", "stopped"),
+        ("2026-12-17T09:00:00Z", "runs", "2026-12-17T10:00:00Z"),
+    ):
+        add_daemon(db, *row)
+        assert [at for _, at in jobs().values()] == [None] * 4
+
+
+def test_due_runs(client, github, db, cfg):
+    def counts():
+        system = views.system(db, cfg, store.now())
+        return system["waiting"]["first"], system["due"]
+
+    add_pr(db, 1)
+    add_pr(db, 2)
+    add_run(db, 2)
+    assert counts() == (1, 1)
+    # A request counts once, and not while its run goes.
+    for n in (1, 2):
+        db.execute("INSERT INTO request VALUES (?, ?, 'alice', '2026-12-17T11:00:00Z')", (REPO, n))
+    assert counts() == (1, 2)
+    db.execute("UPDATE run SET status = 'running' WHERE number = 2")
+    assert counts() == (1, 1)
 
 
 def test_usage_limits_show_why_runs_are_held(client, github, db):

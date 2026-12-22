@@ -31,7 +31,7 @@
 <tr role="row">
 <td role="cell" class="head">{{ JOB[j.step] }}{% if j.step in daemon.failed %} <span class="badge bad">failed</span>{% endif %}</td>
 <td role="cell" data-label="Last">{% if j.last %}{{ ago(j.last) }}{% endif %}</td>
-<td role="cell" data-label="Next">{% if daemon.status == "Working" and daemon.step == j.step %}<span class="badge info">now</span>{% elif j.next %}{{ soon(j.next) }}{% endif %}{% if j.due %} <span class="muted">{{ j.due }} due</span>{% if subscription and subscription.held %} <span class="badge bad">held</span>{% endif %}{% endif %}</td>
+<td role="cell" data-label="Next">{% if daemon.status == "Working" and daemon.step == j.step %}<span class="badge info">now</span>{% elif j.next %}{{ soon(j.next) }}{% endif %}{% if j.due %} <span class="muted">{{ j.due }} due</span>{% if j.held %} <span class="badge bad">held</span>{% endif %}{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody>

@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS daemon (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   started_at TEXT NOT NULL,
   at TEXT NOT NULL,                -- the last check-in: the start of `step`
-  step TEXT NOT NULL,              -- 'docs', 'PRs', 'runs', 'dispatches' or 'sleep'
+  step TEXT NOT NULL,              -- 'docs', 'PRs', 'runs', 'dispatches', 'sleep' or 'stopped'
   due TEXT,                        -- when the next check-in is due; NULL if the daemon stopped
   failed TEXT NOT NULL,            -- ["step"], each step whose last try raised
   docs_at TEXT                     -- the last refresh of the docs

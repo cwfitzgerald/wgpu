@@ -564,13 +564,15 @@ def test_daemon_loop(cfg, db, monkeypatch):
         return "codexbar is not on PATH"
 
     monkeypatch.setattr(usage, "update", update)
-    # The failed refresh of the docs does not stop the loop.
+    # The refresh of the docs raises, then does not get one doc. The loop goes on.
     stale = iter([True, False, True, False])
     monkeypatch.setattr(docs, "stale", lambda cfg, now: next(stale))
 
     def build(cfg):
         calls.append("docs")
-        raise RuntimeError("no disk space")
+        if calls.count("docs") == 1:
+            raise RuntimeError("no disk space")
+        return ["gl"]
 
     monkeypatch.setattr(docs, "build", build)
     refreshes = iter([None, RuntimeError("GitHub is down"), None, None])

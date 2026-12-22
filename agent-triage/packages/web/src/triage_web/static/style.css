@@ -1779,6 +1779,10 @@ details.error-result > pre {
 }
 
 /* The use of the Claude subscription: the link in the header and the tiles of `/queues`. */
+.user .state {
+  display: contents;
+}
+
 .user a.usage {
   color: var(--muted);
   font-weight: 400;

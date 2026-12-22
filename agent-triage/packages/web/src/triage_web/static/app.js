@@ -202,14 +202,15 @@ function slashKey(event) {
  * `[data-live]` region of the new page in place of the region of the same name. `#updated` shows
  * the time of the load or of the last update. An error, or a new page that lacks a region (for
  * example a PR page after the session ended), stops the updates and the mark says "not live".
- * Gives a function that updates now, or nothing if the page has no live region.
+ * Gives a function that updates now, or nothing if `<main>` has no live region: the header alone
+ * does not make a page live.
  */
 function live() {
   const mark = document.getElementById("updated");
   if (!mark) return null;
   const stamp = () => (mark.textContent = `updated ${new Date().toTimeString().slice(0, 8)}`);
   stamp();
-  if (!document.querySelector("[data-live]")) return null;
+  if (!document.querySelector("main [data-live]")) return null;
   let timer = 0;
   let busy = false;
   let stopped = false;

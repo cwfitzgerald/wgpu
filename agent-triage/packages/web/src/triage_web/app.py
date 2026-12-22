@@ -595,12 +595,11 @@ def queues(page: Page) -> Response:
     boards = views.boards(page.db, page.cfg, now)
     system = views.system(page.db, page.cfg, now)
     status = views.daemon_status(page.db, now)
-    waiting = sum(system["waiting"].values())
     return page.render(
         "queues.html.jinja",
         reviewers=boards,
         system=system,
-        jobs=views.daemon_jobs(page.db, page.cfg, status, waiting, boards),
+        jobs=views.daemon_jobs(page.db, page.cfg, status, system["due"], boards, now),
         limit=assigner.limit("queue_limit"),
     )
 

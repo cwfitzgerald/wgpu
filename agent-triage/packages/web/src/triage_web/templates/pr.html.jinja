@@ -1,7 +1,7 @@
 {% extends "base.html.jinja" %}
 {% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, findings, finding_list, verdict_line, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness with context %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
-{% block fresh %}<p class="fresh">{{ freshness(fresh) }}{% if maintainer %}<span id="updated"></span>{% endif %}</p>{% endblock %}
+{% block fresh %}<p class="fresh">{% if maintainer %}<span data-live="read">{{ freshness(fresh) }}</span><span id="updated"></span>{% else %}{{ freshness(fresh) }}{% endif %}</p>{% endblock %}
 {% block main %}
 {% set url = github_url(pr.repo, pr.number) %}
 <p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
