@@ -487,8 +487,8 @@ def test_public_pr_is_an_allowlist(db, cfg):
 
 def bars(level):
     """The start of the mark of a confidence."""
-    shape = f'<svg class="confidence {level}" viewBox="0 0 13 11" role="img">'
-    return f"{shape}<title>{level} confidence</title>"
+    name = f"{level.capitalize()} confidence"
+    return f'<span class="confidence {level}" role="img" aria-label="{name}">'
 
 
 def test_public_review(client, db):
@@ -502,7 +502,7 @@ def test_public_review(client, db):
     minor = finding(title="Small <b>", blocking=False)
     review = shown(1, [finding(), minor])
     assert f'<span class="badge bad">Changes needed</span> {bars("high")}' in review
-    assert "</svg> <code>h</code>" in review
+    assert "</svg></span> <code>h</code>" in review
     assert ">2 findings<" in review and review.count(">Blocking<") == 1
     assert "Small &lt;b&gt;" in review
     assert "<code>src/a.rs:1</code> Finding text." in review
@@ -546,7 +546,7 @@ def test_related_items_show_the_state_of_a_closed_pr(client, db):
     add_run(db, 1, described=True)
     item = f'<span class="muted">blocked by</span> <a class="pr-ref" href="{{}}">{REPO}#9</a>'
     body = client.get(f"/pr/{REPO}/1").text
-    assert item.format(f"https://github.com/{REPO}/issues/9") + ' <svg class="confidence ' in body
+    assert item.format(f"https://github.com/{REPO}/issues/9") + ' <span class="confidence ' in body
     add_pr(db, 9, state="merged")
     body = client.get(f"/pr/{REPO}/1").text
     assert item.format(f"/pr/{REPO}/9") + ' <span class="badge">merged</span>' in body
@@ -584,7 +584,7 @@ def test_label_origins_on_the_maintainer_page(client, github, db):
     assert cells == [
         f"area: ci|path|dropped by model, on GitHub (human)|{MARK}drop",
         "area: core|path|new",
-        f"crash|medium confidence|model|new|{MARK}tag",
+        f"crash|model|new|{MARK}tag",
         "type: bug|model|skipped, on GitHub (human)",
         "ci|not human|on GitHub",
     ]
@@ -2023,7 +2023,7 @@ def test_maintainers_see_the_verdict_and_an_outdated_run(client, github, db):
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
     assert f'<span class="badge bad">Changes needed</span> {bars("high")}' in page
-    assert '</svg> <span class="badge">Outdated</span> <code>old</code>' in page
+    assert '</svg></span> <span class="badge">Outdated</span> <code>old</code>' in page
     # The author of the PR is not in the list of reviewers.
     [options] = re.findall(r'<select aria-label="Reviewer">(.*?)</select>', page)
     assert "alice" not in options and "Bob" in options

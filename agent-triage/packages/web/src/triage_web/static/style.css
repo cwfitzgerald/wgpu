@@ -1573,11 +1573,42 @@ pre.code {
   overflow-wrap: anywhere;
 }
 
-/* The confidence of a value. */
+/* The confidence of a value, with its name in a tooltip. The padding makes the hover area larger. */
 .confidence {
+  position: relative;
+  margin: -0.3rem -0.15rem -0.3rem -0.3rem;
+  padding: 0.3rem;
+}
+
+.confidence svg {
   width: 0.8rem;
   height: 0.68rem;
   fill: var(--muted);
+}
+
+.confidence:hover::after {
+  content: attr(aria-label);
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  z-index: 1;
+  padding: 0.15rem 0.5rem;
+  translate: 0 -50%;
+  color: var(--surface);
+  background: var(--text);
+  border-radius: var(--radius);
+  font-size: 0.8rem;
+  font-weight: 400;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (max-width: 720px) {
+  .confidence:hover::after {
+    top: 100%;
+    left: 50%;
+    translate: -50%;
+  }
 }
 
 .confidence.low rect:nth-of-type(n + 2),

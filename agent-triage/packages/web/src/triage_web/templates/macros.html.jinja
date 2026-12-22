@@ -187,7 +187,7 @@ the reviewers. #}
 
 {# The confidence of a value as 1 to 3 bars, if the run has one. #}
 {% macro sure(confidence) -%}
-{% if confidence in ("low", "medium", "high") %} <svg class="confidence {{ confidence }}" viewBox="0 0 13 11" role="img"><title>{{ confidence }} confidence</title><rect y="7" width="3" height="4" rx="1"/><rect x="5" y="3.5" width="3" height="7.5" rx="1"/><rect x="10" width="3" height="11" rx="1"/></svg>{% endif %}
+{% if confidence in ("low", "medium", "high") %} <span class="confidence {{ confidence }}" role="img" aria-label="{{ confidence | capitalize }} confidence"><svg viewBox="0 0 13 11"><rect y="7" width="3" height="4" rx="1"/><rect x="5" y="3.5" width="3" height="7.5" rx="1"/><rect x="10" width="3" height="11" rx="1"/></svg></span>{% endif %}
 {%- endmacro %}
 
 {# The colour of the badge of each verdict of `views.public_review`. #}
