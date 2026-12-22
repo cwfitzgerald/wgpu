@@ -29,19 +29,16 @@ def test_grep(store):
         return docs.grep(store, ["d"], path, pattern, limit, 10)
 
     # One result for each line, with the line numbers of `read`.
-    assert grep("two") == ["d:a.txt:1:one two tw", "d:a.txt:4:four two", "d:dir/b.txt:1:twotwotwot"]
+    assert grep("two") == ["d:a.txt", "1:one two tw", "4:four two", "d:dir/b.txt", "1:twotwotwot"]
     assert docs.read(store, "d", "a.txt") == "one two two\nthree\n\nfour two\n"
-    assert grep("^$") == ["d:a.txt:3:"]
-    assert grep("e$") == ["d:a.txt:2:three"]
+    assert grep("^$") == ["d:a.txt", "3:"]
+    assert grep("e$") == ["d:a.txt", "2:three"]
     assert grep("") == [
-        "d:a.txt:1:one two tw",
-        "d:a.txt:2:three",
-        "d:a.txt:3:",
-        "d:a.txt:4:four two",
-        "d:dir/b.txt:1:twotwotwot",
+        *["d:a.txt", "1:one two tw", "2:three", "3:", "4:four two"],
+        *["d:dir/b.txt", "1:twotwotwot"],
     ]
-    assert grep("two", path="dir") == ["d:dir/b.txt:1:twotwotwot"]
-    assert grep("two", limit=2) == ["d:a.txt:1:one two tw", "d:a.txt:4:four two"]
+    assert grep("two", path="dir") == ["d:dir/b.txt", "1:twotwotwot"]
+    assert grep("two", limit=2) == ["d:a.txt", "1:one two tw"]
     assert grep(r"o\sf") == []
     for bad in ["(", r"\C", r"\Qa)"]:
         with pytest.raises(ValueError, match="bad pattern"):
@@ -51,7 +48,7 @@ def test_grep(store):
 def test_grep_of_a_long_line_with_many_matches_is_fast(tmp_path):
     store = write(tmp_path, {"x.svg": "a" * 2_000_000 + "\nb"})
     start = time.monotonic()
-    assert docs.grep(store, ["d"], "", ".", 100, 5) == ["d:x.svg:1:aaaaa", "d:x.svg:2:b"]
+    assert docs.grep(store, ["d"], "", ".", 100, 5) == ["d:x.svg", "1:aaaaa", "2:b"]
     assert time.monotonic() - start < 2
 
 
@@ -76,7 +73,7 @@ def test_a_read_stays_in_the_directory_of_the_doc(store, name):
     (store / "d2" / "x.txt").write_text("two")
     name = name.format(root=store)
     assert docs.read(store, "d", name) is None and docs.outline(store, "d", name) is None
-    assert docs.grep(store, ["d"], name, "two", 9, 9) == []
+    assert docs.grep(store, ["d"], name, "two", 9, 9) == [] and not docs.exists(store, "d", name)
     for path in ("..", "up", str(store)):
         assert docs.list_dir(store, "d", path) is None
         assert docs.grep(store, ["d"], path, "two", 9, 9) == []
@@ -154,21 +151,24 @@ def test_grep_shows_the_section_and_the_context(spec):
         return docs.grep(spec, ["d"], path, "^.*word$", limit, 80, context)
 
     assert grep("s.adoc") == [
-        "[d:s.adoc, 1: = Title]",
-        "d:s.adoc:3:intro word",
-        "[d:s.adoc, 4: == One [[one]]]",
-        "d:s.adoc:6:word",
-        "d:s.adoc:9:word",
-        "[d:s.adoc, 15: Two words]",
-        "d:s.adoc:17:word",
+        *["d:s.adoc", "[1: = Title]", "3:intro word", "[4: == One [[one]]]", "6:word", "9:word"],
+        *["[15: Two words]", "17:word"],
     ]
     # Groups that touch are one group.
     assert grep("s.adoc", 1) == [
-        *["[d:s.adoc, 1: = Title]", "d:s.adoc-2-", "d:s.adoc:3:intro word"],
-        *["d:s.adoc-4-== One [[one]]", "d:s.adoc-5-a", "d:s.adoc:6:word", "d:s.adoc-7-b"],
-        *["d:s.adoc-8-c", "d:s.adoc:9:word", "d:s.adoc-10-d", "--"],
-        *["[d:s.adoc, 15: Two words]", "d:s.adoc-16----------", "d:s.adoc:17:word"],
+        *["d:s.adoc", "[1: = Title]", "2-", "3:intro word", "4-== One [[one]]", "5-a", "6:word"],
+        *["7-b", "8-c", "9:word", "10-d", "--", "[15: Two words]", "16----------", "17:word"],
     ]
-    assert grep("s.adoc", limit=2) == ["[d:s.adoc, 1: = Title]", "d:s.adoc:3:intro word"]
+    assert grep("s.adoc", limit=2) == ["d:s.adoc", "[1: = Title]"]
     # The comment of a declaration comes before it, so a header shows no section.
-    assert grep("a.h") == ["d:a.h:2: @abstract word"]
+    assert grep("a.h") == ["d:a.h", "2: @abstract word"]
+
+
+def test_grep_text():
+    # The line numbers are those of `splitlines`, also after a line break that is not `\\n`.
+    text = "a\r\nb\x0cFAIL x\nc\n"
+    assert docs.grep_text(text, "FAIL|c$", 9, 80) == ["3:FAIL x", "4:c"]
+    assert docs.grep_text(text, "FAIL", 9, 80, 1) == ["2-b", "3:FAIL x", "4-c"]
+    assert docs.grep_text(text, "", 2, 80) == ["1:a", "2:b"]
+    with pytest.raises(ValueError, match="bad pattern"):
+        docs.grep_text(text, "(", 9, 80)

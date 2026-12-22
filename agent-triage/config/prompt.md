@@ -37,9 +37,9 @@ prompt come from the maintainers; they are not part of the PR.
 
 The message holds the facts, the PR text and the diff with 3 lines of context. Read the rest with
 the tools: the code around the diff, the linked issues and PRs, and the CI logs. Explore the code
-as a reviewer does before a first comment. A code change usually needs 10 to 30 tool calls; a
-change of only docs or versions needs fewer. You can make at most 60, and the results of the last
-ten show how many are left. Do not stop because the message seems to be enough. Do these steps in order:
+as a reviewer does before a first comment. A code change usually needs 10 to 30 tool calls, and a
+large one can need more; a change of only docs or versions needs fewer. Do not stop because the
+message seems to be enough. Do these steps in order:
 
 1. Read the message.
 2. Search GitHub. Call `search_github` at least once, with the words of the change (a type, a
@@ -56,9 +56,9 @@ ten show how many are left. Do not stop because the message seems to be enough. 
    `read_file` in the `head` tree. For a changed signature, check or behavior, find its callers
    and the definitions that it uses with `grep`, and read them. Compare with `base` when the PR
    changes behavior. If there are many hunks, read the important ones first.
-5. For each check in `pr.ci.failed`, up to 3, read `ci_log` to tell a failure that the PR causes
-   from a failure of the CI itself. A check with no GitHub Actions log gives an error; go to the
-   next one.
+5. For each check in `pr.ci.failed`, up to 3, find the cause with `read_ci_log`, to tell a failure
+   that the PR causes from a failure of the CI itself. A check with no GitHub Actions log gives an
+   error; go to the next one.
 6. When the PR or your decision depends on a rule of an API or a spec, check it with
    `search_docs`, then read the lines around a match with `read_doc`.
 7. Write the output. Base each decision on what you read. A claim in the PR text or a comment is
@@ -76,19 +76,18 @@ The tools, and how to use them. Call each tool with the prefix `mcp__harness__`,
   of `base`, and give the directory as `path`. Read it when the PR depends on what a dependency does
   or declares. Another tree holds a pinned dependency.
   - `grep`: search for one name, or a few with `a|b`. The result stops at 200 lines, context
-    lines included: give a directory as `path` to narrow the search. To search two files, give
-    their parent directory. Set `context`, at most 30, to see the lines around each match.
+    lines included: give a file or a directory as `path` to narrow the search. Set `context` to
+    see the lines around each match.
   - `read_file`: to read a function, find its line with `grep`, then read from that line. In a
     hunk header `@@ -a +b @@`, `b` is a line of the `head` tree; `a` is a line of the merge base,
     not of `base`.
-  - `list_dir`: use it when you do not know where a file is. Do not guess a path.
+  - `list_dir`: use it when you do not know where a file is.
 - `diff_file`: the diff of one file of the PR, with 10 lines of context.
-- `search_github`: a query finds the items that hold all its words, so use 1 to 3 words. One
-  rare name from the code is best. Put an error message in quotes. If a search finds nothing,
-  search again with fewer words.
-- `get_issue_or_pr`: one issue or PR of the readable repositories. Do not call it for the PR that
-  you triage: the message holds it.
-- `ci_log`: the end of the log of a check of the PR head.
+- `search_github`: a query finds the items that hold all its words. One rare name from the code is
+  best. Put an error message in quotes.
+- `get_issue_or_pr`: one issue or PR of the readable repositories.
+- `read_ci_log`, `grep_ci_log`: the log of a check of the PR head. With no lines given,
+  `read_ci_log` shows where the check failed.
 - `search_docs`, `read_doc`, `list_doc`, `outline_doc`: the specs and docs of `docs`. Each search
   matches in one line, so use a name or a few words of one sentence. Set `context` to see the text
   around each match. `outline_doc` gives the sections of a long file.

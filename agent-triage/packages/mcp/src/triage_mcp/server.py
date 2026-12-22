@@ -20,6 +20,7 @@ import os
 import re
 import threading
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -33,8 +34,9 @@ READ_LINES = 400
 LINE_CHARS = 300
 LIST_LIMIT = 500
 GREP_LIMIT = 200
-# The most lines of context before and after each match of `grep`.
-GREP_CONTEXT = 30
+# The most lines of context on each side of a match: one match, its path and its heading then fit in
+# `GREP_LIMIT`.
+GREP_CONTEXT = 98
 # At this count of calls left or less, each result ends with the count.
 CALLS_WARNING = 10
 LOG_LIMIT = 50
@@ -45,12 +47,14 @@ SEARCH_RESULTS = 10
 # The most characters of all snippets of one search. One snippet has at most `LINE_CHARS`.
 SNIPPETS_CHARS = 2000
 COMMITS_LIMIT = 100
-LOG_TAIL_BYTES = 64 * 1024
-LOG_TAIL_LINES = 300
+# The lines that `read_ci_log` shows before the failure, and the CI logs that the server keeps.
+FAILURE_LINES = 200
+LOGS_KEPT = 4
 # A timestamp at the start of each line of a GitHub Actions log, and a terminal color code.
 LOG_NOISE = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z |\x1b\[[0-9;]*m", re.MULTILINE)
-# The line where GitHub Actions reports a failed step.
+# The lines where GitHub Actions reports an error, and the end of a failed step.
 LOG_ERROR = "##[error]"
+LOG_FAILED = "##[error]Process completed with exit code"
 
 KIND_QUALIFIER = {"issue": " is:issue", "pr": " is:pr", "any": ""}
 # Search qualifiers that pick repositories. The server sets the repositories itself.
@@ -120,16 +124,18 @@ def _capped(lines: list[str], limit: int, more: str | None = None) -> str:
     return "\n".join(lines[:limit] + extra)
 
 
-def log_tail(raw: bytes) -> str:
-    """Return the end of a job log with no timestamps or color codes.
+def clean_log(raw: bytes) -> str:
+    """Return a job log with no timestamps or color codes."""
+    return LOG_NOISE.sub("", raw.decode(errors="replace").removeprefix("\ufeff"))
 
-    The text after the last error line is cleanup, so it ends 3 lines after that line.
-    """
-    lines = LOG_NOISE.sub("", raw.decode(errors="replace").removeprefix("\ufeff")).splitlines()
-    errors = [i for i, line in enumerate(lines) if line.startswith(LOG_ERROR)]
-    if errors:
-        lines = lines[: errors[-1] + 4]
-    return "\n".join(line[:LINE_CHARS] for line in lines[-LOG_TAIL_LINES:])
+
+def failure_line(text: str) -> int:
+    """Return the line of a job log where the first failed step ends, else the last error line,
+    else the last line. The steps after a failed step are cleanup, and can be long."""
+    lines = text.splitlines()
+    failed = [n for n, line in enumerate(lines, 1) if line.startswith(LOG_FAILED)]
+    errors = [n for n, line in enumerate(lines, 1) if line.startswith(LOG_ERROR)]
+    return (failed or errors[-1:] or [len(lines)])[0]
 
 
 def snippet(matches: list[dict]) -> str:
@@ -226,6 +232,8 @@ class Context:
 def server(context: Context, client: github.ReadClient, trace: Path, limit: int) -> MCPServer:
     """Return the server."""
     app = MCPServer("harness")
+    # Without a structured copy of the result, the model gets the plain text.
+    tool = app.tool(structured_output=False)
     calls = 0
     # The server runs tools in worker threads.
     lock = threading.Lock()
@@ -244,6 +252,12 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         if name not in context.trees:
             raise ValueError(f"no tree {name!r}; trees: {sorted(context.trees)}")
         return context.trees[name]
+
+    @lru_cache(LOGS_KEPT)
+    def log_of(check: str) -> str:
+        if check not in context.checks:
+            raise ValueError(f"no GitHub Actions log for {check!r}")
+        return clean_log(github.job_log(client, context.slug, context.checks[check]))
 
     def record(tool: str, args: dict, result: str, items=(), error: str | None = None) -> str:
         entry = {"tool": tool, "args": args, "chars": len(result), "items": list(items)}
@@ -274,7 +288,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         record(tool, args, text, items)
         return text + note
 
-    @app.tool()
+    @tool
     def read_file(tree: str, path: str, start_line: int = 1, end_line: int | None = None) -> str:
         """Read lines of a file of a tree, such as the code around a hunk of the diff.
 
@@ -295,7 +309,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         args = {"tree": tree, "path": path, "start_line": start_line, "end_line": end_line}
         return call("read_file", args, body)
 
-    @app.tool()
+    @tool
     def list_dir(tree: str, path: str = "") -> str:
         """List a directory of a tree. An empty `path` is the root.
 
@@ -311,27 +325,29 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
         return call("list_dir", {"tree": tree, "path": path}, body)
 
-    @app.tool()
+    @tool
     def grep(tree: str, pattern: str, path: str = "", context: int = 0) -> str:
         """Search the text files of a tree for a Perl regular expression, as `git grep -P`.
 
         Use it to find the definition and the callers of a function or type. `path` limits the
-        search to a file or directory. `(?i)` at the start ignores case. `context` (0 to 30) adds
-        lines `path-line-text` before and after each match, and `--` between groups. A match is
-        `path:line:text`. At most 200 lines in all.
+        search to a file or directory. `(?i)` at the start ignores case. The path of a file is on a
+        line above its matches, and a match is `line:text`. `context` adds lines `line-text` before
+        and after each match, and `--` between groups. At most 200 lines in all.
         """
 
         def body():
             t = tree_of(tree)
             n = max(0, min(context, GREP_CONTEXT))
             lines = git.grep(t.git_dir, t.commit, pattern, path.strip("/"), GREP_LIMIT + 1, n)
+            if not lines and not git.exists(t.git_dir, t.commit, path.strip("/")):
+                raise ValueError(f"no file or directory {path!r} in {tree}")
             lines = [line[:LINE_CHARS] for line in lines]
             return _capped(lines, GREP_LIMIT, "[more matches not shown]") or "[no matches]", ()
 
         args = {"tree": tree, "pattern": pattern, "path": path, "context": context}
         return call("grep", args, body)
 
-    @app.tool()
+    @tool
     def git_log(tree: str, path: str = "", count: int = 20) -> str:
         """List the commits of a tree that change `path`, newest first. At most 50.
 
@@ -346,7 +362,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
         return call("git_log", {"tree": tree, "path": path, "count": count}, body)
 
-    @app.tool()
+    @tool
     def read_doc(doc: str, file: str, start_line: int = 1, end_line: int | None = None) -> str:
         """Read lines of a file of a doc. The facts of the user message list the docs.
 
@@ -362,7 +378,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         args = {"doc": doc, "file": file, "start_line": start_line, "end_line": end_line}
         return call("read_doc", args, body)
 
-    @app.tool()
+    @tool
     def list_doc(doc: str, path: str = "") -> str:
         """List a directory of a doc. A directory entry ends with `/`."""
 
@@ -374,7 +390,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
         return call("list_doc", {"doc": doc, "path": path}, body)
 
-    @app.tool()
+    @tool
     def outline_doc(doc: str, file: str, start_line: int = 1) -> str:
         """List the headings of a file of a doc, each with its line number for `read_doc`.
 
@@ -391,14 +407,14 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
         return call("outline_doc", {"doc": doc, "file": file, "start_line": start_line}, body)
 
-    @app.tool()
+    @tool
     def search_docs(pattern: str, doc: str | None = None, path: str = "", context: int = 0) -> str:
         """Search the docs for an RE2 regular expression, one line at a time. `(?i)` ignores case.
 
-        `doc` limits the search to one doc, and `path` to a file or directory. A match is
-        `doc:file:line:text`. A line `[doc:file, line: heading]` names the section of the matches
-        below it. `context` (0 to 30) adds lines `doc:file-line-text` before and after each match,
-        and `--` between groups. At most 200 lines in all.
+        `doc` limits the search to one doc, and `path` to a file or directory. `doc:file` is on a
+        line above the matches of a file, and a match is `line:text`. A line `[line: heading]` names
+        the section of the matches below it. `context` adds lines `line-text` before and after each
+        match, and `--` between groups. At most 200 lines in all.
         """
 
         def body():
@@ -408,12 +424,14 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
             n = max(0, min(context, GREP_CONTEXT))
             limits = GREP_LIMIT + 1, LINE_CHARS, n
             lines = doc_store.grep(store, names, path.strip("/"), pattern, *limits)
+            if not lines and not any(doc_store.exists(store, d, path.strip("/")) for d in names):
+                raise ValueError(f"no file or directory {path!r} in {doc or 'any doc'}")
             return _capped(lines, GREP_LIMIT, "[more matches not shown]") or "[no matches]", ()
 
         args = {"pattern": pattern, "doc": doc, "path": path, "context": context}
         return call("search_docs", args, body)
 
-    @app.tool()
+    @tool
     def show_commit(sha: str) -> str:
         """Show the message and the changed files of a commit of the repository of the PR.
 
@@ -429,7 +447,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
         return call("show_commit", {"sha": sha}, body)
 
-    @app.tool()
+    @tool
     def diff_file(path: str, start_line: int = 1) -> str:
         """Show the diff of the PR for one file, with 10 lines of context.
 
@@ -447,7 +465,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
         return call("diff_file", {"path": path, "start_line": start_line}, body)
 
-    @app.tool()
+    @tool
     def pr_commits() -> str:
         """List the commits of the PR, newest first, as `sha date author: subject`. At most 100."""
 
@@ -457,32 +475,50 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
         return call("pr_commits", {}, body)
 
-    @app.tool()
-    def ci_log(check: str) -> str:
-        """Read the end of the log of a GitHub Actions check of the PR head. At most 300 lines.
+    @tool
+    def read_ci_log(check: str, start_line: int | None = None, end_line: int | None = None) -> str:
+        """Read lines of the log of a GitHub Actions check of the PR head.
 
-        `check` is a name of `pr.ci.failed`. The log ends near the last error.
+        `check` is the name of a check, such as one of `pr.ci.failed`. With no lines given, it shows
+        the 200 lines up to the end of the first failed step. At most 400 lines per call. Lines are
+        numbered.
         """
 
         def body():
-            if check not in context.checks:
-                raise ValueError(f"no GitHub Actions log for {check!r}")
-            raw = github.job_log_tail(client, context.slug, context.checks[check], LOG_TAIL_BYTES)
-            return log_tail(raw), ()
+            text, start, end = log_of(check), start_line, end_line
+            if start is None and end is None:
+                end = failure_line(text)
+                start = end - FAILURE_LINES + 1
+            return _lines(text, start or 1, end), ()
 
-        return call("ci_log", {"check": check}, body)
+        args = {"check": check, "start_line": start_line, "end_line": end_line}
+        return call("read_ci_log", args, body)
 
-    @app.tool()
+    @tool
+    def grep_ci_log(check: str, pattern: str, context: int = 0) -> str:
+        """Search the log of a GitHub Actions check of the PR head for an RE2 regular expression.
+
+        `(?i)` ignores case. A match is `line:text`. `context` adds lines `line-text` before and
+        after each match, and `--` between groups. At most 200 lines in all.
+        """
+
+        def body():
+            n = max(0, min(context, GREP_CONTEXT))
+            lines = doc_store.grep_text(log_of(check), pattern, GREP_LIMIT + 1, LINE_CHARS, n)
+            return _capped(lines, GREP_LIMIT, "[more matches not shown]") or "[no matches]", ()
+
+        return call("grep_ci_log", {"check": check, "pattern": pattern, "context": context}, body)
+
+    @tool
     def search_github(query: str, kind: Literal["issue", "pr", "any"] = "any") -> str:
         """Search the issues and PRs of the readable repositories with GitHub search syntax.
 
-        A result holds all the words of the query, so use 1 to 3 words; one rare name from the code,
-        such as `create_render_pipeline_async`, is best. `kind` limits the results to issues or
-        PRs. Repository qualifiers are replaced. The PR under triage is left out. At most 10
-        results, the best match first. Each has a `snippet`: the text around the hits in the body
-        and the comments, on one line, at most 300 characters; all snippets together stop at 2,000
-        characters. Read an item with `get_issue_or_pr` when its snippet is not enough. With no
-        result, the answer is one line of text.
+        A result holds all the words of the query. One rare name from the code, such as
+        `create_render_pipeline_async`, is best. `kind` limits the results to issues or PRs.
+        Repository qualifiers are replaced. The PR under triage is left out. At most 10 results, the
+        best match first. Each has a `snippet`: the text around the hits in the body and the
+        comments, on one line, at most 300 characters; all snippets together stop at 2,000
+        characters. Read an item with `get_issue_or_pr` when its snippet is not enough.
         """
 
         def body():
@@ -520,14 +556,13 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
                     }
                 )
             if not results:
-                hint = "fewer words" if len(query.split()) > 1 else "another name"
-                return f"[no results: search again with {hint}]", ()
+                return "[no results]", ()
             items = [{"repo": r["repo"], "number": r["number"]} for r in results]
             return json.dumps({"total": total, "results": results}), items
 
         return call("search_github", {"query": query, "kind": kind}, body)
 
-    @app.tool()
+    @tool
     def get_issue_or_pr(repo: str, number: int) -> str:
         """Read one issue or PR: its body, labels, last comments and, for a PR, its files.
 

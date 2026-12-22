@@ -1,4 +1,4 @@
-"""The doc store reads of the tools.
+"""The doc store reads of the tools, and the RE2 search of a text.
 
 The store is a directory that `agent-docs` writes: a directory of text files for each doc. The model
 chooses the names of the files, so each read checks that the file is in the directory of its doc.
@@ -109,6 +109,35 @@ def outline(store: Path, doc: str, name: str, start: int = 1) -> list[str] | Non
     return [f"{n}\t{heading}" for n, heading in headings(name, text.splitlines()) if n >= start]
 
 
+def exists(store: Path, doc: str, name: str) -> bool:
+    return _path(store, doc, name) is not None
+
+
+def _compile(pattern: str):
+    """Compile an RE2 pattern for a search of a whole file, which is faster than one of each line.
+    A match cannot cross a line break, and `^` and `$` match at each line."""
+    if r"\C" in pattern:
+        # `\C` matches one byte, also a line break.
+        raise ValueError(r"bad pattern: \C is not allowed")
+    options = re2.Options()
+    options.max_mem = PATTERN_MEMORY
+    options.log_errors = False
+    try:
+        # Check the pattern alone, so that it cannot close the group around it.
+        re2.compile(pattern, options)
+        options.never_nl = True
+        return re2.compile(f"(?m)(?:{pattern})".encode(), options)
+    except re2.error as e:
+        raise ValueError(f"bad pattern: {e}") from e
+
+
+def grep_text(text: str, pattern: str, limit: int, chars: int, context: int = 0) -> list[str]:
+    """Search `text` as `grep` searches a file. Return at most `limit` lines."""
+    # One kind of line break, so that the lines have the numbers of `splitlines`.
+    data = "\n".join(text.splitlines()).encode()
+    return _file("", data, _compile(pattern), limit, chars, context)[:limit]
+
+
 def grep(
     store: Path,
     names: list[str],
@@ -120,40 +149,27 @@ def grep(
 ) -> list[str]:
     """Search the docs `names` for the RE2 `pattern`. Return at most `limit` lines.
 
-    A match is `doc:file:line:text`, and each of the `context` lines around it is
-    `doc:file-line-text`, with the text cut to `chars` characters. A line `[doc:file, line:
-    heading]` comes before the first result below each heading. `path` limits the search to a file
-    or a directory.
+    A line `doc:file` comes before the results of a file. A match is `line:text`, and each of the
+    `context` lines around it is `line-text`, with the text cut to `chars` characters. A line
+    `[line: heading]` comes before the first result below each heading. `path` limits the search to
+    a file or a directory.
     """
-    if r"\C" in pattern:
-        # `\C` matches one byte, also a line break.
-        raise ValueError(r"bad pattern: \C is not allowed")
-    options = re2.Options()
-    options.max_mem = PATTERN_MEMORY
-    options.log_errors = False
-    try:
-        # Check the pattern alone, so that it cannot close the group around it.
-        re2.compile(pattern, options)
-        # One search of each file, faster than one of each line. A match cannot cross a line
-        # break, and `^` and `$` match at each line.
-        options.never_nl = True
-        regex = re2.compile(f"(?m)(?:{pattern})".encode(), options)
-    except re2.error as e:
-        raise ValueError(f"bad pattern: {e}") from e
+    regex = _compile(pattern)
     out, deadline = [], time.monotonic() + SEARCH_TIME
     for doc in names:
         for name, file in _files(store, doc, path):
             if time.monotonic() > deadline:
                 raise ValueError(f"the search took more than {SEARCH_TIME} seconds; narrow it")
-            data = file.read_bytes()
-            out += _file(f"{doc}:{name}", name, data, regex, limit - len(out), chars, context)
+            found = _file(name, file.read_bytes(), regex, limit - len(out), chars, context)
+            if found:
+                out += [f"{doc}:{name}", *found]
             if len(out) >= limit:
                 return out[:limit]
     return out
 
 
-def _file(where: str, name: str, data: bytes, regex, limit: int, chars: int, context: int):
-    """The result lines of `grep` for one file, named `where`. It stops soon after `limit`."""
+def _file(name: str, data: bytes, regex, limit: int, chars: int, context: int):
+    """The result lines of `grep` for the file `name`. It stops soon after `limit`."""
     matches, line, counted, pos = [], 1, 0, 0
     # `splitlines`, which `read_doc` uses, counts no line after a last line break.
     size = len(data) - data.endswith(b"\n")
@@ -182,8 +198,8 @@ def _file(where: str, name: str, data: bytes, regex, limit: int, chars: int, con
         if context and last is not None and n > last + 1:
             out.append("--")
         if head and head != old and head[0] != n:
-            out.append(f"[{where}, {head[0]}: {head[1][:chars]}]")
+            out.append(f"[{head[0]}: {head[1][:chars]}]")
         mark = ":" if n in found else "-"
-        out.append(f"{where}{mark}{n}{mark}{lines[n - 1][:chars]}")
+        out.append(f"{n}{mark}{lines[n - 1][:chars]}")
         last = n
     return out

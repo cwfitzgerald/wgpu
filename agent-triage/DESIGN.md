@@ -91,7 +91,7 @@ parentheses.
 | No PR code runs: bare mirrors, object reads only, no checkout                                                               | `triage_mcp.git`, `triage_overseer.git`                        | (overseer) `test_moats::test_git_has_no_command_that_makes_a_working_tree`                                                                                                                                                                                                                                                                    |
 | git runs no hook or program, reads no machine config, gets a fresh env ("Not in the table")                                 | `triage_mcp.git.SAFE`, `DIFF_ARGS`, `_env`                     | (mcp) `test_moats::test_git_ignores_config_and_programs_from_the_environment`                                                                                                                                                                                                                                                                 |
 | Crates only from crates.io, with the checksum of the base branch's `Cargo.lock` ("Not in the table")                        | `triage_overseer.crates`                                       | `test_crates::test_a_crate_that_does_not_match_the_lock_file_is_not_in_the_tree`                                                                                                                                                                                                                                                              |
-| Size caps ("Tools", "Model process", "Doc store")                                                                           | `triage_mcp`, `triage_overseer.claude`, `agent_docs.fetch`     | (mcp) `test_moats::test_a_large_file_is_binary_to_diff_and_too_large_to_read`, `test_server::test_search_snippets_are_capped`, (mcp) `test_github::test_job_log_tail_follows_no_redirect_and_stops_at_the_limit`, (agent-docs) `test_fetch::test_download`, `test_fetch::test_tarball_size_limit`, `test_claude::test_transcript_caps`        |
+| Size caps ("Tools", "Model process", "Doc store")                                                                           | `triage_mcp`, `triage_overseer.claude`, `agent_docs.fetch`     | (mcp) `test_moats::test_a_large_file_is_binary_to_diff_and_too_large_to_read`, `test_server::test_search_snippets_are_capped`, (mcp) `test_github::test_job_log_follows_no_redirect_and_stops_at_the_limit`, (agent-docs) `test_fetch::test_download`, `test_fetch::test_tarball_size_limit`, `test_claude::test_transcript_caps`        |
 | Model jail ("Model process")                                                                                                | `triage_overseer.claude`                                       | `test_claude::test_run_isolates_the_process`, `test_claude::test_check_refuses`, (overseer) `test_moats::test_claude_allows_exactly_the_tools_of_the_server`                                                                                                                                                                                  |
 | Fixed reads: arguments only, trees not commits, literal pathspecs, scoped GraphQL ("Tools")                                 | `triage_mcp.server`                                            | `test_server::test_git_tools`, `test_diff_file`, `test_github_tools`, `test_scoped_query`                                                                                                                                                                                                                                                     |
 | Read-only client and `python -I` ("Why the MCP server is safe")                                                             | `triage_mcp.github`, `triage_overseer.claude`                  | (mcp) `test_moats::test_the_read_client_refuses_mutations`, (overseer) `test_moats::test_the_server_config_is_isolated`                                                                                                                                                                                                                       |
@@ -130,10 +130,10 @@ parentheses.
 - The crates of `deps` also come from `Cargo.lock` of the base branch. The overseer takes only
   crates.io crates, checks each download against the checksum of `Cargo.lock`, and writes the files
   into a bare git repository. Nothing builds a crate or runs its code.
-- `ci_log` reads only the jobs of the checks that the overseer read for the PR head, by check name.
+- `read_ci_log` and `grep_ci_log` read only the jobs of the checks that the overseer read for the PR head, by check name.
   GitHub answers with a redirect to a signed URL on another host; that request gets no token and
   follows no redirect.
-- Search patterns of the docs are RE2, so a search takes time linear in the size of the text.
+- Search patterns of the docs and the CI logs are RE2, so a search takes time linear in the size of the text.
 - git runs no hook, fsmonitor, pager, external diff or textconv, and reads no system or global
   config. It gets only the locale, `PATH`, `TMPDIR`, the proxy and CA variables (`git.ENV`) and its
   own `GIT_*` settings: no `HOME`, so no credential helper or user config.
@@ -479,7 +479,8 @@ The environment holds only `HOME`, `USER`, `LOGNAME`, `PATH`, `LANG`, `LC_ALL`, 
 `MAX_THINKING_TOKENS` from `max_output_tokens` and `max_thinking_tokens` of the config. The process
 gets no token: only the MCP server gets the tools token (`GH_READ_TOKEN`, else the write token),
 through a 0600 file. The process stops after 15 minutes or 32 MiB of output. The MCP server allows
-60 tool calls (`triage.TOOL_CALL_LIMIT`), and each result of the last ones shows the calls left.
+200 tool calls (`triage.TOOL_CALL_LIMIT`), which stops only abuse, and each result of the last ones
+shows the calls left.
 
 The overseer keeps each process's transcript from its `assistant` and `user` events, in order, also
 when the process fails. It is data only; nothing acts on it. Each entry has a `kind`: `text` or
@@ -496,25 +497,36 @@ returned.
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `read_file(tree, path, start_line, end_line)` | At most 400 numbered lines of a file of a tree. A file over 4 MiB is an error.                                                                                             |
 | `list_dir(tree, path)`                        | At most 500 entries of a directory of a tree.                                                                                                                              |
-| `grep(tree, pattern, path, context)`          | At most 200 lines of `git grep -P` in a tree, with `context` (0 to 30) lines around each match.                                                                            |
+| `grep(tree, pattern, path, context)`          | At most 200 lines of `git grep -P` in a tree, with `context` lines on each side of a match.                                                                               |
 | `git_log(tree, path, count)`                  | At most 50 commits of a tree that change `path`.                                                                                                                           |
 | `read_doc(doc, file, start_line, end_line)`   | At most 400 numbered lines of a file of a doc.                                                                                                                             |
 | `list_doc(doc, path)`                         | At most 500 entries of a directory of a doc.                                                                                                                               |
 | `outline_doc(doc, file, start_line)`          | At most 500 headings of a file of a doc, with their line numbers. A C header gives its declarations.                                                                      |
-| `search_docs(pattern, doc, path, context)`    | At most 200 lines of the docs, or of one doc, that match an RE2 pattern, with the heading of their section and at most 30 lines of context on each side.                  |
+| `search_docs(pattern, doc, path, context)`    | At most 200 lines of the docs, or of one doc, that match an RE2 pattern, with the heading of their section and `context` lines on each side.                               |
 | `show_commit(sha)`                            | The message and the changed files of a commit, at most 8,000 characters.                                                                                                   |
 | `diff_file(path, start_line)`                 | At most 400 lines of the PR's diff for one file, with 10 lines of context.                                                                                                 |
 | `pr_commits()`                                | At most 100 commits of the PR.                                                                                                                                             |
-| `ci_log(check)`                               | The last 300 lines of the last 64 KiB of the log of a GitHub Actions check of the head, with no timestamps or color codes, to 3 lines after the last `##[error]` line.     |
+| `read_ci_log(check, start_line, end_line)`    | At most 400 numbered lines of the log of a GitHub Actions check of the head, with no timestamps or color codes. With no lines given, the 200 lines up to the failure. |
+| `grep_ci_log(check, pattern, context)`        | At most 200 lines of the same log that match an RE2 pattern, with `context` lines on each side. |
 | `search_github(query, kind)`                  | At most 10 issues or PRs of the readable repositories, each with a one-line snippet of at most 300 characters, 2,000 in total. Not the PR under triage.                    |
 | `get_issue_or_pr(repo, number)`               | One issue or PR: the body (at most 4,000 characters), at most 20 labels, the last 10 comments (1,000 characters each), at most 100 files of a PR. Not the PR under triage. |
 
-`read_file`, `grep`, `git_log`, `read_doc`, `outline_doc`, `search_docs`, `diff_file`, `pr_commits`
-and `ci_log` cut each line of their result at 300 characters. A JSON result has the caps of the table. Git tools
-take literal pathspecs. `search_github` replaces the repository qualifiers of the query
-(`repo:`, `org:`, `user:`, `owner:`) with one `repo:` for each repository of `readable`. With no results, it gives a hint to search again with other words.
-GitHub fails on the text matches of some searches; `search_github` then runs the search again
-without them, and each snippet is empty. A rate limit error does not start a second search.
+`read_file`, `grep`, `git_log`, `read_doc`, `outline_doc`, `search_docs`, `diff_file`, `pr_commits`,
+`read_ci_log` and `grep_ci_log` cut each line of their result at 300 characters. A JSON result has
+the caps of the table.
+A result is plain text, with no structured copy. In a search result, the path of a file is on a line
+above its matches, so that it does not repeat. A match has at most 98 lines of context on each side
+(`GREP_CONTEXT`): with its path and its heading, it then fits in the 200 lines. A `path` that does
+not exist is an error, not a search with no matches. Git tools take literal pathspecs.
+
+The server downloads the whole log of a check, at most 64 MiB, and keeps the last 4 logs. Many steps
+of cleanup can follow a failed step, so with no lines given `read_ci_log` ends at the first line
+`##[error]Process completed with exit code`, else at the last `##[error]` line, else at the end.
+
+`search_github` replaces the repository qualifiers of the query (`repo:`, `org:`, `user:`, `owner:`)
+with one `repo:` for each repository of `readable`. GitHub fails on the text
+matches of some searches; `search_github` then runs the search again without them, and each snippet
+is empty. A rate limit error does not start a second search.
 
 The trees:
 
@@ -531,8 +543,8 @@ The trees:
 Each tree name is unique: the config refuses a pin named `base`, `head`, `deps` or the name of
 another pin.
 
-`search_docs` searches each file once and gives one result for each line. A line `[doc:file, line:
-heading]` names the section of the results below it, but not in a C header, where a comment comes
+`search_docs` searches each file once and gives one result for each line. A line `[line: heading]`
+names the section of the results below it, but not in a C header, where a comment comes
 before its declaration. A match cannot cross a
 line break, `^` and `$` match at each line, and `\A` and `\z` match at the start and the end of the
 file. `\C` is not allowed. A pattern that needs more than 8 MiB of RE2 memory is an error. A search

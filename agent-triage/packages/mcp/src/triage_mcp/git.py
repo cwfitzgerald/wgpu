@@ -98,6 +98,11 @@ def ls_tree(git_dir: Path, rev: str, path: str) -> list[str] | None:
     return entries
 
 
+def exists(git_dir: Path, rev: str, path: str) -> bool:
+    """Whether `rev` has the file or directory `path`."""
+    return run(git_dir, "cat-file", "-e", f"{rev}:{path}", check=False).returncode == 0
+
+
 def grep(
     git_dir: Path,
     rev: str,
@@ -106,15 +111,17 @@ def grep(
     limit: int,
     context: int = 0,
 ) -> list[str]:
-    """Return at most `limit` lines `path:line:text` that match the Perl regex `pattern`.
+    """Return at most `limit` lines `line:text` that match the Perl regex `pattern`, below a line
+    with the path of their file.
 
-    With `context`, also that many lines `path-line-text` before and after each match, and `--`
+    With `context`, also that many lines `line-text` before and after each match, and `--`
     between groups, as `git grep -C`. All lines count to `limit`. Git stops when the tools have
     `limit` lines, so a pattern that matches each line costs little. Git is stopped after
     `GREP_TIMEOUT` seconds.
     """
     # `-E` depends on the regex library of the system: on macOS, `\b`, `\s` and `\w` match nothing.
-    args = ["grep", "-I", "-n", "-P", "--no-color", f"-C{context}", "-e", pattern, rev]
+    args = ["grep", "-I", "-n", "-P", "--no-color", "--heading"]
+    args += [f"-C{context}", "-e", pattern, rev]
     if path:
         # A literal pathspec: no magic such as `:(exclude)` from the model.
         args += ["--", f":(literal){path}"]

@@ -9,7 +9,7 @@ import httpx
 URL = "https://api.github.com/graphql"
 
 JOB_LOG = "https://api.github.com/repos/{slug}/actions/jobs/{job}/logs"
-# The most bytes of a job log that the tools download.
+# The largest job log that the tools read, in bytes.
 LOG_DOWNLOAD_LIMIT = 64 * 1024 * 1024
 
 
@@ -60,8 +60,8 @@ def login(actor: dict | None) -> str:
     return actor["login"] if actor else "ghost"
 
 
-def job_log_tail(client: ReadClient, slug: str, job: int, size: int) -> bytes:
-    """Return the last `size` bytes of the log of the GitHub Actions job `job`.
+def job_log(client: ReadClient, slug: str, job: int) -> bytes:
+    """Return the log of the GitHub Actions job `job`.
 
     GitHub answers with a redirect to a signed URL of another host. That request gets no token.
     """
@@ -69,13 +69,11 @@ def job_log_tail(client: ReadClient, slug: str, job: int, size: int) -> bytes:
     location = resp.headers.get("location", "")
     if resp.status_code != 302 or not location.startswith("https://"):
         raise ValueError(f"GitHub has no log for this check (HTTP {resp.status_code})")
-    tail, total = bytearray(), 0
+    out = bytearray()
     with httpx.stream("GET", location, timeout=60, follow_redirects=False) as log:
         log.raise_for_status()
         for chunk in log.iter_bytes():
-            total += len(chunk)
-            if total > LOG_DOWNLOAD_LIMIT:
+            out += chunk
+            if len(out) > LOG_DOWNLOAD_LIMIT:
                 raise ValueError("the log is too large")
-            tail += chunk
-            del tail[:-size]
-    return bytes(tail)
+    return bytes(out)

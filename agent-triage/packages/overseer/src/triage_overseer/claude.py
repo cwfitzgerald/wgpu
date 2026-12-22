@@ -40,7 +40,8 @@ TOOLS = [
     "outline_doc",
     "search_docs",
     "pr_commits",
-    "ci_log",
+    "read_ci_log",
+    "grep_ci_log",
     "search_github",
     "get_issue_or_pr",
 ]

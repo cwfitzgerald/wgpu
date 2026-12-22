@@ -89,20 +89,16 @@ def test_grep_context(server):
     call = server[0]
     text = call("grep", tree="head", pattern="^line (5|9)$", path="src/lib.rs", context=1)
     assert text.splitlines() == [
-        "src/lib.rs-4-line 4",
-        "src/lib.rs:5:line 5",
-        "src/lib.rs-6-line 6",
-        "--",
-        "src/lib.rs-8-line 8",
-        "src/lib.rs:9:line 9",
-        "src/lib.rs-10-line 10",
+        *["src/lib.rs", "4-line 4", "5:line 5", "6-line 6", "--", "8-line 8", "9:line 9"],
+        "10-line 10",
     ]
-    # `context` is clamped to 0 to 30.
-    assert len(call("grep", tree="head", pattern="^line 250$", context=99).splitlines()) == 61
-    assert call("grep", tree="head", pattern="^line 250$", context=-5) == "src/lib.rs:250:line 250"
+    # A match with more context than fits has as many lines on each side.
+    text = call("grep", tree="head", pattern="^line 250$", context=500).splitlines()
+    assert len(text) <= tools.GREP_LIMIT and (text[1], text[-1]) == ("152-line 152", "348-line 348")
+    assert call("grep", tree="head", pattern="^line 250$", context=-5) == "src/lib.rs\n250:line 250"
     # Context lines count to the cap of 200 lines.
     text = call("grep", tree="head", pattern="^line [0-9]*5$", path="src", context=10)
-    assert text.splitlines()[-2:] == ["src/lib.rs-200-line 200", "[more matches not shown]"]
+    assert text.splitlines()[-2:] == ["199-line 199", "[more matches not shown]"]
 
 
 def lines(trace):
@@ -124,11 +120,15 @@ def test_git_tools(server):
     assert call("list_dir", tree="base") == ":(exclude)x\nimg.png\nsrc/"
     assert (
         call("grep", tree="head", pattern="needle")
-        == ":(exclude)x:1:needle\nsrc/new.rs:1:fn needle() {}"
+        == ":(exclude)x\n1:needle\nsrc/new.rs\n1:fn needle() {}"
     )
     # The path is literal: no pathspec magic.
-    assert call("grep", tree="head", pattern="needle", path=":(exclude)x") == ":(exclude)x:1:needle"
+    assert (
+        call("grep", tree="head", pattern="needle", path=":(exclude)x") == ":(exclude)x\n1:needle"
+    )
     assert call("grep", tree="base", pattern="needle", path="src") == "[no matches]"
+    with pytest.raises(ToolError, match="no file or directory 'src/new.rs' in base"):
+        call("grep", tree="base", pattern="needle", path="src/new.rs")
     log = call("git_log", tree="head", path="src/new.rs").splitlines()
     assert len(log) == 1 and log[0].startswith(head) and log[0].endswith("t: head")
     assert len(call("git_log", tree="head", count=99).splitlines()) == 2
@@ -138,7 +138,7 @@ def test_git_tools(server):
         with pytest.raises(ToolError):
             call("show_commit", sha=sha)
     entries = lines(trace)
-    assert len(entries) == 16
+    assert len(entries) == 17
     assert entries[0] == {
         "tool": "read_file",
         "args": {"tree": "base", "path": "src/lib.rs", "start_line": 2, "end_line": None},
@@ -298,13 +298,11 @@ def test_github_tools_leave_out_the_pr_under_triage(server):
     out = json.loads(call("search_github", query="w"))
     assert out["total"] == 1 and [(r["repo"], r["number"]) for r in out["results"]] == [("o/s", PR)]
     client.answers.append({"search": {"issueCount": 1, "edges": [edge(SLUG, PR)]}})
-    assert call("search_github", query="a b c d") == "[no results: search again with fewer words]"
-    client.answers.append({"search": {"issueCount": 0, "edges": []}})
-    assert call("search_github", query="a") == "[no results: search again with another name]"
+    assert call("search_github", query="a b c d") == "[no results]"
     with pytest.raises(ToolError, match="the PR under triage: the user message holds it"):
         call("get_issue_or_pr", repo=SLUG, number=PR)
-    assert len(client.calls) == 3
-    assert [e["items"] for e in lines(trace)] == [[{"repo": "o/s", "number": PR}], [], [], []]
+    assert len(client.calls) == 2
+    assert [e["items"] for e in lines(trace)] == [[{"repo": "o/s", "number": PR}], [], []]
 
 
 def test_trees_by_name(server):
@@ -313,7 +311,7 @@ def test_trees_by_name(server):
         call("read_file", tree="nope", path="spec.md")
     assert call("read_file", tree="spec", path="spec.md") == "1\t# Spec\n2\tA needle."
     assert call("list_dir", tree="spec") == "spec.md"
-    assert call("grep", tree="spec", pattern="needle") == "spec.md:2:A needle."
+    assert call("grep", tree="spec", pattern="needle") == "spec.md\n2:A needle."
     [log] = call("git_log", tree="spec").splitlines()
     assert log.endswith("t: spec")
     with pytest.raises(ToolError, match="no file 'spec.md' in head"):
@@ -328,17 +326,18 @@ def test_doc_tools(server):
         call("read_doc", doc="vk", file="chapters/sync.adoc", start_line=2) == "2\tA Barrier here."
     )
     assert call("search_docs", pattern="(?i)barrier") == (
-        "metal:msl.txt:2:barrier | 1\n"
-        "[vk:chapters/sync.adoc, 1: = Sync]\n"
-        "vk:chapters/sync.adoc:2:A Barrier here.\n"
-        "vk:xml/vk.xml:1:<barrier/>"
+        "metal:msl.txt\n2:barrier | 1\n"
+        "vk:chapters/sync.adoc\n[1: = Sync]\n2:A Barrier here.\n"
+        "vk:xml/vk.xml\n1:<barrier/>"
     )
     assert (
-        call("search_docs", pattern="barrier", doc="vk", path="xml") == "vk:xml/vk.xml:1:<barrier/>"
+        call("search_docs", pattern="barrier", doc="vk", path="xml")
+        == "vk:xml/vk.xml\n1:<barrier/>"
     )
-    assert call("search_docs", pattern="barrier", doc="vk", path="xm") == "[no matches]"
+    assert call("search_docs", pattern="nope", doc="vk", path="xml") == "[no matches]"
+    assert call("search_docs", pattern="nope", path="xml") == "[no matches]"
     text = call("search_docs", pattern="Barrier", doc="vk", path="chapters", context=99)
-    assert text == "vk:chapters/sync.adoc-1-= Sync\nvk:chapters/sync.adoc:2:A Barrier here."
+    assert text == "vk:chapters/sync.adoc\n1-= Sync\n2:A Barrier here."
     assert call("outline_doc", doc="vk", file="xml/vk.xml") == "[no headings]"
     assert call("search_docs", pattern="(a+)+$") == "[no matches]"
     for name, args, error in [
@@ -350,6 +349,8 @@ def test_doc_tools(server):
         ("list_doc", {"doc": "vk", "path": "nope"}, "no directory 'nope' in vk"),
         ("outline_doc", {"doc": "vk", "file": "nope"}, "no file 'nope' in vk"),
         ("outline_doc", {"doc": "hidden", "file": "x.txt"}, "no doc 'hidden'"),
+        ("search_docs", {"pattern": "x", "doc": "vk", "path": "xm"}, "no file .* 'xm' in vk"),
+        ("search_docs", {"pattern": "x", "path": "xm"}, "no file or directory 'xm' in any doc"),
         ("search_docs", {"pattern": "("}, "bad pattern"),
         # RE2 has no back references.
         ("search_docs", {"pattern": r"(a)\1"}, "bad pattern"),
@@ -361,9 +362,9 @@ def test_doc_tools(server):
 def test_grep_takes_perl_classes(server):
     call = server[0]
     for pattern in (r"fn\s+needle\b", r"fn \w+\(", r"(?i)FN NEEDLE"):
-        assert call("grep", tree="head", pattern=pattern) == "src/new.rs:1:fn needle() {}"
+        assert call("grep", tree="head", pattern=pattern) == "src/new.rs\n1:fn needle() {}"
     text = call("grep", tree="head", pattern=r"^line \d$", path="src/lib.rs")
-    assert len(text.splitlines()) == 9
+    assert len(text.splitlines()) == 10
 
 
 def test_the_last_calls_show_the_count_left(tmp_path, monkeypatch):
@@ -431,41 +432,50 @@ def test_commit_lists_cut_each_line(server, monkeypatch):
         assert found.splitlines() == ["a" * tools.LINE_CHARS, "b"]
 
 
-def test_ci_log(server, monkeypatch):
+def test_ci_log_tools(server, monkeypatch):
     call, trace, client, *_ = server
+    stamp = "2026-12-16T01:02:03.4567890Z "
+    log = [f"step {n}" for n in range(1, 301)]
+    log += ["\x1b[31mFAIL\x1b[0m a_test", "##[error]Process completed with exit code 1."]
+    log += [f"cleanup {n}" for n in range(303, 1001)]
     reads = []
 
-    def job_log_tail(c, slug, job, size):
-        reads.append((c, slug, job, size))
-        return b"2026-12-16T01:02:03.4567890Z \x1b[31mboom\x1b[0m\n"
+    def job_log(*args):
+        reads.append(args)
+        return "".join(f"{stamp}{line}\n" for line in log).encode()
 
-    monkeypatch.setattr(github, "job_log_tail", job_log_tail)
-    with pytest.raises(ToolError, match="no GitHub Actions log for 'CI / lint'"):
-        call("ci_log", check="CI / lint")
+    monkeypatch.setattr(github, "job_log", job_log)
+    for tool, args in [("read_ci_log", {}), ("grep_ci_log", {"pattern": "x"})]:
+        with pytest.raises(ToolError, match="no GitHub Actions log for 'CI / lint'"):
+            call(tool, check="CI / lint", **args)
     assert reads == []
-    assert call("ci_log", check="CI / test") == "boom"
-    assert reads == [(client, SLUG, 42, tools.LOG_TAIL_BYTES)]
-    assert [e["args"] for e in lines(trace)] == [{"check": "CI / lint"}, {"check": "CI / test"}]
-
-
-def test_log_tail():
-    stamp = "2026-12-16T01:02:03.4567890Z "
-    raw = [f"{stamp}\x1b[1;31mstep {n}\x1b[0m" for n in range(5)]
-    raw[1] = f"{stamp}##[error]first"
-    raw[2] = f"{stamp}##[error]last"
-    raw += [f"{stamp}cleanup {n}" for n in range(5)]
-    text = "\n".join(raw).encode()
-    assert tools.log_tail(text).splitlines() == [
-        "step 0",
-        "##[error]first",
-        "##[error]last",
-        "step 3",
-        "step 4",
-        "cleanup 0",
+    # With no lines given, the lines up to the end of the failed step.
+    text = call("read_ci_log", check="CI / test").splitlines()
+    assert text[0] == "103\tstep 103" and len(text) == tools.FAILURE_LINES + 1
+    assert text[-3:] == [
+        "301\tFAIL a_test",
+        "302\t##[error]Process completed with exit code 1.",
+        "[lines 303 to 1000 not shown]",
     ]
-    long = "\n".join(f"{n}" for n in range(tools.LOG_TAIL_LINES + 5)).encode()
-    out = tools.log_tail(long).splitlines()
-    assert len(out) == tools.LOG_TAIL_LINES and out[-1] == str(tools.LOG_TAIL_LINES + 4)
+    text = call("read_ci_log", check="CI / test", start_line=999)
+    assert text == "999\tcleanup 999\n1000\tcleanup 1000"
+    assert call("read_ci_log", check="CI / test", end_line=1).startswith("1\tstep 1\n[")
+    text = call("grep_ci_log", check="CI / test", pattern="FAIL", context=1)
+    assert text == "300-step 300\n301:FAIL a_test\n302-##[error]Process completed with exit code 1."
+    assert call("grep_ci_log", check="CI / test", pattern="nope") == "[no matches]"
+    # The server reads each log once.
+    assert reads == [(client, SLUG, 42)]
+
+
+def test_failure_line():
+    failed = f"{tools.LOG_FAILED} 1."
+    for log, line in [
+        (["a", "##[error]a file is missing", failed, "b", failed, "##[error]c"], 3),
+        (["a", "##[error]b", "##[error]c", "d"], 3),
+        (["a", "b"], 2),
+        ([], 0),
+    ]:
+        assert tools.failure_line("\n".join(log)) == line
 
 
 def test_context_round_trip(tmp_path):

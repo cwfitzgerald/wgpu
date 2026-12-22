@@ -26,7 +26,7 @@ def log_client(monkeypatch):
     client = github.ReadClient("secret")
     client.http = httpx.Client(headers=client.http.headers, transport=transport("api"))
     plain = httpx.Client(transport=transport("log"))
-    # `job_log_tail` downloads the log with `httpx.stream`, so with a new client and no token.
+    # `job_log` downloads the log with `httpx.stream`, so with a new client and no token.
     monkeypatch.setattr(httpx, "stream", lambda method, url, **kw: plain.stream(method, url, **kw))
     return client, answers, requests
 
@@ -35,11 +35,11 @@ def redirect(location):
     return lambda request: httpx.Response(302, headers={"location": location})
 
 
-def test_job_log_tail(log_client):
+def test_job_log(log_client):
     client, answers, requests = log_client
     answers["api"] = redirect(SIGNED)
     answers["log"] = lambda request: httpx.Response(200, content=iter([b"abc", b"def", b"gh"]))
-    assert github.job_log_tail(client, "o/r", 42, 4) == b"efgh"
+    assert github.job_log(client, "o/r", 42) == b"abcdefgh"
     api, log = requests
     assert str(api.url) == LOG_API and api.headers["authorization"] == "bearer secret"
     assert str(log.url) == SIGNED and "authorization" not in log.headers
@@ -54,20 +54,20 @@ def test_job_log_tail(log_client):
         redirect("/relative"),
     ],
 )
-def test_job_log_tail_needs_an_https_redirect(log_client, answer):
+def test_job_log_needs_an_https_redirect(log_client, answer):
     client, answers, requests = log_client
     answers["api"] = answer
     with pytest.raises(ValueError, match="no log"):
-        github.job_log_tail(client, "o/r", 42, 4)
+        github.job_log(client, "o/r", 42)
     assert len(requests) == 1
 
 
-def test_job_log_tail_follows_no_redirect_and_stops_at_the_limit(log_client, monkeypatch):
+def test_job_log_follows_no_redirect_and_stops_at_the_limit(log_client, monkeypatch):
     client, answers, requests = log_client
     answers["api"] = redirect(SIGNED)
     answers["log"] = redirect("https://evil.example/")
     with pytest.raises(httpx.HTTPStatusError):
-        github.job_log_tail(client, "o/r", 42, 4)
+        github.job_log(client, "o/r", 42)
     assert len(requests) == 2
 
     sent = []
@@ -80,5 +80,5 @@ def test_job_log_tail_follows_no_redirect_and_stops_at_the_limit(log_client, mon
     monkeypatch.setattr(github, "LOG_DOWNLOAD_LIMIT", 10)
     answers["log"] = lambda request: httpx.Response(200, content=chunks())
     with pytest.raises(ValueError, match="too large"):
-        github.job_log_tail(client, "o/r", 42, 4)
+        github.job_log(client, "o/r", 42)
     assert len(sent) == 3
