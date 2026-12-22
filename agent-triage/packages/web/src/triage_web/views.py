@@ -1023,9 +1023,12 @@ def boards(db, cfg: Config, now: datetime) -> list[dict]:
 
 def system(db, cfg: Config, now: datetime) -> dict:
     """The pool size, the open PRs that wait for a run by trigger, and the `running` runs."""
-    waiting = dict.fromkeys(("first", "retry", "head"), 0)
+    waiting = dict.fromkeys(("manual", "first", "retry", "head"), 0)
+    requests = store.requests(db)
     for pr in store.open_prs(db, cfg):
         trigger, _ = store.run_state(pr, store.runs(db, pr["repo"], pr["number"]), cfg, now)
+        if (pr["repo"], pr["number"]) in requests:
+            trigger = "manual"
         if trigger in waiting:
             waiting[trigger] += 1
     running = db.execute(
@@ -1036,6 +1039,53 @@ def system(db, cfg: Config, now: datetime) -> dict:
         "waiting": waiting,
         "running": [dict(r) for r in running],
     }
+
+
+# The time after `daemon.due` at which the daemon is overdue.
+DAEMON_GRACE = timedelta(minutes=2)
+
+
+def daemon_status(db, now: datetime) -> dict:
+    """The `daemon` row with its `status`: "Sleeping", "Working", "Overdue", "Stopped", or "Not
+    started" with no row. `next` is the start of the next loop, or None if it is not known.
+    """
+    row = db.execute("SELECT * FROM daemon").fetchone()
+    if row is None:
+        return {"status": "Not started", "next": None, "failed": [], "docs_at": None}
+    out = dict(row) | {"failed": json.loads(row["failed"]), "next": None}
+    if row["due"] is None:
+        return out | {"status": "Stopped"}
+    if now > store.parse(row["due"]) + DAEMON_GRACE:
+        return out | {"status": "Overdue"}
+    if row["step"] == "sleep":
+        return out | {"status": "Sleeping", "next": row["due"]}
+    return out | {"status": "Working"}
+
+
+def daemon_jobs(db, cfg: Config, status: dict, waiting: int, boards: list[dict]) -> list[dict]:
+    """The jobs of the daemon: the step, the last time and the next time of each.
+
+    `status` is of `daemon_status`, and `waiting` the count of the due runs. A job that is due waits
+    for the next loop.
+    """
+    loop = status["next"]
+    read = [r["at"] for r in db.execute("SELECT at FROM refresh")]
+    run = db.execute("SELECT max(finished_at) AS at FROM run").fetchone()
+    dispatch = db.execute("SELECT max(at) AS at FROM dispatch WHERE kind = 'scheduled'").fetchone()
+    coming = [b["next_dispatch"] for b in boards if b["next_dispatch"]]
+    later = [store.ts(d["at"]) for d in coming if not d["due"]]
+    docs = status["docs_at"]
+    docs_next = docs and store.ts(store.parse(docs) + timedelta(hours=cfg.docs_hours))
+    return [
+        {"step": "PRs", "last": min(read, default=None), "next": loop},
+        {"step": "runs", "last": run["at"], "next": loop if waiting else None, "due": waiting},
+        {
+            "step": "dispatches",
+            "last": dispatch["at"],
+            "next": loop if any(d["due"] for d in coming) else min(later, default=None),
+        },
+        {"step": "docs", "last": docs, "next": max(docs_next, loop or docs_next) if docs else loop},
+    ]
 
 
 def subscription(db, now: datetime) -> dict | None:

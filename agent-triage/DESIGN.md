@@ -231,6 +231,14 @@ the loop sleeps `poll_minutes`: also when the run budget or the usage limits sto
 the refresh or step 3 raised. So the assigner steps run after each 10 runs, also during a backlog of
 first runs.
 
+The daemon checks in at the start of each step, at each run that it hands out, at the sleep and when
+it stops (`daemon.checker`): it writes the step, the time, the time when the next check-in is due
+(`daemon.STEP_MINUTES`, or the end of the sleep), and the steps whose last try raised to the
+`daemon` row. A check-in that fails is logged and does not stop the loop. `/queues` shows the row
+with the last and the next time of each job. The daemon is overdue 2 minutes after a check-in was due
+(`views.DAEMON_GRACE`), such as after a crash that wrote no stop. The header of each maintainer page
+has a warning while the daemon is overdue, stopped or not started.
+
 The usage read: `codexbar usage --provider claude --format json` of the CodexBar CLI on `PATH`, with
 a 60 s timeout (`triage_overseer.usage`). A poll reads it at its start and at its end (`poll` also
 after an error), and step 3 reads it again before a run if the last read, good or failed, is
@@ -732,7 +740,8 @@ limits are in memory.
   run ends or its PR is not open. `setting` and `reviewer` rows change only through
   `triage_assigner.init` and the web UI, each change with an `audit` row. An `assignment` row
   changes only by the rules of "Assignment", each change with an `audit` row.
-- `usage` has at most one row; each good read replaces it.
+- `usage` has at most one row; each good read replaces it. `daemon` has at most one row; each
+  check-in replaces it.
 - The classification of a PR is its newest `ok` run, on any head.
 - No schema migration. Each table is made with `CREATE TABLE IF NOT EXISTS`, so a changed table does
   not change in an old database. After a schema change, delete `var/triage.sqlite`. The PR facts
@@ -1107,7 +1116,7 @@ have none.
 | `POST /assignment/{id}/give-back`                  | maintainer | `triage_assigner.give_back` of the assignment.                                                                                  |
 | `POST /assignment/{id}/give-to-someone-else`       | maintainer | `triage_assigner.give_back` of the assignment, with `block`.                                                                    |
 | `POST /assignment/{id}/move`                       | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body.                                                         |
-| `GET /queues`                                      | maintainer | The system state, the Claude subscription use and the usage limits, and each reviewer.                                          |
+| `GET /queues`                                      | maintainer | The system state, the daemon and its jobs, the Claude subscription use and the usage limits, and each reviewer.                 |
 | `POST /queues/fill-all`                            | maintainer | The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in the `dispatch_order`, by the logged-in maintainer. |
 | `POST /queues/clear-all`                           | maintainer | `clear`: end all assignments except the `human` ones. The button asks for a second click.                                       |
 | `POST /queues/limits`                              | maintainer | The `queue_limit` of each reviewer of the body, which maps a login to a limit (0 to 50).                                        |

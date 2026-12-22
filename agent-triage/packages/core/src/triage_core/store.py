@@ -116,6 +116,16 @@ CREATE TABLE IF NOT EXISTS usage (
   read_at TEXT NOT NULL,           -- the last good read of the Claude subscription use
   data TEXT NOT NULL               -- see usage.parse
 );
+
+CREATE TABLE IF NOT EXISTS daemon (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  started_at TEXT NOT NULL,
+  at TEXT NOT NULL,                -- the last check-in: the start of `step`
+  step TEXT NOT NULL,              -- 'docs', 'PRs', 'runs', 'dispatches' or 'sleep'
+  due TEXT,                        -- when the next check-in is due; NULL if the daemon stopped
+  failed TEXT NOT NULL,            -- ["step"], each step whose last try raised
+  docs_at TEXT                     -- the last refresh of the docs
+);
 """
 
 

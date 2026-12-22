@@ -14,6 +14,18 @@
 {% if name != "dispatch" or not dispatch_id %}{{ name }}{% endif %}{% if dispatch_id %}{{ ", " if name != "dispatch" }}<a href="/dispatches/{{ dispatch_id }}">dispatch {{ dispatch_id }}</a>{% endif %}
 {%- endmacro %}
 
+{# The time since `at`, and the time until `at`, with the time itself on hover. #}
+{% macro ago(at) -%}
+<time class="ago" datetime="{{ at }}" title="{{ at | when(zone) }}">{{ at | age }} ago</time>
+{%- endmacro %}
+
+{% macro soon(at) -%}
+<time class="ago" datetime="{{ at }}" title="{{ at | when(zone) }}">{{ at | until }}</time>
+{%- endmacro %}
+
+{# The name of each step of the daemon. #}
+{% set JOB = {"PRs": "Read the PRs", "runs": "Model runs", "dispatches": "Dispatches", "docs": "Docs"} %}
+
 {# A cost in USD, or nothing. #}
 {% macro usd(value) -%}
 {% if value is not none %}{{ value | num }} USD{% endif %}

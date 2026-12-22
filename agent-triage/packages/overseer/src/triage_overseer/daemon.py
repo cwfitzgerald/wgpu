@@ -6,7 +6,7 @@ import logging
 import sqlite3
 import time
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 
@@ -32,6 +32,9 @@ USAGE_REREAD = timedelta(minutes=5)
 TICK = 0.1
 # True while the usage limits hold the runs, so that only a change is logged.
 _held = False
+# The minutes in which each step of the daemon must check in again. Each run handed out is a
+# check-in of `runs`, and a run has at most two attempts of `claude.TIMEOUT`.
+STEP_MINUTES = {"docs": 60, "PRs": 15, "runs": 60, "dispatches": 5}
 # The seconds between two log lines of the runs in progress.
 PROGRESS_SECONDS = 60
 
@@ -364,6 +367,32 @@ def _run_one(cfg, client, read_token, slug, number, trigger, apply) -> None:
                     db.execute("DELETE FROM request WHERE repo = ? AND number = ?", (slug, number))
 
 
+def checker(db: sqlite3.Connection, cfg: Config) -> Callable[..., None]:
+    """Return `check_in(step, failed=())`, which writes the `daemon` row that `/queues` shows.
+
+    A step of None is the stop of the daemon. An error of the database is only logged.
+    """
+    started = store.ts(store.now())
+
+    def check_in(step: str | None, failed: Collection[str] = ()) -> None:
+        now = store.now()
+        minutes = STEP_MINUTES.get(step, cfg.poll_minutes)
+        due = None if step is None else store.ts(now + timedelta(minutes=minutes))
+        docs_at = docs.built(cfg)
+        row = (started, store.ts(now), step or "stopped", due, store.json_text(sorted(failed)))
+        try:
+            with store.write(db):
+                db.execute(
+                    "INSERT OR REPLACE INTO daemon (id, started_at, at, step, due, failed, docs_at)"
+                    " VALUES (1, ?, ?, ?, ?, ?, ?)",
+                    (*row, docs_at and store.ts(docs_at)),
+                )
+        except sqlite3.Error:
+            log.exception("the check-in of the daemon failed")
+
+    return check_in
+
+
 def daemon(
     db: sqlite3.Connection,
     cfg: Config,
@@ -372,45 +401,61 @@ def daemon(
     apply: bool,
     sleep=time.sleep,
 ) -> None:
-    """Loop: the Claude usage, the docs if `docs.stale`, refresh, at most `BATCH_RUNS` runs, the
+    """Loop: the docs if `docs.stale`, the Claude usage, refresh, at most `BATCH_RUNS` runs, the
     usage again, the assigner steps, then sleep. Never returns.
 
     The usage read at the start of a loop is skipped if the read at the end of the last loop is
     less than `USAGE_REREAD` old.
     The assigner steps run only if the PR facts refresh did not raise. The loop sleeps unless the
     runs stopped at `BATCH_RUNS` with a due run left. So it also sleeps when the run budget or the
-    usage limits stop the due runs, or when the refresh or the run step raised.
+    usage limits stop the due runs, or when the refresh or the run step raised. Each step, each run
+    handed out, the sleep and the stop are a check-in (`checker`).
     """
     triage_assigner.init(db, cfg)
     read_usage = usage_reader(db)
-    while True:
-        more = False
-        read_usage(False)
-        if docs.stale(cfg, store.now()):
-            log.info("daemon: refresh the docs")
-            try:
-                docs.build(cfg)
-            except Exception:
-                log.exception("the refresh of the docs stopped")
+    check_in = checker(db, cfg)
+    failed = set()
+
+    @contextlib.contextmanager
+    def step(name: str, message: str, trace: bool = True):
+        """Check in, then run the block. An error is logged with `message` and is in `failed` until
+        the step ends with no error."""
+        check_in(name, failed)
         try:
-            # No run is in flight here. A run can stay `running` if the write of its end failed.
-            interrupt(db)
-            facts.refresh(db, cfg, client, store.now())
-        except Exception:
-            log.exception("the PR facts refresh stopped")
-        else:
-            try:
-                more = make_runs(db, cfg, client, read_token, apply, BATCH_RUNS, read_usage)
-            except Exception as e:
+            yield
+            failed.discard(name)
+        except Exception as e:
+            failed.add(name)
+            log.error("%s: %r", message, e, exc_info=trace)
+
+    def before_run(force: bool) -> None:
+        check_in("runs", failed)
+        read_usage(force)
+
+    try:
+        while True:
+            more = False
+            if docs.stale(cfg, store.now()):
+                log.info("daemon: refresh the docs")
+                with step("docs", "the refresh of the docs stopped"):
+                    docs.build(cfg)
+            with step("PRs", "the PR facts refresh stopped"):
+                read_usage(False)
+                # No run is in flight here. A run can stay `running` if the write of its end failed.
+                interrupt(db)
+                facts.refresh(db, cfg, client, store.now())
+            if "PRs" not in failed:
                 # The error can hold the output of the CLI: a repr, and no traceback.
-                log.error("the runs stopped: %r", e)
-            read_usage(True)
-            try:
-                now = store.now()
-                triage_assigner.sync(db, cfg, now)
-                triage_assigner.scheduled_dispatches(db, cfg, now)
-            except Exception:
-                log.exception("the assigner steps stopped")
-        if not more:
-            log.info("daemon: sleep %d min", cfg.poll_minutes)
-            sleep(cfg.poll_minutes * 60)
+                with step("runs", "the runs stopped", trace=False):
+                    more = make_runs(db, cfg, client, read_token, apply, BATCH_RUNS, before_run)
+                read_usage(True)
+                with step("dispatches", "the assigner steps stopped"):
+                    now = store.now()
+                    triage_assigner.sync(db, cfg, now)
+                    triage_assigner.scheduled_dispatches(db, cfg, now)
+            if not more:
+                log.info("daemon: sleep %d min", cfg.poll_minutes)
+                check_in("sleep", failed)
+                sleep(cfg.poll_minutes * 60)
+    finally:
+        check_in(None, failed)

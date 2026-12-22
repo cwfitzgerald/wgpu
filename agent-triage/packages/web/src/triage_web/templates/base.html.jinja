@@ -19,6 +19,9 @@
 <div class="bar">
 <a class="brand" href="/">wgpu triage</a>
 <div class="user">
+{% if daemon and daemon.status not in ("Sleeping", "Working") %}
+<a class="usage held" href="/queues#daemon">Daemon {{ daemon.status | lower }}</a>
+{% endif %}
 {% if subscription %}
 {%- set s = subscription -%}
 <a class="usage{{ " stale" if s.stale }}{{ " held" if s.held }}" href="/queues#subscription" title="Claude subscription">

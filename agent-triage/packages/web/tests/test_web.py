@@ -1526,7 +1526,7 @@ def test_live_regions_are_on_maintainer_pages_only(client, github, db):
             assert "data-live" not in client.get(path).text, (login, path)
     log_in(client, github)
     live = {
-        "/queues": ["system", "subscription", "boards"],
+        "/queues": ["system", "daemon", "subscription", "boards"],
         "/queue": ["count", "free", "next", "assignments"],
     }
     live[f"/pr/{REPO}/1"] = ["run-state", "runs"]
@@ -1993,7 +1993,7 @@ def test_claude_subscription(client, github, db):
     log_in(client, github)
     body = client.get("/queues").text
     assert "Not available: <code>poll</code> and the daemon read it with the CodexBar CLI" in body
-    assert 'class="usage' not in body
+    assert 'href="/queues#subscription"' not in body
     window = {"label": "<b>Fable</b>", "used_percent": 39, "window_minutes": 10080}
     window |= {"resets_at": None, "pace_stage": "behind", "pace_summary": "Lasts until reset"}
     add_usage(db)
@@ -2018,6 +2018,65 @@ def test_claude_subscription(client, github, db):
     assert "Limiter off: the usage reading is stale." in body
     log_in(client, github, "mallory")
     assert "Session 7%" not in client.get("/").text
+
+
+def add_daemon(db, at, step="sleep", due=None, failed="[]"):
+    db.execute(
+        "INSERT OR REPLACE INTO daemon (id, started_at, at, step, due, failed, docs_at)"
+        " VALUES (1, '2026-12-17T08:00:00Z', ?, ?, ?, ?, '2026-12-17T08:00:00Z')",
+        (at, step, due, failed),
+    )
+
+
+def test_daemon_status(client, github, db):
+    log_in(client, github)
+    warning = '<a class="usage held" href="/queues#daemon">Daemon {}</a>'
+    assert warning.format("not started") in client.get("/").text
+    # The time is 12:00. A check-in is overdue 2 minutes after it was due.
+    for row, status in [
+        (("2026-12-17T11:55:00Z", "sleep", "2026-12-17T12:05:00Z"), "Sleeping"),
+        (("2026-12-17T11:50:00Z", "runs", "2026-12-17T12:50:00Z"), "Working"),
+        (("2026-12-17T11:48:00Z", "sleep", "2026-12-17T11:58:00Z"), "Sleeping"),
+        (("2026-12-17T11:47:59Z", "sleep", "2026-12-17T11:57:59Z"), "Overdue"),
+        (("2026-12-17T11:00:00Z", "stopped", None), "Stopped"),
+    ]:
+        add_daemon(db, *row)
+        assert views.daemon_status(db, store.now())["status"] == status, row
+        shown = warning.format(status.lower()) in client.get("/").text
+        assert shown == (status in ("Overdue", "Stopped")), row
+    post(client, "/logout")
+    assert "aemon" not in client.get("/").text
+
+
+def test_daemon_jobs(client, github, db, cfg):
+    log_in(client, github)
+    db.execute("INSERT INTO refresh (repo, at) VALUES ('o/r', '2026-12-17T11:54:00Z')")
+    add_pr(db, 1)
+
+    def jobs():
+        now = store.now()
+        found = views.daemon_jobs(
+            db, cfg, views.daemon_status(db, now), 1, views.boards(db, cfg, now)
+        )
+        return {j["step"]: (j["last"], j["next"]) for j in found}
+
+    loop = "2026-12-17T12:05:00Z"
+    add_daemon(db, "2026-12-17T11:55:00Z", due=loop, failed='["runs"]')
+    # The scheduled dispatches of today are due, and the docs are due 24 hours after the last time.
+    assert jobs() == {
+        "PRs": ("2026-12-17T11:54:00Z", loop),
+        "runs": (None, loop),
+        "dispatches": (None, loop),
+        "docs": ("2026-12-17T08:00:00Z", "2026-12-18T08:00:00Z"),
+    }
+    page = client.get("/queues").text
+    assert 'Daemon <span class="badge ok">Sleeping</span>' in page
+    assert 'Model runs <span class="badge bad">failed</span>' in page
+    assert ">in 5 min</time>" in page and "1 due" in page
+    # The next loop has no time while the daemon works.
+    add_daemon(db, "2026-12-17T11:55:00Z", "runs", "2026-12-17T12:55:00Z")
+    assert jobs()["PRs"][1] is None and jobs()["runs"][1] is None
+    assert '<span class="badge info">now</span>' in client.get("/queues").text
 
 
 def test_usage_limits_show_why_runs_are_held(client, github, db):

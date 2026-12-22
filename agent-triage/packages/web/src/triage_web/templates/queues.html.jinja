@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import board, run_link, pr_link with context %}
+{% from "macros.html.jinja" import JOB, ago, soon, board, run_link, pr_link with context %}
 {% block title %}Queues{% endblock %}
 {% block main %}
 <h1>Queues</h1>
@@ -17,6 +17,27 @@
 {% endfor %}</ul>
 {% endif %}
 </div>
+<section id="daemon" data-live="daemon">
+{% set tone = {"Sleeping": "ok", "Working": "info"} %}
+<h2>Daemon <span class="badge {{ tone.get(daemon.status, "bad") }}">{{ daemon.status }}</span></h2>
+{% if daemon.at %}
+<p class="meta">checked in {{ ago(daemon.at) }}{% if daemon.due %}{% if daemon.status == "Overdue" %} · due {{ ago(daemon.due) }}{% elif daemon.next %} · next {{ soon(daemon.next) }}{% endif %} · started {{ ago(daemon.started_at) }}{% endif %}</p>
+{% endif %}
+<div class="scroll">
+<table class="cards" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Job</th><th role="columnheader">Last</th><th role="columnheader">Next</th></tr></thead>
+<tbody role="rowgroup">
+{% for j in jobs %}
+<tr role="row">
+<td role="cell" class="head">{{ JOB[j.step] }}{% if j.step in daemon.failed %} <span class="badge bad">failed</span>{% endif %}</td>
+<td role="cell" data-label="Last">{% if j.last %}{{ ago(j.last) }}{% endif %}</td>
+<td role="cell" data-label="Next">{% if daemon.status == "Working" and daemon.step == j.step %}<span class="badge info">now</span>{% elif j.next %}{{ soon(j.next) }}{% endif %}{% if j.due %} <span class="muted">{{ j.due }} due</span>{% if subscription and subscription.held %} <span class="badge bad">held</span>{% endif %}{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
 <section class="subscription" id="subscription" data-live="subscription">
 <h2>Claude subscription</h2>
 {% set s = subscription %}

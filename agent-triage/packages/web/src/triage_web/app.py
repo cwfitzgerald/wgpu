@@ -82,6 +82,7 @@ class Page:
             zone, data["theme"] = row["timezone"], row["theme"]
             now = store.now()
             data["subscription"] = views.subscription(self.db, now)
+            data["daemon"] = views.daemon_status(self.db, now)
             data["look"] = len(assigner.needs_look(self.db, self.cfg, now))
         else:
             zone = "UTC"
@@ -220,6 +221,12 @@ def age(value) -> str:
     return days(max(0, (store.now() - store.parse(value)).total_seconds() / 86400))
 
 
+def until(value) -> str:
+    """The `days` from now to a time of the form of `store.ts`, as `in 5 min`, or `now`."""
+    left = (store.parse(value) - store.now()).total_seconds() / 86400
+    return f"in {days(left)}" if left > 0 else "now"
+
+
 def number(value) -> str:
     return f"{value:.4g}" if isinstance(value, int | float) else ""
 
@@ -271,6 +278,7 @@ def templates() -> jinja2.Environment:
     env.filters["duration"] = duration
     env.filters["days"] = days
     env.filters["age"] = age
+    env.filters["until"] = until
     env.globals["label_key"] = config.label_key
     env.globals["plural"] = views.plural
     return env
@@ -583,10 +591,15 @@ def _dispatch(page: Page, login: str, kind: str) -> Response:
 
 def queues(page: Page) -> Response:
     now = store.now()
+    boards = views.boards(page.db, page.cfg, now)
+    system = views.system(page.db, page.cfg, now)
+    status = views.daemon_status(page.db, now)
+    waiting = sum(system["waiting"].values())
     return page.render(
         "queues.html.jinja",
-        reviewers=views.boards(page.db, page.cfg, now),
-        system=views.system(page.db, page.cfg, now),
+        reviewers=boards,
+        system=system,
+        jobs=views.daemon_jobs(page.db, page.cfg, status, waiting, boards),
         limit=assigner.limit("queue_limit"),
     )
 

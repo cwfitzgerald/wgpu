@@ -601,16 +601,32 @@ def test_daemon_loop(cfg, db, monkeypatch):
 
     monkeypatch.setattr(facts, "refresh", refresh)
     monkeypatch.setattr(daemon, "make_runs", make_runs)
+    asleep = []
+
+    def sleep_and_look(seconds):
+        row = db.execute("SELECT * FROM daemon").fetchone()
+        minutes = (store.parse(row["due"]) - store.parse(row["at"])).total_seconds() / 60
+        asleep.append((row["step"], minutes, row["failed"]))
+        sleep(seconds)
+
     with pytest.raises(Stop):
-        daemon.daemon(db, cfg, None, "t", False, sleep=sleep)
+        daemon.daemon(db, cfg, None, "t", False, sleep=sleep_and_look)
+    # A failed step shows until it ends with no error.
+    assert asleep == [
+        ("sleep", cfg.poll_minutes, '["PRs", "docs"]'),
+        ("sleep", cfg.poll_minutes, '["docs", "runs"]'),
+        ("sleep", cfg.poll_minutes, '["docs"]'),
+    ]
+    row = db.execute("SELECT step, due, started_at FROM daemon").fetchone()
+    assert tuple(row) == ("stopped", None, store.ts(NOW))
     # Due runs remain after the first batch, so no sleep. A failed refresh skips the runs and the
     # assigner. A failed run step does not skip the assigner. The Claude usage is read before
     # and after the runs, with the error of the previous read. The read at the start of a loop
     # is skipped if the last read is less than `USAGE_REREAD` old.
     assert calls == [
-        *["init", "usage", "docs", "refresh", "runs", "usage", "sync", "dispatches"],
+        *["init", "docs", "usage", "refresh", "runs", "usage", "sync", "dispatches"],
         *["refresh", "sleep"],
-        *["usage", "docs", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
+        *["docs", "usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
         *["usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
     ]
     assert usage_errors == [None] + ["codexbar is not on PATH"] * 5
@@ -640,3 +656,31 @@ def test_daemon_sleeps_when_the_budget_blocks_the_next_run(cfg, db, fakes, monke
         (2, "retry"),
         (3, "retry"),
     ]
+
+
+def test_each_run_handed_out_is_a_check_in(cfg, db, fakes, monkeypatch):
+    triage_assigner.init(db, cfg)
+    monkeypatch.setattr(usage, "update", lambda *args: None)
+    steps = []
+    checker = daemon.checker
+
+    def spy(db, cfg):
+        check_in = checker(db, cfg)
+        return lambda step, failed=(): (steps.append(step), check_in(step, failed))
+
+    monkeypatch.setattr(daemon, "checker", spy)
+    for n in (1, 2):
+        add_pr(db, n)
+
+    def sleep(seconds):
+        raise Stop
+
+    with pytest.raises(Stop):
+        daemon.daemon(db, cfg, None, "t", False, sleep=sleep)
+    assert steps == ["PRs", "runs", "runs", "runs", "dispatches", "sleep", None]
+
+
+def test_a_failed_check_in_does_not_stop_the_daemon(cfg, db, caplog):
+    db.execute("DROP TABLE daemon")
+    daemon.checker(db, cfg)("runs")
+    assert "the check-in of the daemon failed" in caplog.text

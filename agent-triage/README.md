@@ -114,6 +114,7 @@ the specs and fetches them.
 The first poll makes a run for each open PR and takes hours. At most `max_concurrent_runs` runs (a
 setting, 5 at the start; `poll --max-concurrent-runs N` replaces it) go at one time. The daemon does them in batches of 10, with the assigner steps between. It sleeps
 when no run is due, when the run budget or the usage limits stop the due runs, and after an error.
+`/queues` shows when the daemon last checked in and when each job is next.
 
 | Variable                                           | Process  | Content                                                                                          |
 | -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
