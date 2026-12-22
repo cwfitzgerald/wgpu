@@ -620,7 +620,8 @@ uses it. A field that is not marked private is public ("Public view").
 - `related`: `blocked_by` is an open issue or PR without which this PR cannot build, work or merge.
   `superseded_by` is also a merged PR that already makes the same change.
 - `authorship`: only what the PR states: the description, the comments of the author and the commit
-  trailers, never the style of the code or the text. AI used only for research, review or text leaves
+  trailers, never the style of the code or the text. The checkbox "automatically created by an
+  Agent" alone does not tell who wrote the code. AI used only for research, review or text leaves
   the PR `hand_written`. AI that wrote all or nearly all of the code makes it `ai_written`, also with
   the direction and the review of a person.
 - `type`: `bug` fixes behavior that is wrong. All else is `enhancement`, also refactors, docs and
@@ -1082,7 +1083,8 @@ they can reveal a security problem.
 The public texts (`triage_web.views.public_text`) are the summary, the authorship, and the values,
 confidences and reasons of `type`, `webgpu`, `trivial`, `tags` and `related`. A run has them only if
 its schema has `authorship`: the prompt of an older run told the model that these texts are private.
-A page shows a confidence only if it is not `high`: "likely" for `medium`, "unsure" for `low`.
+The PR page and the run page show each confidence, also `high`: a value with none is from a run that
+has none.
 
 `/` also shows the category shares of the settings (`triage_web.views.shares`), which are not of a PR.
 

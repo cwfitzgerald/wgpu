@@ -181,8 +181,8 @@ reason: the facts that show the relation.
 authorship: who wrote the code of the PR, as the PR states it: the answer to "LLM Use?" and the
 agent checkboxes in the description, the comments of the author, and the trailers of `pr_commits`.
 Never decide it from the style of the code or the text. Where they disagree, the author's own words
-go before a checkbox, and a checkbox before a trailer. With only the checkbox "automatically created
-by an Agent", it is ai_written with medium. With only a trailer that names an AI, it is ai_assisted
+go before a checkbox or a trailer. The checkbox "automatically created by an Agent" alone does not
+tell who wrote the code: it is not_stated. With only a trailer that names an AI, it is ai_assisted
 with low.
 
 - hand_written: the author wrote the code. AI did nothing, or only things that are not the code:

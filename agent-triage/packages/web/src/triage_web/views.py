@@ -287,7 +287,7 @@ def public_review(pr: sqlite3.Row, run: sqlite3.Row, findings: list[dict]) -> di
     """The findings of a run as a public review, or None if the run is not `reviewed`.
 
     `verdict` comes from the findings only, so it tells nothing of the rest of the output. Its
-    `confidence` is the highest of the findings that decide it.
+    `confidence` is the highest of the findings that decide it, or None if they have none.
     """
     if not run["reviewed"]:
         return None
@@ -296,10 +296,10 @@ def public_review(pr: sqlite3.Row, run: sqlite3.Row, findings: list[dict]) -> di
         verdict = "Changes needed" if decide[0]["blocking"] else "Minor problems"
     else:
         verdict = "No findings"
-    levels = [_enum(f.get("confidence"), CONFIDENCE) for f in decide]
+    levels = {f.get("confidence") for f in decide}
     return {
         "verdict": verdict,
-        "confidence": "medium" if levels and set(levels) == {"medium"} else "high",
+        "confidence": next((x for x in ("high", "medium") if x in levels), None),
         "head": str(run["head_sha"]),
         "outdated": run["head_sha"] != pr["head_sha"],
         "findings": [

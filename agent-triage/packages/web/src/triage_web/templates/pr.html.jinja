@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, findings, finding_list, related_list, verdict_rows, unsure, verdict_line, label_table, chip, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness with context %}
+{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, findings, finding_list, related_list, verdict_rows, sure, verdict_line, label_table, chip, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness with context %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block fresh %}<p class="fresh">{% if maintainer %}<span data-live="read">{{ freshness(fresh) }}</span><span id="updated"></span>{% else %}{{ freshness(fresh) }}{% endif %}</p>{% endblock %}
 {% block main %}
@@ -48,7 +48,7 @@
 <details class="block">
 <summary>Labels {{ chips(pr.labels, colors) }}</summary>
 <ul class="findings">
-{% for t in pr.text.tags %}<li>{{ chip(t.label, colors) }}{{ unsure(t.confidence) }} {{ t.reason }}</li>
+{% for t in pr.text.tags %}<li>{{ chip(t.label, colors) }}{{ sure(t.confidence) }} {{ t.reason }}</li>
 {% endfor %}
 </ul>
 </details>
@@ -96,7 +96,7 @@
 <p class="summary">{{ s.summary }}</p>
 {% if s.flags %}
 <ul class="flags">
-{% for x in s.flags %}<li><span class="badge {{ x.tone }}">{{ x.name }}</span>{{ unsure(x.confidence) }} {{ x.reason or "" }}</li>
+{% for x in s.flags %}<li><span class="badge {{ x.tone }}">{{ x.name }}</span>{{ sure(x.confidence) }} {{ x.reason or "" }}</li>
 {% endfor %}
 </ul>
 {% endif %}
