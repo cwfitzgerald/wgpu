@@ -10,6 +10,8 @@ from urllib.parse import urlparse
 
 # The suffix of the text of a file of `urls`, by the suffix of the file.
 SUFFIXES = {".pdf": ".txt", ".html": ".html", ".htm": ".html", ".json": ".md"}
+# A source file keeps its text and its suffix.
+SUFFIXES |= {suffix: suffix for suffix in (".cpp", ".rs", ".toml", ".webidl")}
 
 
 @dataclass
@@ -27,9 +29,11 @@ class Doc:
     ref: str | None = None
     """The branch."""
     paths: list[str] = field(default_factory=list)
-    """Globs of the files of `repo` to keep. Empty: all."""
+    """Globs of the files of `repo` to keep. Empty: all. A glob that starts with `!` leaves files
+    out."""
     urls: list[str] = field(default_factory=list)
-    """The https URLs of PDFs, HTML pages and Vulkan's `validusage.json`."""
+    """The https URLs of PDFs, HTML pages, Vulkan's `validusage.json` and source files. A source
+    file has the URL `https://github.com/<owner>/<name>/raw/<ref>/<path>`."""
     sdk: list[str] = field(default_factory=list)
     """Globs of headers in the frameworks directory of the macOS SDK."""
     apple: list[str] = field(default_factory=list)

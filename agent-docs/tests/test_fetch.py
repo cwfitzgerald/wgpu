@@ -98,6 +98,7 @@ def test_download(monkeypatch, response, error):
 def test_fetch_of_a_repository_reads_its_tarball(monkeypatch):
     urls, long = [], "x" * 400
     files = {"r/a b.md": "A\n", "c.adoc": "= C\n\nx\n\n", "d.h": "1\r\n2", "e.xml": f"{long}\n"}
+    files["f.rst"] = "F\n"
 
     def download(url):
         urls.append(url)
@@ -114,11 +115,19 @@ def test_fetch_of_a_repository_reads_its_tarball(monkeypatch):
             "c.adoc": f"= C\n\nx\n\n\nSource: {blob}/c.adoc?plain=1#L\n",
             "d.h": f"1\n2\n\nSource: {blob}/d.h#L\n",
             "e.xml": f"{'x' * 300}\n{'x' * 100}\n\nSource: {blob}/e.xml\n",
+            "f.rst": f"F\n\nSource: {blob}/f.rst?plain=1#L\n",
         },
     )
     assert urls == ["https://codeload.github.com/o/r/tar.gz/refs/heads/main"]
     doc.site, doc.root = "https://a.example/{}.html", "r/"
     assert fetch.fetch(doc)[1]["a b.md"] == "Source: https://a.example/a%20b.html\n\nA\n"
+
+
+def test_fetch_of_a_source_file(monkeypatch):
+    monkeypatch.setattr(fetch, "download", lambda url: b"a<b>c\n")
+    doc = Doc("a", "A", urls=["https://github.com/o/r/raw/main/raw/x.rs"])
+    source = "Source: https://github.com/o/r/blob/main/raw/x.rs#L\n"
+    assert fetch.fetch(doc)[1] == {"x.rs": f"a<b>c\n\n{source}"}
 
 
 @pytest.fixture
@@ -263,6 +272,9 @@ def test_tarball_paths():
     assert set(fetch.tarball_files(data, ["d/**/*.md", "x/c.md"])[1]) == {
         *["d/a.md", "d/e/b.md", "x/c.md"]
     }
+    assert set(fetch.tarball_files(data, ["d/**", "!**/b.*"])[1]) == {"d/a.md"}
+    with pytest.raises(ValueError, match="no file matches .'!gone"):
+        fetch.tarball_files(data, ["d/**", "!gone/*"])
     with pytest.raises(ValueError, match="no file matches .'gone"):
         fetch.tarball_files(data, ["d/*.md", "gone/*.md"])
 

@@ -72,8 +72,8 @@ def download(url: str, client=httpx) -> bytes:
 def tarball_files(data: bytes, paths: list[str]) -> tuple[str, dict[str, str]]:
     """Return the commit of a GitHub tarball and the text of each of its text files, by path.
 
-    With `paths`, only the files that match one of these globs. A file with a NUL byte or of more
-    than `FILE_LIMIT` bytes is not text.
+    With `paths`, only the files that match one of these globs, and none that starts with `!`. A
+    file with a NUL byte or of more than `FILE_LIMIT` bytes is not text.
     """
     files, total, unmatched = {}, 0, set(paths)
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
@@ -82,10 +82,10 @@ def tarball_files(data: bytes, paths: list[str]) -> tuple[str, dict[str, str]]:
             name = member.name.partition("/")[2]
             if not member.isfile() or member.size > FILE_LIMIT:
                 continue
-            matches = {p for p in paths if PurePosixPath(name).full_match(p)}
-            if paths and not matches:
-                continue
+            matches = {p for p in paths if PurePosixPath(name).full_match(p.removeprefix("!"))}
             unmatched -= matches
+            if paths and (not matches or any(p.startswith("!") for p in matches)):
+                continue
             total += member.size
             if total > DOC_LIMIT:
                 raise ValueError(f"the tarball has more than {DOC_LIMIT} bytes of files")
@@ -192,11 +192,16 @@ def _repo_file(doc: Doc, commit: str, name: str, text: str) -> str:
             page = name.removeprefix(doc.root).removesuffix(path.suffix)
             url = doc.site.format(quote(page))
         return f"Source: {url}\n\n{_lines(markup.clean(name, text))}"
+    return _source_file(url, text)
+
+
+def _source_file(url: str, text: str) -> str:
+    """The text of a file that no conversion changes, with its source `url` on GitHub."""
     lines = _lines(text)
     # The source is at the end, so that the lines have the numbers of the original.
     if lines.rstrip().count("\n") == text.rstrip().count("\n"):
-        # GitHub shows AsciiDoc as a page, with no lines.
-        url += "?plain=1#L" if path.suffix in (".adoc", ".asciidoc") else "#L"
+        # GitHub shows AsciiDoc and reStructuredText as a page, with no lines.
+        url += "?plain=1#L" if url.endswith((".adoc", ".asciidoc", ".rst")) else "#L"
     return f"{lines}\nSource: {url}\n"
 
 
@@ -240,8 +245,10 @@ def fetch(doc: Doc) -> tuple[str, dict[str, str]]:
     for url, name in zip(doc.urls, doc.url_names(), strict=True):
         data = download(url)
         versions.append(hashlib.sha256(data).hexdigest()[:12])
-        text = convert[PurePosixPath(name).suffix](data)
-        files[name] = f"Source: {doc.site or url}\n\n{_lines(text)}"
+        if to_text := convert.get(PurePosixPath(name).suffix):
+            files[name] = f"Source: {doc.site or url}\n\n{_lines(to_text(data))}"
+        else:
+            files[name] = _source_file(url.replace("/raw/", "/blob/", 1), data.decode())
     return " ".join(versions), files
 
 
@@ -318,7 +325,7 @@ def _index(root: Path, docs: list[Doc]) -> None:
     for doc in docs:
         if info := found.get(doc.name):
             checked = date.fromtimestamp(info["checked"])
-            text += f"## {doc.name}/\n\n{doc.description}\n\n"
+            text += f"## {doc.name}/\n\n{_lines(doc.description)}\n"
             text += f"Version: {info['version']}\nChecked: {checked}\n\n"
     (root / "INDEX.md").write_text(text, encoding="utf-8")
 
