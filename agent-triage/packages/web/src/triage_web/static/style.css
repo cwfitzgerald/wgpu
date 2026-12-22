@@ -1401,6 +1401,10 @@ td.title .chips {
   margin-top: 0.3rem;
 }
 
+table.labels td.head {
+  white-space: nowrap;
+}
+
 .chip.dropped {
   opacity: 0.55;
   text-decoration: line-through;

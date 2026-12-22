@@ -75,8 +75,8 @@ The design assumes that a PR author steers the model. These hold even then:
   (`config.FORBIDDEN_LABELS`), and only the path labels when the model saw an injection.
 - The web process uses no GitHub token and starts no model run. Its "Triage now" button only
   writes a request, and the daemon makes the run.
-- Private fields stay private: the injection, security, serious-fix and drop fields, and the
-  transcript, are on maintainer pages only.
+- Private fields stay private: the injection, security and serious-fix fields, and the transcript, are
+  on maintainer pages only.
 - A run budget caps the retry and head runs per hour and per day. First runs have no budget: each PR
   gets one.
 - Usage limits: no run starts while the Claude subscription's session or weekly window is at or

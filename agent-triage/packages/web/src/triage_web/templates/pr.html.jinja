@@ -1,66 +1,20 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, findings, finding_list, related_list, verdict_rows, sure, verdict_line, label_table, chip, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness with context %}
+{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, finding_list, related_list, verdict_rows, sure, verdict_line, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness with context %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block fresh %}<p class="fresh">{% if maintainer %}<span data-live="read">{{ freshness(fresh) }}</span><span id="updated"></span>{% else %}{{ freshness(fresh) }}{% endif %}</p>{% endblock %}
 {% block main %}
 {% set url = github_url(pr.repo, pr.number) %}
 <p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
 <h1><a href="{{ url }}">{{ pr.title }}</a></h1>
+{% set said = private.said if private else pr.text %}
+{% set review = private.review if private else pr.review %}
+{% set labels = private.labels if private else pr.label_table %}
+{% set entry = private.entry if private else pr if pr.classified %}
 {% set phase = phase_badge(pr.phase, pr.reviewers) %}
+<p class="meta">{{ pr.author }} <span class="muted">({{ pr.author_class }}{% if pr.author_merged is not none %}, {{ pr.author_merged }} merged{% endif %})</span> · {{ "draft" if pr.draft else pr.state }} · {{ plural(pr.size, "line") }}{% if not pr.draft %} · ready {{ pr.ready_at | age }} ago{% endif %} · updated {{ pr.updated_at | age }} ago{% if entry %} · {{ entry.impact }} {{ entry.type }}{% endif %}{% if pr.text and pr.text.authorship %} · {{ pr.text.authorship }}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
+{% if said %}<p class="summary">{{ said.summary }}</p>{% endif %}
+
 {% if private %}
-{% set f = private.facts %}
-<p class="meta">{{ f.author }} <span class="muted">({{ f.author_class }}{% if f.author_merged is not none %}, {{ f.author_merged }} merged{% endif %})</span> · {{ "draft" if f.draft else f.state }} · {{ plural(f.size, "line") }}{% if not f.draft %} · ready {{ f.ready_at | age }} ago{% endif %} · updated {{ f.updated_at | age }} ago{% if private.entry %} · {{ private.entry.inputs.impact or "no impact" }} {{ private.entry.inputs.type }}{% endif %}{% if pr.text and pr.text.authorship %} · {{ pr.text.authorship }}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
-{% else %}
-<p class="meta">{{ pr.author }}{% if pr.draft %} · draft{% endif %}{% if pr.classified %} · {{ plural(pr.inputs.size, "line") }} · ready {{ pr.inputs.days | days }} ago · {{ pr.impact }} {{ pr.type }}{% if pr.text and pr.text.authorship %} · {{ pr.text.authorship }}{% endif %}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
-{% endif %}
-
-{% if not private %}
-{% if pr.text %}<p class="summary">{{ pr.text.summary }}</p>{% endif %}
-{% if pr.reviewers %}
-<h2>{{ "Reviewer" if pr.reviewers | length < 2 else "Reviewers" }}</h2>
-<ul class="reviewers">
-{% for r in pr.reviewers %}<li><b>{{ r.login }}</b> {{ review_badges(r) }}</li>
-{% endfor %}
-</ul>
-{% endif %}
-{% if pr.classified %}
-{% if pr.review %}
-{% set r = pr.review %}
-<details class="block">
-<summary>Automated review <span class="muted">{{ plural(r.findings | length, "finding") }}</span></summary>
-<p>{{ verdict_line(r) }}</p>
-{% if r.findings %}{{ finding_list(r.findings) }}{% endif %}
-</details>
-{% endif %}
-{% if pr.text %}
-{% if related %}
-<details class="block">
-<summary>Related <span class="muted">{{ related | length }}</span></summary>
-{{ related_list(related) }}
-</details>
-{% endif %}
-<details class="block">
-<summary>Classification</summary>
-{{ verdict_rows(pr.text.verdicts) }}
-</details>
-{% endif %}
-{% if pr.text and pr.text.tags %}
-<details class="block">
-<summary>Labels {{ chips(pr.labels, colors) }}</summary>
-<ul class="findings">
-{% for t in pr.text.tags %}<li>{{ chip(t.label, colors) }}{{ sure(t.confidence) }} {{ t.reason }}</li>
-{% endfor %}
-</ul>
-</details>
-{% elif pr.labels %}
-<h2>Labels</h2>
-{{ chips(pr.labels, colors) }}
-{% endif %}
-<h2>Priority <span class="count">{{ pr.category }}</span></h2>
-{{ factor_tiles(tiles(pr.factors, pr.inputs, settings), pr.weight) }}
-{% endif %}
-
-{% else %}
 {% set current = private.assignments | rejectattr("state", "equalto", "ended") | list %}
 {% set ended = private.assignments | selectattr("state", "equalto", "ended") | list %}
 {% if current or private.can_assign or private.blocked %}
@@ -88,46 +42,61 @@
 <span class="act-error" role="alert"></span>
 </div>
 {% endfor %}
-<h2>Triage</h2>
-{% if private.said %}
-{% set s = private.said %}
+{% if said and said.flags %}
 <div class="card">
-{% if pr.review %}<p>{{ verdict_line(pr.review) }}</p>{% endif %}
-<p class="summary">{{ s.summary }}</p>
-{% if s.flags %}
 <ul class="flags">
-{% for x in s.flags %}<li><span class="badge {{ x.tone }}">{{ x.name }}</span>{{ sure(x.confidence) }} {{ x.reason or "" }}</li>
+{% for x in said.flags %}<li><span class="badge {{ x.tone }}">{{ x.name }}</span>{{ sure(x.confidence) }} {{ x.reason or "" }}</li>
+{% endfor %}
+</ul>
+</div>
+{% endif %}
+{% if not said %}
+{% call empty() %}No ok run.{% endcall %}
+{% endif %}
+{% elif pr.reviewers %}
+<h2>{{ "Reviewer" if pr.reviewers | length < 2 else "Reviewers" }}</h2>
+<ul class="reviewers">
+{% for r in pr.reviewers %}<li><b>{{ r.login }}</b> {{ review_badges(r) }}</li>
 {% endfor %}
 </ul>
 {% endif %}
-{{ findings(s) }}
-<p class="muted">{{ run_link(s.run_id) }}</p>
-</div>
-{% else %}
-{% call empty() %}No ok run.{% endcall %}
+
+{% set items = said.findings if private and said else review.findings if review else [] %}
+{% if review or items %}
+<details class="block" id="findings" open>
+<summary>Automated review <span class="muted">{{ plural(items | length, "finding") }}</span></summary>
+<p>{% if review %}{{ verdict_line(review) }}{% endif %}{% if private %} {{ run_link(said.run_id) }}{% endif %}</p>
+{% if items %}{{ finding_list(items) }}{% endif %}
+</details>
 {% endif %}
-{% if private.said %}
+{% if said and said.related %}
+<details class="block" open>
+<summary>Related <span class="muted">{{ said.related | length }}</span></summary>
+{{ related_list(said.related) }}
+</details>
+{% endif %}
+{% if said %}
 <details class="block">
 <summary>Classification</summary>
-{{ verdict_rows(private.said.verdicts) }}
+{{ verdict_rows(said.verdicts) }}
 </details>
 {% endif %}
-{% set rl = private.labels %}
-{% if rl.labels %}
+{% if labels and labels.labels %}
 <details class="block">
-<summary>Labels {{ chips(rl.labels | rejectattr("dropped") | map(attribute="label"), colors) }}</summary>
-{{ label_table(rl, colors) }}
+<summary>Labels {{ chips(labels.labels | rejectattr("dropped") | map(attribute="label"), colors) }}</summary>
+{{ label_table(labels, colors) }}
 </details>
 {% endif %}
 
-{% if private.entry %}
-<h2>Priority <span class="count">{{ CATEGORIES[private.entry.category] }}</span></h2>
-{{ factor_tiles(tiles(private.entry.factors, private.entry.inputs, settings), private.entry.weight) }}
+{% if entry %}
+<h2>Priority <span class="count">{{ entry.category }}</span></h2>
+{{ factor_tiles(tiles(entry.factors, entry.inputs, settings), entry.weight) }}
 {% endif %}
 
+{% if private %}
 <h2>Runs</h2>
 <div class="actions" data-live="run-state">
-{% if f.state == "open" and not private.running %}{{ run_request(pr.repo, pr.number, private.request) }}{% endif %}
+{% if pr.state == "open" and not private.running %}{{ run_request(pr.repo, pr.number, private.request) }}{% endif %}
 {% if private.trigger %}<span class="muted">Due: {{ private.trigger }}{% if private.run_reason %}, {{ private.run_reason }}{% endif %}</span>{% endif %}
 </div>
 <div data-live="runs">

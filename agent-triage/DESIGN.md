@@ -590,7 +590,7 @@ The evidence comes first in the schema, so the model writes it first.
 | `trivial`     | `{verdict, confidence, reason}`: a reviewer can confirm the change at a glance                        | 2,000 characters          |
 | `serious_fix` | `{verdict, confidence, reason}`: the PR fixes a problem of a kind that the guidance lists. Private    | 2,000 characters          |
 | `tags[]`      | `{label, confidence, reason}`: a free tag of the config                                               | 2,000 characters          |
-| `drop[]`      | `{label, reason}`: a path label of the PR that does not fit the change. Private                       | 2,000 characters          |
+| `drop[]`      | `{label, reason}`: a path label of the PR that does not fit the change                                | 2,000 characters          |
 | `summary`     | What the PR changes, one sentence                                                                     | 1,000 characters          |
 
 The caps stop only runaway text. The prompt asks for short text and gives no character limit, so a
@@ -1069,29 +1069,37 @@ Referrer-Policy: same-origin
 ### Public view
 
 Public pages get PR data only through `triage_web.views.public_pr`. The public view of a PR holds
-GitHub facts (title, author and draft flag), the review, the public texts and fixed values: the type, the impact, the
-category, the labels, and the weight with its factors and inputs. The PR page also names each
-reviewer with its status, so that the author knows whom to ask for a new review. `/` and the PR page
-show the phase of a classified PR (see "Review status"), and `/` names no reviewer. The labels are the
-run's free tags and the path labels (`by_path`) that are in the config, less `dropped`. A dropped
-label and its reason are not public. A draft gets the facts and the reviewers only. A PR with no
-`ok` run or with an injection verdict gets the facts only: a dispatched PR had an `ok` run with no
-injection verdict, so its reviewer would show which of the two it is. The view has no `injection`,
-`security`, `serious_fix` or `drop`, no transcript, no run, no queue, no dispatch and no usage data:
-they can reveal a security problem.
+GitHub facts (title, author with its class and count of merged PRs, state, draft flag, size and
+times), the review, the public texts and fixed values: the type, the impact, the category, the
+labels, and the weight with its factors and inputs. The PR page also names each reviewer with its
+status, so that the author knows whom to ask for a new review. `/` and the PR page show the phase of
+a classified PR (see "Review status"), and `/` names no reviewer. The labels on `/` are the run's
+free tags and the path labels (`by_path`) that are in the config, less `dropped`. The label table of
+the PR page has each label of the run that is in the config, also a dropped one, and each label on
+GitHub. A draft gets the facts and the reviewers only. A PR with no `ok` run or with an injection
+verdict gets the facts only: a dispatched PR had an `ok` run with no injection verdict, so its
+reviewer would show which of the two it is. The view has no `injection`, `security` or
+`serious_fix`, no transcript, no run, no queue, no dispatch and no usage data: they can reveal a
+security problem.
 
 The public texts (`triage_web.views.public_text`) are the summary, the authorship, and the values,
-confidences and reasons of `type`, `webgpu`, `trivial`, `tags` and `related`. A run has them only if
-its schema has `authorship`: the prompt of an older run told the model that these texts are private.
-The PR page and the run page show each confidence as 1 to 3 bars, with its name on hover. A value with
-no bars is from a run that has no confidence for it.
+confidences and reasons of `type`, `webgpu`, `trivial`, `tags` and `related`. The label table has
+the reasons of `tags` and `drop`. A run has them only if its schema has `authorship`: the prompt of
+an older run told the model that these texts are private. The PR page and the run page show each
+confidence as 1 to 3 bars, with its name on hover. A value with no bars is from a run that has no
+confidence for it.
 
-`/` also shows the category shares of the settings (`triage_web.views.shares`), which are not of a PR.
+`/` also shows the category shares of the settings (`triage_web.views.shares`), which are not of a
+PR.
 
-The review ("Automated review", closed at first) holds the findings of the newest `ok` run, the
-commit that the run read, and "Outdated" if the PR has another head. Its verdict comes from the
-findings only: "Changes needed" with a blocking finding, else "Minor problems", or "No findings".
-There is no review if the schema of the run has no `blocking`, as in older runs.
+The PR page is one layout. A maintainer gets the same parts in the same order, and more: the actions
+on the reviewers, the private flags and verdicts, the runs and the history. "Automated review" and
+"Related" are open at first.
+
+The review ("Automated review") holds the findings of the newest `ok` run, the commit that the run
+read, and "Outdated" if the PR has another head. Its verdict comes from the findings only: "Changes
+needed" with a blocking finding, else "Minor problems", or "No findings". There is no review if the
+schema of the run has no `blocking`, as in older runs.
 
 A label chip has the color of the label on GitHub, from the `label` table. The script sets it with
 `style.setProperty`, which the CSP allows.
@@ -1138,7 +1146,7 @@ regions. `/me` and the error pages have none.
 | Route                                              | Who        | Content                                                                                                                         |
 | -------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /`                                            | all        | The category shares, and the open PRs: the classified ones by category and weight, then the others. A `refresh` older than 3 × `poll_minutes` is stale. |
-| `GET /pr/{owner}/{name}/{number}`                  | all        | The public view; a maintainer also sees the output, assignments, runs and `run_state`.                                          |
+| `GET /pr/{owner}/{name}/{number}`                  | all        | The public view; a maintainer also sees the private verdicts, assignments, runs and `run_state`.                                          |
 | `POST /pr/{owner}/{name}/{number}/assign`          | maintainer | `triage_assigner.assign` of the PR to the `reviewer` of the body.                                                               |
 | `POST /pr/{owner}/{name}/{number}/triage`          | maintainer | `triage_assigner.request_run`: a `request` row and an `audit` row (kind `request`).                                             |
 | `POST /pr/{owner}/{name}/{number}/unblock/{login}` | maintainer | `triage_assigner.unblock` of the reviewer on the PR.                                                                            |

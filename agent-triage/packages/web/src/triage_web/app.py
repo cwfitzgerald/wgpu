@@ -273,7 +273,6 @@ def templates() -> jinja2.Environment:
     env.filters["when"] = when
     env.globals["github_url"] = views.github_url
     env.globals["tiles"] = views.tiles
-    env.globals["CATEGORIES"] = views.CATEGORIES
     env.globals["audit_columns"] = views.audit_columns
     env.filters["duration"] = duration
     env.filters["days"] = days
@@ -413,15 +412,15 @@ def pr(page: Page) -> Response:
     run = store.classification(page.db, row["repo"], row["number"])
     entry = views.weigh(page.db, page.cfg, row, run, settings, now)
     public = views.public_pr(row, run, entry, page.cfg, views.review(page.db, page.cfg, row))
-    related = views.linked(page.db, page.cfg, (public.get("text") or {}).get("related", []))
+    if text := public.get("text"):
+        text["related"] = views.linked(page.db, page.cfg, text["related"])
     private = None
     if page.maintainer:
-        private = views.pr_private(page.db, page.cfg, row, entry, now)
+        private = views.pr_private(page.db, page.cfg, row, run, entry, now)
     colors = views.label_colors(page.db).get(row["repo"], {})
     return page.render(
         "pr.html.jinja",
         pr=public,
-        related=related,
         private=private,
         fresh=next(f for f in views.freshness(page.db, page.cfg, now) if f["repo"] == row["repo"]),
         settings=settings,

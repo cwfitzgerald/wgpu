@@ -1,7 +1,7 @@
 """The data of each page, read from the database with plain SQL and `triage_assigner`.
 
-`public_pr` makes the only view of a PR that a public page gets, with `public_review` and
-`public_text`. Each other function here is for maintainer pages, and its result can hold private
+`public_pr` makes the only view of a PR that a public page gets, with `public_review`,
+`public_text`, `public_labels` and `priority_view`. The result of another function can hold private
 model text. The functions read `run.output` and `run.labels` with defaults, as rows from older code
 can lack newer keys.
 """
@@ -316,24 +316,12 @@ def public_review(pr: sqlite3.Row, run: sqlite3.Row, findings: list[dict]) -> di
     }
 
 
-def public_text(output: dict, free: set[str]) -> dict:
-    """The public texts of an output, less the findings, in a new dict.
-
-    `free` holds the labels of the free tags of the config.
-    """
+def public_text(output: dict) -> dict:
+    """The public texts of an output, less the findings and the reasons of labels, in a new dict."""
     return {
         "summary": str(output["summary"]),
         "authorship": AUTHORSHIP.get(output["authorship"]["value"]),
         "verdicts": [v for v in verdicts(output) if v["name"] in PUBLIC_VERDICTS],
-        "tags": [
-            {
-                "label": str(t["label"]),
-                "confidence": _enum(t["confidence"], CONFIDENCE),
-                "reason": str(t["reason"]),
-            }
-            for t in output["tags"]
-            if t["label"] in free
-        ],
         "related": [
             {
                 "repo": str(r["repo"]),
@@ -354,22 +342,28 @@ def public_pr(
     cfg: Config,
     review: dict | None = None,
 ) -> dict:
-    """The public view of a PR: GitHub facts, fixed values, `public_review` and `public_text`, in a
-    new dict.
+    """The public view of a PR: GitHub facts, fixed values, `public_review`, `public_text` and
+    `public_labels`, in a new dict.
 
-    `text` is None if the run is not `described`. The labels are the free tags and the path labels
-    of the config that the run holds, less the path labels that the model dropped. `review` is the
-    result of `review`: its `reviewers` and its `phase`. A draft gets the facts and the `reviewers`
-    only. A PR with no `ok` run, or whose run has an injection verdict, gets the facts only: a
-    dispatched PR had an `ok` run with no injection verdict, so its reviewer would show which of
-    the two it is.
+    `text` is None if the run is not `described`. `label_table` is for the PR page. `labels` are the
+    free tags and the path labels of the config that the run holds, less the path labels that the
+    model dropped. `review` is the result of `review`: its `reviewers` and its `phase`. A draft gets
+    the facts and the `reviewers` only. A PR with no `ok` run, or whose run has an injection
+    verdict, gets the facts only: a dispatched PR had an `ok` run with no injection verdict, so its
+    reviewer would show which of the two it is.
     """
     view = {
         "repo": str(pr["repo"]),
         "number": int(pr["number"]),
         "title": str(pr["title"]),
         "author": str(pr["author"]),
+        "author_class": _enum(pr["author_class"], AUTHOR_CLASSES),
+        "author_merged": None if pr["author_merged"] is None else int(pr["author_merged"]),
+        "state": str(pr["state"]),
         "draft": bool(pr["draft"]),
+        "size": int(pr["size"]),
+        "ready_at": str(pr["ready_at"]),
+        "updated_at": str(pr["updated_at"]),
         "reviewers": [],
         "phase": None,
         "classified": False,
@@ -391,30 +385,61 @@ def public_pr(
     tags = {t.get("label") for t in output.get("tags", []) if isinstance(t, dict)}
     found = json.loads(run["labels"] or "{}")
     by_path = [x for x in found.get("by_path", []) if x not in found.get("dropped", [])]
-    inputs = entry["inputs"]
-    merged = inputs["author_merged"]
     view.update(
         {
             "classified": True,
             "phase": review and str(review["phase"]),
             "review": public_review(pr, run, output["findings"]),
-            "text": public_text(output, free) if run["described"] else None,
-            "type": _enum(inputs["type"], TYPES),
-            "impact": _enum(inputs["impact"], IMPACTS),
+            "text": public_text(output) if run["described"] else None,
             "labels": sorted({x for x in by_path if x in paths} | {x for x in tags if x in free}),
-            "category": CATEGORIES[entry["category"]],
-            "weight": float(entry["weight"]),
-            "factors": {k: float(entry["factors"][k]) for k in FACTORS},
-            "inputs": {
-                "author_class": _enum(inputs["author_class"], AUTHOR_CLASSES),
-                "author_merged": None if merged is None else int(merged),
-                "size": int(inputs["size"]),
-                "rank": int(inputs["rank"]),
-                "days": float(inputs["days"]),
-            },
+            "label_table": public_labels(pr, run, cfg),
         }
     )
-    return view
+    return view | priority_view(entry)
+
+
+def public_labels(pr: sqlite3.Row, run: sqlite3.Row, cfg: Config) -> dict:
+    """The public part of `run_labels`: the labels of the config and those on GitHub.
+
+    The rows have the confidences and the reasons only if the run is `described`.
+    """
+    repo = cfg.repo(pr["repo"])
+    known = {x.label for x in (*repo.tags, *repo.path_labels)}
+    told = run["described"]
+    return {
+        "labels": [
+            {
+                "label": str(x["label"]),
+                "origin": str(x["origin"]),
+                "status": [str(word) for word in x["status"]],
+                "dropped": bool(x["dropped"]),
+                "confidence": _enum(x.get("confidence"), CONFIDENCE) if told else None,
+                "reason": str(x["reason"]) if told and x["reason"] else None,
+            }
+            for x in run_labels(run, json.loads(pr["labels"]))["labels"]
+            if x["label"] in known or x["human"] is not None
+        ]
+    }
+
+
+def priority_view(entry: dict) -> dict:
+    """The fixed values of a priority entry, in a new dict."""
+    inputs = entry["inputs"]
+    merged = inputs["author_merged"]
+    return {
+        "type": _enum(inputs["type"], TYPES),
+        "impact": _enum(inputs["impact"], IMPACTS),
+        "category": CATEGORIES[entry["category"]],
+        "weight": float(entry["weight"]),
+        "factors": {k: float(entry["factors"][k]) for k in FACTORS},
+        "inputs": {
+            "author_class": _enum(inputs["author_class"], AUTHOR_CLASSES),
+            "author_merged": None if merged is None else int(merged),
+            "size": int(inputs["size"]),
+            "rank": int(inputs["rank"]),
+            "days": float(inputs["days"]),
+        },
+    }
 
 
 def weigh(db, cfg: Config, pr, run: sqlite3.Row | None, settings: dict, now: datetime):
@@ -544,10 +569,11 @@ def not_classified(db, cfg: Config, pr, now: datetime) -> dict:
     return {"text": text, "run": dict(runs[-1])}
 
 
-def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
+def pr_private(db, cfg: Config, pr, run, entry: dict | None, now: datetime) -> dict:
     """The maintainer part of the PR page.
 
-    `entry` is the result of `weigh`. Each assignment has `partner`, the reviewer of its partner.
+    `run` is the classification, and `entry` the result of `weigh`. `said`, `review`, `labels` and
+    `entry` take the place of the public values, also for a PR whose public view has none.
     """
     repo, number = pr["repo"], pr["number"]
     runs = store.runs(db, repo, number)
@@ -565,18 +591,18 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
         f" ({', '.join('?' * len(ids))}) ORDER BY id",
         ids,
     ).fetchall()
-    latest = next((r for r in reversed(runs) if r["status"] == "ok"), None)
+    said = model_said(db, cfg, run)
     held = any(a["state"] != "ended" for a in assignments)
     return {
-        "facts": dict(pr),
-        "said": model_said(db, cfg, latest),
-        "labels": run_labels(latest, json.loads(pr["labels"])),
+        "said": said,
+        "review": said and public_review(pr, run, said["findings"]),
+        "labels": run_labels(run, json.loads(pr["labels"])),
         "trigger": trigger,
         "run_reason": reason,
         "request": request and dict(request),
         "running": any(r["status"] == "running" for r in runs),
         "pool_reason": assigner.pool_reason(db, cfg, repo, number, now),
-        "entry": entry,
+        "entry": entry and priority_view(entry),
         "assignments": [
             dict(a)
             | {
@@ -625,7 +651,7 @@ MARKS = {
 
 
 def run_labels(run, github: list[dict] = ()) -> dict:
-    """The label table of a run or a PR, for maintainers.
+    """The label table of a run or a PR.
 
     First each label of the `ok` run `run`, if not None, with its origin, the model's reason of a
     free tag or of a dropped path label, and the marks of `run.labels`. Then each other label of

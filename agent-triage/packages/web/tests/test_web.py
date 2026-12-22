@@ -186,7 +186,7 @@ def output(text: str = "", said: str | None = None, **over) -> dict:
             {"label": "crash", "confidence": "medium", "reason": f"{said}tag"},
             {"label": f"{text}badtag", "confidence": "high", "reason": "r"},
         ],
-        "drop": [{"label": "area: ci", "reason": f"{text}drop"}],
+        "drop": [{"label": "area: ci", "reason": f"{said}drop"}],
         "summary": f"{said}summary",
     } | over
 
@@ -380,6 +380,7 @@ def add_usage(db, read_at="2026-12-17T11:50:00Z", **over):
 
 
 def test_public_pages_hold_only_the_public_view(client, github, db, cfg):
+    cfg.repos[0].path_labels.append(PathLabel("area: ci", ["ci/**"]))
     seed_private(db)
     public = ["/", f"/pr/{REPO}/1", f"/pr/{REPO}/2", f"/pr/{REPO}/3", "/static/style.css"]
     every = public + ["/login", "/auth/callback?code=x&state=y", "/nope"]
@@ -404,7 +405,7 @@ def test_public_pages_hold_only_the_public_view(client, github, db, cfg):
     # The public view shows the fixed values and the free tags of the config only.
     body = client.get(f"/pr/{REPO}/1").text
     assert "crash" in body and "webgpu bug · AI-written</p>" in body
-    for field in ("summary", "rel", "authorship", "type", "webgpu", "trivial", "tag"):
+    for field in ("summary", "rel", "authorship", "type", "webgpu", "trivial", "tag", "drop"):
         assert f"The {field}" in body, field
     assert '<li><b>Bob</b> <span class="badge warn">Review requested</span></li>' in body
     assert "Finding title" in body and "Finding text." in body
@@ -412,7 +413,7 @@ def test_public_pages_hold_only_the_public_view(client, github, db, cfg):
     # The same pages hold the private text for a maintainer.
     log_in(client, github, "alice")
     page = client.get(f"/pr/{REPO}/1").text
-    assert f"{MARK}security" in page and f"{MARK}drop" in page
+    assert f"{MARK}security" in page and "The drop" in page
 
 
 def test_public_pr_is_an_allowlist(db, cfg):
@@ -446,7 +447,13 @@ def test_public_pr_is_an_allowlist(db, cfg):
         "number",
         "title",
         "author",
+        "author_class",
+        "author_merged",
+        "state",
         "draft",
+        "size",
+        "ready_at",
+        "updated_at",
         "reviewers",
         "phase",
         "classified",
@@ -454,6 +461,7 @@ def test_public_pr_is_an_allowlist(db, cfg):
         "impact",
         "category",
         "labels",
+        "label_table",
         "weight",
         "factors",
         "inputs",
@@ -463,16 +471,20 @@ def test_public_pr_is_an_allowlist(db, cfg):
     assert set(view["review"]) == {"verdict", "confidence", "head", "outdated", "findings"}
     # The other texts are public only if the prompt of the run told the model so.
     assert view["text"] is None
-    text = views.public_pr(
-        pr,
-        dict(run) | {"described": 1, "output": json.dumps(output(MARK, "The "))},
-        entry,
-        cfg,
-    )["text"]
+    assert [x["label"] for x in view["label_table"]["labels"]] == [
+        "area: core",
+        "crash",
+        "type: bug",
+    ]
+    assert not any(x["reason"] for x in view["label_table"]["labels"])
+    out = output(MARK, "The ", drop=[{"label": "area: core", "reason": "The drop"}])
+    told = views.public_pr(pr, dict(run) | {"described": 1, "output": json.dumps(out)}, entry, cfg)
+    reasons = {x["label"]: x["reason"] for x in told["label_table"]["labels"]}
+    assert reasons == {"area: core": "The drop", "crash": "The tag", "type: bug": None}
+    text = told["text"]
     assert MARK not in json.dumps(text)
-    assert set(text) == {"summary", "authorship", "verdicts", "tags", "related"}
+    assert set(text) == {"summary", "authorship", "verdicts", "related"}
     assert [v["name"] for v in text["verdicts"]] == ["authorship", "type", "impact", "trivial"]
-    assert [t["label"] for t in text["tags"]] == ["crash"]
     extra = finding(note=MARK)
     assert views.public_review(pr, run, [extra])["findings"] == [finding()]
     # An injection verdict and a draft leave no review.
@@ -482,7 +494,7 @@ def test_public_pr_is_an_allowlist(db, cfg):
         views.public_pr(pr, injected, entry, cfg),
         views.public_pr(dict(pr) | {"draft": 1}, run, entry, cfg),
     ):
-        assert "review" not in hidden and "text" not in hidden
+        assert not {"review", "text", "labels", "label_table"} & set(hidden)
 
 
 def bars(level):
@@ -526,7 +538,8 @@ def test_each_confidence_shows(client, github, db):
     minor = sure | {"blocking": False}
     for n, findings in enumerate([[sure, likely], [likely, minor], [old], []], 1):
         add_pr(db, n)
-        add_run(db, n, out=output(findings=findings), described=n != 3)
+        labels = {"by_model": ["crash"], "new": []}
+        add_run(db, n, out=output(findings=findings), labels=labels, described=n != 3)
     one, two, three, four = (client.get(f"/pr/{REPO}/{n}").text for n in (1, 2, 3, 4))
     assert f"Changes needed</span> {bars('high')}" in one
     assert f"Changes needed</span> {bars('medium')}" in two
@@ -570,10 +583,10 @@ def test_label_origins_on_the_maintainer_page(client, github, db):
     add_run(db, 1, text=MARK, labels=labels)
     public = client.get(f"/pr/{REPO}/1").text
     assert '<span class="chip">area: core</span><span class="chip">crash</span>' in public
-    assert f"{MARK}tag" not in public and "type: bug" not in public
-    assert ">ci<" not in public
-    for page in (public, client.get("/").text):
-        assert "area: core" in page and "area: ci" not in page and f"{MARK}drop" not in page
+    # The prompt of this run said that the reasons are private.
+    assert f"{MARK}tag" not in public and f"{MARK}drop" not in public
+    index = client.get("/").text
+    assert "area: core" in index and "area: ci" not in index
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
     table = re.search(r'<table class="cards labels".*?</table>', page, re.S)[0]
@@ -1953,7 +1966,18 @@ def test_maintainer_pr_page(client, github, db):
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
     heads = [h.strip() for h in re.findall(r"<h2>([^<]+)<", page)]
-    assert heads == ["Reviewer", "Triage", "Priority", "Runs"]
+    assert heads == ["Reviewer", "Priority", "Runs"]
+    parts = (
+        r'<h2>(\w+)|<details class="block"(?: id="findings")?( open)?>\s*<summary>([A-Za-z ]+)'
+        r'|<p class="(meta|summary)"'
+    )
+    mine = re.findall(parts, page)
+    post(client, "/logout")
+    public = re.findall(parts, client.get(f"/pr/{REPO}/1").text)
+    # The public page has the same parts in the same order, less those of the maintainers.
+    assert public == [x for x in mine if x[0] != "Runs" and not x[2].startswith("History")]
+    assert 'id="findings"' in page
+    assert [x[2].strip() for x in public if x[1]] == ["Automated review", "Related"]
     assert '<p class="summary">The summary</p>' in page
     assert "Finding title" in page and f"{MARK}error" in page
     assert 'href="/run/1"' in page and 'href="/run/2"' in page
