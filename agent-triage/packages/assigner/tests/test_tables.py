@@ -15,7 +15,12 @@ def test_init_inserts_missing_values_and_never_overwrites(db, cfg):
     assert len(audits(db, "setting")) == len(cfg.defaults)
     first = audits(db, "reviewer")[0]
     assert (first["actor"], first["subject"], first["old"]) == ("config", "alice", None)
-    assert json.loads(first["new"]) == {"queue_limit": 3, "timezone": "UTC", "paused": False}
+    assert json.loads(first["new"]) == {
+        "queue_limit": 3,
+        "timezone": "UTC",
+        "paused": False,
+        "theme": "system",
+    }
 
     assigner.set_settings(db, {"size_half": 100}, "alice")
     assigner.set_settings(db, {"queue_limit": 5}, "alice")
@@ -153,6 +158,7 @@ def test_reviewers_and_set_reviewer(db, cfg):
         "queue_limit": 3,
         "timezone": "UTC",
         "paused": False,
+        "theme": "system",
         "write": True,
         "active": 1,
         "free": 2,
@@ -171,7 +177,12 @@ def test_reviewers_and_set_reviewer(db, cfg):
     )
     last = audits(db, "reviewer")[-1]
     assert (last["actor"], last["subject"]) == ("alice", "alice")
-    assert json.loads(last["old"]) == {"queue_limit": 3, "timezone": "UTC", "paused": False}
+    assert json.loads(last["old"]) == {
+        "queue_limit": 3,
+        "timezone": "UTC",
+        "paused": False,
+        "theme": "system",
+    }
     for login, limit, tz in [
         ("zed", 3, "UTC"),
         ("alice", 51, "UTC"),
@@ -194,8 +205,8 @@ def test_set_reviewer_changes_only_the_given_fields(db, cfg):
     assert (alice["queue_limit"], alice["timezone"], alice["paused"]) == (3, "Asia/Tokyo", True)
     rows = audits(db, "reviewer")
     assert [json.loads(r["new"]) for r in rows[-2:]] == [
-        {"queue_limit": 3, "timezone": "Asia/Tokyo", "paused": False},
-        {"queue_limit": 3, "timezone": "Asia/Tokyo", "paused": True},
+        {"queue_limit": 3, "timezone": "Asia/Tokyo", "paused": False, "theme": "system"},
+        {"queue_limit": 3, "timezone": "Asia/Tokyo", "paused": True, "theme": "system"},
     ]
     # No change writes no audit row; a value that is not valid changes nothing.
     assigner.set_reviewer(db, cfg, "alice", paused=True, actor="alice")
@@ -203,3 +214,19 @@ def test_set_reviewer_changes_only_the_given_fields(db, cfg):
         assigner.set_reviewer(db, cfg, "alice", queue_limit=51, paused=False, actor="alice")
     assert len(audits(db, "reviewer")) == len(rows)
     assert assigner.reviewer(db, cfg, "alice")["paused"] is True
+
+
+def test_init_adds_the_theme_to_a_reviewer_table_that_lacks_it(db, cfg):
+    db.execute("ALTER TABLE reviewer DROP COLUMN theme")
+    before = [tuple(r) for r in db.execute("SELECT * FROM reviewer")]
+    for _ in range(2):
+        assigner.init(db, cfg)
+        rows = [tuple(r) for r in db.execute("SELECT * FROM reviewer")]
+        assert rows == [(*r, "system") for r in before]
+
+
+def test_theme(db, cfg):
+    assigner.set_reviewer(db, cfg, "alice", theme="dark", actor="alice")
+    assert [r["theme"] for r in assigner.reviewers(db, cfg)] == ["dark", "system", "system"]
+    with pytest.raises(ValueError):
+        assigner.set_reviewer(db, cfg, "alice", theme="blue", actor="alice")

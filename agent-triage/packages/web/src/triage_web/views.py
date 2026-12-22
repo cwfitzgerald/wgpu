@@ -64,6 +64,7 @@ LABELS = {
     "max_concurrent_runs": "Parallel runs",
     "timezone": "Time zone",
     "paused": "Paused",
+    "theme": "Theme",
 }
 
 
@@ -110,12 +111,6 @@ def timezones() -> list[tuple[str, list[str]]]:
         groups.setdefault(region, []).append(name)
     other = groups.pop("Other", [])
     return [*groups.items(), *([("Other", other)] if other else [])]
-
-
-def timezone(db, login: str) -> str:
-    """The time zone of a reviewer, or UTC if it has no row."""
-    row = db.execute("SELECT timezone FROM reviewer WHERE login = ?", (login,)).fetchone()
-    return row["timezone"] if row else "UTC"
 
 
 def github_url(repo: str, number: int) -> str | None:

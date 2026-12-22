@@ -22,6 +22,7 @@ labelColors(document);
 const updateLive = live();
 autosave(document.querySelector("form.settings"));
 browserZone();
+document.querySelector("select[name=theme]")?.addEventListener("change", showTheme);
 dispatchButtons();
 changeButtons();
 closeBoxes();
@@ -308,6 +309,13 @@ function browserZone() {
   });
   select.addEventListener("change", update);
   update();
+}
+
+/** Shows the page in the theme of the select of `event`, as the server does on the next load. */
+function showTheme(event) {
+  const theme = event.target.value;
+  document.querySelector("meta[name=color-scheme]").content =
+    theme === "system" ? "light dark" : theme;
 }
 
 /** The value of a field as the server takes it; a checkbox gives "1" or "0". */

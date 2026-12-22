@@ -1194,6 +1194,26 @@ def test_maintainer_pages(client, github, db):
     assert "<details" not in nav
 
 
+def test_theme(client, github, db):
+    def scheme(path):
+        return re.search(r'<meta name="color-scheme" content="([^"]*)">', client.get(path).text)[1]
+
+    add_pr(db, 1)
+    assert scheme("/") == "light dark"
+    log_in(client, github)
+    token = csrf(client)
+    for theme, content in (("dark", "dark"), ("light", "light"), ("system", "light dark")):
+        assert post(client, "/me", {"theme": theme}, token).json() == {"ok": True}
+        assert f'<option value="{theme}" selected>' in client.get("/me").text
+        for path in ("/", "/me", f"/pr/{REPO}/1", f"/pr/{REPO}/99"):
+            assert scheme(path) == content, path
+    r = post(client, "/me", {"theme": "blue"}, token)
+    assert (r.status_code, r.json()["errors"]) == (
+        422,
+        {"theme": "Theme must be system, light or dark"},
+    )
+
+
 @pytest.mark.parametrize("dev", [False, True])
 def test_public_view(cfg, client, github, db, dev):
     seed_private(db)

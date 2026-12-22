@@ -52,7 +52,7 @@ For what config and settings are, see `DESIGN.md`, "Config".
 | Top-level keys                         | The run budget, retries, model, effort and token limits.                                   |
 | `[defaults]`                           | The start values of the settings.                                                          |
 | Web UI, `/settings`                    | The settings: priority, queue limit, dispatch hour, expiry, usage limits, parallel runs.   |
-| Web UI, `/me`                          | Your own queue limit, time zone and pause.                                                 |
+| Web UI, `/me`                          | Your own queue limit, time zone, pause and theme.                                          |
 | Web UI, `/queues`                      | The queue limit of each reviewer; fill or clear all queues.                                |
 
 ## Why it is safe

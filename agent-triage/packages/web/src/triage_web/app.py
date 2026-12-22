@@ -78,7 +78,8 @@ class Page:
 
     def render(self, template: str, status: int = 200, **data) -> HTMLResponse:
         if self.maintainer:
-            zone = views.timezone(self.db, self.maintainer)
+            row = assigner.reviewer(self.db, self.cfg, self.maintainer)
+            zone, data["theme"] = row["timezone"], row["theme"]
             now = store.now()
             data["subscription"] = views.subscription(self.db, now)
             data["look"] = len(assigner.needs_look(self.db, self.cfg, now))
@@ -89,7 +90,7 @@ class Page:
         )
 
     def error(self, status: int, message: str) -> HTMLResponse:
-        return error(self.request, status, message, self.login, self.maintainer)
+        return self.render("error.html.jinja", status, code=status, message=message)
 
 
 def render(
@@ -595,12 +596,15 @@ def me(page: Page) -> Response:
         me=assigner.reviewer(page.db, page.cfg, page.maintainer),
         limit=assigner.limit("queue_limit"),
         timezones=views.timezones(),
+        themes=assigner.THEMES,
     )
 
 
 def me_post(page: Page) -> Response:
     """Save the fields of the body. A field that is not in the body keeps its value."""
-    body = {k: v for k, v in page.body.items() if k in ("queue_limit", "timezone", "paused")}
+    body = {
+        k: v for k, v in page.body.items() if k in ("queue_limit", "timezone", "paused", "theme")
+    }
     errors = {}
     if "queue_limit" in body and not NUMBER.fullmatch(body["queue_limit"]):
         errors["queue_limit"] = NOT_NUMBER
@@ -613,8 +617,10 @@ def me_post(page: Page) -> Response:
         errors["timezone"] = f"{body['timezone']} is not an IANA time zone"
     if body.get("paused", "0") not in ("0", "1"):
         errors["paused"] = "paused must be 0 or 1"
+    if body.get("theme", "system") not in assigner.THEMES:
+        errors["theme"] = "theme must be system, light or dark"
     if not errors:
-        convert = {"queue_limit": int, "timezone": str, "paused": lambda v: v == "1"}
+        convert = {"queue_limit": int, "timezone": str, "paused": lambda v: v == "1", "theme": str}
         changes = {k: convert[k](v) for k, v in body.items()}
         try:
             assigner.set_reviewer(

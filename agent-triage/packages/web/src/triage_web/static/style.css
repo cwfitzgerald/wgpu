@@ -1,51 +1,29 @@
 /* The one stylesheet of the web UI. The CSP blocks inline styles, so all styling is here. */
 
+/* The color scheme comes from `<meta name="color-scheme">`, the theme of the user. */
 :root {
-  --bg: #f5f6f8;
-  --surface: #ffffff;
-  --surface-2: #eef0f3;
-  --border: #d8dce2;
-  --border-strong: #b4bcc6;
-  --text: #1b1f24;
-  --muted: #5a636e;
-  --accent: #2456c4;
-  --accent-soft: #e5ecfa;
-  --ok: #1a7442;
-  --ok-soft: #e1f2e8;
-  --warn: #8f5400;
-  --warn-soft: #fbefd9;
-  --bad: #b3261e;
-  --bad-soft: #fbe6e4;
-  --green: #1f8a50;
-  --amber: #c27400;
+  --bg: light-dark(#f5f6f8, #101317);
+  --surface: light-dark(#ffffff, #171b20);
+  --surface-2: light-dark(#eef0f3, #1f242b);
+  --border: light-dark(#d8dce2, #2d343d);
+  --border-strong: light-dark(#b4bcc6, #46505c);
+  --text: light-dark(#1b1f24, #e4e7eb);
+  --muted: light-dark(#5a636e, #9ba5b1);
+  --accent: light-dark(#2456c4, #7ea4ff);
+  --accent-soft: light-dark(#e5ecfa, #1c2944);
+  --ok: light-dark(#1a7442, #55c98f);
+  --ok-soft: light-dark(#e1f2e8, #14301f);
+  --warn: light-dark(#8f5400, #efb45c);
+  --warn-soft: light-dark(#fbefd9, #33270f);
+  --bad: light-dark(#b3261e, #ff8a80);
+  --bad-soft: light-dark(#fbe6e4, #3b1b19);
+  --green: light-dark(#1f8a50, #55c98f);
+  --amber: light-dark(#c27400, #efb45c);
   --up: var(--green);
   --down: var(--amber);
-  --flat: #8a939e;
+  --flat: light-dark(#8a939e, #6c7682);
   --radius: 8px;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #101317;
-    --surface: #171b20;
-    --surface-2: #1f242b;
-    --border: #2d343d;
-    --border-strong: #46505c;
-    --text: #e4e7eb;
-    --muted: #9ba5b1;
-    --accent: #7ea4ff;
-    --accent-soft: #1c2944;
-    --ok: #55c98f;
-    --ok-soft: #14301f;
-    --warn: #efb45c;
-    --warn-soft: #33270f;
-    --bad: #ff8a80;
-    --bad-soft: #3b1b19;
-    --green: #55c98f;
-    --amber: #efb45c;
-    --flat: #6c7682;
-  }
 }
 
 /* Base */

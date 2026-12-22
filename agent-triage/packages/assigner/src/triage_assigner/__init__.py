@@ -9,6 +9,7 @@ from .pool import needs_look, pool, pool_reason, rank, waits_on_author
 from .priority import priority
 from .sync import sync
 from .tables import (
+    THEMES,
     Limit,
     check_setting,
     init,
@@ -22,6 +23,7 @@ from .tables import (
 )
 
 __all__ = [
+    "THEMES",
     "Limit",
     "assign",
     "check_setting",

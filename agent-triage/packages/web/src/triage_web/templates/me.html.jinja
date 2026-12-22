@@ -26,5 +26,14 @@
 <label><input type="checkbox" name="paused" value="1"{% if me.paused %} checked{% endif %}> Paused</label>
 </div>
 </fieldset>
+<fieldset class="card">
+<legend>Appearance</legend>
+<div class="field">
+<label for="theme">Theme</label>
+<span class="control"><select id="theme" name="theme">
+{% for t in themes %}<option value="{{ t }}"{% if t == me.theme %} selected{% endif %}>{{ t | capitalize }}</option>{% endfor %}
+</select></span>
+</div>
+</fieldset>
 </form>
 {% endblock %}

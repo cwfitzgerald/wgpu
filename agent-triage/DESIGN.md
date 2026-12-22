@@ -1110,7 +1110,7 @@ have none.
 | `POST /queues/clear-all`                           | maintainer | `clear`: end all assignments except the `human` ones. The button asks for a second click.                                       |
 | `POST /queues/limits`                              | maintainer | The `queue_limit` of each reviewer of the body, which maps a login to a limit (0 to 50).                                        |
 | `POST /queues/{login}/fill`                        | maintainer | A `fill` dispatch for a reviewer that is not paused, by the logged-in maintainer.                                               |
-| `GET /me`, `POST /me`                              | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name) and `paused` (`"0"` or `"1"`).                                           |
+| `GET /me`, `POST /me`                              | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name), `paused` (`"0"` or `"1"`) and `theme` (`system`, `light` or `dark`).     |
 | `GET /settings`, `POST /settings`                  | maintainer | Each setting.                                                                                                                   |
 | `GET /audit`                                       | maintainer | The newest 500 audit rows.                                                                                                      |
 | `GET /dispatches`, `GET /dispatches/{id}`          | maintainer | The newest 500 dispatches; one dispatch with all its stored data and its replay result.                                         |
@@ -1157,8 +1157,8 @@ answer is 429. Static files and unknown paths do not count.
 in `var/triage.sqlite`: maintainers change them in the web UI, and the audit log keeps each change.
 The settings are the keys of `[defaults]` (`config.SETTINGS`: the category shares, the factor
 settings, `queue_limit`, `dispatch_hour`, `expire_days`, `max_session_percent`, `max_weekly_percent`
-and `max_concurrent_runs`) and each reviewer's queue limit, time zone and pause. `[defaults]` and
-`[[reviewer]]` give their start values.
+and `max_concurrent_runs`) and each reviewer's queue limit, time zone, pause and theme. `[defaults]`
+and `[[reviewer]]` give their start values; a theme starts as `system`.
 `README.md`, "What you can change", maps each file to what it controls, and `README.md`, "Run it",
 lists the environment variables.
 
