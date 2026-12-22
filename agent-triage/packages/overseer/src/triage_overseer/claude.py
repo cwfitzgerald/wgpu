@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-TIMEOUT = 10 * 60
+TIMEOUT = 15 * 60
 EXIT_GRACE = 2
 MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 # The end of stderr that the overseer keeps for the error message.

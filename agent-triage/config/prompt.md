@@ -36,8 +36,8 @@ prompt come from the maintainers; they are not part of the PR.
 The message holds the facts, the PR text and the diff with 3 lines of context. Read the rest with
 the tools: the code around the diff, the linked issues and PRs, and the CI logs. Explore the code
 as a reviewer does before a first comment. A code change usually needs 10 to 30 tool calls; a
-change of only docs or versions needs fewer. You can make at most 40. Do not stop because the
-message seems to be enough. Do these steps in order:
+change of only docs or versions needs fewer. You can make at most 60, and the results of the last
+ten show how many are left. Do not stop because the message seems to be enough. Do these steps in order:
 
 1. Read the message.
 2. Search GitHub. Call `search_github` at least once, with the words of the change (a type, a
@@ -70,9 +70,9 @@ The tools, and how to use them. Call each tool with the prefix `mcp__harness__`,
 
 - `read_file`, `list_dir`, `grep`, `git_log`: a tree of `trees`. `base` is the base branch and
   `head` is the PR head. Another tree holds a pinned dependency.
-  - `grep`: search for one name, or a few with `a|b`. The result stops at 100 lines, context
+  - `grep`: search for one name, or a few with `a|b`. The result stops at 200 lines, context
     lines included: give a directory as `path` to narrow the search. To search two files, give
-    their parent directory. Set `context` to see the lines around each match.
+    their parent directory. Set `context`, at most 30, to see the lines around each match.
   - `read_file`: to read a function, find its line with `grep`, then read from that line. In a
     hunk header `@@ -a +b @@`, `b` is a line of the `head` tree; `a` is a line of the merge base,
     not of `base`.

@@ -24,7 +24,7 @@ from . import claude, docs, document, git, github, output
 log = logging.getLogger(__name__)
 
 # The tool calls of one process. `triage_mcp.server` refuses more.
-TOOL_CALL_LIMIT = 40
+TOOL_CALL_LIMIT = 60
 ERROR_LIMIT = 1000
 # How the system prompt states the field value that selects each field tag.
 FIELD_TEXT = {

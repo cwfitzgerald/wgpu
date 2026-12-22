@@ -32,9 +32,11 @@ from . import git, github
 READ_LINES = 400
 LINE_CHARS = 300
 LIST_LIMIT = 500
-GREP_LIMIT = 100
+GREP_LIMIT = 200
 # The most lines of context before and after each match of `grep`.
-GREP_CONTEXT = 10
+GREP_CONTEXT = 30
+# At this count of calls left or less, each result ends with the count.
+CALLS_WARNING = 10
 LOG_LIMIT = 50
 COMMIT_CHARS = 8000
 BODY_CHARS = 4000
@@ -256,17 +258,20 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         An error goes to the model as the text of a `ToolError`.
         """
         nonlocal calls
+        with lock:
+            calls += 1
+            left = limit - calls
+        note = f"\n[tool calls left: {left}]" if 0 <= left <= CALLS_WARNING else ""
         try:
-            with lock:
-                calls += 1
-                if calls > limit:
-                    raise ToolError(f"The {limit} tool calls are spent. Give your answer now.")
+            if left < 0:
+                raise ToolError(f"The {limit} tool calls are spent. Give your answer now.")
             text, items = body()
         except Exception as e:
             message = str(e)[:300] or type(e).__name__
             record(tool, args, "", error=message)
-            raise ToolError(message) from e
-        return record(tool, args, text, items)
+            raise ToolError(message + note) from e
+        record(tool, args, text, items)
+        return text + note
 
     @app.tool()
     def read_file(tree: str, path: str, start_line: int = 1, end_line: int | None = None) -> str:
@@ -307,12 +312,12 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
     @app.tool()
     def grep(tree: str, pattern: str, path: str = "", context: int = 0) -> str:
-        """Search the text files of a tree for an extended regular expression, as `git grep -E`.
+        """Search the text files of a tree for a Perl regular expression, as `git grep -P`.
 
         Use it to find the definition and the callers of a function or type. `path` limits the
-        search to a file or directory. For a search that ignores case, write `[Aa]`: `(?i)` is an
-        error. `context` (0 to 10) adds lines `path-line-text` before and after each match, and
-        `--` between groups. A match is `path:line:text`. At most 100 lines in all.
+        search to a file or directory. `(?i)` at the start ignores case. `context` (0 to 30) adds
+        lines `path-line-text` before and after each match, and `--` between groups. A match is
+        `path:line:text`. At most 200 lines in all.
         """
 
         def body():
@@ -493,7 +498,8 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
                     }
                 )
             if not results:
-                return "[no results: search again with fewer words]", ()
+                hint = "fewer words" if len(query.split()) > 1 else "another name"
+                return f"[no results: search again with {hint}]", ()
             items = [{"repo": r["repo"], "number": r["number"]} for r in results]
             return json.dumps({"total": total, "results": results}), items
 

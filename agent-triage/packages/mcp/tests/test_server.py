@@ -70,7 +70,7 @@ def server(work, tmp_path, monkeypatch):
     )
     trace = tmp_path / "trace.jsonl"
     client = FakeClient()
-    app = tools.server(context, client, trace, limit=15)
+    app = tools.server(context, client, trace, limit=100)
 
     def call(name, **args):
         result = asyncio.run(app.call_tool(name, args))
@@ -97,12 +97,12 @@ def test_grep_context(server):
         "src/lib.rs:9:line 9",
         "src/lib.rs-10-line 10",
     ]
-    # `context` is clamped to 0 to 10.
-    assert len(call("grep", tree="head", pattern="^line 250$", context=99).splitlines()) == 21
+    # `context` is clamped to 0 to 30.
+    assert len(call("grep", tree="head", pattern="^line 250$", context=99).splitlines()) == 61
     assert call("grep", tree="head", pattern="^line 250$", context=-5) == "src/lib.rs:250:line 250"
-    # Context lines count to the cap of 100 lines.
+    # Context lines count to the cap of 200 lines.
     text = call("grep", tree="head", pattern="^line [0-9]*5$", path="src", context=10)
-    assert text.splitlines()[-2:] == ["src/lib.rs-100-line 100", "[more matches not shown]"]
+    assert text.splitlines()[-2:] == ["src/lib.rs-200-line 200", "[more matches not shown]"]
 
 
 def lines(trace):
@@ -146,10 +146,6 @@ def test_git_tools(server):
     }
     assert entries[3]["error"] == "no file 'src/new.rs' in base"
     assert entries[3]["chars"] == 0
-    # The limit is 15 calls.
-    with pytest.raises(ToolError):
-        call("list_dir", tree="base")
-    assert "spent" in lines(trace)[-1]["error"]
     assert [e["error"] for e in entries[-3:]] == [
         "no commit 'HEAD'",
         "no commit '--all'",
@@ -293,10 +289,12 @@ def test_github_tools_leave_out_the_pr_under_triage(server):
     assert out["total"] == 1 and [(r["repo"], r["number"]) for r in out["results"]] == [("o/s", PR)]
     client.answers.append({"search": {"issueCount": 1, "edges": [edge(SLUG, PR)]}})
     assert call("search_github", query="a b c d") == "[no results: search again with fewer words]"
+    client.answers.append({"search": {"issueCount": 0, "edges": []}})
+    assert call("search_github", query="a") == "[no results: search again with another name]"
     with pytest.raises(ToolError, match="the PR under triage: the user message holds it"):
         call("get_issue_or_pr", repo=SLUG, number=PR)
-    assert len(client.calls) == 2
-    assert [e["items"] for e in lines(trace)] == [[{"repo": "o/s", "number": PR}], [], []]
+    assert len(client.calls) == 3
+    assert [e["items"] for e in lines(trace)] == [[{"repo": "o/s", "number": PR}], [], [], []]
 
 
 def test_trees_by_name(server):
@@ -340,6 +338,36 @@ def test_doc_tools(server):
     ]:
         with pytest.raises(ToolError, match=error):
             call(name, **args)
+
+
+def test_grep_takes_perl_classes(server):
+    call = server[0]
+    for pattern in (r"fn\s+needle\b", r"fn \w+\(", r"(?i)FN NEEDLE"):
+        assert call("grep", tree="head", pattern=pattern) == "src/new.rs:1:fn needle() {}"
+    text = call("grep", tree="head", pattern=r"^line \d$", path="src/lib.rs")
+    assert len(text.splitlines()) == 9
+
+
+def test_the_last_calls_show_the_count_left(tmp_path, monkeypatch):
+    monkeypatch.setattr(tools, "CALLS_WARNING", 1)
+    monkeypatch.setattr(tools.git, "ls_tree", lambda *_: ["a.rs"])
+    tree = tools.Tree(tmp_path, "a" * 40)
+    context = tools.Context(SLUG, 1, READABLE, {"base": tree, "head": tree}, {}, "x", [])
+    app = tools.server(context, FakeClient(), tmp_path / "t.jsonl", limit=3)
+
+    def call():
+        return asyncio.run(app.call_tool("list_dir", {"tree": "head"})).content[0].text
+
+    assert [call() for _ in range(3)] == [
+        "a.rs",
+        "a.rs\n[tool calls left: 1]",
+        "a.rs\n[tool calls left: 0]",
+    ]
+    with pytest.raises(ToolError, match="The 3 tool calls are spent"):
+        call()
+    two = tools.server(context, FakeClient(), tmp_path / "t.jsonl", limit=2)
+    with pytest.raises(ToolError, match=r"no tree 'x'.*\n\[tool calls left: 1\]"):
+        asyncio.run(two.call_tool("list_dir", {"tree": "x"}))
 
 
 def test_doc_tools_without_a_store(tmp_path):

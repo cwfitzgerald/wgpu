@@ -455,8 +455,8 @@ The environment holds only `HOME`, `USER`, `LOGNAME`, `PATH`, `LANG`, `LC_ALL`, 
 `CLAUDE_CONFIG_DIR` of the overseer (`claude.ENV`), and `CLAUDE_CODE_MAX_OUTPUT_TOKENS` and
 `MAX_THINKING_TOKENS` from `max_output_tokens` and `max_thinking_tokens` of the config. The process
 gets no token: only the MCP server gets the tools token (`GH_READ_TOKEN`, else the write token),
-through a 0600 file. The process stops after 10 minutes or 32 MiB of output. The MCP server allows
-40 tool calls.
+through a 0600 file. The process stops after 15 minutes or 32 MiB of output. The MCP server allows
+60 tool calls (`triage.TOOL_CALL_LIMIT`), and each result of the last ones shows the calls left.
 
 The overseer keeps each process's transcript from its `assistant` and `user` events, in order, also
 when the process fails. It is data only; nothing acts on it. Each entry has a `kind`: `text` or
@@ -473,7 +473,7 @@ returned.
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `read_file(tree, path, start_line, end_line)` | At most 400 numbered lines of a file of a tree. A file over 4 MiB is an error.                                                                                             |
 | `list_dir(tree, path)`                        | At most 500 entries of a directory of a tree.                                                                                                                              |
-| `grep(tree, pattern, path, context)`          | At most 100 lines of `git grep -E` in a tree, with `context` (0 to 10) lines around each match.                                                                            |
+| `grep(tree, pattern, path, context)`          | At most 200 lines of `git grep -P` in a tree, with `context` (0 to 30) lines around each match.                                                                            |
 | `git_log(tree, path, count)`                  | At most 50 commits of a tree that change `path`.                                                                                                                           |
 | `read_doc(doc, file, start_line, end_line)`   | At most 400 numbered lines of a file of a doc.                                                                                                                             |
 | `list_doc(doc, path)`                         | At most 500 entries of a directory of a doc.                                                                                                                               |
@@ -488,7 +488,7 @@ returned.
 `read_file`, `grep`, `git_log`, `read_doc`, `search_docs`, `diff_file`, `pr_commits` and `ci_log`
 cut each line of their result at 300 characters. A JSON result has the caps of the table. Git tools
 take literal pathspecs. `search_github` replaces the repository qualifiers of the query
-(`repo:`, `org:`, `user:`, `owner:`) with one `repo:` for each repository of `readable`. With no results, it gives a hint to search with fewer words.
+(`repo:`, `org:`, `user:`, `owner:`) with one `repo:` for each repository of `readable`. With no results, it gives a hint to search again with other words.
 GitHub fails on the text matches of some searches; `search_github` then runs the search again
 without them, and each snippet is empty. A rate limit error does not start a second search.
 
