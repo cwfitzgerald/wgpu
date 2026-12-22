@@ -129,7 +129,7 @@ the reviewers. #}
 <span class="act-error" role="alert"></span>
 </div>
 <details class="change">
-<summary>Reassign</summary>
+<summary class="btn small">Reassign</summary>
 <div class="act">
 <select aria-label="Reassign {{ a.repo }}#{{ a.number }} to">{% for login in logins if login.lower() != a.reviewer.lower() %}<option>{{ login }}</option>{% endfor %}</select>
 <button type="button" class="btn small" data-act="/assignment/{{ a.id }}/move">Reassign</button>

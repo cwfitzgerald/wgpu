@@ -24,6 +24,7 @@ autosave(document.querySelector("form.settings"));
 browserZone();
 dispatchButtons();
 changeButtons();
+closeBoxes();
 document.querySelector("[data-logout]")?.addEventListener("click", logout);
 document.querySelectorAll("[data-filter]").forEach(filter);
 document.querySelectorAll("table[data-filter]").forEach(sortable);
@@ -467,6 +468,19 @@ function changeButtons() {
       error.textContent = "Not changed. The server did not answer.";
     }
     button.disabled = false;
+  });
+}
+
+/** Closes each open "Reassign" box on a click outside it and on Escape. */
+function closeBoxes() {
+  const close = (keep) => {
+    for (const box of document.querySelectorAll("details.change[open]")) {
+      if (box !== keep) box.open = false;
+    }
+  };
+  document.addEventListener("click", (event) => close(event.target.closest("details.change")));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") close();
   });
 }
 

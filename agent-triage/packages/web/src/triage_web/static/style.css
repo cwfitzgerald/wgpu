@@ -711,12 +711,28 @@ input[type="checkbox"] {
   font-size: 0.85rem;
 }
 
-/* The "Reassign" block of an assignment. */
+/* "Reassign" opens a box below the buttons, over the page, so that nothing moves. */
 details.change > summary {
-  cursor: pointer;
-  color: var(--accent);
-  font-size: 0.9rem;
   white-space: nowrap;
+}
+
+details.change > summary::after {
+  content: " ▾";
+}
+
+details.change > .act {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: 100%;
+  margin-top: 0.3rem;
+  padding: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
 }
 
 button.confirm {
@@ -1295,12 +1311,25 @@ ul.queue .said {
   max-width: 85ch;
 }
 
+ul.queue .acts {
+  align-self: flex-start;
+}
+
+/* On a narrow screen, "Reassign" wraps to the start of a second line. */
+@media (max-width: 720px) {
+  ul.queue details.change > .act {
+    right: auto;
+    left: 0;
+  }
+}
+
 ul.reviewers > li,
 ul.flags > li {
   padding: 0.25rem 0;
 }
 
 .acts {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
