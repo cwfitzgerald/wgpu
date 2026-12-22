@@ -1,6 +1,7 @@
 """The sync of the assignments with the PR facts."""
 
 import json
+import math
 import sqlite3
 from datetime import datetime, timedelta
 
@@ -138,8 +139,9 @@ def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
 def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str) -> None:
     """Rule 5: end active `dispatch` and `co` assignments of an over-limit reviewer as `returned`.
 
-    `dispatch` assignments go first, then `co`. In each, the lowest current weight goes first; ties
-    by the newest assignment.
+    `dispatch` assignments go first, then `co`. In each, the category with the lowest share goes
+    first and PRs of maintainers go last, then the lowest current weight; ties by the newest
+    assignment.
     """
     limit = find_reviewer_row(db, login)["queue_limit"]
     active = db.execute(f"{IN_A_SLOT} AND reviewer = ?", (login,)).fetchall()
@@ -147,23 +149,28 @@ def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str
     if over <= 0:
         return
     bot = [a for a in active if a["source"] in ("dispatch", "co")]
-    weighed = [(a["source"] == "co", _weight(db, cfg, a, s, now), -a["id"]) for a in bot]
-    for _, weight, minus_id in sorted(weighed)[:over]:
+    weighed = [(a["source"] == "co", *_share_and_weight(db, cfg, a, s, now), -a["id"]) for a in bot]
+    for _, _, weight, minus_id in sorted(weighed)[:over]:
         a = assignment(db, -minus_id)
         reason = (
             f"rule 5: {login} is over the limit {limit} after human assignment {human_id};"
-            f" dispatch before co, lowest current weight first; {a['source']}, weight {weight:.4g}"
+            f" dispatch before co, then lowest category share, then lowest current weight;"
+            f" {a['source']}, weight {weight:.4g}"
         )
         end(db, a, "returned", reason, at)
 
 
-def _weight(db, cfg, a, s: dict, now: datetime) -> float:
-    """The current weight of the PR of an assignment, or 0 if it has no `ok` run."""
+def _share_and_weight(db, cfg, a, s: dict, now: datetime) -> tuple[float, float]:
+    """The category share and the current weight of the PR of an assignment. The share is infinite
+    for a PR of a maintainer. Both are 0 for a PR with no `ok` run."""
     pr = find_pr_row(db, a["repo"], a["number"])
     run = store.classification(db, a["repo"], a["number"])
     if pr is None or run is None:
-        return 0
-    return priority(pr, run, s, now, rank(db, pr), cfg)["weight"]
+        return 0, 0
+    entry = priority(pr, run, s, now, rank(db, pr), cfg)
+    category = entry["category"]
+    share = math.inf if category == "maintainer" else s[f"share_{category}"]
+    return share, entry["weight"]
 
 
 def _unassigned(db, at: str) -> None:

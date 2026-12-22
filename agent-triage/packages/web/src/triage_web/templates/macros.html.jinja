@@ -62,12 +62,14 @@ context`. #}
 {%- endmacro %}
 
 {% macro formula(s) %}
+{% set total = s.share_webgpu_bug + s.share_native_bug + s.share_webgpu_enhancement + s.share_native_enhancement %}
 <div class="card formula">
-<p><code>chance of the next pick = weight / total weight of the pool</code></p>
-<p><code>weight = tier × size × author × concurrency × wait</code></p>
+<ol>
+<li>PRs of maintainers.</li>
+<li>Else a random category that has a PR: WebGPU bug {{ s.share_webgpu_bug | num }}/{{ total | num }}, native bug {{ s.share_native_bug | num }}/{{ total | num }}, WebGPU enhancement {{ s.share_webgpu_enhancement | num }}/{{ total | num }}, native enhancement {{ s.share_native_enhancement | num }}/{{ total | num }}.</li>
+<li>In each, a random PR by <code>weight = size × author × concurrency × wait</code>.</li>
+</ol>
 <dl class="kv">
-<dt>tier</dt>
-<dd>From the author and the classification. Maintainer bug {{ s.tier_maintainer_bug | num }}, maintainer enhancement {{ s.tier_maintainer_enhancement | num }}, WebGPU bug {{ s.tier_webgpu_bug | num }}, WebGPU enhancement {{ s.tier_webgpu_enhancement | num }}, native bug {{ s.tier_native_bug | num }}, native enhancement {{ s.tier_native_enhancement | num }}.</dd>
 <dt>size</dt>
 <dd><code>{{ s.size_floor | num }} + {{ (1 - s.size_floor) | num }} / (1 + lines / {{ s.size_half | num }})</code>. Lines are the changed lines less tests and generated files.</dd>
 <dt>author</dt>
@@ -85,7 +87,7 @@ context`. #}
 <svg class="fbar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="10"/><rect class="fill {{ t.pull }}" width="{{ (t.bar * 100) | round(1) }}" height="10"/><rect class="one" x="{{ (t.one * 100 - 0.75) | round(1) }}" width="1.5" height="10"/></svg>
 {%- endmacro %}
 
-{# The five factors as tiles that multiply to the weight. #}
+{# The factors as tiles that multiply to the weight. #}
 {% macro factor_tiles(ts, value) %}
 <div class="tiles">
 {% for t in ts %}

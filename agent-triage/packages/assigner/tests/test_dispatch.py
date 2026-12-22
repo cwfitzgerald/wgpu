@@ -24,19 +24,65 @@ def prs(add_pr, add_run, numbers, **over):
         add_run(n)
 
 
-def test_picks_follow_the_weights():
-    entries = [
-        {"repo": "o/r", "number": n, "author": "x", "weight": w}
-        for n, w in [(1, 1), (2, 2), (3, 5)]
+SHARES = {
+    "share_webgpu_bug": 2,
+    "share_native_bug": 2,
+    "share_webgpu_enhancement": 1,
+    "share_native_enhancement": 1,
+}
+
+
+def pool_entry(number, category, weight=1):
+    return {
+        "repo": "o/r",
+        "number": number,
+        "author": "x",
+        "category": category,
+        "weight": weight,
+    }
+
+
+def test_maintainers_go_first_then_categories_by_share():
+    # 100 WebGPU bugs and 1 PR of each other category: the count does not change the share.
+    entries = [pool_entry(n, "webgpu_bug") for n in range(100)]
+    entries += [
+        pool_entry(100, "native_bug"),
+        pool_entry(101, "webgpu_enhancement"),
+        pool_entry(102, "native_enhancement"),
+        pool_entry(103, "maintainer", 0.01),
+        pool_entry(104, "maintainer", 0.01),
     ]
+    categories = {e["number"]: e["category"] for e in entries}
+    runs = 3000
+    third = Counter()
+    for seed in range(runs):
+        picks = choose(entries, seed, 3, True, {}, SHARES)[1]
+        assert {p["number"] for p in picks[:2]} == {103, 104}
+        third[categories[picks[2]["number"]]] += 1
+    for category, share in [
+        ("webgpu_bug", 2 / 6),
+        ("native_bug", 2 / 6),
+        ("webgpu_enhancement", 1 / 6),
+        ("native_enhancement", 1 / 6),
+    ]:
+        assert third[category] / runs == pytest.approx(share, abs=0.04)
+    # An empty category gives its picks to the others, and each PR is picked once.
+    picks = choose(entries, 1, 200, True, {}, SHARES)[1]
+    assert sorted(p["number"] for p in picks) == list(range(105))
+
+
+def test_picks_of_a_category_follow_the_weights():
+    entries = [pool_entry(n, "webgpu_bug", w) for n, w in [(1, 1), (2, 2), (3, 5)]]
     runs = 4000
-    first = Counter(choose(entries, seed, 1, True, {})[1][0]["number"] for seed in range(runs))
+    first = Counter(
+        choose(entries, seed, 1, True, {}, SHARES)[1][0]["number"] for seed in range(runs)
+    )
     for number, share in [(1, 1 / 8), (2, 2 / 8), (3, 5 / 8)]:
         assert first[number] / runs == pytest.approx(share, abs=0.03)
     # Without replacement: after 3, 1 and 2 share the second place as 1 to 2.
     second = Counter()
     for seed in range(runs):
-        picks = choose(entries, seed, 2, True, {})[1]
+        picks = choose(entries, seed, 2, True, {}, SHARES)[1]
         if picks[0]["number"] == 3:
             second[picks[1]["number"]] += 1
     assert second[1] / second.total() == pytest.approx(1 / 3, abs=0.04)
@@ -111,7 +157,7 @@ def test_co_reviewer(db, cfg, add_pr, add_run, now):
     reasons = [
         a["reason"] for a in db.execute("SELECT reason FROM audit WHERE kind = 'assignment'")
     ]
-    assert reasons[0].startswith(f"dispatch {d['id']} (fill): key ")
+    assert reasons[0].startswith(f"dispatch {d['id']} (fill): webgpu_bug, weight ")
     assert reasons[1].startswith(f"dispatch {d['id']} (fill): co-reviewer of assignment 1, as dan")
     assert [r["free"] for r in assigner.reviewers(db, cfg)] == [1, 2, 0]
 
@@ -170,6 +216,7 @@ def test_replay_gives_the_same_picks(db, cfg, add_pr, add_run, now):
                 "number",
                 "author",
                 "run_id",
+                "category",
                 "weight",
                 "factors",
                 "inputs",
@@ -183,6 +230,27 @@ def test_replay_uses_the_seed(db, cfg, add_pr, add_run, now):
     stored = json.loads(d["picks"])
     assert assigner.replay(d) == stored
     assert assigner.replay(d | {"seed": 2}) != stored
+    # A dispatch from before the categories took the highest keys.
+    pool = json.loads(d["pool"])
+    old = [{k: v for k, v in e.items() if k != "category"} for e in pool]
+    best = sorted(old, key=lambda e: -e["key"])[:3]
+    replayed = assigner.replay(d | {"pool": json.dumps(old), "settings": "{}"})
+    assert [p["number"] for p in replayed] == [e["number"] for e in best]
+
+
+def test_replay_uses_the_stored_shares(db, cfg, add_pr, add_run, now):
+    for n in range(1, 21):
+        add_pr(n)
+        add_run(n, type="bug" if n % 2 else "enhancement", webgpu=n % 4 < 2)
+    shares = {"share_webgpu_bug": 50, "share_native_bug": 9, "share_native_enhancement": 3}
+    assigner.set_settings(db, shares, "a")
+    d = dict(row(db, assigner.dispatch(db, cfg, "alice", "fill", "alice", now, seed=1)))
+    assigner.set_settings(db, dict.fromkeys(SHARES, 1), "a")
+    assert len({e["category"] for e in json.loads(d["pool"])}) == 4
+    equal = json.dumps(json.loads(d["settings"]) | dict.fromkeys(SHARES, 1))
+    seeds = [d | {"seed": n} for n in range(20)]
+    assert any(assigner.replay(x) != assigner.replay(x | {"settings": equal}) for x in seeds)
+    assert assigner.replay(d) == json.loads(d["picks"])
 
 
 def test_dispatch_stores_the_excluded_prs(db, cfg, add_pr, add_run, now):

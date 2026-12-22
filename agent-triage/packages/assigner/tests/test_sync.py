@@ -208,8 +208,8 @@ def test_rule_5_returns_dispatch_then_co_lowest_weight_first(db, cfg, add_pr, ad
     assigner.set_reviewer(db, cfg, "alice", queue_limit=3, timezone="UTC", paused=False, actor="a")
     add_pr(1, assignees=[human("alice")])
     for n in (2, 3, 4, 5):
-        add_pr(n, author=f"c{n}")
-        add_run(n, type="bug" if n == 3 else "enhancement", webgpu=n == 3)
+        add_pr(n, author=f"c{n}", size=0 if n == 3 else 400)
+        add_run(n)
     low_old = assign(db, 2)
     high = assign(db, 3)
     dans = assign(db, 4, "dan")
@@ -222,13 +222,36 @@ def test_rule_5_returns_dispatch_then_co_lowest_weight_first(db, cfg, add_pr, ad
     human_id = db.execute("SELECT id FROM assignment WHERE source = 'human'").fetchone()[0]
     assert reason(db, low_new) == [
         f"rule 5: alice is over the limit 3 after human assignment {human_id};"
-        " dispatch before co, lowest current weight first; dispatch, weight 0.5625"
+        " dispatch before co, then lowest category share, then lowest current weight;"
+        " dispatch, weight 0.5625"
     ]
     returned = db.execute(
         "SELECT subject FROM audit WHERE reason LIKE 'rule 5: alice is over%' ORDER BY id"
     ).fetchall()
     assert [int(r[0]) for r in returned] == [low_new, low_old]
     assert assigner.reviewers(db, cfg)[0]["free"] == 0
+
+
+def test_rule_5_returns_the_lowest_share_first_and_maintainer_prs_last(
+    db, cfg, add_pr, add_run, now
+):
+    cfg.simulate_no_assignments = False
+    assigner.set_reviewer(db, cfg, "alice", queue_limit=3, timezone="UTC", paused=False, actor="a")
+    add_pr(1, assignees=[human("alice")])
+    add_pr(2, author="Bob", author_class="maintainer", size=9000)
+    add_pr(3, author="c3", size=4000)
+    add_pr(4, author="c4", size=0)
+    add_run(2, type="enhancement", webgpu=False)
+    add_run(3)
+    add_run(4, type="enhancement", webgpu=False)
+    maintainer, bug, enhancement = (assign(db, n) for n in (2, 3, 4))
+    assigner.sync(db, cfg, now)
+    assert get(db, enhancement)["end_reason"] == "returned"
+    assert [get(db, i)["state"] for i in (maintainer, bug)] == ["active", "active"]
+    add_pr(5, assignees=[human("alice")])
+    assigner.sync(db, cfg, now)
+    assert get(db, bug)["end_reason"] == "returned"
+    assert get(db, maintainer)["state"] == "active"
 
 
 def test_rule_5_returns_nothing_for_a_reviewed_human_assignment(db, cfg, add_pr, add_run, now):

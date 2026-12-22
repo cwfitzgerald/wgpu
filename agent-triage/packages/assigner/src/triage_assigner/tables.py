@@ -101,10 +101,10 @@ LIMITS = {
 
 
 def limit(key: str) -> Limit:
-    """The limit of a setting: `LIMITS`, at least 0 for a tier weight, else above 0."""
+    """The limit of a setting: `LIMITS`, at least 0 for a share, else above 0."""
     if key in LIMITS:
         return LIMITS[key]
-    return Limit(0) if key.startswith("tier_") else Limit(0, above=True)
+    return Limit(0) if key.startswith("share_") else Limit(0, above=True)
 
 
 def audit(db, at: str, actor: str, kind: str, subject, old, new, reason: str | None = None):

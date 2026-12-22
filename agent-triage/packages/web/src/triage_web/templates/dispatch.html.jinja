@@ -32,16 +32,17 @@
 {% if dispatch.pool %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="PRs">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Run</th><th role="columnheader" class="num" aria-sort="descending">Key</th><th role="columnheader" class="num">Weight</th>{% for name in FACTORS %}<th role="columnheader" class="num">{{ name }}</th>{% endfor %}<th role="columnheader">Inputs</th></tr></thead>
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Category</th><th role="columnheader">Run</th><th role="columnheader" class="num">Key</th><th role="columnheader" class="num">Weight</th>{% for name in dispatch.pool[0].factors %}<th role="columnheader" class="num">{{ name }}</th>{% endfor %}<th role="columnheader">Inputs</th></tr></thead>
 <tbody role="rowgroup">
-{% for e in dispatch.pool | sort(attribute="key", reverse=True) %}
+{% for e in dispatch.pool %}
 <tr role="row">
 <td role="cell" class="head">{{ pr_link(e.repo, e.number) }}</td>
 <td role="cell" data-label="Author">{{ e.author }}</td>
+<td role="cell" data-label="Category">{{ e.category }}</td>
 <td role="cell" data-label="Run">{{ run_link(e.run_id) }}</td>
 <td role="cell" data-label="Key" data-sort="{{ e.key }}" class="num">{{ e.key | num }}</td>
 <td role="cell" data-label="Weight" data-sort="{{ e.weight }}" class="num"><b>{{ e.weight | num }}</b></td>
-{% for name in FACTORS %}<td role="cell" data-label="{{ name | capitalize }} factor" class="num">{{ e.factors[name] | num }}</td>{% endfor %}
+{% for name in dispatch.pool[0].factors %}<td role="cell" data-label="{{ name | capitalize }} factor" class="num">{{ e.factors[name] | num }}</td>{% endfor %}
 <td role="cell" data-label="Inputs" class="muted">{{ inputs_line(e.inputs) }}</td>
 </tr>
 {% endfor %}

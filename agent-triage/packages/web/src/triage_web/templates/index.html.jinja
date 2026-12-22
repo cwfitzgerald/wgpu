@@ -6,12 +6,12 @@
 {% if prs %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="PRs">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Type</th><th role="columnheader">Impact</th><th role="columnheader" class="num">Size</th><th role="columnheader" class="num">Wait</th>{% if maintainer %}<th role="columnheader">Reviewer</th>{% endif %}<th role="columnheader" class="num" aria-sort="descending">Weight</th></tr></thead>
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Type</th><th role="columnheader">Impact</th><th role="columnheader" class="num">Size</th><th role="columnheader" class="num">Wait</th>{% if maintainer %}<th role="columnheader">Reviewer</th>{% endif %}<th role="columnheader" class="num">Weight</th></tr></thead>
 <tbody role="rowgroup">
 {% for p in prs %}
 <tr role="row">
 <td role="cell" class="head title">{{ pr_link(p.repo, p.number, p.title) }}{% if p.labels %}<div>{{ chips(p.labels, colors.get(p.repo, {})) }}</div>{% endif %}</td>
-<td role="cell" data-label="Author">{{ p.author }}</td>
+<td role="cell" data-label="Author">{{ p.author }}{% if p.category == "maintainer" %} <span class="badge">maintainer</span>{% endif %}</td>
 <td role="cell" data-label="Type">{{ p.type }}</td>
 <td role="cell" data-label="Impact">{{ p.impact }}</td>
 <td role="cell" data-label="Size" class="num" data-sort="{{ p.inputs.size }}">{{ plural(p.inputs.size, "line") }}</td>

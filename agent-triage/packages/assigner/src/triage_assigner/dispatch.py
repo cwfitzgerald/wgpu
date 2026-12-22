@@ -66,19 +66,27 @@ def waiting(db: sqlite3.Connection, cfg, login: str) -> list[sqlite3.Row]:
 
 
 def choose(
-    entries: list[dict], seed: int, wanted: int, write: bool, write_free: dict[str, int]
+    entries: list[dict], seed: int, wanted: int, write: bool, write_free: dict[str, int], s: dict
 ) -> tuple[list[float], list[dict]]:
-    """Steps 4 to 6 of a dispatch: the keys and the picks."""
+    """Steps 4 to 6 of a dispatch: the keys and the picks. `s` holds the share of each category."""
     rng = random.Random(seed)
     keys = []
     for e in entries:
         u = rng.random()
         keys.append(math.log(u) / e["weight"] if u > 0 else -math.inf)
-    order = sorted(range(len(entries)), key=lambda i: -keys[i])
+    # An entry of an older dispatch has no category: its weight alone set the order.
+    left = {}
+    for i in sorted(range(len(entries)), key=lambda i: -keys[i]):
+        left.setdefault(entries[i].get("category", "maintainer"), []).append(i)
     free = dict(write_free)
     picks = []
-    for i in order[:wanted]:
-        e = entries[i]
+    while left and len(picks) < wanted:
+        category = "maintainer"
+        if category not in left:
+            [category] = rng.choices(list(left), [s[f"share_{c}"] for c in left])
+        e = entries[left[category].pop(0)]
+        if not left[category]:
+            del left[category]
         co = None if write else co_reviewer(free, e["author"], e.get("given_back", ()))
         if co is not None:
             free[co] -= 1
@@ -96,7 +104,9 @@ def replay(row) -> list[dict]:
     write = row["reviewer"].lower() in (x.lower() for x in write_free)
     taken = [p for p in json.loads(row["picks"]) if "co_of" in p]
     wanted = max(0, row["wanted"] - len(taken))
-    _, picks = choose(json.loads(row["pool"]), row["seed"], wanted, write, write_free)
+    _, picks = choose(
+        json.loads(row["pool"]), row["seed"], wanted, write, write_free, json.loads(row["settings"])
+    )
     return taken + picks
 
 
@@ -144,7 +154,7 @@ def dispatch(
             if r["write"] and (not r["paused"] or r["login"] == me["login"])
         }
         taken = waiting(db, cfg, me["login"])[:wanted] if me["write"] else []
-        keys, picks = choose(entries, seed, wanted - len(taken), me["write"], write_free)
+        keys, picks = choose(entries, seed, wanted - len(taken), me["write"], write_free, s)
         # A co-review of a waiting assignment comes first; its pick names the assignment.
         picks = [
             {"repo": a["repo"], "number": a["number"], "co_of": a["id"], "reviewer": a["reviewer"]}
@@ -173,13 +183,14 @@ def dispatch(
                 "[]",
             ),
         ).lastrowid
-        weights = {(e["repo"], e["number"]): (e["weight"], e["key"]) for e in entries}
+        by_pr = {(e["repo"], e["number"]): e for e in entries}
         for pick in picks:
             if "co_of" in pick:
                 _take(db, pick, me["login"], dispatch_id, kind, at, actor)
                 continue
-            weight, key = weights[(pick["repo"], pick["number"])]
-            reason = f"dispatch {dispatch_id} ({kind}): key {key:.4g}, weight {weight:.4g}"
+            e = by_pr[pick["repo"], pick["number"]]
+            weight = e["weight"]
+            reason = f"dispatch {dispatch_id} ({kind}): {e['category']}, weight {weight:.4g}"
             if not me["write"] and pick["co_reviewer"] is None:
                 reason += "; no write reviewer has a free slot, so it waits for a co-reviewer"
             cols = {"dispatch_id": dispatch_id, "weight": weight}

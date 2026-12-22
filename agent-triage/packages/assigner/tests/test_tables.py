@@ -39,14 +39,14 @@ def test_init_inserts_missing_values_and_never_overwrites(db, cfg):
 
 
 def test_set_settings(db):
-    assigner.set_settings(db, {"tier_native_bug": 0}, "alice")
+    assigner.set_settings(db, {"share_native_bug": 0}, "alice")
     assigner.set_settings(db, {"dispatch_hour": "23"}, "alice")
     assigner.set_settings(db, {"expire_days": 7.0}, "alice")
     assigner.set_settings(db, {"max_session_percent": "100", "max_weekly_percent": 1}, "alice")
     assigner.set_settings(db, {"wait_cap": 2.5}, "alice")
     s = assigner.settings(db)
     assert (s["max_session_percent"], s["max_weekly_percent"]) == (100, 1)
-    assert (s["tier_native_bug"], s["dispatch_hour"], s["expire_days"], s["wait_cap"]) == (
+    assert (s["share_native_bug"], s["dispatch_hour"], s["expire_days"], s["wait_cap"]) == (
         0,
         23,
         7,
@@ -61,7 +61,7 @@ def test_set_settings(db):
     )
     bad = [
         ("nope", 1),
-        ("tier_native_bug", -1),
+        ("share_native_bug", -1),
         ("size_half", 0),
         ("author_floor", -0.5),
         ("dispatch_hour", 24),
@@ -99,7 +99,7 @@ def test_set_settings_is_one_change_and_audits_changed_keys(db):
 
 
 def test_limits_match_the_checks():
-    keys = ("dispatch_hour", "tier_webgpu_bug", "author_floor", "size_half", "expire_days")
+    keys = ("dispatch_hour", "share_webgpu_bug", "author_floor", "size_half", "expire_days")
     for key in (*keys, "size_floor", "max_session_percent", "max_weekly_percent"):
         lim = assigner.limit(key)
         assert assigner.check_setting(key, lim.low + (1 if lim.above else 0)) is not None

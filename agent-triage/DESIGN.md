@@ -61,9 +61,10 @@ Nothing else: not the reviewers, the weights, the queues, other runs, a token or
 - Labels, only from the config's fixed list. An injection verdict withholds all model labels.
 - Which of the PR's path labels go on: the model can drop each one. A drop never removes a label
   from GitHub. An injection verdict withholds all drops.
-- The `type` and `webgpu` fields, which select the priority tier. The maintainer tier comes from the
-  author, a fact, so a steered model can raise a contributor PR at most to "webgpu bug". A
-  repository with `impact` has no `webgpu` field.
+- The `type` and `webgpu` fields, which select the priority category. A steered model can choose the
+  category that gives its PR the best chance, such as one with few PRs. The maintainer category
+  comes from the author, a fact, so a steered model cannot put a contributor PR in it. A repository
+  with `impact` has no `webgpu` field.
 - The injection verdict, which takes the PR out of the pool.
 - Short texts that only logged-in maintainers see.
 
@@ -111,7 +112,7 @@ parentheses.
 | CSRF token header and JSON body on each POST ("Access")                                                                     | `triage_web.app`                                               | `test_web::test_post_without_csrf_fails`                                                                                                                                                                                                                                                                                                      |
 | The `usage` row holds no account data ("Processes")                                                                         | `triage_overseer.usage.parse`                                  | (overseer) `test_usage::test_update_stores_the_read_without_the_account`                                                                                                                                                                                                                                                                      |
 | Only `--dev-login` turns dev login on, with a login of `[[reviewer]]` ("Access")                                            | `triage_web.app.main`, `create_app`                            | (web) `test_moats::test_no_variable_turns_dev_login_on`, `test_web::test_dev_login_startup_refusals`                                                                                                                                                                                                                                          |
-| Dispatches are replayable ("Dispatch")                                                                                      | `triage_assigner.dispatch`                                     | `test_dispatch::test_replay_gives_the_same_picks`                                                                                                                                                                                                                                                                                             |
+| Dispatches are replayable ("Dispatch")                                                                                      | `triage_assigner.dispatch`                                     | `test_dispatch::test_replay_gives_the_same_picks`, `test_replay_uses_the_stored_shares`                                                                                                                                                                                                                                                       |
 
 ### Not in the table
 
@@ -715,13 +716,27 @@ overseer no longer reads its PRs.
 
 ## Priority
 
-`weight = tier × size × author × concurrency × wait`
+A dispatch picks the PRs of maintainers first. When none is left, each pick draws a category by its
+share, then a PR of the category by its weight:
 
-`triage_assigner.priority(pr, run, settings, now, rank, cfg)` computes the weight and returns each
+| Category             | Setting                    | Default share |
+| -------------------- | -------------------------- | ------------- |
+| `webgpu_bug`         | `share_webgpu_bug`         | 2             |
+| `native_bug`         | `share_native_bug`         | 2             |
+| `webgpu_enhancement` | `share_webgpu_enhancement` | 1             |
+| `native_enhancement` | `share_native_enhancement` | 1             |
+
+So the number of PRs in a category does not change how often a pick comes from it. A share of 0
+takes the category out of the pool. The category of a PR is `maintainer` if `author_class` is
+`maintainer`, else its impact and its type. A bot PR has no category of its own.
+
+`weight = size × author × concurrency × wait`
+
+`triage_assigner.priority(pr, run, settings, now, rank, cfg)` returns the category, the weight, each
 factor and its inputs. `run` is the newest `ok` run, and `rank` comes from `triage_assigner.rank`.
 Pages compute it when they show it; only a dispatch stores it, as a pool entry: `repo`, `number`,
-`author`, `run_id`, `weight`, `factors`, `inputs` (the inputs of each factor, the type and impact
-with their sources, and `disagrees`) and `key`.
+`author`, `run_id`, `category`, `weight`, `factors`, `inputs` (the inputs of each factor, the type
+and impact with their sources, and `disagrees`) and `key`.
 
 The type and the impact of a PR:
 
@@ -732,20 +747,18 @@ The type and the impact of a PR:
 - Else the classification sets the value (`source = 'model'`).
 - If a human label and the classification do not agree, `disagrees` is true.
 - If nothing sets the impact (a run with no `webgpu` field, of a repository with no `impact`), the
-  impact is null and a PR that is not of a maintainer gets a `webgpu` tier.
+  impact is null and a PR that is not of a maintainer gets a `webgpu` category.
 
 | Factor      | Formula                                                                                                                                                                                                     | Settings (default)                                                                                                                                                         |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| tier        | `tier_<class>_<type>`; class `maintainer` if `author_class` is `maintainer`, else `webgpu` or `native` from the impact, `webgpu` if nothing sets it                                                         | `tier_maintainer_bug` (32), `tier_maintainer_enhancement` (16), `tier_webgpu_bug` (8), `tier_webgpu_enhancement` (4), `tier_native_bug` (2), `tier_native_enhancement` (1) |
 | size        | `size_floor + (1 - size_floor) / (1 + size / size_half)`                                                                                                                                                    | `size_half` (400), `size_floor` (0.5)                                                                                                                                      |
 | author      | contributor: `author_floor + (1 - author_floor) × m / (m + author_half)`, `m = author_merged`; maintainer or bot: 1                                                                                         | `author_floor` (0.5), `author_half` (3)                                                                                                                                    |
 | concurrency | contributor: `1 / (1 + (r - 1) / concurrency_half)`, `r` = rank of the PR among the author's open non-draft PRs of the repository by `ready_at`, oldest first, from 1, ties by number; maintainer or bot: 1 | `concurrency_half` (2)                                                                                                                                                     |
 | wait        | `min(wait_cap, 1 + d / wait_days)`, `d` = days since `ready_at`, a float                                                                                                                                    | `wait_days` (180), `wait_cap` (1.5)                                                                                                                                        |
 
-A bot PR uses the contributor tiers. `trivial` and `serious_fix` do not change the weight.
+`trivial` and `serious_fix` do not change the weight.
 
-The default tiers double at each step. The default size and wait factors change a weight by at most
-2× and 1.5×.
+The default size and wait factors change a weight by at most 2× and 1.5×.
 
 ## Pool
 
@@ -760,7 +773,7 @@ A PR is in the pool if each of these is true, checked in this order:
 - `simulate_no_assignments` is true, or the PR has no GitHub assignee.
 - It does not wait on its author: no reviewer of `[[reviewer]]` has a newest review, less the
   `COMMENTED` ones, with state `CHANGES_REQUESTED` and no review request for that reviewer after it.
-- Its weight is above 0.
+- It is of a maintainer, or the share of its category is above 0.
 
 Failing CI and merge conflicts do not take a PR out of the pool. A PR whose newest run failed uses
 its newest `ok` run.
@@ -809,7 +822,10 @@ for the reviewer `login` of the config:
 3. `seed = secrets.randbits(63)`, `rng = random.Random(seed)`.
 4. For each entry in pool order: `u = rng.random()`; `key = math.log(u) / weight`, or `-inf` if `u`
    is 0.
-5. The candidates: the entries sorted by `key`, highest first; equal keys keep pool order.
+5. The candidates, one at a time: the entry with the highest `key` of the `maintainer` category,
+   else of a category that `rng.choices` draws by share from the categories that have an entry left.
+   Equal keys keep pool order. The entries of an older dispatch have no category, because their
+   weight includes it. All of them are one category.
 6. For each candidate, until there are `wanted` picks:
    - If the reviewer has `write = true`: pick it.
    - Else pick it. The co-reviewer is the write reviewer that is not paused, is not the author, is
@@ -823,13 +839,13 @@ for the reviewer `login` of the config:
 
 `write_free` holds the free slots at the start of step 6 of each write reviewer that is not paused,
 and of the dispatch's reviewer if it has `write = true`. `replay(dispatch)` runs steps 4 to 6 on the
-stored `pool`, `seed` and `write_free`, after the stored picks with `co_of`, and must give the
-stored `picks`. It reads the reviewer's write access from `write_free`. `skips` is unused and is
-`[]`.
+stored `pool`, `seed`, `settings` and `write_free`, after the stored picks with `co_of`, and must
+give the stored `picks`. It reads the reviewer's write access from `write_free`. `skips` is unused
+and is `[]`.
 
 These keys (Efraimidis and Spirakis) give weighted sampling without replacement: each pick takes a
-PR with a chance in proportion to its weight among the PRs that are left. So over several picks, a
-PR's chance to be in the dispatch is not in proportion to its weight.
+PR with a chance in proportion to its weight among the PRs of its category that are left. So over
+several picks, a PR's chance to be in the dispatch is not in proportion to its weight.
 
 ### Schedule and buttons
 
@@ -897,8 +913,9 @@ If `simulate_no_assignments` is false, also:
    no open assignment on it gets one (`source = 'human'`, `active`). `active_since` is the time of
    the assign event, else the time of the sync. The rules above apply to the new row first. If it
    is still `active` and that reviewer's `free` is below 0, end their active `dispatch`, then `co`,
-   assignments as `returned`, lowest current weight first, ties by newest assignment, until `free`
-   is 0 or none are left.
+   assignments as `returned`, until `free` is 0 or none are left. The category with the lowest share
+   goes first and PRs of maintainers go last, then the lowest current weight, ties by newest
+   assignment.
 6. A `human` assignment whose reviewer is no longer an assignee of the PR ends (`unassigned`).
 
 The bot does not change a `human` assignment in any other way, and does not add a co-reviewer to
@@ -973,8 +990,8 @@ Referrer-Policy: same-origin
 ### Public view
 
 Public pages get PR data only through `triage_web.views.public_pr`. The public view of a PR holds
-only GitHub facts (title, author and draft flag) and fixed values: the type and the impact with
-their sources, the labels, and the weight with its factors and inputs. The PR page also names each
+only GitHub facts (title, author and draft flag) and fixed values: the type, the impact, the
+category, the labels, and the weight with its factors and inputs. The PR page also names each
 reviewer with its status, so that the author knows whom to ask for a new review. The labels are the
 run's free tags and the path labels (`by_path`) that are in the config, less `dropped`. A dropped
 label and its reason are not public. A draft gets the facts and the reviewers only. A PR with no
@@ -1014,7 +1031,7 @@ swap would drop the filter box.
 
 | Route                                              | Who        | Content                                                                                                                         |
 | -------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /`                                            | all        | The open PRs: the classified ones by weight, then the others. A `refresh` time older than 3 × `poll_minutes` is stale.          |
+| `GET /`                                            | all        | The open PRs: the classified ones by category and weight, then the others. A `refresh` older than 3 × `poll_minutes` is stale. |
 | `GET /pr/{owner}/{name}/{number}`                  | all        | The public view; a maintainer also sees the output, assignments, runs and `run_state`.                                          |
 | `POST /pr/{owner}/{name}/{number}/assign`          | maintainer | `triage_assigner.assign` of the PR to the `reviewer` of the body.                                                               |
 | `POST /pr/{owner}/{name}/{number}/triage`          | maintainer | `triage_assigner.request_run`: a `request` row and an `audit` row (kind `request`).                                             |
@@ -1046,7 +1063,7 @@ swap would drop the filter box.
 
 ### Settings
 
-A setting change is valid only if the value is a finite number, each tier weight is at least 0,
+A setting change is valid only if the value is a finite number, each share is at least 0,
 `queue_limit` is an integer from 0 to 50, `dispatch_hour` is an integer from 0 to 23, `expire_days`
 is an integer from 0 to 3650, `max_session_percent` and `max_weekly_percent` are integers from 1 to
 100, `max_concurrent_runs` is an integer from 1 to 16 (`config.MAX_CONCURRENT_RUNS`, the size of the
@@ -1075,10 +1092,10 @@ answer is 429. Static files and unknown paths do not count.
 
 **Config** is `config/triage.toml` in the repository: a PR changes it. **Settings** are the values
 in `var/triage.sqlite`: maintainers change them in the web UI, and the audit log keeps each change.
-The settings are the keys of `[defaults]` (`config.SETTINGS`: the priority weights, `queue_limit`,
-`dispatch_hour`, `expire_days`, `max_session_percent`, `max_weekly_percent` and
-`max_concurrent_runs`) and each reviewer's
-queue limit, time zone and pause. `[defaults]` and `[[reviewer]]` give their start values.
+The settings are the keys of `[defaults]` (`config.SETTINGS`: the category shares, the factor
+settings, `queue_limit`, `dispatch_hour`, `expire_days`, `max_session_percent`, `max_weekly_percent`
+and `max_concurrent_runs`) and each reviewer's queue limit, time zone and pause. `[defaults]` and
+`[[reviewer]]` give their start values.
 `README.md`, "What you can change", maps each file to what it controls, and `README.md`, "Run it",
 lists the environment variables.
 

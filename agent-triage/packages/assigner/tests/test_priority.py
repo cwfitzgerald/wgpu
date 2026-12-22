@@ -10,8 +10,8 @@ def entry(db, cfg, pr, run, now):
 def test_factors_with_the_default_settings(db, cfg, add_pr, add_run, now):
     pr = add_pr(1)
     e = entry(db, cfg, pr, add_run(1), now)
-    assert e["factors"] == {"tier": 4, "size": 0.5, "author": 0.75, "concurrency": 1, "wait": 1.5}
-    assert e["weight"] == pytest.approx(4 * 0.5 * 0.75 * 1.5)
+    assert e["factors"] == {"size": 0.5, "author": 0.75, "concurrency": 1, "wait": 1.5}
+    assert e["weight"] == pytest.approx(0.5 * 0.75 * 1.5)
     assert e["inputs"] == {
         "author_class": "contributor",
         "author_merged": 3,
@@ -28,22 +28,21 @@ def test_factors_with_the_default_settings(db, cfg, add_pr, add_run, now):
     assert (e["repo"], e["number"], e["author"], e["run_id"]) == ("o/r", 1, "carol", 1)
 
 
-def test_tiers(db, cfg, add_pr, add_run, now):
+def test_categories(db, cfg, add_pr, add_run, now):
     pr = add_pr(1)
     cases = {
-        ("bug", True): 4,
-        ("enhancement", True): 3,
-        ("bug", False): 2,
-        ("enhancement", False): 1,
+        ("bug", True): "webgpu_bug",
+        ("enhancement", True): "webgpu_enhancement",
+        ("bug", False): "native_bug",
+        ("enhancement", False): "native_enhancement",
     }
-    for (kind, webgpu), tier in cases.items():
+    for (kind, webgpu), category in cases.items():
         run = add_run(1, type=kind, webgpu=webgpu)
-        assert entry(db, cfg, pr, run, now)["factors"]["tier"] == tier
+        assert entry(db, cfg, pr, run, now)["category"] == category
     maintainer = add_pr(2, author="alice", author_class="maintainer", author_merged=0)
     run = add_run(2, type="enhancement", webgpu=False)
     e = entry(db, cfg, maintainer, run, now)
-    assert e["factors"]["tier"] == 5
-    assert e["factors"]["author"] == 1
+    assert (e["category"], e["factors"]["author"]) == ("maintainer", 1)
 
 
 def test_author_concurrency_and_wait(db, cfg, add_pr, add_run, now):
@@ -64,7 +63,11 @@ def test_author_concurrency_and_wait(db, cfg, add_pr, add_run, now):
     assert e["factors"]["concurrency"] == pytest.approx(1 / (1 + 3 / 2))
     bot = add_pr(6, author="renovate", author_class="bot", author_merged=None, size=1200)
     e = entry(db, cfg, bot, run, now)
-    assert (e["factors"]["author"], e["factors"]["concurrency"], e["factors"]["tier"]) == (1, 1, 4)
+    assert (e["factors"]["author"], e["factors"]["concurrency"], e["category"]) == (
+        1,
+        1,
+        "webgpu_bug",
+    )
     assert e["factors"]["size"] == 0.25
 
 
@@ -84,7 +87,7 @@ def test_human_label_wins_and_disagrees(db, cfg, add_pr, add_run, now):
         "model",
     )
     assert i["disagrees"] is True
-    assert e["factors"]["tier"] == 1
+    assert e["category"] == "native_enhancement"
     agree = add_pr(2, labels=labels[:1])
     assert (
         entry(db, cfg, agree, add_run(2, type="enhancement"), now)["inputs"]["disagrees"] is False
@@ -112,21 +115,21 @@ def test_a_repository_with_impact_sets_the_impact(db, cfg, add_pr, add_run, now)
     )
 
 
-def test_no_impact_gives_a_webgpu_tier(db, cfg, add_pr, add_run, now):
+def test_no_impact_gives_a_webgpu_category(db, cfg, add_pr, add_run, now):
     # A run with no `webgpu` field, of a repository with no `impact`.
     e = entry(db, cfg, add_pr(1), add_run(1, webgpu=None), now)
-    assert (e["factors"]["tier"], e["inputs"]["impact"]) == (4, None)
+    assert (e["category"], e["inputs"]["impact"]) == ("webgpu_bug", None)
     assert e["inputs"]["disagrees"] is False
     assert assigner.pool_reason(db, cfg, "o/r", 1, now) is None
     labels = [{"name": "impact: native", "by": "alice", "human": True}]
     e = entry(db, cfg, add_pr(2, labels=labels), add_run(2, webgpu=None), now)
-    assert (e["factors"]["tier"], e["inputs"]["impact_source"], e["inputs"]["disagrees"]) == (
-        2,
+    assert (e["category"], e["inputs"]["impact_source"], e["inputs"]["disagrees"]) == (
+        "native_bug",
         "human",
         False,
     )
     maintainer = add_pr(3, author="alice", author_class="maintainer")
-    assert entry(db, cfg, maintainer, add_run(3, webgpu=None), now)["factors"]["tier"] == 6
+    assert entry(db, cfg, maintainer, add_run(3, webgpu=None), now)["category"] == "maintainer"
 
 
 def test_size_floor(db, cfg, add_pr, add_run, now):

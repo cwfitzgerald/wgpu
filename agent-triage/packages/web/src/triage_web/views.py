@@ -19,9 +19,8 @@ from triage_core.config import Config, label_key
 
 TYPES = ("bug", "enhancement")
 IMPACTS = ("webgpu", "native")
-SOURCES = ("human", "model", "config")
 AUTHOR_CLASSES = ("maintainer", "contributor", "bot")
-FACTORS = ("tier", "size", "author", "concurrency", "wait")
+FACTORS = ("size", "author", "concurrency", "wait")
 SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 # The most rows that a list page shows.
 LIMIT = 500
@@ -31,21 +30,19 @@ LIMIT = 500
 # factor group: the factor, the unit of its input and the example inputs.
 SETTING_GROUPS = [
     (
-        "Tiers",
-        "The start weight of each kind of PR. 0: no dispatch gives that kind of PR.",
+        "Shares",
+        "How often a pick comes from each category, when no PR of a maintainer waits. 0: never.",
         [
-            ("tier_maintainer_bug", "A bug fix by a maintainer."),
-            ("tier_maintainer_enhancement", "Each other PR by a maintainer."),
             (
-                "tier_webgpu_bug",
+                "share_webgpu_bug",
                 "A bug fix that a WebGPU implementation, such as Firefox, can see.",
             ),
+            ("share_native_bug", "A bug fix for native users only."),
             (
-                "tier_webgpu_enhancement",
+                "share_webgpu_enhancement",
                 "Each other PR that a WebGPU implementation, such as Firefox, can see.",
             ),
-            ("tier_native_bug", "A bug fix for native users only."),
-            ("tier_native_enhancement", "Each other PR for native users only."),
+            ("share_native_enhancement", "Each other PR for native users only."),
         ],
         None,
     ),
@@ -153,12 +150,10 @@ SETTING_GROUPS = [
 
 # The label of each field of the settings form and of the `/me` form.
 LABELS = {
-    "tier_maintainer_bug": "Maintainer bug",
-    "tier_maintainer_enhancement": "Maintainer enhancement",
-    "tier_webgpu_bug": "WebGPU bug",
-    "tier_webgpu_enhancement": "WebGPU enhancement",
-    "tier_native_bug": "Native bug",
-    "tier_native_enhancement": "Native enhancement",
+    "share_webgpu_bug": "WebGPU bug",
+    "share_native_bug": "Native bug",
+    "share_webgpu_enhancement": "WebGPU enhancement",
+    "share_native_enhancement": "Native enhancement",
     "size_half": "Lines for halfway",
     "size_floor": "Smallest size factor",
     "author_floor": "First-PR weight",
@@ -343,10 +338,10 @@ def public_pr(
     """The public view of a PR: GitHub facts and fixed values only, copied into a new dict.
 
     It holds no model text. Its labels are the free tags and the path labels of the config that the
-    run holds, less the path labels that the model dropped. A draft gets
-    the facts and the `reviewers` only. A PR with no `ok` run, or whose run has an injection
-    verdict, gets the facts only: a dispatched PR had an `ok` run with no injection verdict, so its
-    reviewer would show which of the two it is.
+    run holds, less the path labels that the model dropped. A draft gets the facts and the
+    `reviewers` only. A PR with no `ok` run, or whose run has an injection verdict, gets the facts
+    only: a dispatched PR had an `ok` run with no injection verdict, so its reviewer would show
+    which of the two it is.
     """
     view = {
         "repo": str(pr["repo"]),
@@ -380,10 +375,9 @@ def public_pr(
         {
             "classified": True,
             "type": _enum(inputs["type"], TYPES),
-            "type_source": _enum(inputs["type_source"], SOURCES),
             "impact": _enum(inputs["impact"], IMPACTS),
-            "impact_source": _enum(inputs["impact_source"], SOURCES),
             "labels": sorted({x for x in by_path if x in paths} | {x for x in tags if x in free}),
+            "category": CATEGORIES[entry["category"]],
             "weight": float(entry["weight"]),
             "factors": {k: float(entry["factors"][k]) for k in FACTORS},
             "inputs": {
@@ -405,8 +399,14 @@ def weigh(db, cfg: Config, pr, run: sqlite3.Row | None, settings: dict, now: dat
     return assigner.priority(pr, run, settings, now, assigner.rank(db, pr), cfg)
 
 
-CLASS_NAMES = {"webgpu": "WebGPU", "native": "native"}
-SOURCE_NAMES = {"human": "a human label", "model": "the model", "config": "the config"}
+# The name of each category of a priority entry.
+CATEGORIES = {
+    "maintainer": "maintainer",
+    "webgpu_bug": "WebGPU bug",
+    "native_bug": "native bug",
+    "webgpu_enhancement": "WebGPU enhancement",
+    "native_enhancement": "native enhancement",
+}
 
 
 def plural(n, word: str) -> str:
@@ -414,35 +414,22 @@ def plural(n, word: str) -> str:
 
 
 def tiles(factors: dict, inputs: dict, settings: dict) -> list[dict]:
-    """The five factors of a weight as tiles: name, value, the input that made it, and a bar.
+    """The factors of a weight as tiles: name, value, the input that made it, and a bar.
 
-    `inputs` holds the inputs of a priority entry, with `type`, `impact` and their sources. `bar`
-    is the value divided by the top of the factor's range, and `one` the place of 1 on it;
-    `pull` is `down` below 1, `up` above 1, else `none`.
+    `inputs` holds the inputs of a priority entry. `bar` is the value divided by the top of the
+    factor's range, and `one` the place of 1 on it; `pull` is `down` below 1, `up` above 1, else
+    `none`.
     """
     contributor = inputs["author_class"] not in ("maintainer", "bot")
     always = f"{inputs['author_class']}: always 1"
-    impact = inputs["impact"] if inputs["impact"] in CLASS_NAMES else None
-    if inputs["author_class"] == "maintainer":
-        tier = f"maintainer {inputs['type']}"
-        source = "the author is a maintainer"
-    elif impact:
-        tier = f"{CLASS_NAMES[impact]} {inputs['type']}"
-        source = f"impact from {SOURCE_NAMES.get(inputs['impact_source'], 'unknown')}"
-    else:
-        tier = f"{CLASS_NAMES['webgpu']} {inputs['type']}"
-        source = "nothing sets the impact"
-    tier += f"; type from {SOURCE_NAMES.get(inputs['type_source'], 'unknown')}, {source}"
     merged = inputs["author_merged"]
     texts = {
-        "tier": tier,
         "size": plural(inputs["size"], "changed line"),
         "author": plural(merged or 0, "merged PR") if contributor else always,
         "concurrency": f"rank {inputs['rank']} of the author's open PRs" if contributor else always,
         "wait": f"{inputs['days']:.1f} days since ready",
     }
     tops = {
-        "tier": max([v for k, v in settings.items() if k.startswith("tier_")] + [1]),
         "size": 1,
         "author": 1,
         "concurrency": 1,
@@ -465,12 +452,6 @@ def tiles(factors: dict, inputs: dict, settings: dict) -> list[dict]:
     return out
 
 
-def public_tiles(view: dict, settings: dict) -> list[dict]:
-    """The `tiles` of a public view of `public_pr`."""
-    keys = ("type", "type_source", "impact", "impact_source")
-    return tiles(view["factors"], view["inputs"] | {k: view[k] for k in keys}, settings)
-
-
 def find_pr(db, repo: str, number: int) -> sqlite3.Row | None:
     return db.execute("SELECT * FROM pr WHERE repo = ? AND number = ?", (repo, number)).fetchone()
 
@@ -478,8 +459,9 @@ def find_pr(db, repo: str, number: int) -> sqlite3.Row | None:
 def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], list[dict]]:
     """The public view of each open PR of the config, in two groups.
 
-    The first group holds each PR that `public_pr` classifies, highest weight first. The second
-    group holds each other open PR, newest `ready_at` first.
+    The first group holds each PR that `public_pr` classifies, by category in the order of
+    `CATEGORIES`, then highest weight first. The second group holds each other open PR, newest
+    `ready_at` first.
     """
     # With `GROUP BY`, SQLite takes each bare column from the row that has `max(run.id)`.
     runs = db.execute(
@@ -494,7 +476,8 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], l
         run = by_pr.get((pr["repo"], pr["number"]))
         view = public_pr(pr, run, weigh(db, cfg, pr, run, settings, now), cfg)
         (classified if view["classified"] else others).append(view)
-    classified.sort(key=lambda v: -v["weight"])
+    order = list(CATEGORIES.values())
+    classified.sort(key=lambda v: (order.index(v["category"]), -v["weight"]))
     return classified, others
 
 
@@ -1162,6 +1145,10 @@ def dispatch_page(db, dispatch_id: int) -> dict | None:
     for key in ("settings", "write_free", "pool", "excluded", "picks"):
         out[key] = json.loads(row[key])
     out["replays"] = assigner.replay(row) == out["picks"]
+    # The pool of an older dispatch has no category.
+    for e in out["pool"]:
+        e["category"] = CATEGORIES.get(e.get("category"), "")
+    out["pool"].sort(key=lambda e: (e["category"] != "maintainer", e["category"], -e["key"]))
     return out
 
 

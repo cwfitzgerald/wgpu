@@ -22,8 +22,8 @@ The model gets three inputs, and nothing else:
 
 What it can change: the labels that it proposes (only from the config list), the path labels of
 the PR that it drops (they do not go on, and none comes off GitHub), the `type` and `webgpu`
-fields that pick the priority tier (a wgpu-native PR has no `webgpu` field), the injection verdict
-that takes a PR out of the pool, and short texts that only maintainers see.
+fields that pick the priority category (a wgpu-native PR has no `webgpu` field), the injection
+verdict that takes a PR out of the pool, and short texts that only maintainers see.
 
 To see the exact text for a PR, with no model run:
 
@@ -49,7 +49,7 @@ For what config and settings are, see `DESIGN.md`, "Config".
 | `[[reviewer]]`                         | The maintainers, write access and start time zone.                                         |
 | Top-level keys                         | The run budget, the runs at one time, retries, model, effort and token limits.             |
 | `[defaults]`                           | The start values of the settings.                                                          |
-| Web UI, `/settings`                    | The settings: the weights, `queue_limit`, the dispatch hour, the expiry, the usage limits. |
+| Web UI, `/settings`                    | The settings: priority, `queue_limit`, the dispatch hour, the expiry, the usage limits.    |
 | Web UI, `/me`                          | Your own queue limit, time zone and pause.                                                 |
 | Web UI, `/queues`                      | The queue limit of each reviewer; fill or clear all queues.                                |
 
@@ -129,9 +129,9 @@ Then open `http://127.0.0.1:8000/`. The login must be in `[[reviewer]]`. Dev log
 App and the secrets, and logs in each request as that login: each request that reaches the port is a
 maintainer. The pages show the PRs of `var/triage.sqlite`, so run `poll` first.
 
-`/` lists each open PR: the classified PRs by weight, then the others, with the time when the PR
-list was last read. "Triage now" on a PR asks for a run of it in any state; the daemon or the next `poll`
-makes the run.
+`/` lists each open PR: the classified PRs by category and weight, then the others, with the time
+when the PR list was last read. "Triage now" on a PR asks for a run of it in any state; the daemon
+or the next `poll` makes the run.
 
 To open it from a phone on the same network, add `--host 0.0.0.0` and open
 `http://<address of the computer>:8000/`.
@@ -160,19 +160,20 @@ The session cookie is `Secure` only if the base URL starts with `https://`.
 
 ## How priority and assignment work
 
-`weight = tier × size × author × concurrency × wait`
+PRs of maintainers go first. When none is left, each pick draws a category by its share, from the
+categories that have a PR: WebGPU bug 2/6, native bug 2/6, WebGPU enhancement 1/6, native
+enhancement 1/6. In a category, a PR has a chance in proportion to its weight:
 
-The six tiers, highest first: maintainer bug, maintainer enhancement, WebGPU bug, WebGPU
-enhancement, native bug, native enhancement. A maintainer PR gets a maintainer tier from its
-author, not from the model. A wgpu-native PR is native from the config.
+`weight = size × author × concurrency × wait`
+
+The shares are settings. A wgpu-native PR is native from the config.
 
 Each reviewer has one queue for both repositories, with a limit. Once a day, and when a reviewer
-presses "One more" or "Fill", a dispatch picks PRs from the pool, each with a chance in proportion
-to its weight. A reviewer with no write access gets a co-reviewer with write access on each pick.
-Each dispatch stores its seed and pool, so it can be replayed. On `/queue` and on a PR page, a
-maintainer can return a PR to the pool, return it and block its reviewer from it (until a maintainer
-clears the block on the PR page), reassign it, or assign a PR. See `DESIGN.md`, "Priority", "Pool"
-and "Assignment".
+presses "One more" or "Fill", a dispatch picks PRs from the pool. A reviewer with no write access
+gets a co-reviewer with write access on each pick. Each dispatch stores its seed and pool, so it can
+be replayed. On `/queue` and on a PR page, a maintainer can return a PR to the pool, return it and
+block its reviewer from it (until a maintainer clears the block on the PR page), reassign it, or
+assign a PR. See `DESIGN.md`, "Priority", "Pool" and "Assignment".
 
 ## Checks
 

@@ -1192,8 +1192,6 @@ svg .one {
   fill: var(--text);
 }
 
-/* The weight of a list row. */
-
 @media (max-width: 720px) {
   .tiles .op {
     display: none;

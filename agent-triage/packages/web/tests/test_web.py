@@ -25,12 +25,10 @@ DEFAULTS = {
     "queue_limit": 3,
     "dispatch_hour": 3,
     "expire_days": 0,
-    "tier_maintainer_bug": 6,
-    "tier_maintainer_enhancement": 5,
-    "tier_webgpu_bug": 4,
-    "tier_webgpu_enhancement": 3,
-    "tier_native_bug": 2,
-    "tier_native_enhancement": 1,
+    "share_webgpu_bug": 2,
+    "share_native_bug": 2,
+    "share_webgpu_enhancement": 1,
+    "share_native_enhancement": 1,
     "size_half": 400,
     "size_floor": 0,
     "author_floor": 0.5,
@@ -368,7 +366,7 @@ def test_public_pages_hold_no_model_text(client, github, db, cfg):
     body = client.get(f"/pr/{REPO}/1").text
     assert "crash" in body and "webgpu bug</p>" in body
     assert '<li><b>Bob</b> <span class="badge warn">Review requested</span></li>' in body
-    assert "<h2>Priority</h2>" not in client.get(f"/pr/{REPO}/2").text
+    assert "<h2>Priority" not in client.get(f"/pr/{REPO}/2").text
     # The same pages hold the private text for a maintainer.
     log_in(client, github, "alice")
     page = client.get(f"/pr/{REPO}/1").text
@@ -407,9 +405,8 @@ def test_public_pr_is_an_allowlist(db, cfg):
         "reviewers",
         "classified",
         "type",
-        "type_source",
         "impact",
-        "impact_source",
+        "category",
         "labels",
         "weight",
         "factors",
@@ -504,11 +501,7 @@ def test_native_repository_pages(client, github, cfg, db):
     run = store.classification(db, "o/n", 1)
     entry = views.weigh(db, cfg, pr, run, assigner.settings(db), store.now())
     view = views.public_pr(pr, run, entry, cfg)
-    assert (view["impact"], view["impact_source"], view["factors"]["tier"]) == (
-        "native",
-        "config",
-        1,
-    )
+    assert (view["impact"], view["category"]) == ("native", "native enhancement")
     assert "native enhancement</p>" in client.get("/pr/o/n/1").text
     assert "o/n#1" in client.get("/").text
     log_in(client, github)
@@ -756,20 +749,20 @@ def test_settings_validation(client, github, db):
         assert r.status_code == 422 and message in r.json()["errors"][key], (key, value)
     assert assigner.settings(db) == before
     assert db.execute("SELECT count(*) FROM audit").fetchone()[0] == rows
-    body = {"tier_native_bug": "0", "size_half": "400", "wait_cap": "2.5"}
+    body = {"share_native_bug": "0", "size_half": "400", "wait_cap": "2.5"}
     r = post(client, "/settings", body, token)
-    assert r.json() == {"ok": True, "changed": ["tier_native_bug", "wait_cap"]}
+    assert r.json() == {"ok": True, "changed": ["share_native_bug", "wait_cap"]}
     s = assigner.settings(db)
-    assert (s["tier_native_bug"], s["size_half"], s["wait_cap"]) == (0, 400, 2.5)
+    assert (s["share_native_bug"], s["size_half"], s["wait_cap"]) == (0, 400, 2.5)
     audit = db.execute("SELECT subject FROM audit WHERE actor = 'alice' ORDER BY id").fetchall()
-    assert [a["subject"] for a in audit] == ["tier_native_bug", "wait_cap"]
+    assert [a["subject"] for a in audit] == ["share_native_bug", "wait_cap"]
     assert '<span class="fields">2</span>' in client.get("/audit").text
     page = client.get("/settings").text
     assert 'name="dispatch_hour" type="number" value="3" min="0" max="23" step="1"' in page
     assert 'name="wait_cap" type="number" value="2.5" min="0" step="any"' in page
     assert 'name="author_floor" type="number" value="0.5" min="0" max="1" step="any"' in page
     assert 'name="max_weekly_percent" type="number" value="90" min="1" max="100" step="1"' in page
-    assert 'Maintainer enhancement <code class="key">tier_maintainer_enhancement</code>' in page
+    assert 'Native enhancement <code class="key">share_native_enhancement</code>' in page
 
 
 def test_one_field_saves(client, github, db, cfg):
@@ -1012,10 +1005,12 @@ def test_index_groups(client, github, db, cfg):
     add_run(db, 6, out=out)
     add_pr(db, 1, repo="o/other", title="OTHERPR", ready_at="2026-12-13T00:00:00Z")
     add_pr(db, 7, state="closed", title="CLOSEDPR")
+    add_pr(db, 8, title="ENHANCEMENT", size=0)
+    add_run(db, 8, out=output(type={"value": "enhancement", "confidence": "high", "reason": "r"}))
     body = client.get("/").text
     top, bottom = body.split("<h2>Not classified</h2>")
-    order = ["HEAVY", "LIGHT"]
-    assert [t for t in re.findall(r"[A-Z]{4,}PR|HEAVY|LIGHT", top) if t in order] == order
+    # By category, then by weight: 8 has the highest weight.
+    assert re.findall(r"HEAVY|LIGHT|ENHANCEMENT", top) == ["HEAVY", "LIGHT", "ENHANCEMENT"]
     titles = re.findall(r"[A-Z]+PR\b", bottom)
     assert titles == ["DRAFTPR", "OTHERPR", "NEWPR", "FAILEDPR", "INJECTEDPR"]
     assert "(draft)" in bottom and "CLOSEDPR" not in body
@@ -1107,7 +1102,7 @@ def test_drafts_are_not_classified_on_public_pages(client, db):
     add_run(db, 101)
     one, two = (client.get(f"/pr/{REPO}/{n}").text for n in (101, 202))
     assert one.replace("101", "N") == two.replace("202", "N")
-    assert "<h2>Priority</h2>" not in one
+    assert "<h2>Priority" not in one
     body = client.get("/").text
     assert body.count('data-label="State" class="nowrap">Not classified</td>') == 2
 
@@ -1312,18 +1307,17 @@ def test_priority_tiles(client, db, cfg):
     tiles = views.tiles(entry["factors"], entry["inputs"], assigner.settings(db))
     got = {t["name"]: (t["value"], t["input"], t["pull"], t["bar"]) for t in tiles}
     assert got == {
-        "tier": (4, "WebGPU bug; type from the model, impact from the model", "up", 4 / 6),
         "size": (0.5, "400 changed lines", "down", 0.5),
         "author": (0.75, "3 merged PRs", "down", 0.75),
         "concurrency": (1, "rank 1 of the author's open PRs", "none", 1),
         "wait": (1.5, "7.0 days since ready", "up", 0.5),
     }
     view = views.public_pr(pr, run, entry, cfg)
-    assert views.public_tiles(view, assigner.settings(db)) == tiles
+    assert views.tiles(view["factors"], view["inputs"], assigner.settings(db)) == tiles
     page = client.get(f"/pr/{REPO}/1").text
-    assert page.count('<div class="tile ') == 6 and "400 changed lines" in page
+    assert page.count('<div class="tile ') == 5 and "400 changed lines" in page
     assert '<rect class="fill down" width="50.0" height="10"/>' in page
-    assert 'data-sort="2.25">2.25</td>' in client.get("/").text
+    assert 'data-sort="0.5625">0.562</td>' in client.get("/").text
 
 
 def test_error_pages(client, github):
@@ -1397,20 +1391,6 @@ def test_live_regions_are_on_maintainer_pages_only(client, github, db):
     live[f"/pr/{REPO}/1"] = ["run-state", "runs"]
     for path, names in live.items():
         assert re.findall(r'data-live="([^"]+)"', client.get(path).text) == names, path
-
-
-def test_no_impact_tile(db, cfg):
-    add_pr(db, 1)
-    out = output()
-    del out["webgpu"]
-    add_run(db, 1, out=out)
-    pr = views.find_pr(db, REPO, 1)
-    run = store.classification(db, REPO, 1)
-    settings = assigner.settings(db)
-    entry = views.weigh(db, cfg, pr, run, settings, store.now())
-    tiles = views.tiles(entry["factors"], entry["inputs"], settings)
-    assert tiles[0]["input"] == "WebGPU bug; type from the model, nothing sets the impact"
-    assert views.public_tiles(views.public_pr(pr, run, entry, cfg), settings) == tiles
 
 
 def test_input_sections():
@@ -1642,7 +1622,7 @@ def test_maintainer_pr_page(client, github, db):
     seed_private(db)
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
-    heads = re.findall(r"<h2>([^<]+)</h2>", page)
+    heads = [h.strip() for h in re.findall(r"<h2>([^<]+)<", page)]
     assert heads == ["Reviewer", "Triage", "Priority", "Runs"]
     assert f'<p class="summary">{MARK}summary</p>' in page
     assert f"{MARK}finding" in page and f"{MARK}error" in page

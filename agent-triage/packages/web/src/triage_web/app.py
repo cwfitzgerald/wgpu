@@ -258,9 +258,8 @@ def templates() -> jinja2.Environment:
     env.filters["num"] = number
     env.filters["when"] = when
     env.globals["github_url"] = views.github_url
-    env.globals["FACTORS"] = views.FACTORS
     env.globals["tiles"] = views.tiles
-    env.globals["public_tiles"] = views.public_tiles
+    env.globals["CATEGORIES"] = views.CATEGORIES
     env.globals["audit_columns"] = views.audit_columns
     env.filters["duration"] = duration
     env.filters["days"] = days
@@ -383,7 +382,6 @@ def index(page: Page) -> Response:
         reasons=reasons,
         requests=requests,
         fresh=views.freshness(page.db, page.cfg, now),
-        settings=settings,
         colors=colors,
         held=held,
     )

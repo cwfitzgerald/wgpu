@@ -25,8 +25,8 @@
 <h2>Labels</h2>
 {{ chips(pr.labels, colors) }}
 {% endif %}
-<h2>Priority</h2>
-{{ factor_tiles(public_tiles(pr, settings), pr.weight) }}
+<h2>Priority <span class="count">{{ pr.category }}</span></h2>
+{{ factor_tiles(tiles(pr.factors, pr.inputs, settings), pr.weight) }}
 {% endif %}
 
 {% else %}
@@ -83,7 +83,7 @@
 {% endif %}
 
 {% if private.entry %}
-<h2>Priority</h2>
+<h2>Priority <span class="count">{{ CATEGORIES[private.entry.category] }}</span></h2>
 {{ factor_tiles(tiles(private.entry.factors, private.entry.inputs, settings), private.entry.weight) }}
 {% endif %}
 
