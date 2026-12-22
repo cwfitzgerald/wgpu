@@ -1,45 +1,34 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, kind_link, empty, board, slot_legend, assignment_actions, KIND with context %}
+{% from "macros.html.jinja" import empty, assignment_actions, review_badges with context %}
 {% block title %}My queue{% endblock %}
 {% block main %}
-<h1>My queue</h1>
-<div class="boards" data-live="board">{{ board(me) }}</div>
-{% if not me.write %}<p class="muted">You have no write access: each pick gets a co-reviewer with write access.</p>{% endif %}
+<h1>My queue <span class="count" data-live="count">{{ me.active }}/{{ me.queue_limit }}</span>{% if me.paused %} <a class="badge warn" href="/me">paused</a>{% endif %}</h1>
 <div class="actions">
-<button class="primary" type="button" data-dispatch="/queue/one-more">One more</button>
-<button type="button" data-dispatch="/queue/fill">Fill my queue<span data-live="free">{% if me.free > 0 %} ({{ me.free }}){% endif %}</span></button>
+<button class="primary" type="button" data-dispatch="/queue/fill">Fill<span data-live="free">{% if me.free > 0 %} ({{ me.free }}){% endif %}</span></button>
+<button type="button" data-dispatch="/queue/one-more">One more</button>
+<span class="muted" data-live="next">{% if me.next_dispatch %}Next dispatch {% if me.next_dispatch.due %}due{% else %}{{ me.next_dispatch.at | when(me.timezone, short=True) }}{% endif %}{% endif %}</span>
 </div>
 <div class="dispatch-result" role="status"></div>
-<h2>Assignments</h2>
 <div data-live="assignments">
-{% if me.queue %}
-<div class="scroll">
-<table class="cards" role="table">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Type</th><th role="columnheader" class="num">Size</th><th role="columnheader" class="num">Wait</th><th role="columnheader">Kind</th><th role="columnheader">Active since</th><th role="columnheader" class="num">Weight</th><th role="columnheader">Change</th></tr></thead>
-<tbody role="rowgroup">
-{% for a in me.queue %}
-<tr role="row">
-<td role="cell" class="head title">{{ pr_link(a.repo, a.number, a.title) }}{% if a.summary %}<p class="said">{{ a.summary }}</p>{% endif %}</td>
-<td role="cell" data-label="Author">{{ a.author }}</td>
-<td role="cell" data-label="Type">{{ a.type }}</td>
-<td role="cell" data-label="Size" class="num">{% if a.size is not none %}{{ plural(a.size, "line") }}{% endif %}</td>
-<td role="cell" data-label="Wait" class="num">{{ a.ready_at | age }}</td>
-<td role="cell" data-label="Kind">{{ kind_link(KIND[a.kind][1], a.dispatch_id) }}{% if a.state != "active" %}, {{ a.state }}{% endif %}</td>
-<td role="cell" data-label="Active since" class="nowrap">{{ a.active_since | when }}</td>
-<td role="cell" data-label="Weight" class="num">{{ a.weight | num }}</td>
-<td role="cell" data-label="Change">{{ assignment_actions(a, logins) }}</td>
-</tr>
+{% for name, items in groups %}
+<h2>{{ name }} <span class="count">{{ items | length }}</span></h2>
+<ul class="queue">
+{% for a in items %}
+<li class="card">
+<div class="pr">
+<a class="title" href="{{ github_url(a.repo, a.number) }}">{{ a.title }}</a> <span class="pr-ref muted">{{ a.repo }}#{{ a.number }}</span>
+<p class="facts">{% if a.state == "reviewed" %}{{ review_badges(a) }} {% endif %}{% for f in a.flags %}<span class="badge {{ f.tone }}">{{ f.name }}</span> {% endfor %}{% if a.findings %}<a class="badge" href="/pr/{{ a.repo }}/{{ a.number }}#findings">{{ plural(a.findings, "finding") }}</a> {% endif %}<span class="muted">{{ a.author }}{% if a.size is not none %} · {{ plural(a.size, "line") }}{% endif %}{% if a.state == "active" %} · requested {{ a.active_since | age }} ago{% endif %}{% if a.partner %} · with {{ a.partner }}{% elif a.waits %} · no co-reviewer yet{% endif %}</span></p>
+{% if a.summary %}<p class="said">{{ a.summary }}</p>{% endif %}
+</div>
+<div class="acts">
+<a class="btn small" href="/pr/{{ a.repo }}/{{ a.number }}" aria-label="Details of {{ a.repo }}#{{ a.number }}">Details</a>
+{{ assignment_actions(a, logins) }}
+</div>
+</li>
 {% endfor %}
-</tbody>
-</table>
-</div>
+</ul>
 {% else %}
-{% call empty() %}Your queue is empty. Press "One more" or "Fill my queue" to dispatch PRs now.{% endcall %}
-{% endif %}
+{% call empty() %}Your queue is empty.{% endcall %}
+{% endfor %}
 </div>
-<details class="block">
-<summary>How this works</summary>
-<p>Each slot is one active assignment. "One more" dispatches 1 PR, even when the queue is full. "Fill my queue" dispatches one PR for each free slot. A reviewed PR uses no slot until a new review request.</p>
-{{ slot_legend() }}
-</details>
 {% endblock %}

@@ -396,7 +396,7 @@ def pr(page: Page) -> Response:
     settings = assigner.settings(page.db)
     run = store.classification(page.db, row["repo"], row["number"])
     entry = views.weigh(page.db, page.cfg, row, run, settings, now)
-    public = views.public_pr(row, run, entry, page.cfg)
+    public = views.public_pr(row, run, entry, page.cfg, views.reviewers(page.db, row))
     private = None
     if page.maintainer:
         private = views.pr_private(page.db, page.cfg, row, entry, now)
@@ -423,7 +423,8 @@ def queue(page: Page) -> Response:
     me = assigner.reviewer(page.db, page.cfg, page.maintainer)
     hour = int(assigner.settings(page.db)["dispatch_hour"])
     board = views.board(page.db, me, store.now(), views.rereviews(page.db), hour)
-    return page.render("queue.html.jinja", me=board, logins=logins(page.cfg))
+    groups = views.queue_groups(board["queue"])
+    return page.render("queue.html.jinja", me=board, groups=groups, logins=logins(page.cfg))
 
 
 def logins(cfg: Config) -> list[str]:

@@ -269,12 +269,15 @@ function live() {
   }
 }
 
-/** True if the user works in `region`: it has the focus, an open `<details>` or selected text. */
+/** True if the user works in `region`: it has the focus, an open `<details>`, selected text, or a
+    change that waits for its second click or its answer, or that failed. */
 function inUse(region) {
   const selection = getSelection();
   return (
     region.contains(document.activeElement) ||
-    region.querySelector("details[open]") !== null ||
+    region.querySelector(
+      "details[open], button.confirm, [data-act]:disabled, .act-error:not(:empty)",
+    ) !== null ||
     (!selection.isCollapsed && selection.containsNode(region, true))
   );
 }
@@ -440,11 +443,13 @@ function changeButtons() {
     if (!button || button.disabled) return;
     if (button.dataset.confirm && !button.classList.contains("confirm")) {
       const text = button.textContent;
+      button.style.minWidth = `${button.offsetWidth}px`;
       button.classList.add("confirm");
       button.textContent = button.dataset.confirm;
       setTimeout(() => {
         button.classList.remove("confirm");
         button.textContent = text;
+        button.style.minWidth = "";
       }, 3000);
       return;
     }

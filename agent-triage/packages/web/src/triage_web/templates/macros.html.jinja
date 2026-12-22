@@ -126,29 +126,37 @@ context`. #}
 <a class="slot k-{{ a.kind }}{{ " over" if over }}{{ " waits" if a.waits }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ name }}" aria-label="{{ name }}"><span class="k">{{ KIND[a.kind][0] }}</span><span class="n">{{ a.number }}</span></a>
 {%- endmacro %}
 
-{# The buttons that give back an active assignment, give it to someone else (which blocks its
-reviewer from the PR) or give it to a reviewer, in a closed block. `logins` are the reviewers. #}
+{# The buttons that return an active assignment to the pool or give it to a reviewer. `logins` are
+the reviewers. #}
 {% macro assignment_actions(a, logins) -%}
 {% if a.state == "active" and a.source == "human" -%}
-<span class="muted">GitHub assignee; change it on GitHub</span>
+<span class="muted">Assigned on GitHub</span>
 {%- elif a.state == "active" -%}
+<div class="act">
+<button type="button" class="btn small" data-act="/assignment/{{ a.id }}/give-back" data-confirm="Confirm">Return</button>
+<span class="act-error" role="alert"></span>
+</div>
+<div class="act">
+<button type="button" class="btn small" data-act="/assignment/{{ a.id }}/give-to-someone-else" data-confirm="Confirm">Return and block</button>
+<span class="act-error" role="alert"></span>
+</div>
 <details class="change">
-<summary>Give back or give away</summary>
+<summary>Reassign</summary>
 <div class="act">
-<button type="button" class="btn small" data-act="/assignment/{{ a.id }}/give-back" data-confirm="Confirm give back" title="Back to the pool. {{ a.reviewer }} can get it again.">Give back</button>
-<span class="act-error" role="alert"></span>
-</div>
-<div class="act">
-<button type="button" class="btn small" data-act="/assignment/{{ a.id }}/give-to-someone-else" data-confirm="Confirm give to someone else" title="Back to the pool. {{ a.reviewer }} is blocked from it until a maintainer clears the block on the PR page.">Give to someone else</button>
-<span class="act-error" role="alert"></span>
-</div>
-<div class="act">
-<select aria-label="Give assignment {{ a.id }} to">{% for login in logins if login.lower() != a.reviewer.lower() %}<option>{{ login }}</option>{% endfor %}</select>
-<button type="button" class="btn small" data-act="/assignment/{{ a.id }}/move">Give to</button>
+<select aria-label="Reassign {{ a.repo }}#{{ a.number }} to">{% for login in logins if login.lower() != a.reviewer.lower() %}<option>{{ login }}</option>{% endfor %}</select>
+<button type="button" class="btn small" data-act="/assignment/{{ a.id }}/move">Reassign</button>
 <span class="act-error" role="alert"></span>
 </div>
 </details>
 {%- endif %}
+{%- endmacro %}
+
+{# The colour of the badge of each review status. #}
+{% set REVIEW = {"Approved": "ok", "Changes requested": "bad", "Review requested": "warn"} %}
+
+{# The status of a reviewer, from `views.review_status`. #}
+{% macro review_badges(r) -%}
+<span class="badge{% if r.status in REVIEW %} {{ REVIEW[r.status] }}{% endif %}">{{ r.status }}</span>{% if r.new_commits %} <span class="badge info">New commits</span>{% endif %}
 {%- endmacro %}
 
 {% macro slot_legend() %}
@@ -183,6 +191,9 @@ are in the time zone of the reviewer. With `fill`, a button fills the reviewer's
 <span class="count{{ ' over' if r.over }}"><b>{{ r.active }}</b>/{{ r.queue_limit }}</span>
 {% if fill and not r.paused %}<button type="button" class="btn small" data-dispatch="/queues/{{ r.login }}/fill">Fill{% if r.empty %} ({{ r.empty }}){% endif %}</button>{% endif %}
 </div>
+{% if r.drafts %}
+<p class="reviewed"><span class="muted">Draft, no slot:</span> {% for a in r.drafts %}<a href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ a.repo }}#{{ a.number }} {{ a.title }}">#{{ a.number }}</a> {% endfor %}</p>
+{% endif %}
 {% if r.reviewed %}
 <p class="reviewed"><span class="muted">Reviewed, no slot:</span> {% for a in r.reviewed %}<a href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ a.repo }}#{{ a.number }} {{ a.title }}">#{{ a.number }}</a> {% endfor %}</p>
 {% endif %}
@@ -203,12 +214,33 @@ Next: {% if r.next_dispatch is none %}none, paused{% elif r.next_dispatch.due %}
 <span class="chip{{ ' dropped' if dropped }}"{% if color %} data-color="{{ color }}"{% endif %}>{% if origin %}<span class="o">{{ ORIGIN[origin] }}</span>{% endif %}<span class="l">{{ label }}</span></span>
 {%- endmacro %}
 
-{% macro chips(labels, colors) -%}
-<span class="chips">{% for x in labels %}{{ chip(x.label, colors, x.origin) }}{% endfor %}</span>
+{% macro chips(labels, colors, origins=True) -%}
+<span class="chips">{% for x in labels %}{{ chip(x.label, colors, x.origin if origins else None) }}{% endfor %}</span>
 {%- endmacro %}
 
+{# The findings and the related items of `views.model_said`, if any. A finding links to its file in
+the input of the page, if `anchor` is set. #}
+{% macro findings(s) %}
+{% if s.findings %}
+<h3 id="findings">Findings</h3>
+<ul class="findings">
+{% for f in s.findings %}
+<li>{% if f.path %}{% set place %}{{ f.path }}{% if f.line is not none %}:{{ f.line }}{% endif %}{% endset %}{% if f.anchor %}<a href="#{{ f.anchor }}"><code>{{ place }}</code></a>{% else %}<code>{{ place }}</code>{% endif %} {% endif %}{{ f.text }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if s.related %}
+<h3>Related</h3>
+<ul class="findings">
+{% for r in s.related %}
+<li><span class="muted">{{ r.relation }}</span> {% if r.href %}<a class="pr-ref" href="{{ r.href }}">{{ r.repo }}#{{ r.number }}</a>{% else %}<span class="pr-ref">{{ r.repo }}#{{ r.number }}</span>{% endif %} {{ r.reason }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
+
 {# The output of an ok run from `views.model_said`: the summary, the verdicts, the findings and
-the related items. A finding links to its file in the input of the page, if `anchor` is set. #}
+the related items. #}
 {% macro model_said(s) %}
 <p class="summary">{{ s.summary }}</p>
 <div class="verdicts">
@@ -220,24 +252,7 @@ the related items. A finding links to its file in the input of the page, if `anc
 </div>
 {% endfor %}
 </div>
-<h3>Findings</h3>
-{% if s.findings %}
-<ul class="findings">
-{% for f in s.findings %}
-<li>{% if f.path %}{% set place %}{{ f.path }}{% if f.line is not none %}:{{ f.line }}{% endif %}{% endset %}{% if f.anchor %}<a href="#{{ f.anchor }}"><code>{{ place }}</code></a>{% else %}<code>{{ place }}</code>{% endif %} {% endif %}{{ f.text }}</li>
-{% endfor %}
-</ul>
-{% else %}
-<p class="muted">None.</p>
-{% endif %}
-{% if s.related %}
-<h3>Related</h3>
-<ul class="findings">
-{% for r in s.related %}
-<li><span class="muted">{{ r.relation }}</span> {% if r.href %}<a class="pr-ref" href="{{ r.href }}">{{ r.repo }}#{{ r.number }}</a>{% else %}<span class="pr-ref">{{ r.repo }}#{{ r.number }}</span>{% endif %} {{ r.reason }}</li>
-{% endfor %}
-</ul>
-{% endif %}
+{{ findings(s) }}
 {% endmacro %}
 
 {# The label table of `views.run_labels`: each label with its origin, its status and the model's
@@ -263,18 +278,4 @@ reason. #}
 {% else %}
 <p class="muted">No label.</p>
 {% endif %}
-{% endmacro %}
-
-{# The words of the label table. #}
-{% macro label_words() %}
-<dl class="kv">
-<dt>path</dt><dd>A changed file matches a path label of the config.</dd>
-<dt>model</dt><dd>The model chose it, or its type or impact field selects it.</dd>
-<dt>human, not human</dt><dd>A person, or not a person, added it on GitHub.</dd>
-<dt>new</dt><dd>The run would add it.</dd>
-<dt>virtual</dt><dd>It never goes to GitHub.</dd>
-<dt>skipped</dt><dd>The PR has a label of the same field.</dd>
-<dt>dropped by model</dt><dd>The model found that the change does not fit this path label, for example a stub in a backend. The run does not add it, and does not remove it from GitHub.</dd>
-<dt>on GitHub</dt><dd>The PR has it now.</dd>
-</dl>
 {% endmacro %}

@@ -786,8 +786,8 @@ counts, and no `ok` run on it.
   reviewer has a free slot, the pick's assignment **waits**: it has no partner until a write
   reviewer's dispatch takes the co-review.
 - A reviewer never gets a PR that they wrote.
-- A reviewer is **blocked** from a PR if an assignment of theirs on it ended as `given_back` ("Give
-  to someone else"). A dispatch never gives a reviewer a PR that they are blocked from, also not as
+- A reviewer is **blocked** from a PR if an assignment of theirs on it ended as `given_back`
+  ("Return and block"). A dispatch never gives a reviewer a PR that they are blocked from, also not as
   a co-reviewer. The PR page shows each block, and a maintainer can clear it. `move` and `assign`
   to a blocked reviewer also clear the block.
 
@@ -838,7 +838,7 @@ PR's chance to be in the dispatch is not in proportion to its weight.
   the local date, run a `scheduled` dispatch. A day that the daemon misses gets no dispatch later.
   `dispatch` makes these checks in its own transaction, and returns None with no change if one
   fails.
-- "One more" and "Fill my queue" in the web UI run a `one_more` or a `fill` dispatch for the
+- "One more" and "Fill" in the web UI run a `one_more` or a `fill` dispatch for the
   logged-in reviewer, also when paused.
 
 ### Manual changes
@@ -848,8 +848,8 @@ function runs in one `BEGIN IMMEDIATE` transaction, writes an `audit` row with t
 login for each change, and refuses with a message, with no change, if a rule fails. Nothing writes
 to GitHub.
 
-- `give_back(db, id, actor, now, block=False)`: "Give back" ends the assignment as `returned`;
-  with `block`, "Give to someone else" ends it as `given_back`, which blocks the reviewer. For a
+- `give_back(db, id, actor, now, block=False)`: "Return" ends the assignment as `returned`;
+  with `block`, "Return and block" ends it as `given_back`, which blocks the reviewer. For a
   `co` assignment, its partner waits for a new co-reviewer. Else its partner ends as `partner`, and
   the PR goes back to the pool.
 - `unblock(db, repo, number, login, actor, now)`: the `given_back` assignments of `login` on the PR
@@ -857,7 +857,7 @@ to GitHub.
 - `clear(db, actor, now)`: end each assignment that is not `ended` and not `human` as `returned`,
   with the audit reason `cleared by <actor>`. A `human` assignment stays: sync makes it again from
   the GitHub assignees. The PRs go back to the pool, with no block for a reviewer.
-- `move(db, cfg, id, login, actor, now)` ("Give to"): give the assignment to the reviewer `login`,
+- `move(db, cfg, id, login, actor, now)` ("Reassign"): give the assignment to the reviewer `login`,
   also over its limit. The row keeps its id, source and dispatch; its `active_since`, and that of
   its partner if active, becomes the time of the move. A `co` assignment moves only to a write
   reviewer. For another assignment, a move to a write reviewer ends its co-reviewer as `partner` and
@@ -974,18 +974,30 @@ Referrer-Policy: same-origin
 
 Public pages get PR data only through `triage_web.views.public_pr`. The public view of a PR holds
 only GitHub facts (title, author and draft flag) and fixed values: the type and the impact with
-their sources, the labels, and the weight with its factors and inputs. The labels are the run's
-free tags and the path labels (`by_path`) that are in the config, less `dropped`, each with a fixed
-origin: `path`, `model` or `both`. A dropped label and its reason are not public. A draft, a PR with
-no `ok` run, or a PR with an injection verdict gets the facts only. No model free text (reasons,
-findings, quotes, summary, transcript), no confidence, no security field, no run, no queue, no
-dispatch and no usage data. Free text can reveal a security problem.
+their sources, the labels, and the weight with its factors and inputs. The PR page also names each
+reviewer with its status, so that the author knows whom to ask for a new review. The labels are the
+run's free tags and the path labels (`by_path`) that are in the config, less `dropped`, each with a
+fixed origin: `path`, `model` or `both`. A dropped label and its reason are not public. A draft gets
+the facts and the reviewers only. A PR with no `ok` run or with an injection verdict gets the facts
+only: a dispatched PR had an `ok` run with no injection verdict, so its reviewer would show which of
+the two it is. No model free text (reasons, findings, quotes, summary, transcript), no confidence,
+no security field, no run, no queue, no dispatch and no usage data. Free text can reveal a security
+problem.
 
 A label chip has the color of the label on GitHub, from the `label` table. The script sets it with
 `style.setProperty`, which the CSP allows. A word in the chip, not the color, gives the origin.
 
 The usage values on `/queues` and in the maintainer header are text and numbers of a local tool:
 they are escaped, and none is a link.
+
+### Review status
+
+`triage_web.views.review_status` gives the status of the reviewer of an open assignment, in the
+words of GitHub. An `active` assignment is "Review requested". A `reviewed` one has the state of the
+newest review of the reviewer that is not `COMMENTED`, else "Commented": as on GitHub, a comment
+does not replace an approval or a request for changes. "New commits" shows if the head of the newest
+review is not the head of the PR. `/queue` has a group for the requested reviews, one for the
+reviewed PRs and one for the drafts.
 
 ### Live regions
 
@@ -1010,7 +1022,7 @@ swap would drop the filter box.
 | `POST /pr/{owner}/{name}/{number}/unblock/{login}` | maintainer | `triage_assigner.unblock` of the reviewer on the PR.                                                                            |
 | `GET /runs`                                        | maintainer | The newest 500 runs.                                                                                                            |
 | `GET /run/{id}`                                    | maintainer | One run: the exact system prompt, input and schema, the output, the transcript, the trace.                                      |
-| `GET /queue`                                       | maintainer | Own queue, own last and next dispatch, and the dispatch and assignment buttons.                                                 |
+| `GET /queue`                                       | maintainer | Own queue, own next dispatch, and the dispatch and assignment buttons.                                                          |
 | `POST /queue/one-more`                             | maintainer | A `one_more` dispatch for oneself.                                                                                              |
 | `POST /queue/fill`                                 | maintainer | A `fill` dispatch for oneself.                                                                                                  |
 | `POST /assignment/{id}/give-back`                  | maintainer | `triage_assigner.give_back` of the assignment.                                                                                  |

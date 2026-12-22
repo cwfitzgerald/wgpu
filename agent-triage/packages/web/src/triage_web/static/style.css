@@ -712,23 +712,22 @@ input[type="checkbox"] {
   font-size: 0.85rem;
 }
 
+.act-error:empty {
+  display: none;
+}
+
 .act-error {
   color: var(--bad);
   font-weight: 600;
   font-size: 0.85rem;
 }
 
-/* The "Change" block of an assignment: it opens in place, so a table that scrolls does not clip
-   it. */
+/* The "Reassign" block of an assignment. */
 details.change > summary {
   cursor: pointer;
   color: var(--accent);
   font-size: 0.9rem;
   white-space: nowrap;
-}
-
-dl.kv.state {
-  margin-bottom: 0.75rem;
 }
 
 button.confirm {
@@ -1401,6 +1400,75 @@ td.change {
   font-size: 0.88rem;
   font-weight: 400;
   overflow-wrap: anywhere;
+}
+
+/* My queue, and the reviewers of a PR */
+
+h1 .count,
+h2 .count {
+  color: var(--muted);
+  font-size: 0.85em;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+ul.queue,
+ul.reviewers,
+ul.flags {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+ul.queue > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+ul.queue .pr {
+  flex: 1 1 30rem;
+  min-width: 0;
+}
+
+ul.queue .title {
+  font-weight: 600;
+}
+
+ul.queue .facts {
+  margin: 0.25rem 0;
+  font-size: 0.9rem;
+}
+
+ul.queue .said {
+  max-width: 85ch;
+}
+
+ul.reviewers > li,
+ul.flags > li {
+  padding: 0.25rem 0;
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  align-content: flex-start;
+}
+
+.acts .act {
+  margin: 0;
+}
+
+/* Wide enough for "Confirm", so that the second click finds the button. */
+.acts [data-confirm] {
+  min-width: 5.5rem;
+}
+
+ul.reviewers .acts {
+  display: inline-flex;
+  margin-left: 0.5rem;
 }
 
 /* Run page */

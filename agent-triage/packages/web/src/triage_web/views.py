@@ -297,12 +297,53 @@ def origins(by_path, by_model) -> list[dict]:
     return [{"label": x, "origin": origin[x in path, x in model]} for x in sorted(path | model)]
 
 
-def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg: Config) -> dict:
+# The words of GitHub for the state of a review.
+REVIEW_STATES = {
+    "APPROVED": "Approved",
+    "CHANGES_REQUESTED": "Changes requested",
+    "COMMENTED": "Commented",
+    "DISMISSED": "Review dismissed",
+}
+
+
+def review_status(pr, a) -> dict:
+    """The `status` of the reviewer of an open assignment, and `new_commits`: the PR has commits
+    after the review.
+
+    As on GitHub, a comment does not replace an approval or a request for changes.
+    """
+    login = a["reviewer"].lower()
+    own = [x for x in json.loads(pr["reviews"]) if x["by"].lower() == login]
+    head = None
+    if a["state"] == "active":
+        status = "Review requested"
+    else:
+        states = [x["state"] for x in own if x["state"] != "COMMENTED"]
+        status = REVIEW_STATES.get(states[-1] if states else "COMMENTED", "Commented")
+        head = own[-1].get("head") if own else None
+    return {"status": status, "new_commits": head is not None and head != pr["head_sha"]}
+
+
+def reviewers(db, pr) -> list[dict]:
+    """The reviewers of the open assignments of a PR, each with its `review_status`."""
+    rows = db.execute(
+        "SELECT reviewer, state FROM assignment WHERE repo = ? AND number = ?"
+        " AND state != 'ended' ORDER BY id",
+        (pr["repo"], pr["number"]),
+    )
+    return [{"login": a["reviewer"]} | review_status(pr, a) for a in rows]
+
+
+def public_pr(
+    pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg: Config, reviewers=()
+) -> dict:
     """The public view of a PR: GitHub facts and fixed values only, copied into a new dict.
 
     It holds no model text. Its labels are the free tags and the path labels of the config that the
-    run holds, less the path labels that the model dropped, each with a fixed origin. A draft, a PR
-    with no `ok` run, or a PR whose run has an injection verdict gets the facts only.
+    run holds, less the path labels that the model dropped, each with a fixed origin. A draft gets
+    the facts and the `reviewers` only. A PR with no `ok` run, or whose run has an injection
+    verdict, gets the facts only: a dispatched PR had an `ok` run with no injection verdict, so its
+    reviewer would show which of the two it is.
     """
     view = {
         "repo": str(pr["repo"]),
@@ -310,12 +351,21 @@ def public_pr(pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg:
         "title": str(pr["title"]),
         "author": str(pr["author"]),
         "draft": bool(pr["draft"]),
+        "reviewers": [],
         "classified": False,
     }
-    if view["draft"] or run is None or entry is None:
-        return view
-    output = json.loads(run["output"])
-    if output["injection"]["verdict"] is not False:
+    output = json.loads(run["output"]) if run is not None and entry is not None else None
+    hidden = output is None or output["injection"]["verdict"] is not False
+    if view["draft"] or not hidden:
+        view["reviewers"] = [
+            {
+                "login": str(r["login"]),
+                "status": str(r["status"]),
+                "new_commits": bool(r["new_commits"]),
+            }
+            for r in reviewers
+        ]
+    if view["draft"] or hidden:
         return view
     free, paths = _config_labels(cfg, view["repo"])
     tags = {t.get("label") for t in output.get("tags", []) if isinstance(t, dict)}
@@ -503,7 +553,6 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
     ).fetchall()
     latest = next((r for r in reversed(runs) if r["status"] == "ok"), None)
     held = any(a["state"] != "ended" for a in assignments)
-    reviewers = {a["id"]: a["reviewer"] for a in assignments}
     return {
         "facts": dict(pr),
         "said": model_said(db, cfg, latest),
@@ -517,9 +566,9 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
         "assignments": [
             dict(a)
             | {
-                "partner": reviewers.get(a["partner_id"]),
                 "waits": waits(a, getattr(cfg.reviewer(a["reviewer"]), "write", True)),
             }
+            | (review_status(pr, a) if a["state"] != "ended" else {})
             for a in assignments
         ],
         "blocked": blocked(assignments),
@@ -781,6 +830,21 @@ def verdicts(output: dict) -> list[dict]:
     return [dict(zip(keys, row, strict=True)) for row in rows]
 
 
+def flags(output: dict) -> list[dict]:
+    """The verdicts of an output that are true, as badges: `name`, `tone` and `reason`."""
+    reach = (output.get("security") or {}).get("reach")
+    names = {"security": f"Security ({reach})"} if reach in ("web", "native") else {}
+    return [
+        {
+            "name": names.get(v["name"], v["name"].capitalize()),
+            "tone": v["tone"],
+            "reason": v["reason"],
+        }
+        for v in verdicts(output)
+        if v["tone"] and v["tone"] != "info"
+    ]
+
+
 def model_said(db, cfg: Config, run, files: dict[str, str] | None = None) -> dict | None:
     """The output of an `ok` run for a page, or None.
 
@@ -804,6 +868,7 @@ def model_said(db, cfg: Config, run, files: dict[str, str] | None = None) -> dic
         "run_id": run["id"],
         "summary": output.get("summary"),
         "verdicts": verdicts(output),
+        "flags": flags(output),
         "findings": findings,
         "related": related,
     }
@@ -908,10 +973,15 @@ def rereviews(db) -> set[int]:
 
 def queue(db, login: str, again: set[int]) -> list[dict]:
     """The assignments of a reviewer that are not ended, with the title, the author, the size and
-    the time each PR became ready, its kind, and the type and the summary of its newest `ok` run.
+    the draft flag of each PR, its kind, its `review_status`, the reviewer of its partner, and
+    the summary, the flags and the number of findings of its newest `ok` run.
 
     The kind is the source, or `rereview` for an active assignment whose id is in `again`.
     """
+    partners = {
+        r["id"]: r["reviewer"]
+        for r in db.execute("SELECT id, reviewer FROM assignment WHERE state != 'ended'")
+    }
     items = []
     for a in assigner.queue(db, login):
         pr = find_pr(db, a["repo"], a["number"])
@@ -924,13 +994,27 @@ def queue(db, login: str, again: set[int]) -> list[dict]:
                 "title": pr["title"] if pr else "",
                 "author": pr["author"] if pr else "",
                 "size": pr["size"] if pr else None,
-                "ready_at": pr["ready_at"] if pr else None,
+                "draft": bool(pr["draft"]) if pr else False,
                 "kind": "rereview" if rereview else a["source"],
-                "type": output.get("type", {}).get("value", ""),
+                "partner": partners.get(a["partner_id"]),
                 "summary": output.get("summary", ""),
+                "flags": flags(output),
+                "findings": len(output.get("findings", [])),
             }
+            | (review_status(pr, a) if pr else {"status": "Review requested", "new_commits": False})
         )
     return items
+
+
+def queue_groups(items: list[dict]) -> list[tuple[str, list[dict]]]:
+    """The items of a `queue` in the groups of the page, less the empty ones. The reviewed PRs with
+    new commits go first."""
+    groups = {"Review requested": [], "Reviewed": [], "Draft": []}
+    for a in items:
+        active = "Review requested" if a["state"] == "active" else "Reviewed"
+        groups["Draft" if a["draft"] else active].append(a)
+    groups["Reviewed"].sort(key=lambda a: not a["new_commits"])
+    return [(name, group) for name, group in groups.items() if group]
 
 
 def next_dispatch(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
@@ -957,14 +1041,15 @@ def next_dispatch(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
 
 def board(db, reviewer: dict, now: datetime, again: set[int], hour: int) -> dict:
     """A reviewer with its queue as slots: the active assignments up to the limit, the free
-    slots, the active assignments over the limit, and the reviewed ones, which use no slot.
-    Also its last dispatch and its next scheduled dispatch. `waits` marks an assignment that waits
-    for a co-reviewer.
+    slots, the active assignments over the limit, and the drafts and the reviewed ones, which use
+    no slot. Also its last dispatch and its next scheduled dispatch. `waits` marks an assignment
+    that waits for a co-reviewer.
     """
     items = queue(db, reviewer["login"], again)
     for a in items:
         a["waits"] = waits(a, reviewer["write"])
-    active = [a for a in items if a["state"] == "active"]
+    open_items = [a for a in items if a["state"] == "active"]
+    active = [a for a in open_items if not a["draft"]]
     limit = reviewer["queue_limit"]
     last = db.execute(
         "SELECT id, at, kind, picks FROM dispatch WHERE reviewer = ? ORDER BY id DESC LIMIT 1",
@@ -975,6 +1060,7 @@ def board(db, reviewer: dict, now: datetime, again: set[int], hour: int) -> dict
         "filled": active[:limit],
         "empty": max(0, limit - len(active)),
         "over": active[limit:],
+        "drafts": [a for a in open_items if a["draft"]],
         "reviewed": [a for a in items if a["state"] == "reviewed"],
         "last_dispatch": last and dict(last) | {"picks": len(json.loads(last["picks"]))},
         "next_dispatch": next_dispatch(db, reviewer, hour, now),

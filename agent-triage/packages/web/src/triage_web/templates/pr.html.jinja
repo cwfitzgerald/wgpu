@@ -1,149 +1,97 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import error_text, kind_link, assignment_actions, audit_heads, model_said, label_table, label_words, audit_cells, factor_tiles, factor_legend, json, run_link, usd, status_badge, empty, chips, run_request with context %}
+{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, review_badges, audit_heads, findings, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request with context %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block main %}
-<p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
-<h1>{{ pr.title }}</h1>
 {% set url = github_url(pr.repo, pr.number) %}
+<p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
+<h1><a href="{{ url }}">{{ pr.title }}</a></h1>
 {% if private %}
 {% set f = private.facts %}
-<p class="meta">By {{ f.author }} <span class="muted">({{ f.author_class }}{% if f.author_merged is not none %}, {{ f.author_merged }} merged{% endif %})</span> · {{ "draft" if f.draft else f.state }} · {{ plural(f.size, "line") }}{% if not f.draft %} · ready {{ f.ready_at | age }} ago{% endif %} · updated {{ f.updated_at | age }} ago{% if url %} · <a href="{{ url }}">GitHub</a>{% endif %}</p>
+<p class="meta">{{ f.author }} <span class="muted">({{ f.author_class }}{% if f.author_merged is not none %}, {{ f.author_merged }} merged{% endif %})</span> · {{ "draft" if f.draft else f.state }} · {{ plural(f.size, "line") }}{% if not f.draft %} · ready {{ f.ready_at | age }} ago{% endif %} · updated {{ f.updated_at | age }} ago{% if private.entry %} · {{ private.entry.inputs.impact or "no impact" }} {{ private.entry.inputs.type }}{% endif %}</p>
 {% else %}
-<p class="meta">By {{ pr.author }}{% if pr.draft %} · draft{% endif %}{% if pr.classified %} · {{ plural(pr.inputs.size, "line") }} · ready {{ pr.inputs.days | days }} ago{% endif %}{% if url %} · <a href="{{ url }}">GitHub</a>{% endif %}</p>
+<p class="meta">{{ pr.author }}{% if pr.draft %} · draft{% endif %}{% if pr.classified %} · {{ plural(pr.inputs.size, "line") }} · ready {{ pr.inputs.days | days }} ago · {{ pr.impact }} {{ pr.type }}{% endif %}</p>
 {% endif %}
 
 {% if not private %}
+{% if pr.reviewers %}
+<h2>{{ "Reviewer" if pr.reviewers | length < 2 else "Reviewers" }}</h2>
+<ul class="reviewers">
+{% for r in pr.reviewers %}<li><b>{{ r.login }}</b> {{ review_badges(r) }}</li>
+{% endfor %}
+</ul>
+{% endif %}
 {% if pr.classified %}
-<h2>Classification</h2>
-<div class="card">
-<dl class="kv">
-<dt>Type</dt><dd>{{ pr.type }} <span class="muted">({{ pr.type_source }})</span></dd>
-<dt>Impact</dt><dd>{{ pr.impact }} <span class="muted">({{ pr.impact_source }})</span></dd>
-<dt>Labels</dt><dd>{% if pr.labels %}{{ chips(pr.labels, colors) }}{% else %}<span class="muted">none</span>{% endif %}</dd>
-</dl>
-</div>
+{% if pr.labels %}
+<h2>Labels</h2>
+{{ chips(pr.labels, colors) }}
+{% endif %}
 <h2>Priority</h2>
 {{ factor_tiles(public_tiles(pr, settings), pr.weight) }}
-{{ factor_legend() }}
-{% else %}
-{% call empty() %}No public classification.{% endcall %}
 {% endif %}
 
 {% else %}
 {% set current = private.assignments | rejectattr("state", "equalto", "ended") | list %}
 {% set ended = private.assignments | selectattr("state", "equalto", "ended") | list %}
-<h2>Assignment</h2>
-{% if current %}
-<div class="scroll">
-<table class="cards" role="table">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">Reviewer</th><th role="columnheader">State</th><th role="columnheader">Kind</th><th role="columnheader">Since</th><th role="columnheader" class="num">Weight</th><th role="columnheader">Change</th></tr></thead>
-<tbody role="rowgroup">
-{% for a in current %}
-<tr role="row">
-<td role="cell" class="head">{{ a.reviewer }}</td>
-<td role="cell" data-label="State">{{ a.state }}</td>
-<td role="cell" data-label="Kind">{{ kind_link(a.source, a.dispatch_id) }}{% if a.partner %}, with {{ a.partner }}{% elif a.waits %}, waits for a co-reviewer{% endif %}</td>
-<td role="cell" data-label="Since" class="nowrap">{{ a.active_since | when }}</td>
-<td role="cell" data-label="Weight" class="num">{{ a.weight | num }}</td>
-<td role="cell" data-label="Change">{{ assignment_actions(a, logins) }}</td>
-</tr>
-{% endfor %}
-</tbody>
-</table>
-</div>
-{% elif not private.can_assign %}
-{% call empty() %}No reviewer.{% endcall %}
+{% if current or private.can_assign or private.blocked %}
+<h2>{{ "Reviewer" if current | length < 2 else "Reviewers" }}</h2>
 {% endif %}
-{% if private.can_assign %}
+{% if current %}
+<ul class="reviewers">
+{% for a in current %}
+<li><b>{{ a.reviewer }}</b> {{ review_badges(a) }} <span class="muted">{% if a.state == "active" %}requested {{ a.active_since | age }} ago · {% endif %}{{ kind_link(KIND[a.source][1], a.dispatch_id) }}{% if a.waits %} · no co-reviewer yet{% endif %}</span>
+<div class="acts">{{ assignment_actions(a, logins) }}</div></li>
+{% endfor %}
+</ul>
+{% elif private.can_assign %}
 <div class="act">
-<label>Assign to <select>{% for login in logins %}<option{{ " selected" if login == maintainer }}>{{ login }}</option>{% endfor %}</select></label>
+<select aria-label="Reviewer">{% for login in logins %}<option{{ " selected" if login == maintainer }}>{{ login }}</option>{% endfor %}</select>
 <button type="button" class="btn small" data-act="/pr/{{ pr.repo }}/{{ pr.number }}/assign">Assign</button>
 <span class="act-error" role="alert"></span>
+{% if private.pool_reason %}<span class="muted">Not in the pool: {{ private.pool_reason }}</span>{% endif %}
 </div>
 {% endif %}
 {% for b in private.blocked %}
 <div class="act">
-<span><b>{{ b.login }}</b> is blocked from this PR: it was given to someone else {{ b.at | when }}.</span>
-<button type="button" class="btn small" data-act="/pr/{{ pr.repo }}/{{ pr.number }}/unblock/{{ b.login }}">Clear block</button>
+<b>{{ b.login }}</b> <span class="badge bad">Blocked</span> <span class="muted">{{ b.at | when }}</span>
+<button type="button" class="btn small" data-act="/pr/{{ pr.repo }}/{{ pr.number }}/unblock/{{ b.login }}">Unblock</button>
 <span class="act-error" role="alert"></span>
 </div>
 {% endfor %}
-{% if ended or private.audit %}
-<details class="block">
-<summary>History <span class="muted">{{ ended | length }} ended {{ "assignment" if ended | length == 1 else "assignments" }}, {{ private.audit | length }} audit {{ "row" if private.audit | length == 1 else "rows" }}</span></summary>
-{% if ended %}
-<div class="scroll">
-<table class="cards" role="table">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">Id</th><th role="columnheader">Reviewer</th><th role="columnheader">Kind</th><th role="columnheader">Created</th><th role="columnheader">Ended</th><th role="columnheader">Reason</th></tr></thead>
-<tbody role="rowgroup">
-{% for a in ended %}
-<tr role="row">
-<td role="cell" class="head">Assignment {{ a.id }}</td>
-<td role="cell" data-label="Reviewer">{{ a.reviewer }}</td>
-<td role="cell" data-label="Kind">{{ kind_link(a.source, a.dispatch_id) }}</td>
-<td role="cell" data-label="Created" class="nowrap">{{ a.created_at | when }}</td>
-<td role="cell" data-label="Ended" class="nowrap">{{ a.ended_at | when }}</td>
-<td role="cell" data-label="Reason">{{ "given to someone else" if a.end_reason == "given_back" else a.end_reason }}</td>
-</tr>
-{% endfor %}
-</tbody>
-</table>
-</div>
-{% endif %}
-{% if private.audit %}
-{% set columns = audit_columns(private.audit) %}
-<div class="scroll">
-<table class="cards" role="table">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">At</th><th role="columnheader">Actor</th><th role="columnheader">Assignment</th>{{ audit_heads(columns) }}</tr></thead>
-<tbody role="rowgroup">
-{% for a in private.audit %}
-<tr role="row">
-<td role="cell" class="head nowrap">{{ a.at | when }}</td>
-<td role="cell" data-label="Actor">{{ a.actor }}</td>
-<td role="cell" data-label="Assignment">{{ a.subject }}</td>
-{{ audit_cells(a, columns) }}
-</tr>
-{% endfor %}
-</tbody>
-</table>
-</div>
-{% endif %}
-</details>
-{% endif %}
-
-<h2>Model output</h2>
+<h2>Triage</h2>
 {% if private.said %}
+{% set s = private.said %}
 <div class="card">
-<p class="muted">From {{ run_link(private.said.run_id) }}, the newest ok run.</p>
-{{ model_said(private.said) }}
+<p class="summary">{{ s.summary }}</p>
+{% if s.flags %}
+<ul class="flags">
+{% for x in s.flags %}<li><span class="badge {{ x.tone }}">{{ x.name }}</span> {{ x.reason or "" }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{{ findings(s) }}
+<p class="muted">{{ run_link(s.run_id) }}</p>
 </div>
 {% else %}
 {% call empty() %}No ok run.{% endcall %}
 {% endif %}
-
-{% if private.entry %}
-<h2>Priority</h2>
-{% set e = private.entry %}
-{{ factor_tiles(tiles(e.factors, e.inputs, settings), e.weight) }}
+{% set rl = private.labels %}
+{% if rl.labels %}
 <details class="block">
-<summary>All inputs <span class="muted">from {{ run_link(e.run_id) }} and the current settings</span></summary>
-<dl class="kv">
-{% for key, v in e.inputs | dictsort %}<dt><code>{{ key }}</code></dt><dd>{{ v | num if v is float else v }}</dd>{% endfor %}
-</dl>
+<summary>Labels {{ chips(rl.labels | rejectattr("dropped") | list, colors, origins=False) }}</summary>
+{{ label_table(rl, colors) }}
 </details>
 {% endif %}
 
-<h2>Labels</h2>
-{% set rl = private.labels %}
-<p class="muted">{% if rl.run_id %}From {{ run_link(rl.run_id) }}, and the labels of the PR on GitHub.{% else %}No ok run: the labels of the PR on GitHub only.{% endif %}</p>
-{{ label_table(rl, colors) }}
+{% if private.entry %}
+<h2>Priority</h2>
+{{ factor_tiles(tiles(private.entry.factors, private.entry.inputs, settings), private.entry.weight) }}
+{% endif %}
 
 <h2>Runs</h2>
-<dl class="kv state" data-live="run-state">
-<dt>Due run</dt><dd>{{ private.trigger or "none" }}{% if private.run_reason %} <span class="muted">({{ private.run_reason }})</span>{% endif %}</dd>
-{% if f.state == "open" and not private.running %}<dt>Request</dt><dd>{{ run_request(pr.repo, pr.number, private.request) }}</dd>{% endif %}
-<dt>Pool</dt><dd>{{ private.pool_reason or "in the pool" }}</dd>
-</dl>
+<div class="actions" data-live="run-state">
+{% if f.state == "open" and not private.running %}{{ run_request(pr.repo, pr.number, private.request) }}{% endif %}
+{% if private.trigger %}<span class="muted">Due: {{ private.trigger }}{% if private.run_reason %}, {{ private.run_reason }}{% endif %}</span>{% endif %}
+</div>
 <div data-live="runs">
 {% if private.runs %}
 <div class="scroll">
@@ -170,21 +118,47 @@
 {% endif %}
 </div>
 
+{% if ended or private.audit %}
 <details class="block">
-<summary>Facts <span class="muted">as the last poll read them from GitHub, {{ private.facts | length }} fields</span></summary>
-<dl class="kv">
-{% for key, value in private.facts.items() %}
-<dt>{{ key }}</dt>
-<dd>{% if key in ("labels", "assignees", "reviews", "requests", "files") %}{{ json(value) }}{% else %}{{ value }}{% endif %}</dd>
+<summary>History <span class="muted">{{ ended | length }} ended {{ "assignment" if ended | length == 1 else "assignments" }}, {{ private.audit | length }} audit {{ "row" if private.audit | length == 1 else "rows" }}</span></summary>
+{% if ended %}
+<div class="scroll">
+<table class="cards" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Id</th><th role="columnheader">Reviewer</th><th role="columnheader">Kind</th><th role="columnheader">Created</th><th role="columnheader">Ended</th><th role="columnheader">Reason</th></tr></thead>
+<tbody role="rowgroup">
+{% for a in ended %}
+<tr role="row">
+<td role="cell" class="head">Assignment {{ a.id }}</td>
+<td role="cell" data-label="Reviewer">{{ a.reviewer }}</td>
+<td role="cell" data-label="Kind">{{ kind_link(a.source, a.dispatch_id) }}</td>
+<td role="cell" data-label="Created" class="nowrap">{{ a.created_at | when }}</td>
+<td role="cell" data-label="Ended" class="nowrap">{{ a.ended_at | when }}</td>
+<td role="cell" data-label="Reason">{{ "returned and blocked" if a.end_reason == "given_back" else a.end_reason }}</td>
+</tr>
 {% endfor %}
-</dl>
+</tbody>
+</table>
+</div>
+{% endif %}
+{% if private.audit %}
+{% set columns = audit_columns(private.audit) %}
+<div class="scroll">
+<table class="cards" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">At</th><th role="columnheader">Actor</th><th role="columnheader">Assignment</th>{{ audit_heads(columns) }}</tr></thead>
+<tbody role="rowgroup">
+{% for a in private.audit %}
+<tr role="row">
+<td role="cell" class="head nowrap">{{ a.at | when }}</td>
+<td role="cell" data-label="Actor">{{ a.actor }}</td>
+<td role="cell" data-label="Assignment">{{ a.subject }}</td>
+{{ audit_cells(a, columns) }}
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
 </details>
-<details class="block">
-<summary>How this works</summary>
-<h3>Labels</h3>
-{{ label_words() }}
-<h3>Priority</h3>
-{{ factor_legend() }}
-</details>
+{% endif %}
 {% endif %}
 {% endblock %}

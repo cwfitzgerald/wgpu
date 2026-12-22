@@ -305,7 +305,8 @@ def seed_private(db):
     )
     db.execute(
         "INSERT INTO assignment (repo, number, reviewer, source, dispatch_id, state, created_at,"
-        " active_since) VALUES (?, 1, 'Bob', 'dispatch', 1, 'active', 'x', 'x')",
+        " active_since) VALUES (?, 1, 'Bob', 'dispatch', 1, 'active',"
+        " '2026-12-16T00:00:00Z', '2026-12-16T00:00:00Z')",
         (REPO,),
     )
     db.execute(
@@ -357,15 +358,17 @@ def test_public_pages_hold_no_model_text(client, github, db, cfg):
             body = client.get(path, follow_redirects=False).text
             assert MARK not in body, path
             assert "assignment of" not in body, path
-            assert "Bob" not in body, path
+            # The PR page names the reviewer, and no other public page does.
+            assert ("Bob" in body) == (path == f"/pr/{REPO}/1"), path
 
     check()
     log_in(client, github, "mallory")
     check()
     # The public view shows the fixed values and the free tags of the config only.
     body = client.get(f"/pr/{REPO}/1").text
-    assert "crash" in body and 'bug <span class="muted">(model)</span>' in body and "webgpu" in body
-    assert "No public classification." in client.get(f"/pr/{REPO}/2").text
+    assert "crash" in body and "webgpu bug</p>" in body
+    assert '<li><b>Bob</b> <span class="badge warn">Review requested</span></li>' in body
+    assert "<h2>Priority</h2>" not in client.get(f"/pr/{REPO}/2").text
     # The same pages hold the private text for a maintainer.
     log_in(client, github, "alice")
     page = client.get(f"/pr/{REPO}/1").text
@@ -384,8 +387,9 @@ def test_public_pr_is_an_allowlist(db, cfg):
     pr = db.execute("SELECT * FROM pr").fetchone()
     run = store.classification(db, REPO, 1)
     entry = views.weigh(db, cfg, pr, run, assigner.settings(db), store.now())
-    view = views.public_pr(pr, run, entry, cfg)
-    assert MARK not in json.dumps(view)
+    who = {"login": "Bob", "status": "Approved", "new_commits": False}
+    view = views.public_pr(pr, run, entry, cfg, [who | {"weight": MARK}])
+    assert MARK not in json.dumps(view) and view["reviewers"] == [who]
     assert view["labels"] == [
         {"label": "area: core", "origin": "path"},
         {"label": "crash", "origin": "model"},
@@ -405,6 +409,7 @@ def test_public_pr_is_an_allowlist(db, cfg):
         "title",
         "author",
         "draft",
+        "reviewers",
         "classified",
         "type",
         "type_source",
@@ -510,7 +515,7 @@ def test_native_repository_pages(client, github, cfg, db):
         "config",
         1,
     )
-    assert 'native <span class="muted">(config)</span>' in client.get("/pr/o/n/1").text
+    assert "native enhancement</p>" in client.get("/pr/o/n/1").text
     assert "o/n#1" in client.get("/").text
     log_in(client, github)
     page = client.get("/disagreements").text
@@ -889,10 +894,10 @@ def test_dispatch_buttons_dispatch_for_the_session_login(client, github, db, mon
     picked = picks(1) + picks(2)
     assert len(picked) == 3
     for p in picked:
-        assert f'class="slot k-dispatch" href="/pr/{p["repo"]}/{p["number"]}"' in queue
-    # Each assignment shows the summary and the type of the run.
+        assert f'href="https://github.com/{p["repo"]}/pull/{p["number"]}"' in queue
+        assert f'aria-label="Details of {p["repo"]}#{p["number"]}"' in queue
     assert queue.count('<p class="said">summary</p>') == 3
-    assert queue.count('<td role="cell" data-label="Type">bug</td>') == 3
+    assert queue.count(">1 finding</a>") == 3 and queue.count(">Security</span>") == 3
     log_in(client, github, "dan")
     post(client, "/queue/one-more")
     assert picks(3)[0]["co_reviewer"] == "Bob"
@@ -1080,6 +1085,8 @@ def test_reason_is_invisible_on_public_pages(client, github, db):
     add_run(db, 303, out=output(MARK, injection={"verdict": True, "quote": "q"}), text=MARK)
     add_run(db, 404, status="running", text=MARK)
     db.execute("INSERT INTO request VALUES (?, 505, 'alice', '2026-12-17T00:00:00Z')", (REPO,))
+    # A dispatch gave PR 303 before its injection verdict.
+    add_assignment(db, 303, "Bob")
 
     def normal(body: str) -> str:
         for n in numbers:
@@ -1106,7 +1113,7 @@ def test_drafts_are_not_classified_on_public_pages(client, db):
     add_run(db, 101)
     one, two = (client.get(f"/pr/{REPO}/{n}").text for n in (101, 202))
     assert one.replace("101", "N") == two.replace("202", "N")
-    assert "No public classification." in one and "<h2>Classification</h2>" not in one
+    assert "<h2>Priority</h2>" not in one
     body = client.get("/").text
     assert body.count('data-label="State" class="nowrap">Not classified</td>') == 2
 
@@ -1117,7 +1124,7 @@ def test_maintainer_pages(client, github, db):
     add_run(db, 4)
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
-    for text in ["Due run", "active assignment of Bob", "All inputs", f"{MARK}audit"]:
+    for text in ["Triage now", "<b>Bob</b>", f"{MARK}audit"]:
         assert text in page, text
     page = client.get("/run/2").text
     for field in [
@@ -1210,8 +1217,8 @@ def test_pr_page_names_the_partner(client, github, db):
     db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (first, second))
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
-    assert 'data-label="Kind">dispatch, with Bob</td>' in page
-    assert 'data-label="Kind">co, with alice</td>' in page
+    assert "<h2>Reviewers</h2>" in page and "<b>alice</b>" in page and "<b>Bob</b>" in page
+    assert "· with Bob</span>" in client.get("/queue").text
 
 
 def test_queue_slots(client, github, db):
@@ -1259,7 +1266,37 @@ def test_queue_slots(client, github, db):
         ("1", "runs in progress"),
     ]
     page = client.get("/queue").text
-    assert len(re.findall(r'<div class="board[ "]', page)) == 1 and "re-review" in page
+    groups = re.findall(r'<h2>([^<]+) <span class="count">(\d+)</span></h2>', page)
+    assert groups == [("Review requested", "5"), ("Reviewed", "1")]
+    # A draft uses no slot.
+    db.execute("UPDATE pr SET draft = 1 WHERE number = 1")
+    alice = re.split(r'<div class="board[ "]', client.get("/queues").text)[1]
+    assert alice.count('class="slot k-') == 4 and "Draft, no slot:" in alice
+    assert '<h2>Draft <span class="count">1</span></h2>' in client.get("/queue").text
+
+
+def test_review_status(db):
+    def status(state="reviewed", reviews=(), **over):
+        db.execute("DELETE FROM pr")
+        rows = [{"by": "Alice", "at": "2026-12-16T00:00:00Z"} | r for r in reviews]
+        add_pr(db, 1, reviews=rows, **over)
+        pr = views.find_pr(db, REPO, 1)
+        got = views.review_status(pr, {"reviewer": "alice", "state": state})
+        return got["status"], got["new_commits"]
+
+    approved, comment = {"state": "APPROVED", "head": "h"}, {"state": "COMMENTED", "head": "h"}
+    changes = {"state": "CHANGES_REQUESTED", "head": "old"}
+    assert status("active") == ("Review requested", False)
+    assert status("active", [changes]) == ("Review requested", False)
+    assert status(reviews=[approved], draft=1) == ("Approved", False)
+    assert status(reviews=[approved]) == ("Approved", False)
+    assert status(reviews=[changes]) == ("Changes requested", True)
+    # A comment does not replace a request for changes, but it is a review of the new commits.
+    assert status(reviews=[changes, comment]) == ("Changes requested", False)
+    assert status(reviews=[comment | {"by": "Bob"}, comment]) == ("Commented", False)
+    assert status() == ("Commented", False)
+    # A row of an older poll has no head.
+    assert status(reviews=[{"state": "APPROVED"}]) == ("Approved", False)
 
 
 def test_next_dispatch(db, cfg, now):
@@ -1375,7 +1412,7 @@ def test_live_regions_are_on_maintainer_pages_only(client, github, db):
     log_in(client, github)
     live = {
         "/queues": ["system", "subscription", "boards"],
-        "/queue": ["board", "free", "assignments"],
+        "/queue": ["count", "free", "next", "assignments"],
     }
     live[f"/pr/{REPO}/1"] = ["run-state", "runs"]
     for path, names in live.items():
@@ -1626,8 +1663,8 @@ def test_maintainer_pr_page(client, github, db):
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
     heads = re.findall(r"<h2>([^<]+)</h2>", page)
-    assert heads == ["Assignment", "Model output", "Priority", "Labels", "Runs"]
-    assert f'<p class="summary">{MARK}summary</p>' in page and "the newest ok run" in page
+    assert heads == ["Reviewer", "Triage", "Priority", "Runs"]
+    assert f'<p class="summary">{MARK}summary</p>' in page
     assert f"{MARK}finding" in page and f"{MARK}error" in page
     assert 'href="/run/1"' in page and 'href="/run/2"' in page
     # The runs are rows that link to the run pages, with no output JSON.
@@ -1643,18 +1680,18 @@ def test_assignment_changes(client, github, db):
     log_in(client, github, "Bob")
     token = csrf(client)
     queue = client.get("/queue").text
-    assert "GitHub assignee; change it on GitHub" in queue and "data-act" not in queue
+    assert "Assigned on GitHub" in queue and "data-act" not in queue
     page = client.get(f"/pr/{REPO}/1").text
     assert f'data-act="/assignment/{a}/give-back"' in page and "/1/assign" not in page
     # app.js sends the select of the `.act` box of a button: the give back box has none.
     [box] = re.findall(r'<div class="act">(?:(?!</div>).)*give-back.*?</div>', page, re.S)
     assert "<select" not in box
     page = client.get(f"/pr/{REPO}/2").text
-    assert "GitHub assignee; change it on GitHub" in page
+    assert "Assigned on GitHub" in page
     # Any maintainer may move any assignment; the audit row has the acting login.
     r = post(client, f"/assignment/{a}/move", {"reviewer": "bob"}, token)
     assert r.status_code == 200 and r.json() == {"ok": True}
-    assert f"Give assignment {a} to" in client.get("/queue").text
+    assert f"Reassign {REPO}#1 to" in client.get("/queue").text
     post(client, f"/assignment/{a}/move", {"reviewer": "dan"}, token)
     rows = db.execute("SELECT reviewer, source FROM assignment ORDER BY id").fetchall()
     assert [tuple(x) for x in rows] == [("dan", "dispatch"), ("Bob", "human"), ("alice", "co")]
@@ -1820,8 +1857,8 @@ def test_board_marks_an_assignment_that_waits(client, github, db):
     page = client.get("/queues").text
     assert page.count('class="slot k-dispatch waits"') == 1
     assert "dispatch, waits for a co-reviewer: " in page
-    assert ", waits for a co-reviewer</td>" in client.get(f"/pr/{REPO}/1").text
-    assert "waits for a co-reviewer</td>" not in client.get(f"/pr/{REPO}/2").text
+    assert "no co-reviewer yet" in client.get(f"/pr/{REPO}/1").text
+    assert "no co-reviewer yet" not in client.get(f"/pr/{REPO}/2").text
 
 
 def test_give_to_someone_else_and_clear_the_block(client, github, db):
@@ -1834,9 +1871,9 @@ def test_give_to_someone_else_and_clear_the_block(client, github, db):
     assert f'data-act="/assignment/{a}/give-to-someone-else"' in page
     assert post(client, f"/assignment/{a}/give-to-someone-else", {}, token).json() == {"ok": True}
     page = client.get(f"/pr/{REPO}/1").text
-    assert "<b>alice</b> is blocked from this PR" in page
+    assert '<b>alice</b> <span class="badge bad">Blocked</span>' in page
     assert f'data-act="/pr/{REPO}/1/unblock/alice"' in page
     assert post(client, f"/pr/{REPO}/1/unblock/alice", {}, token).json() == {"ok": True}
-    assert "is blocked from this PR" not in client.get(f"/pr/{REPO}/1").text
+    assert "Blocked</span>" not in client.get(f"/pr/{REPO}/1").text
     r = post(client, f"/pr/{REPO}/1/unblock/alice", {}, token)
     assert r.status_code == 422 and "alice is not blocked" in r.text
