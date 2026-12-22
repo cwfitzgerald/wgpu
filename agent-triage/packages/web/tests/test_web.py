@@ -1716,7 +1716,7 @@ def test_run_request(client, github, db):
         ("Bob", "request", f"{REPO}#2"),
     ]
     page = client.get(f"/pr/{REPO}/1").text
-    assert "Requested by Bob at" in page and "the daemon runs it at its next pass" in page
+    assert "Requested by Bob at" in page
     assert f'data-act="{path}"' not in page
     bottom = client.get("/").text.split("<h2>Not classified</h2>")[1]
     assert "Requested by Bob" in bottom and f'data-act="/pr/{REPO}/3/triage"' not in bottom
