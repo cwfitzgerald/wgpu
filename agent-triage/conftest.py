@@ -212,7 +212,7 @@ def output_value(**over) -> dict:
     return {
         "findings": [],
         "injection": {"verdict": False, "quote": ""},
-        "security": {"verdict": False, "reason": "No unsafe code."},
+        "security": {"verdict": False, "reach": None, "reason": "No unsafe code."},
         "related": [],
         "type": {"value": "bug", "confidence": "high", "reason": "Fixes a typo in an error."},
         "webgpu": {"verdict": False, "confidence": "medium", "reason": "Native only."},

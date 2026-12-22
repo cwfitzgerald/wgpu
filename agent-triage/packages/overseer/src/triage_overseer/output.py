@@ -10,6 +10,7 @@ from triage_core.config import Repo
 RELATIONS = ["duplicate", "superseded_by", "supersedes", "fixes", "related"]
 TYPES = ["bug", "enhancement"]
 CONFIDENCE = ["low", "medium", "high"]
+REACH = ["web", "native"]
 
 # The caps of the texts, in characters. They are far above the length that the prompt asks for, so
 # they stop only runaway text.
@@ -55,7 +56,7 @@ def schema(repo: Repo, readable: list[str], path_labels: list[str]) -> dict:
             ),
         },
         injection=_object(verdict={"type": "boolean"}, quote=text),
-        security=_VERDICT,
+        security=_object(verdict={"type": "boolean"}, reach={"enum": [*REACH, None]}, reason=text),
         related={
             "type": "array",
             "items": _object(
@@ -147,6 +148,8 @@ def validate(
         v["trivial"]["verdict"] = False
     if v["injection"]["verdict"]:
         v["serious_fix"]["verdict"] = False
+    if not v["security"]["verdict"]:
+        v["security"]["reach"] = None
     paths = {f["path"] for f in doc["diff"]["files"] + doc["diff"]["omitted"]}
     for f in v["findings"]:
         if f["path"] not in paths:

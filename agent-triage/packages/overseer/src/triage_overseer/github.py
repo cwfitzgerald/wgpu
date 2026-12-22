@@ -92,7 +92,7 @@ query($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
     labels(first: 100, after: $after) {
       pageInfo { hasNextPage endCursor }
-      nodes { name color }
+      nodes { id name color description }
     }
   }
 }
@@ -285,7 +285,7 @@ def open_prs(client: Client, slug: str) -> list[dict]:
 
 
 def labels(client: Client, slug: str) -> list[dict]:
-    """Return `{name, color}` of each label of a repository."""
+    """Return `{id, name, color, description}` of each label of a repository."""
     owner, name = slug.split("/")
     out, after = [], None
     while True:
@@ -393,6 +393,16 @@ def referenced(client: Client, refs: list[tuple[str, int]]) -> list[dict]:
 def viewer(client: Client) -> str:
     """Return the login of the token."""
     return client.run(VIEWER)["viewer"]["login"]
+
+
+def describe_label(client: Client, label_id: str, description: str) -> None:
+    """Set the description of a label of a repository."""
+    client.run(
+        "mutation($id: ID!, $description: String!) {"
+        " updateLabel(input: { id: $id, description: $description }) { clientMutationId } }",
+        id=label_id,
+        description=description,
+    )
 
 
 PR_LABELS = """

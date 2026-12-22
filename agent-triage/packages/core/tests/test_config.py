@@ -123,6 +123,13 @@ def test_refuses_label_clashes(tmp_path, text, match):
         load(tmp_path, REPO + tags + text)
 
 
+def test_refuses_a_description_that_github_refuses(tmp_path):
+    tag = '[[repo.tag]]\nlabel = "a"\ndescription = "{}"\n'
+    load(tmp_path, REPO + FIELD_TAGS + tag.format("D" * 100))
+    with pytest.raises(SystemExit, match="over 100 characters"):
+        load(tmp_path, REPO + FIELD_TAGS + tag.format("D" * 101))
+
+
 @pytest.mark.parametrize("name", ["base", "head", "other"])
 def test_tree_names_are_unique(tmp_path, name):
     path = write_config(

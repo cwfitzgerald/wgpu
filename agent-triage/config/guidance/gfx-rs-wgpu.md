@@ -22,13 +22,15 @@ Set `serious_fix` only if the PR fixes one of these:
 The test is what web content can reach. A problem of the first three kinds that only native code
 reaches is not a serious fix. Native-only paths are, for example, a native-only feature (`f64`,
 ray queries, multiview) and a front end that takes no web input (SPIR-V, GLSL). The `serious_fix`
-reason names the problem that the diff fixes.
+reason names the problem that the diff fixes. An integer overflow that panics only with overflow
+checks is not a serious fix, unless the wrapped value causes a problem in a release build.
 
 ## WebGPU implementations
 
 Firefox, Deno and Servo use `wgpu-core`, `wgpu-hal`, `wgpu-types` and `naga`; Deno also uses
 `deno_webgpu`. They do not compile the `wgpu` crate, and they do not reach a native-only feature or
-a `naga` front end that takes no web input (SPIR-V, GLSL).
+a `naga` front end that takes no web input (SPIR-V, GLSL). Presentation to a native window counts as
+native-only, also if Deno reaches it.
 
 ## Project rules
 

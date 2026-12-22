@@ -84,7 +84,7 @@ def test_validate_cuts_texts_and_lists():
     raw = output_value(
         findings=[dict(finding) for _ in range(4)],
         injection={"verdict": False, "quote": "q" * (C + 1)},
-        security={"verdict": True, "reason": "s" * (C + 1)},
+        security={"verdict": True, "reach": "web", "reason": "s" * (C + 1)},
         type={"value": "bug", "confidence": "low", "reason": "t" * (C + 1)},
         webgpu={"verdict": True, "confidence": "low", "reason": "w" * (C + 1)},
         trivial={"verdict": False, "reason": "r" * (C + 1)},
@@ -115,6 +115,14 @@ def test_validate_cuts_texts_and_lists():
         "drop.reason",
         "summary",
     ]
+
+
+def test_security_has_a_reach_only_if_true():
+    def reach(verdict):
+        security = {"verdict": verdict, "reach": "web", "reason": "r"}
+        return validate(output_value(security=security))[0]["security"]["reach"]
+
+    assert (reach(True), reach(False)) == ("web", None)
 
 
 def test_validate_trivial_and_serious_fix_rules():

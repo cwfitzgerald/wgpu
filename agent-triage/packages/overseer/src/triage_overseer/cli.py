@@ -1,4 +1,5 @@
-"""`triage-overseer`: the daemon, one poll, one run on one PR, or the doc store."""
+"""`triage-overseer`: the daemon, one poll, one run on one PR, the doc store, or the label
+descriptions."""
 
 import argparse
 import contextlib
@@ -70,6 +71,22 @@ def _triage(db, cfg, client, read_token, args) -> None:
     print()
 
 
+def _labels(cfg, client, apply: bool) -> None:
+    """Print each label whose description on GitHub is not the one of the config. With `apply`,
+    set it.
+    """
+    for repo in cfg.repos:
+        found = {config.label_key(x["name"]): x for x in github.labels(client, repo.slug)}
+        for tag in (t for t in repo.tags if not t.virtual):
+            label = found.get(config.label_key(tag.label))
+            if label is None:
+                print(f"{repo.slug}: {tag.label}: not on GitHub")
+            elif (old := label["description"] or "") != tag.description:
+                print(f"{repo.slug}: {tag.label}\n- {old}\n+ {tag.description}")
+                if apply:
+                    github.describe_label(client, label["id"], tag.description)
+
+
 def _dry_run(cfg, client, args) -> None:
     """Print the system prompt and the user message that a run would give the model."""
     db = store.read_only(store.path(cfg))
@@ -125,6 +142,8 @@ def main(argv: list[str] | None = None) -> None:
         "--dry-run", action="store_true", help="print the prompt and the input; run no model"
     )
     sub.add_parser("docs", help="fetch each doc of config/triage.toml and write the doc store")
+    sync = sub.add_parser("labels", help="compare the label descriptions of GitHub to the config")
+    sync.add_argument("--apply", action="store_true", help="set the descriptions on GitHub")
     args = p.parse_args(argv)
     setup_logging()
     cfg = config.load(config.find())
@@ -132,6 +151,8 @@ def main(argv: list[str] | None = None) -> None:
         return docs.build(cfg)
     token = github.token()
     client = github.Client(token)
+    if args.command == "labels":
+        return _labels(cfg, client, args.apply)
     if args.command == "triage" and args.dry_run:
         # No lock and a read-only database, so that it can run beside the daemon.
         return _dry_run(cfg, client, args)

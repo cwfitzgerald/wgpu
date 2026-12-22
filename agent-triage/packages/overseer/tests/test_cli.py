@@ -185,6 +185,25 @@ def test_dry_run_with_no_database_has_no_overlap(cfg, calls, monkeypatch):
     assert given == [None] and not store.path(cfg).exists()
 
 
+def test_labels_sets_descriptions_only_with_apply(cfg, calls, monkeypatch, capsys):
+    a, same, gone = (config.Tag(x, f"New {x}.") for x in ("a", "same", "gone"))
+    virtual = config.Tag("v", "Virtual.", field="webgpu.true", virtual=True)
+    monkeypatch.setattr(cfg, "repos", [config.Repo("o/r", tags=[a, same, gone, virtual])])
+    found = [
+        {"id": "1", "name": "A", "color": "x", "description": None},
+        {"id": "2", "name": "same", "color": "x", "description": "New same."},
+        {"id": "3", "name": "v", "color": "x", "description": "Old"},
+        {"id": "4", "name": "other", "color": "x", "description": "Old"},
+    ]
+    monkeypatch.setattr(github, "labels", lambda client, slug: found)
+    monkeypatch.setattr(github, "describe_label", lambda client, *args: calls.append(args))
+    cli.main(["labels"])
+    assert calls == []
+    assert capsys.readouterr().out == "o/r: a\n- \n+ New a.\no/r: gone: not on GitHub\n"
+    cli.main(["labels", "--apply"])
+    assert calls == [("1", "New a.")]
+
+
 def test_docs_takes_no_token_and_no_lock(cfg, calls, monkeypatch):
     monkeypatch.setattr(github, "token", None)
     with cli._lock(cfg):

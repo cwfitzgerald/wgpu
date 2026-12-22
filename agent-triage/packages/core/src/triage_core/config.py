@@ -45,6 +45,9 @@ FORBIDDEN_LABELS = (
     "queue: dequeued",
 )
 
+# The most characters of the description of a label on GitHub.
+DESCRIPTION_CHARS = 100
+
 
 def label_key(label: str) -> str:
     """Return the form of a label for a compare: casefolded, with each run of spaces as one."""
@@ -57,6 +60,7 @@ class Tag:
 
     label: str
     description: str
+    """Also the description of the label on GitHub, if the tag is not virtual."""
     field: str | None = None
     """One of `FIELDS` for a field tag, or None for a free tag."""
     virtual: bool = False
@@ -224,6 +228,10 @@ def _check_repo(repo: Repo) -> None:
         raise SystemExit(f"{repo.slug}: the label {forbidden[0]!r} is not allowed")
     if len(set(tags)) != len(tags):
         raise SystemExit(f"{repo.slug}: two tags have the same label")
+    if long := [t.label for t in repo.tags if len(t.description) > DESCRIPTION_CHARS]:
+        raise SystemExit(
+            f"{repo.slug}: the description of {long[0]!r} is over {DESCRIPTION_CHARS} characters"
+        )
     if {label_key(t.label) for t in repo.tags if t.virtual} & set(paths):
         raise SystemExit(f"{repo.slug}: a path label is the label of a virtual tag")
     if repo.impact not in (None, *IMPACTS):

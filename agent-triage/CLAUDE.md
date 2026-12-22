@@ -29,8 +29,8 @@ Run these in `agent-triage/`.
 - Nothing checks out, builds or runs the code of a PR.
 - The MCP server sends GraphQL only through `triage_mcp.github.ReadClient`. `triage_mcp` imports
   no other package.
-- The one GitHub write is `triage_overseer.github.add_labels`, with `--apply`. Do not add another
-  write without a request from the user. Tests and checks must not write to GitHub.
+- The GitHub writes are `add_labels` and `describe_label` of `triage_overseer.github`, only with
+  `--apply`. Do not add another write without a request from the user. Tests and checks must not write to GitHub.
 - `triage_assigner` has no network: no GitHub, no model, the database only.
 - The web process uses no GitHub token and starts no model run: it can only request one, with a
   `request` row that the daemon reads. `triage_web` imports nothing from `triage_overseer` or
@@ -38,3 +38,9 @@ Run these in `agent-triage/`.
 - Public pages get PR data only through `triage_web.views.public_pr`. Model text and the security
   field go on maintainer pages only.
 - Each new safety moat gets a row in DESIGN.md, "Safety moats", and a test.
+
+## Web UI
+
+The UI does not explain itself. Its readers know GitHub and the wgpu review process. Use the terms of
+GitHub, and show state through structure. No intro text, legends or "how this works" sections. If
+something needs a sentence to be understood, change the design.

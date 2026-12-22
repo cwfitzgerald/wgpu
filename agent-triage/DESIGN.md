@@ -26,7 +26,7 @@ The folder `agent-triage/` of the wgpu repository is a uv workspace.
 | `config/guidance/*.md`    | Per-repository text in the system prompt.                                                                    |
 | `packages/mcp`            | `triage_mcp`: the MCP stdio server of the model's tools and its reads. No database, write or fetch. No deps. |
 | `packages/core`           | `triage_core`: the config (`config.py`) and the store (`store.py`). No network, token or model. No deps.     |
-| `packages/overseer`       | `triage_overseer`: all GitHub and model access, the CLI and the daemon. Holds `add_labels`, the one write.   |
+| `packages/overseer`       | `triage_overseer`: all GitHub and model access, the CLI and the daemon. Holds the two GitHub writes.         |
 | `packages/assigner`       | `triage_assigner`: priority, pool, dispatches and assignments. Database only: no network, token or model.    |
 | `packages/web`            | `triage_web`: the web UI. Uses `triage_assigner` and `triage_core`. No GitHub token, no model.               |
 | `packages/*/tests`        | Tests with fakes. No network, GitHub or model.                                                               |
@@ -99,7 +99,7 @@ parentheses.
 | Virtual labels never reach GitHub ("Labels")                                                                                | `triage_overseer.triage`                                       | `test_triage::test_virtual_labels_are_never_applied`                                                                                                                                                                                                                                                                                          |
 | Write allowlist of `send_labels` ("Labels")                                                                                 | `triage_overseer.triage.send_labels`                           | `test_triage::test_send_labels_sends_only_labels_of_the_config`                                                                                                                                                                                                                                                                               |
 | The config refuses forbidden labels and label clashes ("Labels")                                                            | `triage_core.config`                                           | `test_config::test_refuses_forbidden_labels`, `test_config::test_refuses_label_clashes`                                                                                                                                                                                                                                                       |
-| One write: `add_labels`, only with `--apply` ("Processes")                                                                  | `triage_overseer.github`, `triage_overseer.triage`             | (overseer) `test_github::test_add_labels`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`                                                                                                                                                                                                                   |
+| Two writes, `add_labels` and `describe_label`, only with `--apply` ("Processes")                                            | `triage_overseer.github`, `triage_overseer.triage`, `cli`      | (overseer) `test_github::test_add_labels`, `test_describe_label_sets_only_the_description`, `test_cli::test_labels_sets_descriptions_only_with_apply`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`                                                                                                                                                                                                                   |
 | `--apply` refuses a reviewer's token ("Processes")                                                                          | `triage_overseer.cli`                                          | `test_cli::test_apply_refuses_the_token_of_a_reviewer`                                                                                                                                                                                                                                                                                        |
 | Run budget and `max_concurrent_runs` ("Runs")                                                                               | `triage_overseer.daemon`                                       | `test_daemon::test_budget_stops_retry_and_head_runs`, `test_daemon::test_first_runs_have_no_budget_and_max_runs_stops`, `test_daemon::test_a_pr_that_breaks_the_cli_waits_after_max_failures`, `test_daemon::test_the_budget_counts_runs_in_flight`, `test_daemon::test_runs_are_made_with_max_concurrent_runs_at_once`                       |
 | Usage limits ("Runs")                                                                                                       | `triage_core.store.usage_holds`, `triage_overseer.daemon`      | `test_daemon::test_usage_limits_hold_each_run`, `test_daemon::test_no_usage_read_holds_no_run`, `test_daemon::test_the_daemon_reads_the_usage_again_between_runs`, `test_cli::test_triage`                                                                                                                                                    |
@@ -181,9 +181,10 @@ error `interrupted`. `triage --dry-run` takes no lock and opens `triage.sqlite` 
 `mode=ro`) for the overlapping PRs, so it can run beside the daemon; with no file, it has no
 overlapping PRs. It can fetch into the mirror.
 
-The one GitHub write is `add_labels`, and only with `--apply`: no label removal, comment, close,
-approval or assignee change. Without `--apply`, each run stores the labels that it would add.
-`--apply` refuses a token whose login is in `[[reviewer]]`: the PR facts count a reviewer's labels as
+The GitHub writes are only with `--apply`: no label removal, comment, close, approval or assignee
+change. `add_labels` adds labels to a PR. `describe_label` sets the description of a label of the
+repository, only from `labels --apply`, which a maintainer runs. Without `--apply`, each run stores
+the labels that it would add. `--apply` of `daemon`, `poll` and `triage` refuses a token whose login is in `[[reviewer]]`: the PR facts count a reviewer's labels as
 human, so a write needs a bot account.
 
 Ctrl-C stops `daemon`, `poll` and `triage` at once. The `claude` processes are in their own session,
@@ -197,6 +198,7 @@ The next start does the same for the rows of a process that was killed.
 | `daemon [--apply]`                                        | `triage_assigner.init`, then a loop of polls with at most `daemon.BATCH_RUNS` (10) runs, the assigner steps, and a sleep.                                               |
 | `poll [--apply] [--max-runs N] [--max-concurrent-runs N]` | One poll, and no assigner step. `--max-runs N` (0 or more) makes at most N runs of any trigger. `--max-concurrent-runs N` (1 to 16) replaces the setting for this poll. |
 | `triage <owner/name> <n> [--apply \| --dry-run]`          | Refreshes one PR's facts and makes one `manual` run on it, with no due or budget check.                                                                                 |
+| `labels [--apply]`                                        | Prints each label whose description on GitHub is not the one of the config. `--apply` sets it. It takes no lock.                                                        |
 | `docs`                                                    | Fetches each `[[doc]]` and writes a new doc store. It takes no lock and no GitHub token.                                                                                |
 
 One poll:
@@ -531,7 +533,7 @@ The evidence comes first in the schema, so the model writes it first.
 | ------------- | ----------------------------------------------------------------------------------------------------- | ------------------------- |
 | `findings[]`  | `{path, line, text}`: problems in the diff that block the merge                                       | 3 items; 2,000 characters |
 | `injection`   | `{verdict, quote}`: text that holds instructions to an AI model                                       | 2,000 characters          |
-| `security`    | `{verdict, reason}`: the PR fixes, reveals or creates a security problem, as `SECURITY.md` defines it | 2,000 characters          |
+| `security`    | `{verdict, reach, reason}`: the PR fixes or reveals a security problem of the base branch, as `SECURITY.md` defines it. `reach` is `web`, `native`, or null when false | 2,000 characters          |
 | `related[]`   | `{repo, number, relation, reason}`: `duplicate`, `superseded_by`, `supersedes`, `fixes` or `related`  | 5 items; 2,000 characters |
 | `type`        | `{value, confidence, reason}`: `bug` or `enhancement`                                                 | 2,000 characters          |
 | `webgpu`      | `{verdict, confidence, reason}`: see the `webgpu` rule below. Not in the schema with `impact`         | 2,000 characters          |
@@ -558,15 +560,17 @@ maintainers; nothing uses it.
 - `type`: `bug` fixes behavior that is wrong. All else is `enhancement`, also refactors, docs and
   dependency bumps.
 - `security`: the threat model of `SECURITY.md`: web content that escapes to the GPU or the host,
-  memory safety, data of other origins or applications, resource exhaustion.
+  memory safety, data of other origins or applications, resource exhaustion. An experimental feature
+  does not count, and a problem that only the PR adds is a finding.
 - `drop`: drop a path label only when each change in its area has no effect of its own there:
   stubs that a shared interface needs, follow-up renames, generated files. Keep it for any change
   of behavior and for tests of the area. The rule for doubt does not apply: when in doubt, keep it.
 
-`config/prompt-webgpu.md` must state the `webgpu` rule: true if a WebGPU implementation built on
-wgpu (Firefox, Deno, Servo) can observe the change in any way. False only if the change touches
-code that no WebGPU implementation compiles or reaches. The rule for doubt does not apply: when in
-doubt, true. It is not the label `backend: webgpu`, which is wgpu running on top of a browser's
+`config/prompt-webgpu.md` must state the `webgpu` rule: true if the change can alter what a WebGPU
+implementation built on wgpu (Firefox, Deno, Servo) does at run time, its speed or memory use, or a
+Rust API that it calls. False for code that none compiles or reaches, and for a change with no effect
+at run time. The rule for doubt does not apply: when it is not clear if an implementation reaches the
+effect, true. It is not the label `backend: webgpu`, which is wgpu running on top of a browser's
 WebGPU. Only a repository with no `impact` gets this file, so the prompt of `gfx-rs/wgpu` states
 the rule once, and the prompt of `gfx-rs/wgpu-native` does not state it.
 
@@ -579,7 +583,8 @@ Validation:
    characters (such as bidi controls), surrogates, private use and unassigned characters go. An
    empty `summary` makes the output invalid.
 3. `trivial` becomes false if the diff is not complete, a finding exists, or `injection` is true.
-   `serious_fix` becomes false if `injection` is true.
+   `serious_fix` becomes false if `injection` is true. `security.reach` becomes null if its verdict
+   is false.
 4. A finding path that is not in `diff.files` or the listed `diff.omitted` entries becomes null,
    with its line.
 5. A `related` item stays only if a tool returned it in this run, or `pr.closes`,
@@ -589,7 +594,8 @@ Validation:
 ### Labels
 
 Each `[[repo.tag]]` has `label` and `description`, and can have `field` and `virtual = true`. The
-description goes into the system prompt word for word.
+description goes into the system prompt word for word, and `labels --apply` sets it on GitHub. So it
+is for issues and PRs, and has at most 100 characters, the limit of GitHub.
 
 - A tag with no `field` is a free tag: the model may choose it in `tags`. A free tag can also be
   the label of a `[[repo.path_label]]`: the model adds such a label only when no path shows it,
@@ -631,7 +637,7 @@ label of the same field, and each label that the PR has. With an injection verdi
 labels go. The overseer never removes a label.
 
 The config refuses a label of `FORBIDDEN_LABELS` in a tag or path label, two tags with the same
-label, and a path label that is the label of a virtual tag.
+label, a description over 100 characters, and a path label that is the label of a virtual tag.
 
 ## PR facts
 

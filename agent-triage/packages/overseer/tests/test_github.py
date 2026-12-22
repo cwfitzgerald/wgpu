@@ -127,6 +127,14 @@ def test_add_labels():
     assert client.calls == []
 
 
+def test_describe_label_sets_only_the_description():
+    client = FakeClient({})
+    github.describe_label(client, "L0", "Text.")
+    [(mutation, variables)] = client.calls
+    assert "updateLabel(input: { id: $id, description: $description })" in mutation
+    assert variables == {"id": "L0", "description": "Text."}
+
+
 def test_pr_labels():
     nodes = {"nodes": [{"name": "a"}, {"name": "b"}]}
     client = FakeClient({"node": {"labels": nodes}}, {"node": None})

@@ -46,8 +46,8 @@ def test_the_shipped_prompt_states_the_webgpu_rule_once():
     # The native guidance names the paths of `webgpu.h`.
     assert "webgpu" not in native.partition("## Repository guidance")[0]
     assert "`webgpu.verdict` is" in wgpu and "`webgpu.verdict` is" not in native
-    # Only the `webgpu` rule is true when in doubt; `security` uses the rule for doubt.
-    assert wgpu.count("When in doubt, true") == 1
+    # The `webgpu` rule replaces the rule for doubt; `security` uses that rule.
+    assert wgpu.count("The rule for doubt above does not apply") == 1
 
 
 def test_labels():

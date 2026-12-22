@@ -43,7 +43,7 @@ For what config and settings are, see `DESIGN.md`, "Config".
 | `config/prompt.md`                     | The instructions, the output rules, and the meaning of each field.                         |
 | `config/prompt-webgpu.md`              | The meaning of the `webgpu` field. A repository with `impact` does not get it.             |
 | `config/guidance/*.md`                 | What to look for in a PR of a repository, and what a serious fix is.                       |
-| `[[repo.tag]]` in `config/triage.toml` | Each label and its description. The description goes in word for word.                     |
+| `[[repo.tag]]` in `config/triage.toml` | Each label and its description, for the prompt and for GitHub (`triage-overseer labels`).  |
 | `[[repo.path_label]]`                  | Labels that a changed path adds. The model can add a tag that no path shows.               |
 | `impact` in `[[repo]]`                 | `"native"`: each PR of the repository is native, and the model gets no `webgpu` field.     |
 | `[[reviewer]]`                         | The maintainers, write access and start time zone.                                         |
@@ -67,7 +67,9 @@ The design assumes that a PR author steers the model. These hold even then:
 - Token split: only the MCP server gets the read token (`GH_READ_TOKEN`), through a 0600 file. The
   `claude` process gets no token, no built-in tools and no settings. Without `GH_READ_TOKEN`, the
   MCP server gets the write token.
-- The one GitHub write adds labels, only with `--apply`. It sends only labels of the config,
+- The GitHub writes are only with `--apply`. `labels --apply`, which a maintainer runs, sets the
+  descriptions of the labels of the config. The other write adds labels to PRs: only labels of the
+  config,
   never a virtual label, never a label that changes a CI guard or the merge
   (`config.FORBIDDEN_LABELS`), and only the path labels when the model saw an injection.
 - The web process uses no GitHub token and starts no model run. Its "Triage now" button only
@@ -96,6 +98,7 @@ uv run triage-overseer triage gfx-rs/wgpu 1234    # one run, prints the output a
 uv run triage-overseer poll                       # refresh the PR facts, make the due runs
 uv run triage-overseer poll --max-runs 3          # the same, but at most 3 runs
 uv run triage-overseer poll --max-concurrent-runs 8   # at most 8 runs at one time
+uv run triage-overseer labels                     # compare the label descriptions of GitHub
 uv run triage-overseer daemon                     # poll (10 runs at most), assign, sleep; repeat
 uv run triage-web --port 8000                     # the web UI on 127.0.0.1 (--host to change)
 ```
