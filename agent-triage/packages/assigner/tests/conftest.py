@@ -137,7 +137,8 @@ def add_run(db):
                 output["webgpu"] = {"verdict": webgpu, "confidence": "high", "reason": "r"}
         cur = db.execute(
             "INSERT INTO run (repo, number, head_sha, trigger, status, started_at, model, effort,"
-            " output, error) VALUES (?, ?, ?, 'first', ?, '2026-12-16T00:00:00Z', 'm', 'e', ?, ?)",
+            " system_prompt, output, error)"
+            " VALUES (?, ?, ?, 'first', ?, '2026-12-16T00:00:00Z', 'm', 'e', 'p', ?, ?)",
             (
                 REPO,
                 number,

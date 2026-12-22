@@ -1,15 +1,16 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, review_badges, audit_heads, findings, finding_list, VERDICT, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request with context %}
+{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, findings, finding_list, verdict_line, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request with context %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block main %}
 {% set url = github_url(pr.repo, pr.number) %}
 <p class="muted pr-ref">{{ pr.repo }}#{{ pr.number }}</p>
 <h1><a href="{{ url }}">{{ pr.title }}</a></h1>
+{% set phase = phase_badge(pr.phase, pr.reviewers) %}
 {% if private %}
 {% set f = private.facts %}
-<p class="meta">{{ f.author }} <span class="muted">({{ f.author_class }}{% if f.author_merged is not none %}, {{ f.author_merged }} merged{% endif %})</span> · {{ "draft" if f.draft else f.state }} · {{ plural(f.size, "line") }}{% if not f.draft %} · ready {{ f.ready_at | age }} ago{% endif %} · updated {{ f.updated_at | age }} ago{% if private.entry %} · {{ private.entry.inputs.impact or "no impact" }} {{ private.entry.inputs.type }}{% endif %}</p>
+<p class="meta">{{ f.author }} <span class="muted">({{ f.author_class }}{% if f.author_merged is not none %}, {{ f.author_merged }} merged{% endif %})</span> · {{ "draft" if f.draft else f.state }} · {{ plural(f.size, "line") }}{% if not f.draft %} · ready {{ f.ready_at | age }} ago{% endif %} · updated {{ f.updated_at | age }} ago{% if private.entry %} · {{ private.entry.inputs.impact or "no impact" }} {{ private.entry.inputs.type }}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
 {% else %}
-<p class="meta">{{ pr.author }}{% if pr.draft %} · draft{% endif %}{% if pr.classified %} · {{ plural(pr.inputs.size, "line") }} · ready {{ pr.inputs.days | days }} ago · {{ pr.impact }} {{ pr.type }}{% endif %}</p>
+<p class="meta">{{ pr.author }}{% if pr.draft %} · draft{% endif %}{% if pr.classified %} · {{ plural(pr.inputs.size, "line") }} · ready {{ pr.inputs.days | days }} ago · {{ pr.impact }} {{ pr.type }}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
 {% endif %}
 
 {% if not private %}
@@ -25,7 +26,7 @@
 {% set r = pr.review %}
 <details class="block">
 <summary>Automated review <span class="muted">{{ plural(r.findings | length, "finding") }}</span></summary>
-<p><span class="badge{% if r.verdict in VERDICT %} {{ VERDICT[r.verdict] }}{% endif %}">{{ r.verdict }}</span>{% if r.outdated %} <span class="badge">Outdated</span>{% endif %} <code>{{ r.head[:10] }}</code></p>
+<p>{{ verdict_line(r) }}</p>
 {% if r.findings %}{{ finding_list(r.findings) }}{% endif %}
 </details>
 {% endif %}
@@ -52,7 +53,7 @@
 </ul>
 {% elif private.can_assign %}
 <div class="act">
-<select aria-label="Reviewer">{% for login in logins %}<option{{ " selected" if login == maintainer }}>{{ login }}</option>{% endfor %}</select>
+<select aria-label="Reviewer">{% for login in logins if login.lower() != pr.author.lower() %}<option{{ " selected" if login == maintainer }}>{{ login }}</option>{% endfor %}</select>
 <button type="button" class="btn small" data-act="/pr/{{ pr.repo }}/{{ pr.number }}/assign">Assign</button>
 <span class="act-error" role="alert"></span>
 {% if private.pool_reason %}<span class="muted">Not in the pool: {{ private.pool_reason }}</span>{% endif %}
@@ -69,6 +70,7 @@
 {% if private.said %}
 {% set s = private.said %}
 <div class="card">
+{% if pr.review %}<p>{{ verdict_line(pr.review) }}</p>{% endif %}
 <p class="summary">{{ s.summary }}</p>
 {% if s.flags %}
 <ul class="flags">

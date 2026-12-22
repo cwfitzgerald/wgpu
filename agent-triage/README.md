@@ -49,9 +49,9 @@ For what config and settings are, see `DESIGN.md`, "Config".
 | `[[repo.path_label]]`                  | Labels that a changed path adds. The model can add a tag that no path shows.               |
 | `impact` in `[[repo]]`                 | `"native"`: each PR of the repository is native, and the model gets no `webgpu` field.     |
 | `[[reviewer]]`                         | The maintainers, write access and start time zone.                                         |
-| Top-level keys                         | The run budget, the runs at one time, retries, model, effort and token limits.             |
+| Top-level keys                         | The run budget, retries, model, effort and token limits.                                   |
 | `[defaults]`                           | The start values of the settings.                                                          |
-| Web UI, `/settings`                    | The settings: priority, `queue_limit`, the dispatch hour, the expiry, the usage limits.    |
+| Web UI, `/settings`                    | The settings: priority, queue limit, dispatch hour, expiry, usage limits, parallel runs.   |
 | Web UI, `/me`                          | Your own queue limit, time zone and pause.                                                 |
 | Web UI, `/queues`                      | The queue limit of each reviewer; fill or clear all queues.                                |
 

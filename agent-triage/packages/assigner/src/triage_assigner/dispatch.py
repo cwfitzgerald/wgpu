@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from triage_core import store
 
-from .pool import given_back, scan
+from .pool import given_back, scan, waits_on_author
 from .sync import change
 from .tables import (
     assignment,
@@ -44,8 +44,8 @@ def waiting(db: sqlite3.Connection, cfg, login: str) -> list[sqlite3.Row]:
     oldest first.
 
     One waits if it is not ended, is `dispatch` or `manual`, its reviewer has no write access and
-    it has no partner. Only an open PR that is not a draft counts. `login` may not take a PR that
-    it wrote, is blocked from or holds.
+    it has no partner. Only an open PR that is not a draft and does not wait on its author counts.
+    `login` may not take a PR that it wrote, is blocked from or holds.
     """
     no_write = {r.login.lower() for r in cfg.reviewers if not r.write}
     out = []
@@ -56,7 +56,7 @@ def waiting(db: sqlite3.Connection, cfg, login: str) -> list[sqlite3.Row]:
         if a["reviewer"].lower() not in no_write:
             continue
         pr = find_pr_row(db, a["repo"], a["number"])
-        if pr is None or pr["state"] != "open" or pr["draft"]:
+        if pr is None or pr["state"] != "open" or pr["draft"] or waits_on_author(pr, cfg):
             continue
         held = {x["reviewer"].lower() for x in open_assignments(db, a["repo"], a["number"])}
         blocked = given_back(db, a["repo"], a["number"]) | held | {pr["author"].lower()}
@@ -224,8 +224,21 @@ def _take(db, pick: dict, login: str, dispatch_id: int, kind: str, at: str, acto
     change(db, main, {"partner_id": co, "active_since": at}, why, at, actor)
 
 
+def dispatch_order(db: sqlite3.Connection, cfg) -> list[dict]:
+    """The reviewers of the config in the order of their dispatches, when several run in a row.
+
+    Those with no write access go first, while the write reviewers have free slots for the
+    co-reviews. Each of the two groups is in a random order, so that no reviewer always gets the
+    first choice of the pool.
+    """
+    everyone = reviewers(db, cfg)
+    random.SystemRandom().shuffle(everyone)
+    return sorted(everyone, key=lambda r: r["write"])
+
+
 def scheduled_dispatches(db: sqlite3.Connection, cfg, now: datetime) -> list[int]:
-    """Run the `scheduled` dispatch of each reviewer of the config. Return the ids of those that
-    ran."""
-    ids = (dispatch(db, cfg, r.login, "scheduled", "daemon", now) for r in cfg.reviewers)
+    """Run the `scheduled` dispatch of each reviewer of the config, in the `dispatch_order`. Return
+    the ids of those that ran."""
+    order = dispatch_order(db, cfg)
+    ids = (dispatch(db, cfg, r["login"], "scheduled", "daemon", now) for r in order)
     return [i for i in ids if i is not None]

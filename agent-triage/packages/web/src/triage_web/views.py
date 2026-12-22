@@ -26,126 +26,21 @@ SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 LIMIT = 500
 
 
-# The groups of the settings form: title, text, each key with its help text, and the example of a
-# factor group: the factor, the unit of its input and the example inputs.
-SETTING_GROUPS = [
-    (
-        "Shares",
-        "How often a pick comes from each category, when no PR of a maintainer waits. 0: never.",
-        [
-            (
-                "share_webgpu_bug",
-                "A bug fix that a WebGPU implementation, such as Firefox, can see.",
-            ),
-            ("share_native_bug", "A bug fix for native users only."),
-            (
-                "share_webgpu_enhancement",
-                "Each other PR that a WebGPU implementation, such as Firefox, can see.",
-            ),
-            ("share_native_enhancement", "Each other PR for native users only."),
-        ],
-        None,
+# The groups of the settings form: the title and the keys.
+SETTING_GROUPS = {
+    "Shares": (
+        "share_webgpu_bug",
+        "share_native_bug",
+        "share_webgpu_enhancement",
+        "share_native_enhancement",
     ),
-    (
-        "Size",
-        "Large PRs get a lower weight. Tests and generated files do not count as changed lines.",
-        [
-            (
-                "size_half",
-                "At this many changed lines, the size factor is halfway from 1 to the smallest size"
-                " factor.",
-            ),
-            (
-                "size_floor",
-                "The size factor of a very large PR, such as 0.5 for half. 0: no floor. 1 turns"
-                " this off.",
-            ),
-        ],
-        ("size", "lines", (10, 100, 500, 2000)),
-    ),
-    (
-        "Author",
-        "PRs of authors with few merged PRs get a lower weight. PRs of maintainers and bots do not"
-        " change.",
-        [
-            (
-                "author_floor",
-                "The part of its weight that a PR keeps if its author has no merged PR, such as 0.5"
-                " for half. 1 turns this off.",
-            ),
-            (
-                "author_half",
-                "With this many merged PRs, an author is halfway from the first-PR weight to the"
-                " full weight.",
-            ),
-        ],
-        ("author", "merged PRs", (0, 1, 3, 10)),
-    ),
-    (
-        "Concurrency",
-        "When a contributor has more than one open PR, the newer PRs get a lower weight. PRs of"
-        " maintainers and bots do not change.",
-        [
-            (
-                "concurrency_half",
-                "With this many older open PRs of the same author, a PR has half the weight of the"
-                " author's oldest PR.",
-            )
-        ],
-        ("concurrency", "older open PRs", (0, 1, 2, 4)),
-    ),
-    (
-        "Wait",
-        "PRs that wait longer get a higher weight. The wait starts when the PR becomes ready for"
-        " review.",
-        [
-            (
-                "wait_days",
-                "The wait factor grows by 1 in this many days, up to the highest wait factor.",
-            ),
-            ("wait_cap", "The wait factor never goes above this value."),
-        ],
-        ("wait", "days", (0, 30, 90, 180, 365)),
-    ),
-    (
-        "Queue and dispatches",
-        "",
-        [
-            (
-                "queue_limit",
-                "Dispatches fill the queue of a reviewer up to this many PRs. This is the start"
-                " value of a new reviewer; each reviewer sets their own on /me.",
-            ),
-            (
-                "dispatch_hour",
-                "Each day at this hour, in the time zone of each reviewer, a dispatch fills their"
-                " queue. Paused reviewers get no dispatch.",
-            ),
-            (
-                "expire_days",
-                "Take a PR back from the queue of a reviewer when it has waited this many days for"
-                " their review. A dispatch can then give it again, also to the same reviewer. A PR"
-                " that a GitHub assignee holds is never taken back. 0: never.",
-            ),
-        ],
-        None,
-    ),
-    (
-        "Model runs",
-        "No model run starts while a window of the Claude subscription is at or over its limit."
-        f" With no usage read, or one over {store.USAGE_STALE_MINUTES} minutes old, the limits are"
-        " off.",
-        [
-            ("max_session_percent", "The limit of the session window (5 h), in used percent."),
-            ("max_weekly_percent", "The limit of the weekly window (7 days), in used percent."),
-            (
-                "max_concurrent_runs",
-                "The most model runs at one time. A change applies when the next run starts.",
-            ),
-        ],
-        None,
-    ),
-]
+    "Size": ("size_half", "size_floor"),
+    "Author": ("author_floor", "author_half"),
+    "Concurrency": ("concurrency_half",),
+    "Wait": ("wait_days", "wait_cap"),
+    "Queue and dispatches": ("queue_limit", "dispatch_hour", "expire_days"),
+    "Model runs": ("max_session_percent", "max_weekly_percent", "max_concurrent_runs"),
+}
 
 
 # The label of each field of the settings form and of the `/me` form.
@@ -187,49 +82,23 @@ def setting_text(value) -> str:
     return str(int(value)) if float(value).is_integer() else repr(float(value))
 
 
-def settings_form(current: dict, cfg: Config, now: datetime) -> list[dict]:
+def settings_form(current: dict) -> list[dict]:
     """The groups of `SETTING_GROUPS` for the settings form, with the `current` values."""
     return [
         {
             "title": title,
-            "about": about,
             "fields": [
                 {
                     "key": key,
                     "label": LABELS[key],
-                    "help": help,
                     "value": setting_text(current[key]),
                     "limit": assigner.limit(key),
                 }
-                for key, help in fields
+                for key in keys
             ],
-            "example": example and factor_example(*example, current, cfg, now),
         }
-        for title, about, fields, example in SETTING_GROUPS
+        for title, keys in SETTING_GROUPS.items()
     ]
-
-
-def factor_example(factor: str, unit: str, inputs: tuple, settings: dict, cfg, now) -> dict:
-    """The value of `factor` at each of `inputs`, from `assigner.priority` with `settings`, for a
-    PR of a contributor that is ready now, with no merged PR and no other open PR.
-    """
-    values = []
-    for x in inputs:
-        pr = {
-            "repo": "",
-            "number": 0,
-            "author": "",
-            "author_class": "contributor",
-            "author_merged": x if factor == "author" else 0,
-            "size": x if factor == "size" else 0,
-            "labels": "[]",
-            "ready_at": store.ts(now - timedelta(days=x if factor == "wait" else 0)),
-        }
-        run = {"id": 0, "output": '{"type": {"value": "bug"}}'}
-        rank = x + 1 if factor == "concurrency" else 1
-        entry = assigner.priority(pr, run, settings, now, rank, cfg)
-        values.append((x, entry["factors"][factor]))
-    return {"factor": factor, "unit": unit, "points": values}
 
 
 @functools.cache
@@ -381,13 +250,18 @@ def public_review(pr: sqlite3.Row, run: sqlite3.Row, findings: list[dict]) -> di
 
 
 def public_pr(
-    pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg: Config, reviewers=()
+    pr: sqlite3.Row,
+    run: sqlite3.Row | None,
+    entry: dict | None,
+    cfg: Config,
+    review: dict | None = None,
 ) -> dict:
     """The public view of a PR: GitHub facts, fixed values and `public_review`, in a new dict.
 
     The findings are its only model text. Its labels are the free tags and the path labels of the
-    config that the run holds, less the path labels that the model dropped. A draft gets the facts
-    and the `reviewers` only. A PR with no `ok` run, or whose run has an injection verdict, gets the
+    config that the run holds, less the path labels that the model dropped. `review` is the result
+    of `review`: its `reviewers` and its `phase`. A draft gets the facts and the `reviewers` only.
+    A PR with no `ok` run, or whose run has an injection verdict, gets the
     facts only: a dispatched PR had an `ok` run with no injection verdict, so its reviewer would
     show which of the two it is.
     """
@@ -398,6 +272,7 @@ def public_pr(
         "author": str(pr["author"]),
         "draft": bool(pr["draft"]),
         "reviewers": [],
+        "phase": None,
         "classified": False,
     }
     output = json.loads(run["output"]) if run is not None and entry is not None else None
@@ -409,7 +284,7 @@ def public_pr(
                 "status": r["status"] and str(r["status"]),
                 "new_commits": bool(r["new_commits"]),
             }
-            for r in reviewers
+            for r in (review["reviewers"] if review else ())
         ]
     if view["draft"] or hidden:
         return view
@@ -422,6 +297,7 @@ def public_pr(
     view.update(
         {
             "classified": True,
+            "phase": review and str(review["phase"]),
             "review": public_review(pr, run, output["findings"]),
             "type": _enum(inputs["type"], TYPES),
             "impact": _enum(inputs["impact"], IMPACTS),
@@ -524,7 +400,8 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], l
     classified, others = [], []
     for pr in sorted(store.open_prs(db, cfg), key=lambda p: p["ready_at"], reverse=True):
         run = by_pr.get((pr["repo"], pr["number"]))
-        view = public_pr(pr, run, weigh(db, cfg, pr, run, settings, now), cfg)
+        entry = weigh(db, cfg, pr, run, settings, now)
+        view = public_pr(pr, run, entry, cfg, review(db, cfg, pr))
         (classified if view["classified"] else others).append(view)
     order = list(CATEGORIES.values())
     classified.sort(key=lambda v: (order.index(v["category"]), -v["weight"]))
@@ -999,7 +876,8 @@ def _result(entry: dict | None) -> dict | None:
 def queue(db, login: str) -> list[dict]:
     """The assignments of a reviewer that are not ended, with the title, the author, the size and
     the draft flag of each PR, its `review_status`, the reviewer of its partner, and
-    the summary, the flags and the number of findings of its newest `ok` run.
+    the summary, the flags and the number of findings of its newest `ok` run, and `outdated`: the PR
+    has another head than that run.
     """
     partners = {r["id"]: r for r in db.execute("SELECT * FROM assignment WHERE state != 'ended'")}
     items = []
@@ -1019,6 +897,7 @@ def queue(db, login: str) -> list[dict]:
                 "summary": output.get("summary", ""),
                 "flags": flags(output),
                 "findings": len(output.get("findings", [])),
+                "outdated": bool(run and pr and run["head_sha"] != pr["head_sha"]),
             }
             | (review_status(pr, a, partner) if pr else {"phase": PHASES[a["state"] == "reviewed"]})
         )

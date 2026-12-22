@@ -8,7 +8,6 @@ import argparse
 import ipaddress
 import json
 import os
-import random
 import re
 import secrets
 import sqlite3
@@ -371,11 +370,8 @@ def index(page: Page) -> Response:
     now = store.now()
     prs, others = views.index(page.db, page.cfg, settings, now)
     colors = views.label_colors(page.db)
-    reviews, reasons, requests = {}, {}, {}
+    reasons, requests = {}, {}
     if page.maintainer:
-        for v in prs:
-            pr = views.find_pr(page.db, v["repo"], v["number"])
-            reviews[v["repo"], v["number"]] = views.review(page.db, page.cfg, pr)
         requests = store.requests(page.db)
         for v in others:
             pr = views.find_pr(page.db, v["repo"], v["number"])
@@ -388,7 +384,6 @@ def index(page: Page) -> Response:
         requests=requests,
         fresh=views.freshness(page.db, page.cfg, now),
         colors=colors,
-        reviews=reviews,
     )
 
 
@@ -401,7 +396,7 @@ def pr(page: Page) -> Response:
     settings = assigner.settings(page.db)
     run = store.classification(page.db, row["repo"], row["number"])
     entry = views.weigh(page.db, page.cfg, row, run, settings, now)
-    public = views.public_pr(row, run, entry, page.cfg, views.reviewers(page.db, row))
+    public = views.public_pr(row, run, entry, page.cfg, views.review(page.db, page.cfg, row))
     private = None
     if page.maintainer:
         private = views.pr_private(page.db, page.cfg, row, entry, now)
@@ -529,13 +524,11 @@ def fill_for(page: Page) -> Response:
 
 
 def fill_all(page: Page) -> Response:
-    """The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in a random
-    order, so that no reviewer always gets the first choice of the pool. The answer has each
-    dispatch with its reviewer and picks.
+    """The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in the
+    `dispatch_order`. The answer has each dispatch with its reviewer and picks.
     """
     assigner.sync(page.db, page.cfg, store.now())
-    logins = [r["login"] for r in assigner.reviewers(page.db, page.cfg) if not r["paused"]]
-    random.SystemRandom().shuffle(logins)
+    logins = [r["login"] for r in assigner.dispatch_order(page.db, page.cfg) if not r["paused"]]
     out = []
     for login in logins:
         dispatch_id = assigner.dispatch(
@@ -595,7 +588,6 @@ def me(page: Page) -> Response:
         "me.html.jinja",
         me=assigner.reviewer(page.db, page.cfg, page.maintainer),
         limit=assigner.limit("queue_limit"),
-        hour=int(assigner.settings(page.db)["dispatch_hour"]),
         timezones=views.timezones(),
     )
 
@@ -629,7 +621,7 @@ def me_post(page: Page) -> Response:
 
 def settings(page: Page) -> Response:
     current = assigner.settings(page.db)
-    groups = views.settings_form(current, page.cfg, store.now())
+    groups = views.settings_form(current)
     return page.render("settings.html.jinja", groups=groups, settings=current)
 
 

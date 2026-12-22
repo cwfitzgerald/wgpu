@@ -114,12 +114,12 @@ context`. #}
 <a class="slot{{ " over" if over }}{{ " waits" if a.waits }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ name }}" aria-label="{{ name }}">{{ a.number }}</a>
 {%- endmacro %}
 
-{# The buttons that return an active assignment to the pool or give it to a reviewer. `logins` are
+{# The buttons that return an assignment to the pool or give it to a reviewer. `logins` are
 the reviewers. #}
 {% macro assignment_actions(a, logins) -%}
-{% if a.state == "active" and a.source == "human" -%}
+{% if a.source == "human" -%}
 <span class="muted">Assigned on GitHub</span>
-{%- elif a.state == "active" -%}
+{%- else -%}
 <div class="act">
 <button type="button" class="btn small" data-act="/assignment/{{ a.id }}/give-back" data-confirm="Confirm">Return</button>
 <span class="act-error" role="alert"></span>
@@ -142,11 +142,21 @@ the reviewers. #}
 {# The colour of the badge of each verdict of `views.public_review`. #}
 {% set VERDICT = {"Changes needed": "bad", "Minor problems": "warn"} %}
 
+{# The verdict, the state and the commit of a `views.public_review`. #}
+{% macro verdict_line(r) -%}
+<span class="badge{% if r.verdict in VERDICT %} {{ VERDICT[r.verdict] }}{% endif %}">{{ r.verdict }}</span>{% if r.outdated %} <span class="badge">Outdated</span>{% endif %} <code>{{ r.head[:10] }}</code>
+{%- endmacro %}
+
 {# The colour of the badge of each review status and phase. #}
 {% set REVIEW = {"Approved": "ok", "Changes requested": "bad", "Review requested": "warn"} %}
 
 {% macro review_badge(name) -%}
 <span class="badge{% if name in REVIEW %} {{ REVIEW[name] }}{% endif %}">{{ name }}</span>
+{%- endmacro %}
+
+{# The phase of a PR, from `views.review`, if it has one that no status of `reviewers` shows. #}
+{% macro phase_badge(phase, reviewers) -%}
+{% if phase and phase != "No reviewer" and phase not in reviewers | map(attribute="status") %}{{ review_badge(phase) }}{% endif %}
 {%- endmacro %}
 
 {# The status of a reviewer, from `views.review_status`. #}

@@ -148,7 +148,7 @@ def test_refusals(db, cfg, add_pr, add_run, now):
         with pytest.raises(ValueError, match=message):
             call()
     assigner.give_back(db, a, "alice", now)
-    with pytest.raises(ValueError, match=f"assignment {a} is ended, not active"):
+    with pytest.raises(ValueError, match=f"assignment {a} is ended"):
         assigner.give_back(db, a, "alice", now)
     assert len(audits(db)) == 2
 
@@ -180,6 +180,27 @@ def test_move_keeps_the_row_and_resets_active_since(db, cfg, add_pr, add_run, no
     old, new = db.execute("SELECT old, new FROM audit ORDER BY id DESC").fetchone()
     assert json.loads(new)["reviewer"] == "Bob" and json.loads(old)["reviewer"] == "alice"
     assert audits(db)[-1] == (1, "alice", "moved by alice from alice to Bob")
+
+
+def test_a_reviewed_assignment_can_change(db, cfg, add_pr, add_run, now):
+    """After a review, the PR can go to another reviewer or back to the pool."""
+    at = "2026-12-17T13:00:00Z"
+    for n in (1, 2):
+        add_pr(n, reviews=[{"by": "alice", "at": at, "state": "COMMENTED", "head": "h"}])
+        add_run(n)
+        assigner.assign(db, cfg, "o/r", n, "alice", "a", now)
+    later = now + timedelta(hours=2)
+    assigner.sync(db, cfg, later)
+    assert [r[3] for r in rows(db)] == ["reviewed", "reviewed"]
+    assigner.move(db, cfg, 1, "Bob", "a", later)
+    assigner.give_back(db, 2, "a", later)
+    # The review of alice is before the move, so it does not count for Bob.
+    assigner.sync(db, cfg, later)
+    assert rows(db) == [
+        (1, "Bob", "manual", "active", None, None),
+        (2, "alice", "manual", "ended", "returned", None),
+    ]
+    assert [e["number"] for e in assigner.pool(db, cfg, later)] == [2]
 
 
 def test_move_adds_or_ends_the_co_reviewer(db, cfg, add_pr, add_run, now):

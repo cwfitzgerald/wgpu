@@ -304,8 +304,8 @@ def test_scheduled_dispatches_once_per_local_date(db, cfg):
     # alice (UTC) is at 02:00, Bob (Tokyo) at 11:00, dan (New York) at 21:00 of 2026-12-16.
     ids = assigner.scheduled_dispatches(db, cfg, at)
     assert [(row(db, i)["reviewer"], row(db, i)["local_date"]) for i in ids] == [
-        ("Bob", "2026-12-17"),
         ("dan", "2026-12-16"),
+        ("Bob", "2026-12-17"),
     ]
     assert assigner.scheduled_dispatches(db, cfg, at) == []
     later = datetime(2026, 12, 17, 3, tzinfo=UTC)
@@ -315,7 +315,32 @@ def test_scheduled_dispatches_once_per_local_date(db, cfg):
         db, cfg, "dan", queue_limit=3, timezone="America/New_York", paused=True, actor="a"
     )
     ids = assigner.scheduled_dispatches(db, cfg, datetime(2026, 12, 18, 12, tzinfo=UTC))
-    assert [row(db, i)["reviewer"] for i in ids] == ["alice", "Bob"]
+    assert sorted(row(db, i)["reviewer"] for i in ids) == ["Bob", "alice"]
+
+
+def test_scheduled_dispatches_share_the_co_reviews(db, cfg, add_pr, add_run, now):
+    """The reviewer with no write access goes first, so each of its picks has a co-reviewer."""
+    prs(add_pr, add_run, range(1, 21))
+    orders = {tuple(r["login"] for r in assigner.dispatch_order(db, cfg)) for _ in range(99)}
+    assert orders == {("dan", "alice", "Bob"), ("dan", "Bob", "alice")}
+    ids = assigner.scheduled_dispatches(db, cfg, now)
+    picks = [p for i in ids for p in json.loads(row(db, i)["picks"])]
+    assert len(picks) == 6 and not any("co_of" in p for p in picks)
+    co = db.execute("SELECT reviewer FROM assignment WHERE source = 'co' ORDER BY reviewer")
+    assert [a[0] for a in co] == ["alice", "alice", "Bob"]
+
+
+def test_no_co_review_of_a_pr_that_waits_on_its_author(db, cfg, add_pr, add_run, now):
+    prs(add_pr, add_run, [1])
+    for login in ("alice", "Bob"):
+        assigner.set_reviewer(db, cfg, login, paused=True, actor="a")
+    assigner.assign(db, cfg, "o/r", 1, "dan", "a", now)
+    assert [a["number"] for a in waiting(db, cfg, "alice")] == [1]
+    review = {"by": "dan", "at": "2026-12-17T13:00:00Z", "state": "CHANGES_REQUESTED", "head": "h"}
+    add_pr(1, reviews=[review])
+    assert waiting(db, cfg, "alice") == []
+    add_pr(1, reviews=[review], requests=[{"reviewer": "dan", "at": "2026-12-17T14:00:00Z"}])
+    assert [a["number"] for a in waiting(db, cfg, "alice")] == [1]
 
 
 def test_scheduled_dispatches_on_a_dst_day(db, cfg):

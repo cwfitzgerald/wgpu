@@ -100,6 +100,7 @@ a:hover {
 h1 {
   font-size: 1.5rem;
   line-height: 1.25;
+  overflow-wrap: anywhere;
   margin: 0 0 0.25rem;
 }
 
@@ -816,19 +817,8 @@ form.settings fieldset > .muted {
   font-size: 0.9rem;
 }
 
-/* The values of a factor at a few inputs, under its settings. */
-.settings .example {
-  margin: 0.5rem 0 0;
-  font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .field .wide + .help {
   grid-column: 2 / 4;
-}
-
-.field .range {
-  white-space: nowrap;
 }
 
 .field.check {

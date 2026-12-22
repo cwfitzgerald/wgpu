@@ -27,7 +27,7 @@ from .tables import (
 def give_back(
     db: sqlite3.Connection, assignment_id: int, actor: str, now: datetime, *, block: bool = False
 ) -> None:
-    """End an active assignment as `returned`, or with `block` as `given_back`, which blocks the
+    """End an assignment as `returned`, or with `block` as `given_back`, which blocks the
     reviewer from the PR until `unblock`.
 
     For a `co` assignment, its partner waits for a new co-reviewer. Else its partner ends as
@@ -35,7 +35,7 @@ def give_back(
     """
     at = store.ts(now)
     with store.write(db):
-        a = _active(db, assignment_id)
+        a = _open(db, assignment_id)
         if block:
             end(db, a, "given_back", f"given to someone else by {actor}", at, actor)
         else:
@@ -85,17 +85,17 @@ def clear(db: sqlite3.Connection, actor: str, now: datetime) -> int:
 def move(
     db: sqlite3.Connection, cfg, assignment_id: int, login: str, actor: str, now: datetime
 ) -> None:
-    """Give an active assignment to the reviewer `login`, also over its limit.
+    """Give an assignment to the reviewer `login`, also over its limit.
 
-    `active_since` of the assignment, and of its partner if active, becomes `now`. A `co`
-    assignment moves only to a write reviewer. For another assignment, a move to a write reviewer
-    ends the co-reviewer and clears `partner_id`, and a move to a reviewer with no write access
-    adds one or waits for one. A block of `login` from the PR ends. An assignment of a repository
-    that is not in the config does not move.
+    The assignment becomes `active`. Its `active_since`, and that of its partner if active, becomes
+    `now`. A `co` assignment moves only to a write reviewer. For another assignment, a move to a
+    write reviewer ends the co-reviewer and clears `partner_id`, and a move to a reviewer with no
+    write access adds one or waits for one. A block of `login` from the PR ends. An assignment of a
+    repository that is not in the config does not move.
     """
     at = store.ts(now)
     with store.write(db):
-        a = _active(db, assignment_id)
+        a = _open(db, assignment_id)
         if a["repo"] not in {r.slug for r in cfg.repos}:
             raise ValueError(f"{a['repo']} is not a repository of the config")
         pr = find_pr_row(db, a["repo"], a["number"])
@@ -108,7 +108,9 @@ def move(
         if partner and partner["state"] == "ended":
             partner = None
         drop = partner is not None and to.write and a["source"] != "co"
-        new = {"reviewer": to.login, "active_since": at} | ({"partner_id": None} if drop else {})
+        new = {"reviewer": to.login, "state": "active", "active_since": at} | (
+            {"partner_id": None} if drop else {}
+        )
         change(db, a, new, f"moved by {actor} from {old} to {to.login}", at, actor)
         if drop:
             why = f"partner of assignment {a['id']}, which moved to {to.login}, a write reviewer"
@@ -193,13 +195,13 @@ def request_run(
         audit(db, at, actor, "request", f"{repo}#{number}", None, None, f"run requested by {actor}")
 
 
-def _active(db, assignment_id: int) -> dict:
-    """The active assignment `assignment_id` that does not come from a GitHub assignee."""
+def _open(db, assignment_id: int) -> dict:
+    """The assignment `assignment_id`, not ended, that does not come from a GitHub assignee."""
     row = db.execute("SELECT * FROM assignment WHERE id = ?", (assignment_id,)).fetchone()
     if row is None:
         raise ValueError(f"no assignment {assignment_id}")
-    if row["state"] != "active":
-        raise ValueError(f"assignment {assignment_id} is {row['state']}, not active")
+    if row["state"] == "ended":
+        raise ValueError(f"assignment {assignment_id} is ended")
     if row["source"] == "human":
         raise ValueError(
             f"assignment {assignment_id} comes from a GitHub assignee; change it on GitHub"

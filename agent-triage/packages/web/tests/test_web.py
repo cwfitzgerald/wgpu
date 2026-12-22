@@ -411,8 +411,11 @@ def test_public_pr_is_an_allowlist(db, cfg):
     run = store.classification(db, REPO, 1)
     entry = views.weigh(db, cfg, pr, run, assigner.settings(db), store.now())
     who = {"login": "Bob", "status": "Approved", "new_commits": False}
-    view = views.public_pr(pr, run, entry, cfg, [who | {"weight": MARK}])
-    assert MARK not in json.dumps(view) and view["reviewers"] == [who]
+    view = views.public_pr(
+        pr, run, entry, cfg, {"reviewers": [who | {"weight": MARK}], "phase": "Approved", "x": MARK}
+    )
+    assert MARK not in json.dumps(view)
+    assert view["reviewers"] == [who] and view["phase"] == "Approved"
     assert view["labels"] == ["area: core", "crash"]
     cfg.repos[0].path_labels.append(PathLabel("crash", ["x/**"]))
     view = views.public_pr(pr, run, entry, cfg)
@@ -428,6 +431,7 @@ def test_public_pr_is_an_allowlist(db, cfg):
         "author",
         "draft",
         "reviewers",
+        "phase",
         "classified",
         "type",
         "impact",
@@ -772,25 +776,6 @@ def test_rate_limits(cfg, db, github):
         assert all(client.get("/").status_code == 200 for _ in range(5))
 
 
-def test_settings_examples(client, github, db):
-    """Each factor group shows the factor at a few inputs, as `assigner.priority` computes it."""
-    values = {"size_half": 500, "author_floor": 0.5, "author_half": 3}
-    values |= {"concurrency_half": 2, "wait_days": 180, "wait_cap": 1.5}
-    assigner.set_settings(db, values, "alice")
-    log_in(client, github)
-    page = client.get("/settings").text
-    for text in [
-        '<p class="example" data-live="example-size">Example: 10 lines → ×0.98'
-        " · 100 → ×0.83 · 500 → ×0.50 · 2,000 → ×0.20</p>",
-        "Example: 0 merged PRs → ×0.50 · 1 → ×0.62 · 3 → ×0.75 · 10 → ×0.88</p>",
-        "Example: 0 older open PRs → ×1.00 · 1 → ×0.67 · 2 → ×0.50 · 4 → ×0.33</p>",
-        "Example: 0 days → ×1.00 · 30 → ×1.17 · 90 → ×1.50 · 180 → ×1.50 · 365 → ×1.50</p>",
-    ]:
-        assert text in page, text
-    assigner.set_settings(db, {"size_half": 100}, "alice")
-    assert "100 → ×0.50" in client.get("/settings").text
-
-
 def test_settings_validation(client, github, db):
     log_in(client, github)
     token = csrf(client)
@@ -880,7 +865,7 @@ def test_audit_values():
 
 
 def test_setting_groups_hold_each_setting_once(db):
-    keys = [key for _, _, fields, _ in views.SETTING_GROUPS for key, _ in fields]
+    keys = [key for keys in views.SETTING_GROUPS.values() for key in keys]
     assert sorted(keys) == sorted(assigner.settings(db))
     assert set(keys) <= set(views.LABELS)
 
@@ -906,7 +891,6 @@ def test_me_validation(client, github, db, cfg):
     page = client.get("/me").text
     assert '<option value="Europe/Berlin" selected>' in page
     assert '<optgroup label="Europe">' in page
-    assert "each day at 03:00 in this time zone" in page
     assert 'name="queue_limit" type="number" value="7" min="0" max="50" step="1"' in page
     assert 'name="paused" value="1" checked' in page
     # Each other reviewer stays as it was.
@@ -1110,7 +1094,7 @@ def test_security_flag_is_invisible_on_public_pages(client, db, findings):
     one, two = (client.get(f"/pr/{REPO}/{n}").text for n in (101, 202))
     assert "Same title" in one and ("Finding title" in one) == bool(findings) and one != two
     assert normal(one) == normal(two)
-    rows = re.findall(r"<tr role=\"row\">\n<td.*?</tr>", client.get("/").text, re.S)
+    rows = re.findall(r"<tr role=\"row\"[^>]*>\n<td.*?</tr>", client.get("/").text, re.S)
     assert len(rows) == 2 and rows[0] != rows[1]
     assert normal(rows[0]) == normal(rows[1])
 
@@ -1552,12 +1536,18 @@ def test_days_and_age(now):
     assert web.age("2026-12-17T11:56:00Z") == "4 min" and web.age("2026-12-17T11:00:00Z") == "1 h"
 
 
-def test_index_shows_reviewers_to_maintainers(client, github, db):
+def test_index_shows_the_phase_and_the_reviewers_to_maintainers(client, github, db):
     add_pr(db, 1, reviews=[{"by": "Bob", "at": "2026-12-16T00:00:00Z", "state": "COMMENTED"}])
     add_run(db, 1)
     add_assignment(db, 1, "Bob", state="reviewed")
-    assert "Bob" not in client.get("/").text
+    page = client.get("/").text
+    phase = '<span class="badge">Waiting for author</span>'
+    assert re.search(r'data-label="Review">(.*?)</td>', page)[1] == f"<div>{phase}</div>"
+    assert "Bob" not in page
+    page = client.get(f"/pr/{REPO}/1").text
+    assert f"{phase}</p>" in page and '<b>Bob</b> <span class="badge">Commented</span>' in page
     log_in(client, github)
+    assert f"{phase}</p>" in client.get(f"/pr/{REPO}/1").text
     cell = re.search(r'data-label="Review">(.*?)</td>', client.get("/").text)[1]
     assert cell == (
         '<div><span class="badge">Waiting for author</span></div>'
@@ -1797,6 +1787,7 @@ def test_assignment_changes(client, github, db):
     token = csrf(client)
     queue = client.get("/queue").text
     assert "Assigned on GitHub" in queue and "data-act" not in queue
+    db.execute("UPDATE assignment SET state = 'reviewed' WHERE id = ?", (a,))
     page = client.get(f"/pr/{REPO}/1").text
     assert f'data-act="/assignment/{a}/give-back"' in page and "/1/assign" not in page
     # app.js sends the select of the `.act` box of a button: the give back box has none.
@@ -1828,7 +1819,7 @@ def test_assignment_changes(client, github, db):
     # Refusals are a 422 with the message.
     for path, body, message in [
         (f"/assignment/{human}/give-back", {}, "comes from a GitHub assignee"),
-        (f"/assignment/{a}/move", {"reviewer": "Bob"}, f"assignment {a} is ended, not active"),
+        (f"/assignment/{a}/move", {"reviewer": "Bob"}, f"assignment {a} is ended"),
         (f"/assignment/{new}/move", {"reviewer": "eve"}, "eve is not a reviewer"),
         ("/assignment/99/give-back", {}, "no assignment 99"),
         (f"/pr/{REPO}/1/assign", {"reviewer": "Bob"}, "active assignment of alice"),
@@ -1840,6 +1831,23 @@ def test_assignment_changes(client, github, db):
     assert db.execute("SELECT state FROM assignment WHERE id = ?", (new,)).fetchone()[0] == (
         "active"
     )
+
+
+def test_maintainers_see_the_verdict_and_an_outdated_run(client, github, db):
+    add_pr(db, 1, author="alice")
+    add_run(db, 1, out=output(findings=[finding()]), head="old")
+    log_in(client, github)
+    page = client.get(f"/pr/{REPO}/1").text
+    assert (
+        '<span class="badge bad">Changes needed</span> <span class="badge">Outdated</span>'
+        " <code>old</code>"
+    ) in page
+    # The author of the PR is not in the list of reviewers.
+    [options] = re.findall(r'<select aria-label="Reviewer">(.*?)</select>', page)
+    assert "alice" not in options and "Bob" in options
+    add_assignment(db, 1, "Bob")
+    log_in(client, github, "Bob")
+    assert '1 finding</a> <span class="badge">Outdated</span>' in client.get("/queue").text
 
 
 def test_run_request(client, github, db):

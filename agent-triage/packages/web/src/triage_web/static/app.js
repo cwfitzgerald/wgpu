@@ -355,7 +355,7 @@ function watch(form, field) {
     }
     show(error);
     busy = false;
-    // A saved setting can change the examples of the page.
+    // A saved setting can change the formula of the page.
     if (!error) updateLive?.();
     if (again) {
       again = false;

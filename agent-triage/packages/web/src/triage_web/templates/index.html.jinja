@@ -1,23 +1,22 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, run_link, error_text, run_request, empty, chips, review_badge, review_badges with context %}
+{% from "macros.html.jinja" import pr_link, run_link, error_text, run_request, empty, chips, phase_badge, review_badges with context %}
 {% block main %}
 <h1>Open PRs</h1>
 <p class="fresh">{% for f in fresh %}<span>{{ f.repo }}: {% if f.at %}read <time class="ago" datetime="{{ f.at }}" title="{{ f.at | when(zone) }}">{{ f.at | age }} ago</time>{% else %}not read yet{% endif %}{% if f.stale %} <span class="stale">(stale)</span>{% endif %}</span>{% endfor %}</p>
 {% if prs %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="PRs">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Type</th><th role="columnheader">Impact</th><th role="columnheader" class="num">Size</th><th role="columnheader" class="num">Wait</th>{% if maintainer %}<th role="columnheader">Review</th>{% endif %}<th role="columnheader" class="num">Weight</th></tr></thead>
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Author</th><th role="columnheader">Type</th><th role="columnheader">Impact</th><th role="columnheader" class="num">Size</th><th role="columnheader" class="num">Wait</th><th role="columnheader">Review</th><th role="columnheader" class="num">Weight</th></tr></thead>
 <tbody role="rowgroup">
 {% for p in prs %}
-{% set review = reviews.get((p.repo, p.number)) %}
-<tr role="row"{% if review %} data-state="{{ review.phase }}"{% endif %}>
+<tr role="row" data-state="{{ p.phase }}">
 <td role="cell" class="head title">{{ pr_link(p.repo, p.number, p.title) }}{% if p.labels %}<div>{{ chips(p.labels, colors.get(p.repo, {})) }}</div>{% endif %}</td>
 <td role="cell" data-label="Author">{{ p.author }}{% if p.category == "maintainer" %} <span class="badge">maintainer</span>{% endif %}</td>
 <td role="cell" data-label="Type">{{ p.type }}</td>
 <td role="cell" data-label="Impact">{{ p.impact }}</td>
 <td role="cell" data-label="Size" class="num" data-sort="{{ p.inputs.size }}">{{ plural(p.inputs.size, "line") }}</td>
 <td role="cell" data-label="Wait" class="num" data-sort="{{ p.inputs.days }}">{{ p.inputs.days | days }}</td>
-{% if maintainer %}<td role="cell" data-label="Review">{% if review.phase != "No reviewer" and review.phase not in review.reviewers | map(attribute="status") %}<div>{{ review_badge(review.phase) }}</div>{% endif %}{% for a in review.reviewers %}<div>{{ a.login }} {{ review_badges(a) }}</div>{% endfor %}</td>{% endif %}
+<td role="cell" data-label="Review">{% set shown = p.reviewers if maintainer else [] %}{% set phase = phase_badge(p.phase, shown) %}{% if phase %}<div>{{ phase }}</div>{% endif %}{% for a in shown %}<div>{{ a.login }} {{ review_badges(a) }}</div>{% endfor %}</td>
 <td role="cell" data-label="Weight" class="num" data-sort="{{ p.weight }}">{{ "%.3g" | format(p.weight) }}</td>
 </tr>
 {% endfor %}

@@ -855,7 +855,7 @@ for the reviewer `login` of the config:
    `dispatch` or `manual` assignment that is not `ended`, of a `write = false` reviewer, with no
    partner. The reviewer does not take a PR that it wrote, is blocked from or holds. Each one it
    takes is a pick with `co_of` (the waiting assignment) and lowers `wanted` for step 6 by 1. Only
-   an open PR that is not a draft counts.
+   an open PR that is not a draft and does not wait on its author (see "Pool") counts.
 2. The pool for the reviewer: the pool less the PRs that the reviewer wrote or is blocked from,
    sorted by `(repo, number)`. Each other open non-draft PR goes to `excluded` with the first pool
    rule that it fails, else `own PR`, else `blocked`. The entry of a PR with blocked reviewers has
@@ -894,13 +894,15 @@ several picks, a PR's chance to be in the dispatch is not in proportion to its w
   local time in its time zone is at or after `dispatch_hour` and it has no scheduled dispatch for
   the local date, run a `scheduled` dispatch. A day that the daemon misses gets no dispatch later.
   `dispatch` makes these checks in its own transaction, and returns None with no change if one
-  fails.
+  fails. The reviewers go in the `dispatch_order`: those with no write access first, while the write
+  reviewers have free slots for the co-reviews, then the others. Each of the two groups is in a
+  random order, so that no reviewer always gets the first choice of the pool.
 - "One more" and "Fill" in the web UI run a `one_more` or a `fill` dispatch for the
   logged-in reviewer, also when paused.
 
 ### Manual changes
 
-A maintainer can change any assignment that is `active` and not `human` from the web UI. Each
+A maintainer can change any assignment that is not `ended` and not `human` from the web UI. Each
 function runs in one `BEGIN IMMEDIATE` transaction, writes an `audit` row with the maintainer's
 login for each change, and refuses with a message, with no change, if a rule fails. Nothing writes
 to GitHub.
@@ -915,8 +917,8 @@ to GitHub.
   with the audit reason `cleared by <actor>`. A `human` assignment stays: sync makes it again from
   the GitHub assignees. The PRs go back to the pool, with no block for a reviewer.
 - `move(db, cfg, id, login, actor, now)` ("Reassign"): give the assignment to the reviewer `login`,
-  also over its limit. The row keeps its id, source and dispatch; its `active_since`, and that of
-  its partner if active, becomes the time of the move. A `co` assignment moves only to a write
+  also over its limit. The row keeps its id, source and dispatch, and becomes `active`; its
+  `active_since`, and that of its partner if active, becomes the time of the move. A `co` assignment moves only to a write
   reviewer. For another assignment, a move to a write reviewer ends its co-reviewer as `partner` and
   clears its `partner_id` (the audit row keeps the link), and a move to a reviewer with no write
   access adds one or waits for one. A move does not keep the PR from the old reviewer in later
@@ -1041,7 +1043,8 @@ Referrer-Policy: same-origin
 Public pages get PR data only through `triage_web.views.public_pr`. The public view of a PR holds
 GitHub facts (title, author and draft flag), the review and fixed values: the type, the impact, the
 category, the labels, and the weight with its factors and inputs. The PR page also names each
-reviewer with its status, so that the author knows whom to ask for a new review. The labels are the
+reviewer with its status, so that the author knows whom to ask for a new review. `/` and the PR page
+show the phase of a classified PR (see "Review status"), and `/` names no reviewer. The labels are the
 run's free tags and the path labels (`by_path`) that are in the config, less `dropped`. A dropped
 label and its reason are not public. A draft gets the facts and the reviewers only. A PR with no
 `ok` run or with an injection verdict gets the facts only: a dispatched PR had an `ok` run with no
@@ -1071,8 +1074,8 @@ co-reviewer cleared, has no status, and "New commits" goes by the review of the 
 
 Each open assignment also has a phase: "Review requested" while it is `active`, "Approved" after an
 approval, else "Waiting for author". A review of the co-reviewer decides the phase of both. `/queue`
-and `/queues` group the PRs of a reviewer by phase, with the drafts apart. `/` gives a maintainer the
-phase of each PR and a filter by it (`triage_web.views.review`): the first of "Review requested",
+and `/queues` group the PRs of a reviewer by phase, with the drafts apart. `/` gives the phase of each
+classified PR and a filter by it (`triage_web.views.review`): the first of "Review requested",
 "Waiting for author" and "Approved" that a reviewer of the PR is in. An approval with no write access
 alone counts as "Review requested". A PR with no open assignment is "Waiting for author" if the pool
 rule says so, else "No reviewer".
@@ -1107,7 +1110,7 @@ swap would drop the filter box.
 | `POST /assignment/{id}/give-to-someone-else`       | maintainer | `triage_assigner.give_back` of the assignment, with `block`.                                                                    |
 | `POST /assignment/{id}/move`                       | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body.                                                         |
 | `GET /queues`                                      | maintainer | The system state, the Claude subscription use and the usage limits, and each reviewer.                                          |
-| `POST /queues/fill-all`                            | maintainer | The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in a random order, by the logged-in maintainer. |
+| `POST /queues/fill-all`                            | maintainer | The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in the `dispatch_order`, by the logged-in maintainer. |
 | `POST /queues/clear-all`                           | maintainer | `clear`: end all assignments except the `human` ones. The button asks for a second click.                                       |
 | `POST /queues/limits`                              | maintainer | The `queue_limit` of each reviewer of the body, which maps a login to a limit (0 to 50).                                        |
 | `POST /queues/{login}/fill`                        | maintainer | A `fill` dispatch for a reviewer that is not paused, by the logged-in maintainer.                                               |
