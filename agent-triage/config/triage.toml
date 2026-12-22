@@ -252,9 +252,50 @@ urls = [
     "https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf",
 ]
 description = """\
-Apple's Metal Shading Language spec and Metal feature set tables, converted from PDF to text. \
+Apple's Metal Shading Language spec and Metal feature set tables, converted from PDF to text. The \
+tables cover the Apple GPU families only. Their Metal column is the programming model, not the family \
+Metal3 or Metal4, and features that only Mac2 has are absent: see metal-mac2. \
 A line [page N] starts each page. Each table row is one line, with | between cells. [^1] is a \
 footnote mark."""
+
+[[doc]]
+name = "metal-mac2"
+urls = [
+    "https://web.archive.org/web/20260311035430id_/https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf",
+]
+description = """\
+The Metal feature set tables of February 2026, the last with the GPU families Mac2, Metal3 and \
+Metal4. Use them for these three families, and the metal doc for the Apple families. Intel and AMD \
+Macs are Mac2, and Macs with Apple silicon also report it."""
+
+[[doc]]
+name = "metal-docs"
+# `x/**` is the pages below x, without x.
+apple = [
+    "metal/**",
+    "metalfx/**",
+    "quartzcore/calayer",
+    "quartzcore/calayer/**",
+    "quartzcore/cametal*",
+    "quartzcore/cametal*/**",
+    "quartzcore/caedrmetadata",
+    "quartzcore/caedrmetadata/**",
+    "coregraphics/cgcolorspace*",
+    "coregraphics/cgcolorspace*/**",
+    "appkit/nsscreen",
+    "appkit/nsscreen/**",
+    "appkit/nswindow/occlusionstate*",
+    "appkit/nswindow/occlusionstate*/**",
+    "uikit/uiscreen",
+    "uikit/uiscreen/**",
+    "xcode/validating-your-apps-metal-*",
+    "apple-silicon/porting-your-metal-code-to-apple-silicon",
+]
+description = """\
+Apple's web docs of Metal, MetalFX, CAMetalLayer, CALayer, color spaces and screens: the usage rules of each \
+API, and the guides (Metal/resource-synchronization.md). Most names are Swift: \
+Metal/MTLDevice/makeBuffer(length:options:).md. The Symbol line has the Objective-C name, so search \
+for newBufferWithLength."""
 
 [[doc]]
 name = "metal-api"

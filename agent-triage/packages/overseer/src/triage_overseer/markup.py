@@ -42,6 +42,10 @@ FOOTNOTE = re.compile(r"(?<=\s)\^\((\d+(?:, ?\d+)*)\)")
 # The start of a line that comes from a heading tag, until `from_html` returns.
 HEAD = "\0"
 ITEM = "- "
+# A link of Apple's docs to another page: `doc://com.apple.metal/documentation/Metal/MTLHeap`.
+APPLE_LINK = re.compile(r"(?:``|<)doc://[^/`>]+/documentation/(?:[^/`>]+/)?([^`>]+)(?:``|>)")
+# The spaces that Apple's docs put around code and links in a note.
+APPLE_GAP = re.compile(r"(?<=\S) {5}(?=`|\[(?!\[))|(?<=[`)]) {5}(?=\S)")
 BLOCKS = {"p", "div", "table", "ul", "ol", "dl", "dt", "dd", "hr", "pre", "blockquote", "title"}
 
 
@@ -72,6 +76,30 @@ def from_markdown(text: str) -> str:
     if title and not re.search(r"^# ", text, re.M):
         text = f"# {title[1].strip(' "\'')}\n\n{text.lstrip()}"
     return text
+
+
+def from_apple(text: str) -> tuple[str, str]:
+    """Return the name and the text of a Markdown page of Apple's docs. The name is its path, for
+    example `Metal/MTLDevice/name.md`.
+
+    The JSON comment at the top becomes a line with the symbol, which holds the Objective-C name,
+    and a line with the OS versions.
+    """
+    head, _, body = text.partition("\n-->\n")
+    meta = json.loads(head.removeprefix("<!--"))
+    facts = []
+    if symbol := meta.get("symbol", {}).get("preciseIdentifier"):
+        facts.append(f"Symbol: `{symbol}`\n")
+    # `macOS: 10.11.0 - 13.0.0` is deprecated in 13.0.0, and `macOS: -` gives no version.
+    systems = [re.sub(r": (\S+) -", r" \1", s) for s in meta.get("availability", [])]
+    systems = [re.sub(r" (\S+) (\S+)$", r" \1 (deprecated in \2)", s) for s in systems]
+    if systems := [s for s in systems if not s.endswith("-")]:
+        facts.append(f"Availability: {', '.join(systems)}\n")
+    title, _, body = body.strip().partition("\n")
+    body = body.rpartition("\n---\n\nCopyright")[0] or body
+    body = APPLE_GAP.sub(" ", APPLE_LINK.sub(r"`\1`", body))
+    name = meta["identifier"].removeprefix("/documentation/")
+    return f"{name}.md", from_markdown("\n".join([title, "", *facts, body.strip(), ""]))
 
 
 def _plain(text: str) -> str:

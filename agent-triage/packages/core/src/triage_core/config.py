@@ -93,8 +93,8 @@ DOC_SUFFIXES = {".pdf": ".txt", ".html": ".html", ".json": ".md"}
 class Doc:
     """Docs or specs that `triage-overseer docs` fetches and the model reads.
 
-    A doc is a branch of a GitHub repository (`repo` and `ref`), a list of files (`urls`) or
-    headers of the macOS SDK (`sdk`).
+    A doc is a branch of a GitHub repository (`repo` and `ref`), a list of files (`urls`),
+    headers of the macOS SDK (`sdk`) or pages of Apple's docs (`apple`).
     """
 
     name: str
@@ -107,6 +107,9 @@ class Doc:
     """Globs of the files of `repo` to keep. Empty: all."""
     sdk: list[str] = field(default_factory=list)
     """Globs of headers in the frameworks directory of the macOS SDK."""
+    apple: list[str] = field(default_factory=list)
+    """Globs of pages below `developer.apple.com/documentation/`, in lower case. Each starts with a
+    framework."""
     urls: list[str] = field(default_factory=list)
     """The https URLs of PDFs, HTML pages and Vulkan's `validusage.json`."""
 
@@ -253,12 +256,16 @@ def _check_repo(repo: Repo) -> None:
 
 def _check_docs(docs: list[Doc]) -> None:
     for doc in docs:
-        one = sum(map(bool, (doc.repo, doc.urls, doc.sdk))) == 1
+        one = sum(map(bool, (doc.repo, doc.urls, doc.sdk, doc.apple))) == 1
         if not one or bool(doc.repo) != bool(doc.ref) or (doc.paths and not doc.repo):
-            raise SystemExit(f"doc {doc.name}: give repo and ref, urls, or sdk; paths needs repo")
+            raise SystemExit(
+                f"doc {doc.name}: give repo and ref, urls, sdk, or apple; paths needs repo"
+            )
         # `sdk` globs read files of this computer.
         if any(".." in g.split("/") or g.startswith("/") for g in doc.sdk):
             raise SystemExit(f"doc {doc.name}: an sdk glob must stay in the SDK")
+        if any(not re.fullmatch(r"[a-z-]+/[^A-Z]+", g) for g in doc.apple):
+            raise SystemExit(f"doc {doc.name}: an apple glob must be framework/..., in lower case")
         if doc.repo and not re.fullmatch(r"[\w.-]+/[\w.-]+", doc.repo):
             raise SystemExit(f"doc {doc.name}: repo must be owner/name")
         https = all(url.startswith("https://") for url in doc.urls)

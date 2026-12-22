@@ -178,9 +178,17 @@ def test_state(monkeypatch):
     second = docs._state(doc)
     doc.paths = ["x/*"]
     assert len({first, second, docs._state(doc)}) == 3
+    # An archived file has only the date of its original.
+    marks.clear()
+    marks["x-archive-orig-last-modified"] = "3"
+    assert docs._state(doc) != second
+    seen.clear()
+    docs._state(Doc("a", "A", apple=["b/x", "a/y", "a/z"]))
+    index = "https://developer.apple.com/tutorials/data/index/"
+    assert seen == [f"{index}a", f"{index}b"]
     # With no mark, the fetch cannot be skipped.
     marks.clear()
-    with pytest.raises(KeyError):
+    with pytest.raises(ValueError, match="no ETag"):
         docs._state(doc)
 
 
@@ -221,6 +229,98 @@ def test_sdk_files(tmp_path, monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: failed)
     with pytest.raises(ValueError, match="no tools"):
         docs.sdk_files([pattern])
+
+
+APPLE_PAGE = """<!--
+{
+  "availability" : [
+    "iOS: 8.0.0 -",
+    "macOS: 10.11.0 - 13.0.0",
+    "tvOS: -"
+  ],
+  "identifier" : "/documentation/Metal/MTLDevice/makeBuffer(length:)",
+  "symbol" : {
+    "preciseIdentifier" : "c:objc(pl)MTLDevice(im)newBufferWithLength:"
+  },
+  "title" : "makeBuffer(length:)"
+}
+-->
+
+# makeBuffer(length:)
+
+Makes a [`MTLBuffer`](/documentation/Metal/MTLBuffer). See <doc://com.apple.documentation/documentation/MetalFX>.
+
+    Set     `length`     to a multiple of     [`x(_:)`](/documentation/Metal/x(_:))     bytes.
+
+```
+a     = b<c>     [[x]]
+```
+
+|Type                                                              |
+|------------------------------------------------------------------|
+|``doc://com.apple.metal/documentation/Metal/MTLTextureType/type1D``|
+
+---
+
+Copyright &copy; 2026 Apple Inc. All rights reserved. | [Terms of Use](https://a.example)
+"""
+
+
+def test_apple_page():
+    name, text = markup.from_apple(APPLE_PAGE)
+    assert name == "Metal/MTLDevice/makeBuffer(length:).md"
+    assert [x for x in text.splitlines() if x] == [
+        "# makeBuffer(length:)",
+        "Symbol: `c:objc(pl)MTLDevice(im)newBufferWithLength:`",
+        "Availability: iOS 8.0.0, macOS 10.11.0 (deprecated in 13.0.0)",
+        "Makes a `MTLBuffer`. See `MetalFX`.",
+        "    Set `length` to a multiple of `x(_:)` bytes.",
+        *["```", "a     = b<c>     [[x]]", "```"],
+        *["|Type   |", "|---|", "|`MTLTextureType/type1D`|"],
+    ]
+    # An article has no symbol and no versions.
+    article = (
+        '<!--\n{"identifier": "/documentation/Metal/an-article"}\n-->\n\n# An article\n\nText.\n'
+    )
+    assert markup.from_apple(article) == ("Metal/an-article.md", "# An article\n\nText.\n")
+
+
+def test_apple_files(monkeypatch):
+    site = "https://developer.apple.com"
+    makebuffer = "/documentation/metal/mtldevice/makebuffer(length:)"
+    swift = [{"path": "/documentation/metal/mtldevice", "children": [{"path": makebuffer}]}]
+    # A group has no path, and a framework can list a page of another one.
+    objc = [
+        {"children": [{"path": "/documentation/metal/mtlheap"}, {"path": "/documentation/x/y"}]}
+    ]
+    bodies = {
+        f"{site}/tutorials/data/index/metal": json.dumps(
+            {"interfaceLanguages": {"swift": swift, "occ": objc}}
+        ),
+        f"{site}/documentation/metal/mtldevice/makebuffer%28length%3A%29.md": APPLE_PAGE,
+        f"{site}/documentation/metal/mtlheap.md": APPLE_PAGE.replace("MTLDevice", "MTLHeap"),
+    }
+    failures = {f"{site}/documentation/metal/mtlheap.md": 2}
+    pauses = []
+
+    def download(url, client):
+        if failures.get(url):
+            failures[url] -= 1
+            raise httpx.ReadTimeout("slow")
+        return bodies[url].encode()
+
+    monkeypatch.setattr(docs, "download", download)
+    monkeypatch.setattr(docs.time, "sleep", pauses.append)
+    version, files = docs.apple_files(["metal/mtldevice/**", "metal/mtlheap"])
+    assert len(version) == 12 and len(pauses) == 2
+    assert set(files) == {
+        *["Metal/MTLDevice/makeBuffer(length:).md", "Metal/MTLHeap/makeBuffer(length:).md"]
+    }
+    with pytest.raises(ValueError, match="no page matches .'metal/gone"):
+        docs.apple_files(["metal/mtlheap", "metal/gone/**"])
+    failures[f"{site}/documentation/metal/mtlheap.md"] = 3
+    with pytest.raises(ValueError, match="mtlheap.md failed: ReadTimeout"):
+        docs.apple_files(["metal/mtlheap"])
 
 
 def test_markdown():

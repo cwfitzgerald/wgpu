@@ -536,11 +536,11 @@ and PRs that it returned, and an error.
 
 ### Doc store
 
-The daemon refreshes `var/docs.sqlite` each `docs_hours`, and `triage-overseer docs` does it at once.
-A refresh reads the `ETag` or `Last-Modified` header of each URL, or the build of the SDK. It fetches
-only a doc for which this, its source in the config, or the code of the conversion changed. A doc
-whose fetch fails keeps its old text, and the next refresh tries again. A store that cannot be read
-is written again from nothing.
+The daemon refreshes `var/docs.sqlite` each `docs_hours`, and `triage-overseer docs` does it at
+once. A refresh reads the `ETag` or `Last-Modified` header of each URL or index, or the build of the
+SDK. It fetches only a doc for which this, its source in the config, or the code of the conversion
+changed. A doc whose fetch fails keeps its old text, and the next refresh tries again. A store that
+cannot be read is written again from nothing.
 
 - Repository doc (`repo` and `ref`): it reads the GitHub tarball of the branch over https. It keeps
   each regular file of at most 8 MiB with no NUL byte, at most 512 MiB in total. `paths` limits it to
@@ -559,8 +559,12 @@ is written again from nothing.
   first 12 hex digits of each file's SHA-256.
 - SDK doc (`sdk`): it reads the headers that match the globs from the frameworks directory of the
   macOS SDK, which `xcrun` finds, so it needs a Mac with the command line tools. The version is the
-  version of the SDK. These files have no size cap. The site terms of Apple do not permit a program
-  to read its web docs.
+  version of the SDK. These files have no size cap.
+- Apple doc (`apple`): it reads the pages of `developer.apple.com/documentation/` that match the
+  globs, in the Markdown that Apple makes for agents. The index of each framework, a JSON file, lists
+  its pages. It uses 8 connections and tries a page three times. Most pages have Swift names, so the
+  line `Symbol:` keeps the Objective-C name of the metadata. The version is the first 12 hex digits of
+  the SHA-256 of each index. A page that changes with no change of its index stays old in the store.
 - A glob that matches no file is an error.
 - Each download stops at 256 MiB. Each file is stored with `\n` line breaks, and a line wraps at 300
   characters, so that the line cut of the tools loses no text.
@@ -1175,8 +1179,8 @@ lists the environment variables.
 `config/triage.toml` holds `[[repo]]` (`slug`, `guidance`, `impact`, `bots`, `test_paths`,
 `generated_paths`, `[[repo.tag]]`, `[[repo.path_label]]` with `label` and `paths`, `[[repo.pin]]`
 with `name`, `slug`, `package` and `tag`), `[[doc]]` (`name`, `description`, and `repo` with `ref`
-and `paths`, `urls`, or `sdk`), `[[reviewer]]` (`login`, `write`, default true, and `timezone`, default
-`America/New_York`), `[defaults]`, `[web]`, and these top-level keys:
+and `paths`, `urls`, `sdk`, or `apple`), `[[reviewer]]` (`login`, `write`, default true, and
+`timezone`, default `America/New_York`), `[defaults]`, `[web]`, and these top-level keys:
 
 | Key                       | Default                 | Content                                                         |
 | ------------------------- | ----------------------- | --------------------------------------------------------------- |
@@ -1200,11 +1204,12 @@ and `paths`, `urls`, or `sdk`), `[[reviewer]]` (`login`, `write`, default true, 
 The config also refuses: an `impact` other than `native`, a field of the repository that is not on
 exactly one tag, a tag with a field that the repository does not have, a pin named `base`, `head`,
 `deps` or like another pin, two reviewers with one login, an unknown time zone, a doc that does not
-have exactly one source (`repo` with `ref`, `urls`, or `sdk`), `paths` with no `repo`, an `sdk` glob
-that leaves the SDK, a doc `repo` that is not `owner/name`, a doc URL that is not https or whose
-suffix is not `.pdf`, `.html` or `.json`, two files of a doc with the same name, two docs with one name, a
-`[defaults]` that does not have exactly the keys of `config.SETTINGS`, a config with no `[web]`,
-and the label clashes of "Labels".
+have exactly one source (`repo` with `ref`, `urls`, `sdk`, or `apple`), `paths` with no `repo`, an
+`sdk` glob that leaves the SDK, an `apple` glob that has no framework or is not in lower case, a doc
+`repo` that is not `owner/name`, a doc URL that is not https or whose suffix is not `.pdf`, `.html`
+or `.json`, two files of a doc with the same name, two docs with one name, a `[defaults]` that does
+not have exactly the keys of `config.SETTINGS`, a config with no `[web]`, and the label clashes of
+"Labels".
 
 ## Not built
 

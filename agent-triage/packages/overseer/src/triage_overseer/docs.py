@@ -1,11 +1,11 @@
 """The docs that the model can read: their download, their conversion to text, and their store.
 
-A doc is a GitHub repository, read from its tarball, a list of files, or headers of the macOS SDK of
-this computer. `build` writes the text of each file of each doc to one SQLite file, the store, and
-fetches only the docs that changed. The doc tools of the model read the store with
-`triage_mcp.docs`. A file name is a key in the store, never a path on the disk. pdfplumber parses
-each PDF in the process of the overseer, so each URL of the config must be a source that the
-operator trusts.
+A doc is a GitHub repository, read from its tarball, a list of files, headers of the macOS SDK of
+this computer, or pages of Apple's docs. `build` writes the text of each file of each doc to one
+SQLite file, the store, and fetches only the docs that changed. The doc tools of the model read the
+store with `triage_mcp.docs`. A file name is a key in the store, never a path on the disk.
+pdfplumber parses each PDF in the process of the overseer, so each URL of the config must be a
+source that the operator trusts.
 """
 
 import contextlib
@@ -17,8 +17,11 @@ import os
 import sqlite3
 import subprocess
 import tarfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path, PurePosixPath
+from urllib.parse import quote
 
 import httpx
 
@@ -35,16 +38,20 @@ FILE_LIMIT = 8 * 1024 * 1024
 # The tools cut a line at 300 characters, so a longer line wraps at this width.
 WRAP = 300
 TARBALL = "https://codeload.github.com/{repo}/tar.gz/refs/heads/{ref}"
+APPLE = "https://developer.apple.com"
+# The tree of all pages of one framework.
+APPLE_INDEX = APPLE + "/tutorials/data/index/{}"
+APPLE_CONNECTIONS = 8
 
 
 def store_path(var: Path) -> Path:
     return var / "docs.sqlite"
 
 
-def download(url: str) -> bytes:
+def download(url: str, client=httpx) -> bytes:
     """Return the body at `url`. Stop at `DOWNLOAD_LIMIT` bytes."""
     data = bytearray()
-    with httpx.stream("GET", url, timeout=60, follow_redirects=True) as resp:
+    with client.stream("GET", url, timeout=60, follow_redirects=True) as resp:
         resp.raise_for_status()
         if resp.url.scheme != "https":
             raise ValueError(f"{url} is not on https")
@@ -107,6 +114,51 @@ def sdk_files(patterns: list[str]) -> tuple[str, dict[str, str]]:
     return f"macOS SDK {_xcrun('--show-sdk-version')}", files
 
 
+def _apple_indexes(patterns: list[str]) -> list[str]:
+    """Return the URL of the index of each framework that the globs `patterns` name."""
+    return [APPLE_INDEX.format(name) for name in sorted({p.split("/")[0] for p in patterns})]
+
+
+def _apple_page(url: str, client: httpx.Client) -> tuple[str, str]:
+    """Return the name and the text of one page. Some of the thousands of requests fail for a
+    moment, so this tries three times."""
+    for pause in (2, 10, None):
+        try:
+            return markup.from_apple(download(url, client).decode())
+        except (httpx.HTTPError, ValueError, KeyError) as error:
+            if pause is None:
+                raise ValueError(f"{url} failed: {error!r}") from error
+            time.sleep(pause)
+
+
+def apple_files(patterns: list[str]) -> tuple[str, dict[str, str]]:
+    """Return the hashes of the indexes of Apple's docs and the text of the pages that match the
+    globs `patterns`, by name. An index has the paths in lower case."""
+    root = "/documentation/"
+    paths, versions = set(), []
+
+    def walk(nodes: list[dict]):
+        for node in nodes:
+            paths.add(node.get("path", ""))
+            walk(node.get("children", []))
+
+    with httpx.Client() as client, ThreadPoolExecutor(APPLE_CONNECTIONS) as pool:
+        for url in _apple_indexes(patterns):
+            data = download(url, client)
+            versions.append(hashlib.sha256(data).hexdigest()[:12])
+            # Swift and Objective-C each have a tree.
+            for tree in json.loads(data)["interfaceLanguages"].values():
+                walk(tree)
+        found = set()
+        for pattern in patterns:
+            matches = {p for p in paths if PurePosixPath(p).full_match(root + pattern)}
+            if not matches:
+                raise ValueError(f"no page matches {[pattern]}")
+            found |= matches
+        urls = [f"{APPLE}{quote(path)}.md" for path in sorted(found)]
+        return " ".join(versions), dict(pool.map(lambda url: _apple_page(url, client), urls))
+
+
 def _wrap(line: str) -> list[str]:
     """Cut a line at spaces into lines of at most `WRAP` characters."""
     out, start = [], 0
@@ -122,13 +174,15 @@ def _wrap(line: str) -> list[str]:
 def fetch(doc: Doc) -> tuple[str, dict[str, str]]:
     """Return the version and the text of each file of `doc`, by name.
 
-    The version is the commit of a repository, the first 12 hex digits of the SHA-256 of each file,
-    or the version of the SDK.
+    The version is the commit of a repository, the first 12 hex digits of the SHA-256 of each file
+    or index, or the version of the SDK.
     """
     if doc.repo:
         return tarball_files(download(TARBALL.format(repo=doc.repo, ref=doc.ref)), doc.paths)
     if doc.sdk:
         return sdk_files(doc.sdk)
+    if doc.apple:
+        return apple_files(doc.apple)
     convert = {
         ".txt": pdf.text,
         ".html": lambda data: markup.from_html(data.decode()),
@@ -149,11 +203,16 @@ def _state(doc: Doc) -> str:
         marks = [_xcrun("--show-sdk-build-version")]
     else:
         marks = []
-        for url in [TARBALL.format(repo=doc.repo, ref=doc.ref)] if doc.repo else doc.urls:
+        urls = [TARBALL.format(repo=doc.repo, ref=doc.ref)] if doc.repo else doc.urls
+        for url in urls or _apple_indexes(doc.apple):
             headers = httpx.head(url, timeout=60, follow_redirects=True).raise_for_status().headers
-            marks.append(headers.get("etag") or headers["last-modified"])
+            # The Internet Archive gives the date of the original file under its own name.
+            date = headers.get("last-modified") or headers.get("x-archive-orig-last-modified")
+            if not (mark := headers.get("etag") or date):
+                raise ValueError(f"{url} has no ETag and no date")
+            marks.append(mark)
     code = [Path(file).read_text() for file in (__file__, markup.__file__, pdf.__file__)]
-    source = [doc.repo, doc.ref, doc.paths, doc.sdk, doc.urls]
+    source = [doc.repo, doc.ref, doc.paths, doc.sdk, doc.urls, doc.apple]
     return hashlib.sha256(json.dumps([marks, source, code]).encode()).hexdigest()
 
 

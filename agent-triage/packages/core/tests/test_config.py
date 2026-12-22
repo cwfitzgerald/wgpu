@@ -169,6 +169,10 @@ tag = "v{{version}}"
         'sdk = ["A.h"]\npaths = ["a/**"]',
         'sdk = ["../A.h"]',
         'sdk = ["/etc/*"]',
+        'apple = ["metal/**"]\nsdk = ["A.h"]',
+        'apple = ["metal"]',
+        'apple = ["**/mtldevice"]',
+        'apple = ["metal/MTLDevice/**"]',
     ],
 )
 def test_a_doc_needs_one_valid_source(tmp_path, doc):
