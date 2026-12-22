@@ -92,6 +92,33 @@ context`. #}
 <svg class="fbar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="10"/><rect class="fill {{ t.pull }}" width="{{ (t.bar * 100) | round(1) }}" height="10"/><rect class="one" x="{{ (t.one * 100 - 0.75) | round(1) }}" width="1.5" height="10"/></svg>
 {%- endmacro %}
 
+{# The order of a dispatch: the maintainers, then the categories by share, from `views.shares`. #}
+{% macro share_bars(shares) %}
+<ol class="shares">
+<li>
+<ul><li><svg aria-hidden="true"><rect class="maintainer" width="100%" height="100%" rx="2"/></svg>maintainer</li></ul>
+<svg aria-hidden="true"><rect class="maintainer" width="100%" height="100%" rx="4"/></svg>
+</li>
+<li>
+<ul>{% for s in shares %}<li><svg aria-hidden="true"><rect class="{{ s.key }}" width="100%" height="100%" rx="2"/></svg>{{ s.name }} <b>{{ s.percent | round | int }}%</b></li>{% endfor %}</ul>
+<svg aria-hidden="true">{% for s in shares if s.percent %}<rect class="{{ s.key }}" x="{{ s.x | round(2) }}%" width="{{ s.percent | round(2) }}%" height="100%" rx="4"><title>{{ s.name }} {{ s.percent | round | int }}%</title></rect>{% endfor %}</svg>
+</li>
+</ol>
+{% endmacro %}
+
+{# The line chart of a factor, from `views.curve`. The x of the plot are percentages, so the text
+keeps its size at each width. A point shows on hover. #}
+{% macro curve(title, c) %}
+<svg class="curve" role="img" aria-label="{{ title }} factor by {{ c.name }}: {% for p in c.points if p.label %}{{ p.at }}: {{ p.value | short }}{{ ", " if not loop.last }}{% endfor %}">
+<line class="grid" x1="5%" x2="95%" y1="{{ c.one | round(1) }}" y2="{{ c.one | round(1) }}"/>
+<line class="grid" x1="5%" x2="95%" y1="110" y2="110"/>
+<svg viewBox="0 0 100 150" preserveAspectRatio="none"><polyline points="{% for p in c.points %}{{ p.x | round(2) }},{{ p.y | round(1) }} {% endfor %}"/></svg>
+{% for p in c.points if p.label %}<circle cx="{{ p.x | round(2) }}%" cy="{{ p.y | round(1) }}" r="4"/><text x="{{ p.x | round(2) }}%" y="{{ (p.y - 10) | round(1) }}">{{ p.value | short }}</text><text class="x" x="{{ p.x | round(2) }}%" y="127">{{ p.at }}</text>{% endfor %}
+<text class="x" x="50%" y="146">{{ c.name }}</text>
+{% for p in c.points %}<g class="at"><rect x="{{ (p.x - c.width / 2) | round(2) }}%" width="{{ c.width | round(2) }}%" height="130"/><line x1="{{ p.x | round(2) }}%" x2="{{ p.x | round(2) }}%" y1="25" y2="110"/><circle cx="{{ p.x | round(2) }}%" cy="{{ p.y | round(1) }}" r="4"/><title>{{ p.at }}: {{ p.value | num }}</title></g>{% endfor %}
+</svg>
+{% endmacro %}
+
 {# The factors as tiles that multiply to the weight. #}
 {% macro factor_tiles(ts, value) %}
 <div class="tiles">

@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import formula %}
+{% from "macros.html.jinja" import formula, curve, share_bars %}
 {% block title %}Settings{% endblock %}
 {% block main %}
 <h1>Settings</h1>
@@ -8,6 +8,8 @@
 {% for g in groups %}
 <fieldset class="card">
 <legend>{{ g.title }}</legend>
+<div class="fields-and-chart">
+<div>
 {% for f in g.fields %}
 {% set lim = f.limit %}
 <div class="field">
@@ -16,6 +18,10 @@
 <p class="help">{% if lim.integer %}Integer, {{ lim.low | num }}{% if lim.high is not none %} to {{ lim.high | num }}{% else %} or more{% endif %}{% else %}{{ "Above" if lim.above else "At least" }} {{ lim.low | num }}{% if lim.high is not none %}, at most {{ lim.high | num }}{% endif %}{% endif %}</p>
 </div>
 {% endfor %}
+</div>
+{% if g.curve %}<div data-live="{{ g.title }}">{{ curve(g.title, g.curve) }}</div>{% endif %}
+{% if g.title == "Shares" %}<div data-live="{{ g.title }}">{{ share_bars(shares) }}</div>{% endif %}
+</div>
 </fieldset>
 {% endfor %}
 </form>

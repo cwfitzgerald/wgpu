@@ -22,6 +22,11 @@
   --up: var(--green);
   --down: var(--amber);
   --flat: light-dark(#8a939e, #6c7682);
+  --c-1: light-dark(#257de0, #338ced);
+  --c-2: light-dark(#f47230, #e76624);
+  --c-3: light-dark(#00b894, #00a888);
+  --c-4: light-dark(#f2a600, #d28e05);
+  --c-5: light-dark(#ee7fac, #e24d8b);
   --radius: 8px;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
@@ -767,6 +772,27 @@ form.settings fieldset > .muted {
   margin-top: 0;
 }
 
+.fields-and-chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
+  gap: 1rem 2rem;
+  align-items: center;
+}
+
+.fields-and-chart > :only-child {
+  grid-column: 1 / 3;
+}
+
+@media (max-width: 1100px) {
+  .fields-and-chart {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fields-and-chart > :only-child {
+    grid-column: 1;
+  }
+}
+
 .field {
   display: grid;
   grid-template-columns: 14rem max-content minmax(0, 1fr);
@@ -1185,6 +1211,127 @@ svg .one {
   .tile {
     flex-basis: 40%;
   }
+}
+
+/* The order of a dispatch: the names and the bar of each step. */
+
+ol.shares {
+  clear: right;
+  max-width: 44rem;
+  margin: 0.75rem 0;
+  padding-left: 1.2rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+ol.shares > li + li {
+  margin-top: 0.5rem;
+}
+
+ol.shares > li > svg {
+  display: block;
+  width: 100%;
+  height: 14px;
+}
+
+/* The gap between two parts. */
+ol.shares > li > svg rect {
+  stroke: var(--bg);
+  stroke-width: 2px;
+}
+
+.card ol.shares > li > svg rect {
+  stroke: var(--surface);
+}
+
+ol.shares ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  list-style: none;
+  margin: 0 0 0.15rem;
+  padding: 0;
+}
+
+ol.shares ul svg {
+  width: 10px;
+  height: 10px;
+  margin-right: 0.35rem;
+}
+
+ol.shares b {
+  color: var(--text);
+}
+
+.maintainer {
+  fill: var(--c-1);
+}
+
+.share_webgpu_bug {
+  fill: var(--c-2);
+}
+
+.share_native_bug {
+  fill: var(--c-3);
+}
+
+.share_webgpu_enhancement {
+  fill: var(--c-4);
+}
+
+.share_native_enhancement {
+  fill: var(--c-5);
+}
+
+/* The line chart of a factor. */
+
+svg.curve {
+  display: block;
+  width: 100%;
+  height: 150px;
+}
+
+.curve .grid,
+.curve .at line {
+  stroke: var(--border);
+}
+
+.curve polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.curve circle {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2px;
+}
+
+.curve text {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-anchor: middle;
+  /* A line behind a label does not cross it. */
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+}
+
+.curve .x {
+  fill: var(--muted);
+  font-weight: 400;
+}
+
+.curve .at rect {
+  fill: transparent;
+}
+
+.curve .at:not(:hover) :is(line, circle) {
+  visibility: hidden;
 }
 
 /* Labels: a chip in the color of the label on GitHub. app.js sets `--label` and

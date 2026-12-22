@@ -391,6 +391,7 @@ def index(page: Page) -> Response:
         requests=requests,
         fresh=views.freshness(page.db, page.cfg, now),
         colors=colors,
+        shares=views.shares(settings),
     )
 
 
@@ -634,7 +635,9 @@ def me_post(page: Page) -> Response:
 def settings(page: Page) -> Response:
     current = assigner.settings(page.db)
     groups = views.settings_form(current)
-    return page.render("settings.html.jinja", groups=groups, settings=current)
+    return page.render(
+        "settings.html.jinja", groups=groups, settings=current, shares=views.shares(current)
+    )
 
 
 def settings_post(page: Page) -> Response:

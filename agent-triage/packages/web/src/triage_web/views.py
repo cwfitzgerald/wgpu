@@ -68,6 +68,62 @@ LABELS = {
 }
 
 
+# The chart of each settings group with a factor: the factor, the name of x, each x, and the x that
+# have a label.
+CURVES = {
+    "Size": (assigner.size_factor, "changed lines", range(0, 2001, 50), (0, 200, 500, 1000, 2000)),
+    "Author": (assigner.author_factor, "merged PRs", range(11), (0, 1, 2, 3, 5, 10)),
+    "Concurrency": (
+        assigner.concurrency_factor,
+        "rank among the open PRs of the author",
+        range(1, 11),
+        (1, 2, 3, 5, 10),
+    ),
+    "Wait": (assigner.wait_factor, "days since ready", range(0, 361, 10), (0, 30, 90, 180, 360)),
+}
+
+
+def curve(title: str, settings: dict) -> dict | None:
+    """The chart of the factor of a settings group, or None if the group has none.
+
+    `x` of a point is a percentage of the width, from 5 to 95. `y` is in pixels, from 110 for 0 up
+    to 25 for `top`, which is at least 1. `width` is the distance of two points.
+    """
+    if title not in CURVES:
+        return None
+    factor, name, xs, labels = CURVES[title]
+    values = [(x, factor(settings, x)) for x in xs]
+    top = max(1, *(value for _, value in values))
+    return {
+        "name": name,
+        "width": 90 / (len(xs) - 1),
+        "one": 110 - 85 / top,
+        "points": [
+            {
+                "x": 5 + 90 * i / (len(xs) - 1),
+                "y": 110 - 85 * value / top,
+                "at": x,
+                "value": value,
+                "label": x in labels,
+            }
+            for i, (x, value) in enumerate(values)
+        ],
+    }
+
+
+def shares(settings: dict) -> list[dict]:
+    """The share of each category in percent, with the place `x` of its part in one bar."""
+    keys = SETTING_GROUPS["Shares"]
+    total = sum(settings[k] for k in keys)
+    out, x = [], 0
+    for key in keys:
+        percent = 100 * settings[key] / total if total else 0
+        name = CATEGORIES[key.removeprefix("share_")]
+        out.append({"key": key, "name": name, "x": x, "percent": percent})
+        x += percent
+    return out
+
+
 def field_errors(errors: dict) -> dict:
     """`errors` with the key of a field at the start of its message replaced by its label."""
     return {
@@ -88,6 +144,7 @@ def settings_form(current: dict) -> list[dict]:
     return [
         {
             "title": title,
+            "curve": curve(title, current),
             "fields": [
                 {
                     "key": key,

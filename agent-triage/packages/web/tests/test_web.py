@@ -1194,6 +1194,46 @@ def test_maintainer_pages(client, github, db):
     assert "<details" not in nav
 
 
+def test_curves(db):
+    s = assigner.settings(db) | {"author_floor": 0.5, "author_half": 3, "wait_days": 100}
+    for title in ("Size", "Author", "Concurrency", "Wait"):
+        points = views.curve(title, s)["points"]
+        assert (points[0]["x"], points[-1]["x"]) == (5, 95)
+        assert all(25 <= p["y"] <= 110 for p in points)
+    author = {p["at"]: p["value"] for p in views.curve("Author", s)["points"] if p["label"]}
+    assert author == pytest.approx({0: 0.5, 1: 0.625, 2: 0.7, 3: 0.75, 5: 0.8125, 10: 23 / 26})
+    # The top of the chart is the highest value, or 1.
+    wait = views.curve("Wait", s | {"wait_cap": 4})
+    assert wait["one"] == pytest.approx(110 - 85 / 4) and wait["points"][-1]["y"] == 25
+    assert views.curve("Wait", s | {"wait_cap": 0.5})["one"] == 25
+    assert views.curve("Shares", s) is None
+
+
+def test_shares(client, github, db):
+    s = assigner.settings(db)
+    keys = views.SETTING_GROUPS["Shares"]
+    got = views.shares(s | dict(zip(keys, (2, 1, 0, 1), strict=True)))
+    assert [(x["name"], x["x"], x["percent"]) for x in got] == [
+        ("WebGPU bug", 0, 50),
+        ("native bug", 50, 25),
+        ("WebGPU enhancement", 75, 0),
+        ("native enhancement", 75, 25),
+    ]
+    assert [x["percent"] for x in views.shares(s | dict.fromkeys(keys, 0))] == [0] * 4
+    log_in(client, github)
+    values = dict(zip(keys, ("3", "1", "0", "0"), strict=True))
+    assert post(client, "/settings", values).json()["ok"]
+    page = client.get("/settings").text
+    names = ["formula", "Shares", "Size", "Author", "Concurrency", "Wait"]
+    assert re.findall(r'data-live="([^"]+)"', page) == names
+    # A visitor sees the shares, and no curve.
+    post(client, "/logout")
+    visitor = client.get("/").text
+    bar = '<rect class="share_native_bug" x="75.0%" width="25.0%" height="100%" rx="4">'
+    assert bar in page and bar in visitor and "native bug <b>25%</b>" in visitor
+    assert "Log in with GitHub" in visitor and 'class="curve"' not in visitor
+
+
 def test_theme(client, github, db):
     def scheme(path):
         return re.search(r'<meta name="color-scheme" content="([^"]*)">', client.get(path).text)[1]

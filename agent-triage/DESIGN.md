@@ -1044,6 +1044,8 @@ injection verdict, so its reviewer would show which of the two it is. No other m
 quotes, summary, transcript), no confidence, no security field, no run, no queue, no dispatch and no
 usage data. This text can reveal a security problem.
 
+`/` also shows the category shares of the settings (`triage_web.views.shares`), which are not of a PR.
+
 The review ("Automated review", closed at first) holds the findings of the newest `ok` run, the
 commit that the run read, and "Outdated" if the PR has another head. Its verdict comes from the
 findings only: "Changes needed" with a blocking finding, else "Minor problems", or "No findings".
@@ -1092,7 +1094,7 @@ have none.
 
 | Route                                              | Who        | Content                                                                                                                         |
 | -------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /`                                            | all        | The open PRs: the classified ones by category and weight, then the others. A `refresh` older than 3 × `poll_minutes` is stale. |
+| `GET /`                                            | all        | The category shares, and the open PRs: the classified ones by category and weight, then the others. A `refresh` older than 3 × `poll_minutes` is stale. |
 | `GET /pr/{owner}/{name}/{number}`                  | all        | The public view; a maintainer also sees the output, assignments, runs and `run_state`.                                          |
 | `POST /pr/{owner}/{name}/{number}/assign`          | maintainer | `triage_assigner.assign` of the PR to the `reviewer` of the body.                                                               |
 | `POST /pr/{owner}/{name}/{number}/triage`          | maintainer | `triage_assigner.request_run`: a `request` row and an `audit` row (kind `request`).                                             |
@@ -1111,7 +1113,7 @@ have none.
 | `POST /queues/limits`                              | maintainer | The `queue_limit` of each reviewer of the body, which maps a login to a limit (0 to 50).                                        |
 | `POST /queues/{login}/fill`                        | maintainer | A `fill` dispatch for a reviewer that is not paused, by the logged-in maintainer.                                               |
 | `GET /me`, `POST /me`                              | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name), `paused` (`"0"` or `"1"`) and `theme` (`system`, `light` or `dark`).     |
-| `GET /settings`, `POST /settings`                  | maintainer | Each setting.                                                                                                                   |
+| `GET /settings`, `POST /settings`                  | maintainer | Each setting, with a chart of the shares and of each factor.                                                                    |
 | `GET /audit`                                       | maintainer | The newest 500 audit rows.                                                                                                      |
 | `GET /dispatches`, `GET /dispatches/{id}`          | maintainer | The newest 500 dispatches; one dispatch with all its stored data and its replay result.                                         |
 | `GET /security`                                    | maintainer | Open PRs whose newest `ok` run has `security.verdict` true.                                                                     |
