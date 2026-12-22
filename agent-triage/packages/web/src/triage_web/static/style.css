@@ -343,8 +343,49 @@ h1 + .card {
   color: var(--bad);
 }
 
-.dispatch-result p {
-  margin: 0.2rem 0;
+/* The result of a dispatch: a box for each reviewer, in as many columns as fit. */
+dialog.dispatch {
+  width: fit-content;
+  max-width: min(62rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 4rem);
+  padding: 1rem 1.25rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+dialog.dispatch::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.dispatch header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+}
+
+.dispatch h2,
+.dispatch h3 {
+  margin: 0;
+}
+
+.dispatch .picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem 2rem;
+  margin-top: 1rem;
+}
+
+.dispatch section {
+  flex: 0 0 min(17rem, 100%);
+}
+
+.dispatch ul {
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* Key and value lists */
@@ -1534,10 +1575,14 @@ pre.code {
 
 /* The confidence of a value. */
 .confidence {
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 0.88em;
-  font-weight: 400;
+  width: 0.8rem;
+  height: 0.68rem;
+  fill: var(--muted);
+}
+
+.confidence.low rect:nth-of-type(n + 2),
+.confidence.medium rect:nth-of-type(3) {
+  opacity: 0.3;
 }
 
 /* The verdicts of an output: one row each, with the name, the value, the confidence and the
@@ -1549,7 +1594,7 @@ reason. */
 
 .verdict {
   display: grid;
-  grid-template-columns: 7rem 7rem 8.5rem minmax(0, 1fr);
+  grid-template-columns: 7rem 7rem 1rem minmax(0, 1fr);
   align-items: baseline;
   gap: 0.2rem 1rem;
   padding: 0.4rem 0.6rem;
@@ -1586,8 +1631,7 @@ reason. */
 
 @media (max-width: 720px) {
   .verdict {
-    grid-template-columns: 4.6rem minmax(0, 1fr) 7.5rem;
-    column-gap: 0.5rem;
+    grid-template-columns: 6rem 7rem minmax(0, 1fr);
   }
 
   .verdict .reason {

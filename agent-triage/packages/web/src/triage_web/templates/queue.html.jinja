@@ -8,7 +8,7 @@
 <button type="button" data-dispatch="/queue/one-more">One more</button>
 <span class="muted" data-live="next">{% if me.next_dispatch %}Next dispatch {% if me.next_dispatch.due %}due{% else %}{{ me.next_dispatch.at | when(me.timezone, short=True) }}{% endif %}{% endif %}</span>
 </div>
-<div class="dispatch-result" role="status"></div>
+<dialog class="dispatch"></dialog>
 <div data-live="assignments">
 {% for name, items in me.groups.items() if items %}
 <h2>{{ name }} <span class="count">{{ items | length }}</span></h2>

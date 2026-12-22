@@ -1083,8 +1083,8 @@ they can reveal a security problem.
 The public texts (`triage_web.views.public_text`) are the summary, the authorship, and the values,
 confidences and reasons of `type`, `webgpu`, `trivial`, `tags` and `related`. A run has them only if
 its schema has `authorship`: the prompt of an older run told the model that these texts are private.
-The PR page and the run page show each confidence, also `high`: a value with none is from a run that
-has none.
+The PR page and the run page show each confidence as 1 to 3 bars, with its name on hover. A value with
+no bars is from a run that has no confidence for it.
 
 `/` also shows the category shares of the settings (`triage_web.views.shares`), which are not of a PR.
 

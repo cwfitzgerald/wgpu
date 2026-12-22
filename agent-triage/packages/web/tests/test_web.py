@@ -485,6 +485,12 @@ def test_public_pr_is_an_allowlist(db, cfg):
         assert "review" not in hidden and "text" not in hidden
 
 
+def bars(level):
+    """The start of the mark of a confidence."""
+    shape = f'<svg class="confidence {level}" viewBox="0 0 13 11" role="img">'
+    return f"{shape}<title>{level} confidence</title>"
+
+
 def test_public_review(client, db):
     def shown(number, findings, **over):
         add_pr(db, number)
@@ -495,8 +501,8 @@ def test_public_review(client, db):
 
     minor = finding(title="Small <b>", blocking=False)
     review = shown(1, [finding(), minor])
-    sure = '<span class="confidence">high confidence</span>'
-    assert f'<span class="badge bad">Changes needed</span> {sure} <code>h</code>' in review
+    assert f'<span class="badge bad">Changes needed</span> {bars("high")}' in review
+    assert "</svg> <code>h</code>" in review
     assert ">2 findings<" in review and review.count(">Blocking<") == 1
     assert "Small &lt;b&gt;" in review
     assert "<code>src/a.rs:1</code> Finding text." in review
@@ -522,18 +528,17 @@ def test_each_confidence_shows(client, github, db):
         add_pr(db, n)
         add_run(db, n, out=output(findings=findings), described=n != 3)
     one, two, three, four = (client.get(f"/pr/{REPO}/{n}").text for n in (1, 2, 3, 4))
-    word = '<span class="confidence">{} confidence</span>'
-    assert f"Changes needed</span> {word.format('high')}" in one
-    assert f"Changes needed</span> {word.format('medium')}" in two
-    assert f"</span> {word.format('medium')}<br>" in one
-    assert f'<span class="value">AI-written</span>\n<span> {word.format("low")}</span>' in one
+    assert f"Changes needed</span> {bars('high')}" in one
+    assert f"Changes needed</span> {bars('medium')}" in two
+    assert f"Blocking</span> {bars('medium')}" in one
+    assert f'<span class="value">AI-written</span>\n<span> {bars("low")}' in one
     # The verdict, 2 findings, the related item, 4 verdicts and the tag.
-    assert one.count('class="confidence"') == 9
+    assert one.count('class="confidence ') == 9
     # An older run has no confidence, and "No findings" has none.
-    assert "Changes needed</span> <code>" in three and 'class="confidence"' not in three
+    assert "Changes needed</span> <code>" in three and 'class="confidence ' not in three
     assert "No findings</span> <code>" in four
     log_in(client, github)
-    assert f"Security</span> {word.format('low')}" in client.get(f"/pr/{REPO}/1").text
+    assert f"Security</span> {bars('low')}" in client.get(f"/pr/{REPO}/1").text
 
 
 def test_related_items_show_the_state_of_a_closed_pr(client, db):
@@ -541,7 +546,7 @@ def test_related_items_show_the_state_of_a_closed_pr(client, db):
     add_run(db, 1, described=True)
     item = f'<span class="muted">blocked by</span> <a class="pr-ref" href="{{}}">{REPO}#9</a>'
     body = client.get(f"/pr/{REPO}/1").text
-    assert item.format(f"https://github.com/{REPO}/issues/9") + ' <span class="confidence">' in body
+    assert item.format(f"https://github.com/{REPO}/issues/9") + ' <svg class="confidence ' in body
     add_pr(db, 9, state="merged")
     body = client.get(f"/pr/{REPO}/1").text
     assert item.format(f"/pr/{REPO}/9") + ' <span class="badge">merged</span>' in body
@@ -2017,11 +2022,8 @@ def test_maintainers_see_the_verdict_and_an_outdated_run(client, github, db):
     add_run(db, 1, out=output(findings=[finding()]), head="old")
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
-    assert (
-        '<span class="badge bad">Changes needed</span> '
-        '<span class="confidence">high confidence</span> '
-        '<span class="badge">Outdated</span> <code>old</code>'
-    ) in page
+    assert f'<span class="badge bad">Changes needed</span> {bars("high")}' in page
+    assert '</svg> <span class="badge">Outdated</span> <code>old</code>' in page
     # The author of the PR is not in the list of reviewers.
     [options] = re.findall(r'<select aria-label="Reviewer">(.*?)</select>', page)
     assert "alice" not in options and "Bob" in options

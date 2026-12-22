@@ -7,7 +7,7 @@
 <button type="button" data-dispatch="/queues/fill-all">Fill all queues</button>
 <span class="act"><button type="button" class="btn" data-act="/queues/clear-all" data-confirm="Confirm: end all assignments">Clear all queues</button><span class="act-error" role="alert"></span></span>
 </div>
-<div class="dispatch-result" role="status"></div>
+<dialog class="dispatch"></dialog>
 <div class="boards" data-live="boards">
 {% for r in reviewers %}{{ board(r, fill=True) }}{% endfor %}
 </div>

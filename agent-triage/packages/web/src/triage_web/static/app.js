@@ -411,29 +411,35 @@ function watch(form, field) {
 
 /**
  * Makes each `[data-dispatch]` button POST to its URL, also a button that a live region update
- * adds. The `.dispatch-result` box then shows the picks, each with a link to its PR, and a link to
- * the dispatch page, or the error. The live regions update.
+ * adds. The dialog of the page then shows the picks or the error. The live regions update.
  */
 function dispatchButtons() {
-  const result = document.querySelector(".dispatch-result");
+  const dialog = document.querySelector("dialog.dispatch");
+  // The padding is inside the dialog, so only a click on the backdrop is outside its box.
+  dialog?.addEventListener("click", (event) => {
+    const box = dialog.getBoundingClientRect();
+    const inside =
+      event.clientX >= box.left &&
+      event.clientX <= box.right &&
+      event.clientY >= box.top &&
+      event.clientY <= box.bottom;
+    if (event.target === dialog && !inside) dialog.close();
+  });
   document.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-dispatch]");
     if (!button || button.disabled) return;
     button.disabled = true;
-    result.className = "dispatch-result";
-    result.textContent = "Dispatching…";
     try {
       const answer = await post(button.dataset.dispatch);
       if (answer.ok) {
-        showDispatch(result, await answer.json());
+        showDispatch(dialog, await answer.json());
       } else {
-        result.className = "dispatch-result error";
-        result.textContent =
-          answer.status === 422 ? await errorText(answer) : "No dispatch. Load the page again.";
+        const text =
+          answer.status === 422 ? await errorText(answer) : "Load the page again.";
+        showDialog(dialog, "No dispatch", text);
       }
     } catch {
-      result.className = "dispatch-result error";
-      result.textContent = "No dispatch. The server did not answer.";
+      showDialog(dialog, "No dispatch", "The server did not answer.");
     }
     button.disabled = false;
     updateLive?.();
@@ -497,33 +503,58 @@ function closeBoxes() {
   });
 }
 
+/** Opens `dialog` with the heading `title`, a close button and `content`. */
+function showDialog(dialog, title, ...content) {
+  const header = document.createElement("header");
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "btn small";
+  close.textContent = "Close";
+  close.addEventListener("click", () => dialog.close());
+  header.append(heading, close);
+  dialog.replaceChildren(header, ...content);
+  dialog.showModal();
+}
+
 /**
- * Shows the dispatch `answer` in `box`: a line for each dispatch (of `answer.dispatches`, if it has
- * them), then a line for each pick.
+ * Shows the dispatch `answer` in `dialog`: a box for each dispatch (of `answer.dispatches`, if it
+ * has them) that has picks, with a line for each pick.
  */
-function showDispatch(box, answer) {
-  box.className = "dispatch-result notice";
-  box.replaceChildren();
-  for (const one of answer.dispatches ?? [answer]) {
-    const head = document.createElement("p");
+function showDispatch(dialog, answer) {
+  const dispatches = answer.dispatches ?? [answer];
+  const boxes = document.createElement("div");
+  boxes.className = "picks";
+  let count = 0;
+  for (const one of dispatches) {
+    if (!one.picks.length) continue;
+    count += one.picks.length;
+    const box = document.createElement("section");
+    const head = document.createElement("h3");
     const link = document.createElement("a");
     link.href = `/dispatches/${one.dispatch}`;
-    link.textContent = `Dispatch ${one.dispatch}`;
-    const n = one.picks.length;
-    if (one.reviewer) head.append(`${one.reviewer}: `);
-    head.append(link, n ? `: ${n} ${n === 1 ? "pick" : "picks"}.` : ": no pick.");
-    box.append(head);
+    link.textContent = one.reviewer ?? `Dispatch ${one.dispatch}`;
+    head.append(link);
+    const list = document.createElement("ul");
     for (const pick of one.picks) {
-      const line = document.createElement("p");
+      const line = document.createElement("li");
       const a = document.createElement("a");
+      a.className = "pr-ref";
       a.href = `/pr/${pick.repo}/${pick.number}`;
       a.textContent = `${pick.repo}#${pick.number}`;
-      line.append(a);
-      if (pick.co_reviewer) line.append(`, co-reviewer ${pick.co_reviewer}`);
-      else if (pick.co_of) line.append(`, co-review for ${pick.reviewer}`);
-      box.append(line);
+      const with_ = document.createElement("span");
+      with_.className = "muted";
+      if (pick.co_reviewer) with_.textContent = ` with ${pick.co_reviewer}`;
+      else if (pick.co_of) with_.textContent = ` co-review for ${pick.reviewer}`;
+      line.append(a, with_);
+      list.append(line);
     }
+    box.append(head, list);
+    boxes.append(box);
   }
+  const title = count ? `${count} ${count === 1 ? "pick" : "picks"}` : "No pick";
+  showDialog(dialog, title, ...(count ? [boxes] : []));
 }
 
 /**
