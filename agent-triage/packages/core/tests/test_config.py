@@ -165,9 +165,13 @@ tag = "v{{version}}"
         'pdfs = ["http://a.example/s.pdf"]',
         'pdfs = ["https://a.example/s.pdf", "https://b.example/s.pdf"]',
         'pdfs = ["https://a.example/"]',
+        'sdk = ["A.h"]\nrepo = "o/r"\nref = "main"',
+        'sdk = ["A.h"]\npaths = ["a/**"]',
+        'sdk = ["../A.h"]',
+        'sdk = ["/etc/*"]',
     ],
 )
-def test_a_doc_needs_repo_and_ref_or_pdfs(tmp_path, doc):
+def test_a_doc_needs_one_valid_source(tmp_path, doc):
     path = write_config(tmp_path, f'[[doc]]\nname = "d"\ndescription = "D"\n{doc}\n')
     with pytest.raises(SystemExit, match="doc d|same name"):
         config.load(path)

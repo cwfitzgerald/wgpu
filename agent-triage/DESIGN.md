@@ -481,7 +481,8 @@ returned.
 | `git_log(tree, path, count)`                  | At most 50 commits of a tree that change `path`.                                                                                                                           |
 | `read_doc(doc, file, start_line, end_line)`   | At most 400 numbered lines of a file of a doc.                                                                                                                             |
 | `list_doc(doc, path)`                         | At most 500 entries of a directory of a doc.                                                                                                                               |
-| `search_docs(pattern, doc, path)`             | At most 100 lines of the docs, or of one doc, that match an RE2 pattern.                                                                                                   |
+| `outline_doc(doc, file, start_line)`          | At most 500 headings of a file of a doc, with their line numbers. A C header gives its declarations.                                                                      |
+| `search_docs(pattern, doc, path, context)`    | At most 200 lines of the docs, or of one doc, that match an RE2 pattern, with the heading of their section and at most 30 lines of context on each side.                  |
 | `show_commit(sha)`                            | The message and the changed files of a commit, at most 8,000 characters.                                                                                                   |
 | `diff_file(path, start_line)`                 | At most 400 lines of the PR's diff for one file, with 10 lines of context.                                                                                                 |
 | `pr_commits()`                                | At most 100 commits of the PR.                                                                                                                                             |
@@ -489,8 +490,8 @@ returned.
 | `search_github(query, kind)`                  | At most 10 issues or PRs of the readable repositories, each with a one-line snippet of at most 300 characters, 2,000 in total. Not the PR under triage.                    |
 | `get_issue_or_pr(repo, number)`               | One issue or PR: the body (at most 4,000 characters), at most 20 labels, the last 10 comments (1,000 characters each), at most 100 files of a PR. Not the PR under triage. |
 
-`read_file`, `grep`, `git_log`, `read_doc`, `search_docs`, `diff_file`, `pr_commits` and `ci_log`
-cut each line of their result at 300 characters. A JSON result has the caps of the table. Git tools
+`read_file`, `grep`, `git_log`, `read_doc`, `outline_doc`, `search_docs`, `diff_file`, `pr_commits`
+and `ci_log` cut each line of their result at 300 characters. A JSON result has the caps of the table. Git tools
 take literal pathspecs. `search_github` replaces the repository qualifiers of the query
 (`repo:`, `org:`, `user:`, `owner:`) with one `repo:` for each repository of `readable`. With no results, it gives a hint to search again with other words.
 GitHub fails on the text matches of some searches; `search_github` then runs the search again
@@ -506,7 +507,9 @@ The trees:
 
 Each tree name is unique: the config refuses a pin named `base`, `head` or the name of another pin.
 
-`search_docs` searches each file once and gives one result for each line. A match cannot cross a
+`search_docs` searches each file once and gives one result for each line. A line `[doc:file, line:
+heading]` names the section of the results below it, but not in a C header, where a comment comes
+before its declaration. A match cannot cross a
 line break, `^` and `$` match at each line, and `\A` and `\z` match at the start and the end of the
 file. `\C` is not allowed. A pattern that needs more than 8 MiB of RE2 memory is an error. A search
 that runs over about 20 s stops with an error; the check runs between files. `run.docs` holds the
@@ -522,13 +525,20 @@ and PRs that it returned, and an error.
 `triage-overseer docs` builds `var/docs.sqlite`:
 
 - Repository doc (`repo` and `ref`): it reads the GitHub tarball of the branch over https. It keeps
-  each regular file of at most 8 MiB with no NUL byte, at most 512 MiB in total. The version is the
-  tarball's commit.
+  each regular file of at most 8 MiB with no NUL byte, at most 512 MiB in total. `paths` limits it to
+  the files that match one of its globs. The version is the tarball's commit.
+- An HTML or Markdown file of a repository becomes plain Markdown (`triage_overseer.markup`): the
+  headings, lists, code and table rows stay, with `|` between cells. Styles, link targets and the
+  front matter go, except its title.
 - PDF doc (`pdfs`): it downloads each PDF over https and converts it to text with pdfplumber. A
-  line `[page N]` starts each page, each table row is one line with `|` between cells, and text
-  wraps at 200 characters, so the tools' 300-character line cut does not lose text. The version is
-  the first 12 hex digits of each PDF's SHA-256.
-- Each download stops at 64 MiB. Each file is stored with `\n` line breaks.
+  line `[page N]` starts each page, and each table row is one line with `|` between cells. The
+  version is the first 12 hex digits of each PDF's SHA-256.
+- SDK doc (`sdk`): it reads the headers that match the globs from the frameworks directory of the
+  macOS SDK, which `xcrun` finds, so it needs a Mac with the command line tools. The version is the
+  version of the SDK. These files have no size cap. The site terms of Apple do not permit a program to read its web docs.
+- A glob that matches no file is an error.
+- Each download stops at 256 MiB. Each file is stored with `\n` line breaks, and a line wraps at 300
+  characters, so that the line cut of the tools loses no text.
 - If a fetch fails, the old store stays. The model does not see a doc that is not in the store.
 
 ## Output
@@ -1135,8 +1145,8 @@ lists the environment variables.
 
 `config/triage.toml` holds `[[repo]]` (`slug`, `guidance`, `impact`, `bots`, `test_paths`,
 `generated_paths`, `[[repo.tag]]`, `[[repo.path_label]]` with `label` and `paths`, `[[repo.pin]]`
-with `name`, `slug`, `package` and `tag`), `[[doc]]` (`name`, `description`, and `repo` with `ref`,
-or `pdfs`), `[[reviewer]]` (`login`, `write`, default true, and `timezone`, default
+with `name`, `slug`, `package` and `tag`), `[[doc]]` (`name`, `description`, and `repo` with `ref`
+and `paths`, `pdfs`, or `sdk`), `[[reviewer]]` (`login`, `write`, default true, and `timezone`, default
 `America/New_York`), `[defaults]`, `[web]`, and these top-level keys:
 
 | Key                       | Default                 | Content                                                         |
@@ -1160,7 +1170,8 @@ or `pdfs`), `[[reviewer]]` (`login`, `write`, default true, and `timezone`, defa
 The config also refuses: an `impact` other than `native`, a field of the repository that is not on
 exactly one tag, a tag with a field that the repository does not have, a pin named `base`, `head`
 or like another pin, two reviewers with one login, an unknown time zone, a doc that does not have
-exactly one source (`repo` with `ref`, or `pdfs`), a doc `repo` that is not `owner/name`, a PDF URL
+exactly one source (`repo` with `ref`, `pdfs`, or `sdk`), `paths` with no `repo`, an `sdk` glob that
+leaves the SDK, a doc `repo` that is not `owner/name`, a PDF URL
 that is not https, two PDFs of a doc with the same file name, two docs with one name, a
 `[defaults]` that does not have exactly the keys of `config.SETTINGS`, a config with no `[web]`,
 and the label clashes of "Labels".

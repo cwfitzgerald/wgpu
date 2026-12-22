@@ -5,6 +5,7 @@ file of each doc. A file name is a key in the store, never a path on the disk.
 """
 
 import json
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -13,6 +14,17 @@ import re2
 
 # The RE2 memory for one pattern. A pattern that needs more is an error.
 PATTERN_MEMORY = 8 * 1024 * 1024
+# The files that have headings, by suffix: markup, C headers and the text of PDFs.
+MARKUP = (".md", ".adoc", ".asciidoc", ".bs", ".htm", ".html")
+HEADING = re.compile(r"#{1,6}\s+\S|<h[1-6]\b", re.I)
+ASCIIDOC_HEADING = re.compile(r"[#=]{1,6}\s+\S")
+FENCE = re.compile(r"\s*```+([^`]*)$")
+UNDERLINE = re.compile(r"([=~^-])\1{3,}")
+HEADER = re.compile(
+    r"@(interface|protocol)\b(?!.*;)|typedef (NS_(ERROR_)?ENUM|NS_OPTIONS|struct)\b"
+)
+# A line of a table of contents has a row of dots.
+NUMBERED = re.compile(r"\d+(\.\d+)+ [A-Z](?!.*(\.{4}| \| ))")
 # The time limit of one search, in seconds. The check runs between files.
 SEARCH_TIME = 20
 
@@ -43,12 +55,58 @@ def list_dir(db: sqlite3.Connection, doc: str, path: str) -> list[str] | None:
     return sorted(entries) or None
 
 
+def headings(name: str, lines: list[str]) -> list[tuple[int, str]]:
+    """Return the line number and the text of each heading of the file `name`."""
+    if name.endswith(".h"):
+        return [(n, x) for n, x in enumerate(lines, 1) if HEADER.match(x)]
+    if name.endswith(".txt"):
+        return [(n, x) for n, x in enumerate(lines, 1) if NUMBERED.match(x)]
+    if not name.endswith(MARKUP):
+        return []
+    heading = ASCIIDOC_HEADING if name.endswith((".adoc", ".asciidoc")) else HEADING
+    out, fence = [], False
+    for n, line in enumerate(lines, 1):
+        mark = FENCE.match(line)
+        # A fence with text after it only starts a block.
+        if mark and not (fence and mark[1].strip()):
+            fence = not fence
+        elif fence:
+            continue
+        elif heading.match(line):
+            out.append((n, line))
+        elif n > 1 and UNDERLINE.fullmatch(line.rstrip()):
+            # A title with a line of the same length below it, after an empty line or an anchor.
+            title, before = lines[n - 2].rstrip(), lines[n - 3] if n > 2 else ""
+            near = abs(len(title) - len(line.rstrip())) <= 2
+            if near and title[:1].isalnum() and (not before.strip() or before.startswith("[[")):
+                out.append((n - 1, title))
+    return out
+
+
+def outline(db: sqlite3.Connection, doc: str, name: str, start: int = 1) -> list[str] | None:
+    """Return `line<tab>heading` for each heading of a file from the line `start`, or None if there
+    is no such file."""
+    text = read(db, doc, name)
+    if text is None:
+        return None
+    return [f"{n}\t{heading}" for n, heading in headings(name, text.splitlines()) if n >= start]
+
+
 def grep(
-    db: sqlite3.Connection, names: list[str], path: str, pattern: str, limit: int, chars: int
+    db: sqlite3.Connection,
+    names: list[str],
+    path: str,
+    pattern: str,
+    limit: int,
+    chars: int,
+    context: int = 0,
 ) -> list[str]:
-    """Return at most `limit` lines `doc:file:line:text` of the docs `names` that match the RE2
-    `pattern`, each cut to `chars` characters of text. `path` limits the search to a file or a
-    directory.
+    """Search the docs `names` for the RE2 `pattern`. Return at most `limit` lines.
+
+    A match is `doc:file:line:text`, and each of the `context` lines around it is
+    `doc:file-line-text`, with the text cut to `chars` characters. A line `[doc:file, line:
+    heading]` comes before the first result below each heading. `path` limits the search to a file
+    or a directory.
     """
     if r"\C" in pattern:
         # `\C` matches one byte, also a line break.
@@ -75,21 +133,46 @@ def grep(
     for doc_name, name, text in rows:
         if time.monotonic() > deadline:
             raise ValueError(f"the search took more than {SEARCH_TIME} seconds; narrow it")
-        # Bytes: a search from an offset in a str encodes all of the str again.
-        data = text.encode()
-        line, counted, pos = 1, 0, 0
-        # `splitlines`, which `read_doc` uses, counts no line after a last line break.
-        size = len(data) - data.endswith(b"\n")
-        while pos < len(data) and (match := regex.search(data, pos, size)):
-            start = data.rfind(b"\n", 0, match.start()) + 1
-            end = data.find(b"\n", match.start())
-            end = len(data) if end < 0 else end
-            line += data.count(b"\n", counted, start)
-            counted = start
-            text = data[start:end].decode()[:chars]
-            out.append(f"{doc_name}:{name}:{line}:{text}")
-            if len(out) >= limit:
-                return out
-            # The next line: one result for each line.
-            pos = end + 1
+        out += _file(f"{doc_name}:{name}", name, text, regex, limit - len(out), chars, context)
+        if len(out) >= limit:
+            return out[:limit]
+    return out
+
+
+def _file(where: str, name: str, text: str, regex, limit: int, chars: int, context: int):
+    """The result lines of `grep` for one file, named `where`. It stops soon after `limit`."""
+    # Bytes: a search from an offset in a str encodes all of the str again.
+    data = text.encode()
+    matches, line, counted, pos = [], 1, 0, 0
+    # `splitlines`, which `read_doc` uses, counts no line after a last line break.
+    size = len(data) - data.endswith(b"\n")
+    while pos < len(data) and len(matches) < limit and (match := regex.search(data, pos, size)):
+        start = data.rfind(b"\n", 0, match.start()) + 1
+        end = data.find(b"\n", match.start())
+        end = len(data) if end < 0 else end
+        line += data.count(b"\n", counted, start)
+        counted = start
+        matches.append(line)
+        # The next line: one result for each line.
+        pos = end + 1
+    if not matches:
+        return []
+    lines = text.splitlines()
+    # In a header, the comment of a declaration comes before it.
+    heads = [] if name.endswith(".h") else headings(name, lines)
+    shown = {
+        n for m in matches for n in range(max(1, m - context), min(len(lines), m + context) + 1)
+    }
+    out, found, head, i, last = [], set(matches), None, 0, None
+    for n in sorted(shown):
+        old = head
+        while i < len(heads) and heads[i][0] <= n:
+            head, i = heads[i], i + 1
+        if context and last is not None and n > last + 1:
+            out.append("--")
+        if head and head != old and head[0] != n:
+            out.append(f"[{where}, {head[0]}: {head[1][:chars]}]")
+        mark = ":" if n in found else "-"
+        out.append(f"{where}{mark}{n}{mark}{lines[n - 1][:chars]}")
+        last = n
     return out

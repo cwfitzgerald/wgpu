@@ -319,6 +319,7 @@ def test_doc_tools(server):
     )
     assert call("search_docs", pattern="(?i)barrier") == (
         "metal:msl.txt:2:barrier | 1\n"
+        "[vk:chapters/sync.adoc, 1: = Sync]\n"
         "vk:chapters/sync.adoc:2:A Barrier here.\n"
         "vk:xml/vk.xml:1:<barrier/>"
     )
@@ -326,12 +327,17 @@ def test_doc_tools(server):
         call("search_docs", pattern="barrier", doc="vk", path="xml") == "vk:xml/vk.xml:1:<barrier/>"
     )
     assert call("search_docs", pattern="barrier", doc="vk", path="xm") == "[no matches]"
+    text = call("search_docs", pattern="Barrier", doc="vk", path="chapters", context=99)
+    assert text == "vk:chapters/sync.adoc-1-= Sync\nvk:chapters/sync.adoc:2:A Barrier here."
+    assert call("outline_doc", doc="vk", file="xml/vk.xml") == "[no headings]"
     assert call("search_docs", pattern="(a+)+$") == "[no matches]"
     for name, args, error in [
         ("read_doc", {"doc": "hidden", "file": "x.txt"}, "no doc 'hidden'"),
         ("search_docs", {"pattern": "x", "doc": "hidden"}, "no doc 'hidden'"),
         ("read_doc", {"doc": "vk", "file": "nope"}, "no file 'nope' in vk"),
         ("list_doc", {"doc": "vk", "path": "nope"}, "no directory 'nope' in vk"),
+        ("outline_doc", {"doc": "vk", "file": "nope"}, "no file 'nope' in vk"),
+        ("outline_doc", {"doc": "hidden", "file": "x.txt"}, "no doc 'hidden'"),
         ("search_docs", {"pattern": "("}, "bad pattern"),
         # RE2 has no back references.
         ("search_docs", {"pattern": r"(a)\1"}, "bad pattern"),

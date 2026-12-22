@@ -89,7 +89,8 @@ class Pin:
 class Doc:
     """Docs or specs that `triage-overseer docs` fetches and the model reads.
 
-    A doc is a branch of a GitHub repository (`repo` and `ref`) or a list of PDFs (`pdfs`).
+    A doc is a branch of a GitHub repository (`repo` and `ref`), a list of PDFs (`pdfs`) or headers
+    of the macOS SDK (`sdk`).
     """
 
     name: str
@@ -98,6 +99,10 @@ class Doc:
     """The repository as `owner/name`."""
     ref: str | None = None
     """The branch."""
+    paths: list[str] = field(default_factory=list)
+    """Globs of the files of `repo` to keep. Empty: all."""
+    sdk: list[str] = field(default_factory=list)
+    """Globs of headers in the frameworks directory of the macOS SDK."""
     pdfs: list[str] = field(default_factory=list)
     """The https URLs of PDFs. The overseer converts each to text."""
 
@@ -241,8 +246,12 @@ def _check_repo(repo: Repo) -> None:
 
 def _check_docs(docs: list[Doc]) -> None:
     for doc in docs:
-        if bool(doc.repo) == bool(doc.pdfs) or bool(doc.repo) != bool(doc.ref):
-            raise SystemExit(f"doc {doc.name}: give repo and ref, or pdfs")
+        one = sum(map(bool, (doc.repo, doc.pdfs, doc.sdk))) == 1
+        if not one or bool(doc.repo) != bool(doc.ref) or (doc.paths and not doc.repo):
+            raise SystemExit(f"doc {doc.name}: give repo and ref, pdfs, or sdk; paths needs repo")
+        # `sdk` globs read files of this computer.
+        if any(".." in g.split("/") or g.startswith("/") for g in doc.sdk):
+            raise SystemExit(f"doc {doc.name}: an sdk glob must stay in the SDK")
         if doc.repo and not re.fullmatch(r"[\w.-]+/[\w.-]+", doc.repo):
             raise SystemExit(f"doc {doc.name}: repo must be owner/name")
         names = set(doc.pdf_names())

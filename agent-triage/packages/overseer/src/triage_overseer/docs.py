@@ -1,10 +1,10 @@
 """The docs that the model can read: their download, their conversion to text, and their store.
 
-A doc is a GitHub repository, read from its tarball, or a list of PDFs. `triage-overseer docs`
-writes the text of each file of each doc to one SQLite file, the store. The doc tools of the model
-read the store with `triage_mcp.docs`. A file name is a key in the store, never a path on the
-disk. pdfplumber parses each PDF in the process of the overseer, so each URL of the config must be
-a source that the operator trusts.
+A doc is a GitHub repository, read from its tarball, a list of PDFs, or headers of the macOS SDK of
+this computer. `triage-overseer docs` writes the text of each file of each doc to one SQLite file,
+the store. The doc tools of the model read the store with `triage_mcp.docs`. A file name is a key in
+the store, never a path on the disk. pdfplumber parses each PDF in the process of the overseer, so
+each URL of the config must be a source that the operator trusts.
 """
 
 import contextlib
@@ -12,21 +12,22 @@ import hashlib
 import io
 import os
 import sqlite3
+import subprocess
 import tarfile
-import textwrap
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import httpx
 
 from triage_core.config import Config, Doc
+from triage_overseer import markup
 
-DOWNLOAD_LIMIT = 64 * 1024 * 1024
+DOWNLOAD_LIMIT = 256 * 1024 * 1024
 # The text of one doc stops at this size.
 DOC_LIMIT = 512 * 1024 * 1024
 # A larger file of a repository is not stored.
 FILE_LIMIT = 8 * 1024 * 1024
-# The tools cut a line at 300 characters, so the text of a PDF wraps at this width.
-WRAP = 200
+# The tools cut a line at 300 characters, so a longer line wraps at this width.
+WRAP = 300
 TARBALL = "https://codeload.github.com/{repo}/tar.gz/refs/heads/{ref}"
 
 
@@ -48,32 +49,67 @@ def download(url: str) -> bytes:
     return bytes(data)
 
 
-def tarball_files(data: bytes) -> tuple[str, dict[str, str]]:
+def tarball_files(data: bytes, paths: list[str]) -> tuple[str, dict[str, str]]:
     """Return the commit of a GitHub tarball and the text of each of its text files, by path.
 
-    A file with a NUL byte or of more than `FILE_LIMIT` bytes is not text.
+    With `paths`, only the files that match one of these globs. A file with a NUL byte or of more
+    than `FILE_LIMIT` bytes is not text.
     """
-    files, total = {}, 0
+    files, total, unmatched = {}, 0, set(paths)
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
         for member in tar:
+            # GitHub puts each file under `<name>-<ref>/`.
+            name = member.name.partition("/")[2]
             if not member.isfile() or member.size > FILE_LIMIT:
                 continue
+            matches = {p for p in paths if PurePosixPath(name).full_match(p)}
+            if paths and not matches:
+                continue
+            unmatched -= matches
             total += member.size
             if total > DOC_LIMIT:
                 raise ValueError(f"the tarball has more than {DOC_LIMIT} bytes of files")
             raw = tar.extractfile(member).read()
             if b"\0" not in raw:
-                # GitHub puts each file under `<name>-<ref>/`.
-                files[member.name.partition("/")[2]] = raw.decode(errors="replace")
+                files[name] = markup.clean(name, raw.decode(errors="replace"))
         # GitHub puts the commit in the global header.
         commit = tar.pax_headers.get("comment", "")
+    if unmatched:
+        raise ValueError(f"no file matches {sorted(unmatched)}")
     return commit, files
 
 
+def sdk_files(patterns: list[str]) -> tuple[str, dict[str, str]]:
+    """Return the version of the macOS SDK and the text of the headers that match the globs
+    `patterns`, by path in the frameworks directory of the SDK."""
+
+    def xcrun(arg: str) -> str:
+        run = subprocess.run(["xcrun", "--sdk", "macosx", arg], capture_output=True, text=True)
+        if run.returncode:
+            raise ValueError(f"xcrun {arg} failed: {run.stderr.strip()}")
+        return run.stdout.strip()
+
+    root = Path(xcrun("--show-sdk-path")) / "System/Library/Frameworks"
+    files = {}
+    for pattern in patterns:
+        found = sorted(root.glob(pattern))
+        if not found:
+            raise ValueError(f"no file matches {[pattern]}")
+        for path in found:
+            files[path.relative_to(root).as_posix()] = path.read_text(errors="replace")
+    return f"macOS SDK {xcrun('--show-sdk-version')}", files
+
+
 def _wrap(line: str) -> list[str]:
-    if len(line) <= WRAP:
-        return [line]
-    return textwrap.wrap(line, WRAP, break_on_hyphens=False) or [""]
+    """Cut a line at spaces into lines of at most `WRAP` characters."""
+    out, start = [], 0
+    while len(line) - start > WRAP:
+        end = line.rfind(" ", start + 1, start + WRAP + 1)
+        if end < 0:
+            end = start + WRAP
+        out.append(line[start:end])
+        start = end + (line[end] == " ")
+    return [*out, line[start:]]
 
 
 def pdf_text(data: bytes) -> str:
@@ -103,17 +139,19 @@ def pdf_text(data: bytes) -> str:
                     out.append(" | ".join(" ".join((cell or "").split()) for cell in row))
                 top = max(top, table_bottom)
             out += text(page, top, page.height)
-    return "\n".join(short for line in out for short in _wrap(line)) + "\n"
+    return "\n".join(out) + "\n"
 
 
 def fetch(doc: Doc) -> tuple[str, dict[str, str]]:
     """Return the version and the text of each file of `doc`, by name.
 
-    The version is the commit of a repository, or the first 12 hex digits of the SHA-256 of
-    each PDF.
+    The version is the commit of a repository, the first 12 hex digits of the SHA-256 of each PDF,
+    or the version of the SDK.
     """
     if doc.repo:
-        return tarball_files(download(TARBALL.format(repo=doc.repo, ref=doc.ref)))
+        return tarball_files(download(TARBALL.format(repo=doc.repo, ref=doc.ref)), doc.paths)
+    if doc.sdk:
+        return sdk_files(doc.sdk)
     files, versions = {}, []
     for url, name in zip(doc.pdfs, doc.pdf_names(), strict=True):
         data = download(url)
@@ -139,7 +177,10 @@ def build(cfg: Config) -> None:
                 version, files = fetch(doc)
                 db.execute("INSERT INTO doc VALUES (?, ?)", (doc.name, version))
                 # One line break, `\n`, so that `grep` and `read_doc` count the same lines.
-                rows = ((doc.name, n, "\n".join(t.splitlines())) for n, t in files.items())
+                rows = (
+                    (doc.name, n, "\n".join(s for x in t.splitlines() for s in _wrap(x)))
+                    for n, t in files.items()
+                )
                 db.executemany("INSERT INTO file VALUES (?, ?, ?)", rows)
                 print(f"{doc.name}: {version}, {len(files)} files")
         os.replace(temp, path)

@@ -86,7 +86,9 @@ The tools, and how to use them. Call each tool with the prefix `mcp__harness__`,
 - `get_issue_or_pr`: one issue or PR of the readable repositories. Do not call it for the PR that
   you triage: the message holds it.
 - `ci_log`: the end of the log of a check of the PR head.
-- `search_docs`, `read_doc`, `list_doc`: the specs and docs of `docs`.
+- `search_docs`, `read_doc`, `list_doc`, `outline_doc`: the specs and docs of `docs`. Each search
+  matches in one line, so use a name or a few words of one sentence. Set `context` to see the text
+  around each match. `outline_doc` gives the sections of a long file.
 - `pr_commits`, `show_commit`: the commits of the PR, and any commit of the repository, for the
   reason of code that the PR changes.
 

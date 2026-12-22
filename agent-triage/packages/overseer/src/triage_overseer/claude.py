@@ -37,6 +37,7 @@ TOOLS = [
     "diff_file",
     "read_doc",
     "list_doc",
+    "outline_doc",
     "search_docs",
     "pr_commits",
     "ci_log",

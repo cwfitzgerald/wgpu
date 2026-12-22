@@ -108,7 +108,40 @@ description = "The SPIR-V grammar: include/spirv/unified1/spirv.core.grammar.jso
 name = "directx-specs"
 repo = "microsoft/DirectX-Specs"
 ref = "master"
-description = "Microsoft D3D12 feature specs in Markdown (d3d/)."
+paths = ["d3d/**/*.md", "d3d/archive/D3D11_3_FunctionalSpec.htm"]
+description = """\
+Microsoft D3D12 feature specs (d3d/), and the D3D11.3 functional spec \
+(d3d/archive/D3D11_3_FunctionalSpec.htm), which also defines much of the behavior of D3D12: \
+rasterization, resources, formats, and shader model 4 and 5 instructions."""
+
+[[doc]]
+name = "win32"
+repo = "MicrosoftDocs/win32"
+ref = "docs"
+paths = [
+    "desktop-src/direct3d12/*.md",
+    "desktop-src/direct3ddxgi/*.md",
+    "desktop-src/direct3d11/*.md",
+    "desktop-src/direct3dhlsl/*.md",
+]
+description = """\
+Microsoft's guides for D3D12 (desktop-src/direct3d12/), DXGI with the format support tables \
+(desktop-src/direct3ddxgi/), D3D11 (desktop-src/direct3d11/) and HLSL (desktop-src/direct3dhlsl/)."""
+
+[[doc]]
+name = "win32-api"
+repo = "MicrosoftDocs/sdk-api"
+ref = "docs"
+paths = [
+    "sdk-api-src/content/d3d12/*.md",
+    "sdk-api-src/content/d3d12sdklayers/*.md",
+    "sdk-api-src/content/d3dcommon/*.md",
+    "sdk-api-src/content/dxgi*/*.md",
+]
+description = """\
+Microsoft's reference of D3D12 and DXGI, one file for each function, method, struct and enum: \
+sdk-api-src/content/d3d12/nf-d3d12-id3d12device-createheap.md. The prefix is nf (function), ns \
+(struct), ne (enum), nn (interface) or nc (callback)."""
 
 [[doc]]
 name = "webgpu-headers"
@@ -125,6 +158,17 @@ pdfs = [
 description = """\
 Apple's Metal Shading Language spec and Metal feature set tables, converted from PDF to text. \
 A line [page N] starts each page. Each table row is one line, with | between cells."""
+
+[[doc]]
+name = "metal-api"
+sdk = [
+    "Metal.framework/Headers/*.h",
+    "MetalFX.framework/Headers/*.h",
+    "QuartzCore.framework/Headers/CAMetal*.h",
+]
+description = """\
+The Metal, MetalFX and CAMetalLayer headers of the macOS SDK, with Apple's comments, the OS version of each \
+API and its deprecation."""
 
 [[repo]]
 slug = "gfx-rs/wgpu"

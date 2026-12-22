@@ -233,6 +233,7 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
     base, head = context.trees["base"].commit, context.trees["head"].commit
 
     db = doc_store.connect(Path(context.store)) if context.docs else None
+    all_docs = context.docs
 
     def doc_of(name: str) -> str:
         if db is None or name not in context.docs:
@@ -374,21 +375,42 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
         return call("list_doc", {"doc": doc, "path": path}, body)
 
     @app.tool()
-    def search_docs(pattern: str, doc: str | None = None, path: str = "") -> str:
+    def outline_doc(doc: str, file: str, start_line: int = 1) -> str:
+        """List the headings of a file of a doc, each with its line number for `read_doc`.
+
+        At most 500 headings per call; for more, call again with `start_line`. A header file gives
+        its interfaces, protocols, enums and structs.
+        """
+
+        def body():
+            found = doc_store.outline(db, doc_of(doc), file.strip("/"), start_line)
+            if found is None:
+                raise ValueError(f"no file {file!r} in {doc}")
+            lines = [line[:LINE_CHARS] for line in found]
+            return _capped(lines, LIST_LIMIT) or "[no headings]", ()
+
+        return call("outline_doc", {"doc": doc, "file": file, "start_line": start_line}, body)
+
+    @app.tool()
+    def search_docs(pattern: str, doc: str | None = None, path: str = "", context: int = 0) -> str:
         """Search the docs for an RE2 regular expression, one line at a time. `(?i)` ignores case.
 
-        `doc` limits the search to one doc, and `path` to a file or directory. At most 100 lines
-        `doc:file:line:text`.
+        `doc` limits the search to one doc, and `path` to a file or directory. A match is
+        `doc:file:line:text`. A line `[doc:file, line: heading]` names the section of the matches
+        below it. `context` (0 to 30) adds lines `doc:file-line-text` before and after each match,
+        and `--` between groups. At most 200 lines in all.
         """
 
         def body():
             if db is None:
                 raise ValueError("there are no docs")
-            names = context.docs if doc is None else [doc_of(doc)]
-            lines = doc_store.grep(db, names, path.strip("/"), pattern, GREP_LIMIT + 1, LINE_CHARS)
+            names = all_docs if doc is None else [doc_of(doc)]
+            n = max(0, min(context, GREP_CONTEXT))
+            limits = GREP_LIMIT + 1, LINE_CHARS, n
+            lines = doc_store.grep(db, names, path.strip("/"), pattern, *limits)
             return _capped(lines, GREP_LIMIT, "[more matches not shown]") or "[no matches]", ()
 
-        args = {"pattern": pattern, "doc": doc, "path": path}
+        args = {"pattern": pattern, "doc": doc, "path": path, "context": context}
         return call("search_docs", args, body)
 
     @app.tool()
