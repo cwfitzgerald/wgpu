@@ -223,6 +223,11 @@ def number(value) -> str:
     return f"{value:.4g}" if isinstance(value, int | float) else ""
 
 
+def short(value: float) -> str:
+    """A weight or a factor with 2 digits, and with each digit before the point."""
+    return f"{value:.2g}" if value < 10 else f"{value:.0f}"
+
+
 @jinja2.pass_context
 def when(context, value, zone: str | None = None, short: bool = False):
     """A time, or a text of the form of `store.ts`, as `YYYY-MM-DD HH:MM` and the zone abbreviation.
@@ -256,6 +261,7 @@ def templates() -> jinja2.Environment:
     env.filters["compact"] = lambda value: as_json(value, separators=(", ", ": "))
     env.filters["fields"] = fields
     env.filters["num"] = number
+    env.filters["short"] = short
     env.filters["when"] = when
     env.globals["github_url"] = views.github_url
     env.globals["tiles"] = views.tiles

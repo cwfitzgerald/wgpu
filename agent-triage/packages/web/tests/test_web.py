@@ -1391,7 +1391,14 @@ def test_priority_tiles(client, db, cfg):
     page = client.get(f"/pr/{REPO}/1").text
     assert page.count('<div class="tile ') == 5 and "400 changed lines" in page
     assert '<rect class="fill down" width="50.0" height="10"/>' in page
-    assert 'data-sort="0.5625">0.562</td>' in client.get("/").text
+    rounded = '<span title="0.5625">0.56</span>'
+    assert f'<div class="value">{rounded}</div>' in page
+    assert f'data-sort="0.5625">{rounded}</td>' in client.get("/").text
+
+
+def test_short():
+    values = {0.06508: "0.065", 0.5: "0.5", 1: "1", 1.234: "1.2", 9.96: "10", 123.4: "123"}
+    assert {v: web.short(v) for v in values} == values
 
 
 def test_error_pages(client, github):
