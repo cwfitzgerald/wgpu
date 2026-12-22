@@ -37,6 +37,26 @@ def human_values(pr, cfg) -> dict[str, str]:
     return out
 
 
+def size_factor(s: dict, size: int) -> float:
+    """The factor of a PR of `size` changed lines."""
+    return s["size_floor"] + (1 - s["size_floor"]) / (1 + size / s["size_half"])
+
+
+def author_factor(s: dict, merged: int) -> float:
+    """The factor of a contributor with `merged` merged PRs."""
+    return s["author_floor"] + (1 - s["author_floor"]) * merged / (merged + s["author_half"])
+
+
+def concurrency_factor(s: dict, rank: int) -> float:
+    """The factor of the PR of a contributor with this `rank`, from 1."""
+    return 1 / (1 + (rank - 1) / s["concurrency_half"])
+
+
+def wait_factor(s: dict, days: float) -> float:
+    """The factor of a PR that is ready since `days`."""
+    return min(s["wait_cap"], 1 + days / s["wait_days"])
+
+
 def priority(pr, run, settings: dict, now: datetime, rank: int, cfg) -> dict:
     """The pool entry of a PR without `key`: the category, the weight in it, each factor and its
     inputs.
@@ -66,16 +86,11 @@ def priority(pr, run, settings: dict, now: datetime, rank: int, cfg) -> dict:
         category = "maintainer"
     m = pr["author_merged"] or 0
     days = (now - store.parse(pr["ready_at"])).total_seconds() / 86400
-    s = settings
     factors = {
-        "size": s["size_floor"] + (1 - s["size_floor"]) / (1 + pr["size"] / s["size_half"]),
-        "author": (
-            s["author_floor"] + (1 - s["author_floor"]) * m / (m + s["author_half"])
-            if contributor
-            else 1
-        ),
-        "concurrency": 1 / (1 + (rank - 1) / s["concurrency_half"]) if contributor else 1,
-        "wait": min(s["wait_cap"], 1 + days / s["wait_days"]),
+        "size": size_factor(settings, pr["size"]),
+        "author": author_factor(settings, m) if contributor else 1,
+        "concurrency": concurrency_factor(settings, rank) if contributor else 1,
+        "wait": wait_factor(settings, days),
     }
     weight = 1
     for f in factors.values():
