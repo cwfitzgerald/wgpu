@@ -179,10 +179,15 @@ paths = [
     "sdk-api-src/content/d3d12/*.md",
     "sdk-api-src/content/d3d12sdklayers/*.md",
     "sdk-api-src/content/d3dcommon/*.md",
+    "sdk-api-src/content/d3dcompiler/*.md",
+    "sdk-api-src/content/dcomp/*.md",
+    "sdk-api-src/content/dcomptypes/*.md",
+    "sdk-api-src/content/dxcapi/*.md",
     "sdk-api-src/content/dxgi*/*.md",
 ]
 description = """\
-Microsoft's reference of D3D12 and DXGI, one file for each function, method, struct and enum: \
+Microsoft's reference of D3D12, DXGI, DirectComposition (dcomp), DXC (dxcapi) and FXC (d3dcompiler), \
+one file for each function, method, struct and enum: \
 sdk-api-src/content/d3d12/nf-d3d12-id3d12device-createheap.md. The prefix is nf (function), ns \
 (struct), ne (enum), nn (interface) or nc (callback)."""
 
