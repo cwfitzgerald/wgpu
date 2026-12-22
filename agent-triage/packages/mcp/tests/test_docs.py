@@ -98,6 +98,15 @@ def test_outline(spec):
     assert docs.outline(spec, "d", "x.json") == [] and docs.outline(spec, "d", "no") is None
 
 
+def test_headings_of_a_pdf():
+    text = "Chapter 21\nState Tables\nChapter 21 has\nA.1 Terms\nAppendix B\nMore"
+    assert docs.headings("p.txt", text.splitlines()) == [
+        (1, "Chapter 21 State Tables"),
+        (4, "A.1 Terms"),
+        (5, "Appendix B More"),
+    ]
+
+
 def test_headings_of_markdown():
     text = """# A
 = not a heading

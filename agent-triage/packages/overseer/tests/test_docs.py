@@ -12,7 +12,7 @@ import pytest
 
 from triage_core.config import Doc
 from triage_mcp import docs as mcp_docs
-from triage_overseer import docs, markup
+from triage_overseer import docs, markup, pdf
 
 
 def tarball(members, commit="c" * 40):
@@ -232,7 +232,8 @@ ms.date: 1
 ## -returns
 
 See <a href="/x">the <b>F</b></a> and [**G**](/y(v=vs.85)), a<br/>b, `vector<float, 4>`, x &lt; y.
-At most 2<sup>27</sup>, D3D12\\_HEAP, `F<DT>[[x]](y) \\_`, a&nbsp;b, a \\| b, \\# c.
+At most 2<sup>27</sup>, D3D12\\_HEAP, `F<DT>[[x]](y) \\_`, a&nbsp;b, a \\| b, s\\#.
+\\# d
 
 <ul>
 <li>One</li>
@@ -252,13 +253,14 @@ a<b>c; [x](y)
 ```
 """
     lines = markup.clean("f.md", text).splitlines()
-    assert lines[:6] == [
+    assert lines[:7] == [
         "# Name::F (d3d12.h)",
         "",
         "## -returns",
         "",
         "See the F and **G**, a b, `vector<float, 4>`, x < y.",
-        r"At most 2^(27), D3D12_HEAP, `F<DT>[[x]](y) \_`, a b, a \| b, \# c.",
+        r"At most 2^(27), D3D12_HEAP, `F<DT>[[x]](y) \_`, a b, a \| b, s#.",
+        r"\# d",
     ]
     assert lines[-4:] == ["a<b>c; [x](y)", "", "", "```"]
     for line in [" - One", "A | B", "1 2 | ", "#include <d3d12.h>", "a<b>c; [x](y)"]:
@@ -283,7 +285,7 @@ op  dst
     assert lines == [
         *[
             "# Spec",
-            "One two^((3))",
+            "One two (3)",
             "three",
             "- item",
             "- in a block",
@@ -297,8 +299,101 @@ op  dst
     ]
 
 
+def test_html_cells_that_cover_more_than_one_column_or_row():
+    text = """<table><tr><th colspan=3>All</th></tr>
+<tr><th rowspan=2>F<th colspan=2>Uses<th>Note<tr><th>a<th>b<th>c
+<tr><td>x<td rowspan=2>1<td>2<td>n<tr><td>y<td>3<td>m</table>
+<table><tr><td>z<td>4</table>e<sup>(e-15)</sup><img src=a/b.png><img alt="A b">"""
+    assert markup.clean("s.htm", text).splitlines() == [
+        *["All", "F | Uses | Uses | Note", "F | a | b | c", "x | 1 | 2 | n", "y | 1 | 3 | m"],
+        *["z | 4", "e^(e-15)[image: b.png][image: A b]"],
+    ]
+
+
+def test_html_rows_of_two_cells():
+    row = "<table><tr><td colspan={}>{}<td colspan=2>{}</table>"
+    # A value of two columns, two color channels, and the name of a row before an arrow.
+    assert markup.from_html(row.format(1, "x + y", "exact")) == "x + y | exact | exact\n"
+    assert markup.from_html(row.format(2, "R", "X")) == "R | R | X | X\n"
+    assert markup.from_html(row.format(9, "A_BIT", "↓")) == "A_BIT | ↓ | ↓\n"
+    assert markup.from_html(row.format(0, "a", "b")) == "a | b | b\n"
+
+
+def test_html_scripts_and_formulas():
+    text = "<p>128 <sup>2</sup>, 2<sup>27</sup>, x<sub>0</sub>, f<sub>max</sub>"
+    assert markup.from_html(text) == "128 [^2], 2^(27), x_0, f_(max)\n"
+    simple = '<span class="katex"><span class="mord">x</span><span>≤1</span></span>'
+    # KaTeX puts the denominator first.
+    fraction = '<span class="katex"><span class="vlist"><span>2</span><span>c</span></span></span>'
+    text = f"<p>a <span>b</span> {simple} and {fraction} c"
+    assert markup.from_html(text) == "a b x≤1 and [formula] c\n"
+
+
+def pdf_chars(*runs):
+    """Characters 5 wide on one line, from runs of `(text, size, raise, gap before, font)`."""
+    out, x = [], 0.0
+    for text, size, up, gap, font in runs:
+        x += gap
+        for c in text:
+            at = {"x0": x, "x1": x + 5, "top": 90 - up, "bottom": 100 - up, "doctop": 90 - up}
+            out.append(at | {"text": c, "size": size, "fontname": f"ABCDEF+{font}"})
+            x += 5
+    return out
+
+
+@pytest.mark.parametrize(
+    ("runs", "text"),
+    [
+        ([("2", 10, 0, 0, "CMR10"), ("27", 7, 4, 0, "CMR7")], "2^(27)"),
+        ([("c", 10, 0, 0, "CMMI10"), ("s", 7, -2, 0, "CMMI7")], "c_s"),
+        # The numerator of a fraction is no exponent.
+        ([("(", 10, 0, 0, "CMR10"), ("a", 7, 4, 0, "CMMI7")], "(a"),
+        ([("i", 10, 0, 0, "CMMI10"), ("2", 7, 4, 0, "NimbusRomNo9L")], "i[^2]"),
+        # The footnote marks of Metal.
+        ([("F", 16, 0, 0, "Helvetica"), ("1", 9, 7, 3.6, "Helvetica")], "F[^1]"),
+        (
+            [
+                ("f", 10, 0, 0, "Helvetica"),
+                ("2", 6, 4, 2, "Helvetica"),
+                ("3", 6, 4, 2, "Helvetica"),
+            ],
+            "f[^2 3]",
+        ),
+    ],
+)
+def test_pdf_scripts(runs, text):
+    chars = pdf_chars(*runs)
+    pdf._scripts(chars)
+    assert "".join(c["text"] for c in chars) == text
+
+
+def test_pdf_hyphens():
+    assert pdf._join("a trans-\nlated word, translated") == "a translated\nword, translated"
+    assert pdf._join("MAX_TEXTURE-\nUNITS x") == "MAX_TEXTUREUNITS\nx"
+    # The joined digits and letters are also in the text.
+    for text in ("tables 8.10- 8.11 and 108", "f(x- 1) x1", "a- b ab", "A_EVALUA- 243, x"):
+        assert pdf._join(text) == text
+
+
+def test_markdown_tables():
+    # The dashes and spaces that align a column go, but not a minus sign.
+    assert markup.from_markdown("|     -2^31 | a      |\n|-------|") == "|   -2^31 | a   |\n|---|"
+    text = "| a      | b |\n|--------|---|\n<table>x</p>y<tr><td>1</td></tr></table>\n"
+    assert markup.clean("f.md", text) == "| a   | b |\n|---|---|\nx y1\n"
+
+
 def test_valid_usage(monkeypatch):
+    listed = "If:\n<ul><li>a</li><li>b</li></ul>\nthen c"
     rule = {"vuid": "VUID-vkCmdDraw-None-1", "text": "<code>a</code>\n<strong>must</strong> be 2"}
+    monkeypatch.setattr(
+        docs,
+        "download",
+        lambda url: json.dumps(
+            {"validation": {"A": {"core": [{"vuid": "V", "text": listed}]}}}
+        ).encode(),
+    )
+    _, files = docs.fetch(Doc("vuid", "V", urls=["https://a.example/r/validusage.json"]))
+    assert files == {"validusage.md": "# A\n\nV: If: - a - b; then c\n"}
     text = json.dumps({"validation": {"vkCmdDraw": {"core": [rule]}, "B": {"core": [rule]}}})
     monkeypatch.setattr(docs, "download", lambda url: text.encode())
     _, files = docs.fetch(Doc("vuid", "V", urls=["https://a.example/r/validusage.json"]))

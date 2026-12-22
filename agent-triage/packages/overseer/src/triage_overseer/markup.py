@@ -8,6 +8,7 @@ import html
 import json
 import re
 from html.parser import HTMLParser
+from pathlib import PurePosixPath
 
 # The HTML tags that Markdown files use for layout. Other text in `<>`, such as `<d3d12.h>` or the
 # type of a template, is content.
@@ -28,8 +29,16 @@ FENCE = re.compile(r"(^[ \t]*```[^`\n]*\n.*?^[ \t]*```+[ \t]*$)", re.M | re.S)
 INLINE = re.compile(r"``[^\n]+?``(?!`)|`[^`\n]+`")
 HIDE = {ord(c): 0xE000 + ord(c) for c in "<>[]()&\\"}
 SHOW = {hidden: c for c, hidden in HIDE.items()}
-# `\|` stays, because it is inside a table row, and `\#`, which would become a heading.
-ESCAPE = re.compile(r"\\([!\"$%&'()*+,\-./:;<=>?@\[\\\]^_`{}~])")
+# `\|` stays, because it is inside a table row, and a `\#` that would become a heading.
+ESCAPE = re.compile(r"\\([!\"$%&'()*+,\-./:;<=>?@\[\\\]^_`{}~]|(?<!^\\)#)", re.M)
+# The end of a block, which can have text right after it.
+BLOCK_END = re.compile(r"</(?:p|dt|dd|li|div)>(?=\S)", re.I)
+# The spaces and dashes that align the columns of a table.
+PADDING = re.compile(r"(?<= {3}) +|(?<=-{3})-+")
+# A cell with more text than this does not repeat in each column that it covers.
+SPAN_CHARS = 100
+# A raised number after a space is a footnote mark, not an exponent.
+FOOTNOTE = re.compile(r"(?<=\s)\^\((\d+(?:, ?\d+)*)\)")
 # The start of a line that comes from a heading tag, until `from_html` returns.
 HEAD = "\0"
 ITEM = "- "
@@ -68,11 +77,20 @@ def from_markdown(text: str) -> str:
 def _plain(text: str) -> str:
     text = INLINE.sub(lambda m: m[0].translate(HIDE), text)
     text = re.sub(r"<sup\b[^>]*>(.*?)</sup>", r"^(\1)", text, flags=re.I)
+    text = re.sub(r"<sub\b[^>]*>(.*?)</sub>", r"_(\1)", text, flags=re.I)
     text = ROW.sub(lambda m: _row(CELL.split(m[1])[1:]), text)
     text = re.sub(r"<br\s*/?>", " ", text, flags=re.I)
     text = re.sub(r"<li\b[^>]*>\s*", " - ", text, flags=re.I)
+    text = BLOCK_END.sub(" ", text)
+    text = re.sub(r"^\|.*", lambda m: PADDING.sub("", m[0]), text, flags=re.M)
     text = html.unescape(ESCAPE.sub(r"\1", TAG.sub("", LINK.sub(r"\1", text))))
-    return re.sub(r"\n{3,}", "\n\n", text.replace("\xa0", " ")).translate(SHOW)
+    text = re.sub(r"\n{3,}", "\n\n", text.replace("\xa0", " "))
+    return _scripts(text).translate(SHOW)
+
+
+def _scripts(text: str) -> str:
+    """Write a footnote mark as `[^1]`, and a subscript of one character as `_x`."""
+    return re.sub(r"_\((\w)\)", r"_\1", FOOTNOTE.sub(r"[^\1]", text))
 
 
 def _row(cells: list[str]) -> str:
@@ -84,7 +102,12 @@ class _Text(HTMLParser):
     def __init__(self):
         super().__init__()
         self.out, self.cells = [], None
+        # The columns and rows that each cell of the row covers, and the rows left and the text of
+        # each cell of a row above that covers more rows, by its column.
+        self.spans, self.above = [], {}
         self.pre = self.skip = self.lists = 0
+        # The depth in the `span`s of a KaTeX formula, its text, and whether it is only one line.
+        self.depth, self.formula, self.flat = 0, "", True
 
     def _line(self):
         """End the line, if it has text. The text of a list item can be in a block of its own."""
@@ -94,21 +117,59 @@ class _Text(HTMLParser):
     def _end_row(self):
         """End the table row, if one is open. A page can leave out `</tr>`."""
         if self.cells:
-            self.out.append(" | ".join(" ".join(c.split()) for c in self.cells) + "\n")
+            self.out.append(" | ".join(self._columns()) + "\n")
         self.cells = None
 
+    def _columns(self) -> list[str]:
+        """The text of each column of the open row. A cell that covers more than one column or row
+        repeats in each, so that a value stays below its header. A long text does not, and the first
+        of two cells only if it is as short as the name of a color channel."""
+        row = []
+
+        def add_above():
+            while self.above.get(len(row), (0, ""))[0]:
+                left, text = self.above[len(row)]
+                self.above[len(row)] = left - 1, text
+                row.append(text)
+
+        for n, (cell, (columns, rows)) in enumerate(zip(self.cells, self.spans, strict=True), 1):
+            add_above()
+            text = " ".join(cell.split())
+            # A cell across the whole table is a title.
+            limit = SPAN_CHARS if len(self.cells) > 2 or n == 2 else 2
+            for _ in range(columns if len(text) <= limit else 1):
+                self.above[len(row)] = rows - 1, text
+                row.append(text)
+        add_above()
+        return row
+
     def handle_starttag(self, tag, attrs):
+        if tag == "span":
+            name = dict(attrs).get("class") or ""
+            if self.depth or name == "katex":
+                self.depth += 1
+                self.flat = self.flat and "vlist" not in name
         if tag in ("tr", "table", "hr") or re.fullmatch("h[1-6]", tag):
             self._end_row()
+        if tag == "table":
+            self.above = {}
         if tag in ("style", "script"):
             self.skip += 1
         elif tag == "sup":
             self.handle_data("^(")
+        elif tag == "sub":
+            self.handle_data("_(")
         elif tag == "tr":
             self._line()
-            self.cells = []
+            self.cells, self.spans = [], []
         elif tag in ("td", "th") and self.cells is not None:
             self.cells.append("")
+            values = [dict(attrs).get(k) or "" for k in ("colspan", "rowspan")]
+            self.spans.append([min(int(v[:3]), 100) or 1 if v.isdecimal() else 1 for v in values])
+        elif tag == "img":
+            image = dict(attrs)
+            name = image.get("alt") or PurePosixPath(image.get("src") or "").name
+            self.handle_data(f"[image: {name}]")
         elif self.cells is not None:
             if self.cells and (tag in ("br", "li") or tag in BLOCKS):
                 self.cells[-1] += " - " if tag == "li" else " "
@@ -124,9 +185,15 @@ class _Text(HTMLParser):
         self.lists += tag in ("ul", "ol")
 
     def handle_endtag(self, tag):
+        if tag == "span" and self.depth:
+            self.depth -= 1
+            if not self.depth:
+                # The order of the text of a fraction or an exponent is not its order on the page.
+                self.handle_data(self.formula if self.flat else "[formula]")
+                self.formula, self.flat = "", True
         if tag in ("style", "script"):
             self.skip = max(0, self.skip - 1)
-        elif tag == "sup":
+        elif tag in ("sup", "sub"):
             self.handle_data(")")
         elif tag in ("tr", "table"):
             self._end_row()
@@ -139,6 +206,9 @@ class _Text(HTMLParser):
 
     def handle_data(self, data):
         if self.skip:
+            return
+        if self.depth:
+            self.formula += data
             return
         if self.cells is not None:
             if self.cells:
@@ -166,15 +236,27 @@ def from_html(text: str) -> str:
         # A heading with no text is only an anchor.
         if not re.fullmatch(rf"{HEAD}#+\s*", line):
             out.append(line.replace(HEAD, "").rstrip())
-    return "\n".join(out) + "\n"
+    # A raised link to a section is no exponent.
+    text = re.sub(r"\^\(\((\d+(?:\.\d+)*)\)\)", r" (\1)", "\n".join(out))
+    return _scripts(re.sub(r"\^\((\([^()]*\))\)", r"^\1", text)) + "\n"
 
 
 def from_valid_usage(text: bytes) -> str:
     """Return the rules of Vulkan's `validusage.json`: a heading for each command, struct or SPIR-V
     environment, and below it a line `VUID: text` for each rule."""
+
+    def one_line(text: str) -> str:
+        """The lines of `text` as one, with a `;` between a list and the text after it."""
+        out, in_list = "", False
+        for line in from_html(text).splitlines():
+            item = line.lstrip().startswith(ITEM)
+            out += f"; {line}" if in_list and not item and line.strip() else f" {line}"
+            in_list = item or (in_list and not line.strip())
+        return " ".join(out.split())
+
     out = []
     for name, groups in json.loads(text)["validation"].items():
         out.append(f"\n# {name}\n")
         for rule in (r for rules in groups.values() for r in rules):
-            out.append(f"{rule['vuid']}: {' '.join(from_html(rule['text']).split())}")
+            out.append(f"{rule['vuid']}: {one_line(rule['text'])}")
     return "\n".join(out).lstrip() + "\n"

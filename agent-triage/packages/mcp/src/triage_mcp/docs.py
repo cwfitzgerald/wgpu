@@ -24,7 +24,9 @@ HEADER = re.compile(
     r"@(interface|protocol)\b(?!.*;)|typedef (NS_(ERROR_)?ENUM|NS_OPTIONS|struct)\b"
 )
 # A line of a table of contents has a row of dots.
-NUMBERED = re.compile(r"\d+(\.\d+)+ [A-Z](?!.*((\. ?){4}| \| ))")
+NUMBERED = re.compile(r"(\d+|[A-Z])(\.\d+)+ [A-Z](?!.*((\. ?){4}| \| ))")
+# The title of a chapter is on the next line.
+CHAPTER = re.compile(r"(Chapter \d+|Appendix [A-Z])$")
 # The time limit of one search, in seconds. The check runs between files.
 SEARCH_TIME = 20
 
@@ -60,7 +62,11 @@ def headings(name: str, lines: list[str]) -> list[tuple[int, str]]:
     if name.endswith(".h"):
         return [(n, x) for n, x in enumerate(lines, 1) if HEADER.match(x)]
     if name.endswith(".txt"):
-        return [(n, x) for n, x in enumerate(lines, 1) if NUMBERED.match(x)]
+        return [
+            (n, " ".join(lines[n - 1 : n + 1]) if CHAPTER.match(x) else x)
+            for n, x in enumerate(lines, 1)
+            if NUMBERED.match(x) or CHAPTER.match(x)
+        ]
     if not name.endswith(MARKUP):
         return []
     heading = ASCIIDOC_HEADING if name.endswith((".adoc", ".asciidoc")) else HEADING

@@ -81,10 +81,22 @@ write = false # each pick needs a write co-reviewer
 # Docs and specs. The daemon and `triage-overseer docs` fetch them into `var/docs.sqlite`; the model
 # reads them with the doc tools.
 [[doc]]
+name = "vulkan-spec"
+urls = ["https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html"]
+description = """\
+The Vulkan spec with all extensions. In the tables of "Mandatory Format Support", the first header \
+row belongs to the last column, and ✓ means that the format must support the feature. [^1] is a \
+footnote mark. A [formula] is left out: find its LaTeX in chapters/ of vulkan-docs."""
+
+[[doc]]
 name = "vulkan-docs"
 repo = "KhronosGroup/Vulkan-Docs"
 ref = "main"
-description = "The Vulkan spec: AsciiDoc chapters in chapters/, and the registry xml/vk.xml."
+paths = ["xml/vk.xml", "xml/video.xml", "proposals/*", "chapters/**"]
+description = """\
+The registry of Vulkan (xml/vk.xml), the proposals of extensions with their design \
+(proposals/VK_EXT_shader_object.adoc), and the AsciiDoc source of the spec (chapters/), which has \
+the formulas. For other text, use vulkan-spec."""
 
 [[doc]]
 name = "vulkan-vuids"
@@ -93,13 +105,26 @@ description = """\
 Each valid usage rule of Vulkan, below a heading for its command or struct. A line starts with the \
 VUID (VUID-vkCmdDraw-None-08606), and a long rule goes on in the next lines: set `context`. \
 StandaloneSpirv and RuntimeSpirv hold the rules for SPIR-V modules. \
-vulkan-docs has VUIDs with macros in them, so search for a VUID here."""
+Search for a VUID here."""
+
+[[doc]]
+name = "webgpu-spec"
+urls = ["https://gpuweb.github.io/gpuweb/index.html"]
+description = "The WebGPU spec."
+
+[[doc]]
+name = "wgsl-spec"
+urls = ["https://gpuweb.github.io/gpuweb/wgsl/index.html"]
+description = "The WGSL spec."
 
 [[doc]]
 name = "gpuweb"
 repo = "gpuweb/gpuweb"
 ref = "main"
-description = "The WebGPU spec (spec/index.bs) and the WGSL spec (wgsl/index.bs), in Bikeshed."
+paths = ["proposals/**", "design/*", "correspondence/index.bs"]
+description = """\
+The proposals of new WebGPU and WGSL features (proposals/), design notes, and how WebGPU maps to \
+Vulkan, Metal and D3D12 (correspondence/index.bs)."""
 
 [[doc]]
 name = "spirv-spec"
@@ -174,7 +199,9 @@ urls = [
 ]
 description = """\
 The specs of OpenGL ES 3.0 (the base of WebGL 2) and 3.2, OpenGL 4.6 core, GLSL ES 3.00 and 3.20, \
-GLSL 4.60 and EGL 1.5."""
+GLSL 4.60 and EGL 1.5. The .txt files come from PDFs: x^(2) is an exponent, c_s has a subscript, \
+[^1] is a footnote mark. A fraction has no bar and its parts are out of place, so do not use a \
+formula with one."""
 
 [[doc]]
 name = "gl-extensions"
@@ -221,7 +248,8 @@ urls = [
 ]
 description = """\
 Apple's Metal Shading Language spec and Metal feature set tables, converted from PDF to text. \
-A line [page N] starts each page. Each table row is one line, with | between cells."""
+A line [page N] starts each page. Each table row is one line, with | between cells. [^1] is a \
+footnote mark."""
 
 [[doc]]
 name = "metal-api"

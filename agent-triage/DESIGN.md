@@ -546,12 +546,15 @@ is written again from nothing.
   each regular file of at most 8 MiB with no NUL byte, at most 512 MiB in total. `paths` limits it to
   the files that match one of its globs. The version is the tarball's commit.
 - An HTML page or a Markdown file becomes plain Markdown (`triage_overseer.markup`): the
-  headings, lists, code and table rows stay, with `|` between cells. Styles, link targets and the
+  headings, lists, code and table rows stay, with `|` between cells. A short cell that spans rows or
+  columns is repeated in each. An image becomes `[image: alt text]`, and a formula of KaTeX with a
+  fraction, an exponent or a subscript becomes `[formula]`, because its text is out of order. Styles, link targets and the
   front matter go, except its title.
 - File doc (`urls`): it downloads each PDF, HTML page or `validusage.json` over https. pdfplumber
   converts a PDF to text: a line `[page N]` starts each page, and each table row is one line with `|`
-  between cells. In a PDF of TeX, the overseer also turns sideways pages, and restores
-  check marks, underscores and superscripts (`2^(27)`). `validusage.json`, the valid usage rules of
+  between cells. `triage_overseer.pdf` also turns sideways tables, joins hyphenated words, and
+  restores symbols, underscores, superscripts (`2^(27)`), subscripts (`c_s`) and footnote marks
+  (`[^1]`). A fraction loses its bar. `validusage.json`, the valid usage rules of
   Vulkan, becomes a line for each VUID below a heading for its command or struct. The version is the
   first 12 hex digits of each file's SHA-256.
 - SDK doc (`sdk`): it reads the headers that match the globs from the frameworks directory of the
