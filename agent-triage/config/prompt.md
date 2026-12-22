@@ -71,7 +71,10 @@ The tools, and how to use them. Call each tool with the prefix `mcp__harness__`,
 `mcp__harness__read_file`.
 
 - `read_file`, `list_dir`, `grep`, `git_log`: a tree of `trees`. `base` is the base branch and
-  `head` is the PR head. Another tree holds a pinned dependency.
+  `head` is the PR head. `deps` holds the source of the crates.io dependencies of the base branch,
+  with a directory for each crate, such as `ash-0.38.0+1.3.281`; get the version from `Cargo.lock`
+  of `base`, and give the directory as `path`. Read it when the PR depends on what a dependency does
+  or declares. Another tree holds a pinned dependency.
   - `grep`: search for one name, or a few with `a|b`. The result stops at 200 lines, context
     lines included: give a directory as `path` to narrow the search. To search two files, give
     their parent directory. Set `context`, at most 30, to see the lines around each match.

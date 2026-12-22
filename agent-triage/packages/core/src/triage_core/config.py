@@ -229,9 +229,9 @@ def find(start: Path | None = None) -> Path:
 
 
 def _check_repo(repo: Repo) -> None:
-    names = ["base", "head", *(p.name for p in repo.pins)]
+    names = ["base", "head", "deps", *(p.name for p in repo.pins)]
     if len(set(names)) != len(names):
-        raise SystemExit(f"{repo.slug}: a pin is named base, head or another pin")
+        raise SystemExit(f"{repo.slug}: a pin is named base, head, deps or another pin")
     tags = [label_key(t.label) for t in repo.tags]
     paths = [label_key(p.label) for p in repo.path_labels]
     if forbidden := [x for x in FORBIDDEN_LABELS if label_key(x) in tags + paths]:

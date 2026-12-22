@@ -89,6 +89,7 @@ parentheses.
 | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No PR code runs: bare mirrors, object reads only, no checkout                                                               | `triage_mcp.git`, `triage_overseer.git`                        | (overseer) `test_moats::test_git_has_no_command_that_makes_a_working_tree`                                                                                                                                                                                                                                                                    |
 | git runs no hook or program, reads no machine config, gets a fresh env ("Not in the table")                                 | `triage_mcp.git.SAFE`, `DIFF_ARGS`, `_env`                     | (mcp) `test_moats::test_git_ignores_config_and_programs_from_the_environment`                                                                                                                                                                                                                                                                 |
+| Crates only from crates.io, with the checksum of the base branch's `Cargo.lock` ("Not in the table")                        | `triage_overseer.crates`                                       | `test_crates::test_a_crate_that_does_not_match_the_lock_file_is_not_in_the_tree`                                                                                                                                                                                                                                                              |
 | Size caps ("Tools", "Model process", "Doc store")                                                                           | `triage_mcp`, `triage_overseer.claude`, `triage_overseer.docs` | (mcp) `test_moats::test_a_large_file_is_binary_to_diff_and_too_large_to_read`, `test_server::test_search_snippets_are_capped`, (mcp) `test_github::test_job_log_tail_follows_no_redirect_and_stops_at_the_limit`, (overseer) `test_docs::test_download`, (overseer) `test_docs::test_tarball_size_limit`, `test_claude::test_transcript_caps` |
 | Model jail ("Model process")                                                                                                | `triage_overseer.claude`                                       | `test_claude::test_run_isolates_the_process`, `test_claude::test_check_refuses`, (overseer) `test_moats::test_claude_allows_exactly_the_tools_of_the_server`                                                                                                                                                                                  |
 | Fixed reads: arguments only, trees not commits, literal pathspecs, scoped GraphQL ("Tools")                                 | `triage_mcp.server`                                            | `test_server::test_git_tools`, `test_diff_file`, `test_github_tools`, `test_scoped_query`                                                                                                                                                                                                                                                     |
@@ -124,6 +125,9 @@ parentheses.
 - A pin comes from `Cargo.lock` of the base branch, not of the PR head, so only a user with push
   access to the upstream repository can change it. Its source must be crates.io or the pin's git
   repository, and its version or commit id must match a strict pattern.
+- The crates of `deps` also come from `Cargo.lock` of the base branch. The overseer takes only
+  crates.io crates, checks each download against the checksum of `Cargo.lock`, and writes the files
+  into a bare git repository. Nothing builds a crate or runs its code.
 - `ci_log` reads only the jobs of the checks that the overseer read for the PR head, by check name.
   GitHub answers with a redirect to a signed URL on another host; that request gets no token and
   follows no redirect.
@@ -351,8 +355,8 @@ start in the 5 minutes before a read shows the limit. The `codexbar` read can al
 
 1. One GraphQL read of the PR, its conversation and the checks of its head. A PR that is not open
    fails, and a draft fails unless the trigger is `manual`.
-2. A fetch of the PR head and the base branch into the mirror, and of each pin. The commit of the
-   base branch that the fetch gets is `run.base_sha`.
+2. A fetch of the PR head and the base branch into the mirror, of each pin, and of the new crates of
+   `Cargo.lock`. The commit of the base branch that the fetch gets is `run.base_sha`.
 3. The user message (see "Input"), with one GraphQL read for each repository of `referenced`.
 4. A `run` row with `status = 'running'`, the system prompt, the input and the schema. A failure
    before this step stores a failed row with no prompt or input.
@@ -504,12 +508,16 @@ The trees:
 
 - `base`: the tip of the base branch at the fetch of step 2, and `head`: the PR head at the read
   of step 1.
+- `deps`: the source of each crates.io crate that `Cargo.lock` of the base branch names, in a
+  directory `<name>-<version>`. `var/git/crates.git` keeps each crate, so a run downloads only the
+  new ones. A file with a NUL byte or over 4 MiB is not in it, and a crate whose download fails is
+  not in it either.
 - One for each `[[repo.pin]]` that `Cargo.lock` of the base branch names: the commit of a git
   source from the pin's repository, or the tag `tag` of the version of a crates.io source, fetched
   into the mirror of the pinned repository. The package's first entry in `Cargo.lock` is used.
 
-Each tree name is unique: the config refuses a pin named `base`, `head` or the name of another
-pin.
+Each tree name is unique: the config refuses a pin named `base`, `head`, `deps` or the name of
+another pin.
 
 `search_docs` searches each file once and gives one result for each line. A line `[doc:file, line:
 heading]` names the section of the results below it, but not in a C header, where a comment comes
@@ -1180,8 +1188,8 @@ and `paths`, `urls`, or `sdk`), `[[reviewer]]` (`login`, `write`, default true, 
 `public_per_ip_per_minute` (60).
 
 The config also refuses: an `impact` other than `native`, a field of the repository that is not on
-exactly one tag, a tag with a field that the repository does not have, a pin named `base`, `head`
-or like another pin, two reviewers with one login, an unknown time zone, a doc that does not
+exactly one tag, a tag with a field that the repository does not have, a pin named `base`, `head`,
+`deps` or like another pin, two reviewers with one login, an unknown time zone, a doc that does not
 have exactly one source (`repo` with `ref`, `urls`, or `sdk`), `paths` with no `repo`, an `sdk` glob
 that leaves the SDK, a doc `repo` that is not `owner/name`, a doc URL that is not https or whose
 suffix is not `.pdf`, `.html` or `.json`, two files of a doc with the same name, two docs with one name, a

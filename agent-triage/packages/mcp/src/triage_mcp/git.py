@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 from pathlib import Path
+from typing import BinaryIO
 
 # The largest file that `diff` shows as text and that `show` returns.
 BIG_FILE = 4 * 1024 * 1024
@@ -31,11 +32,18 @@ GREP_TIMEOUT = 60
 
 
 def run(
-    git_dir: Path, *args: str, check: bool = True, timeout: float = 60
+    git_dir: Path,
+    *args: str,
+    check: bool = True,
+    timeout: float = 60,
+    stdin: BinaryIO | None = None,
 ) -> subprocess.CompletedProcess:
     """Run git in `git_dir` with `SAFE`, and return its output as bytes."""
     cmd = ["git", *SAFE, *args]
-    return subprocess.run(cmd, env=_env(git_dir), check=check, capture_output=True, timeout=timeout)
+    env = _env(git_dir)
+    return subprocess.run(
+        cmd, env=env, check=check, capture_output=True, timeout=timeout, stdin=stdin
+    )
 
 
 def _env(git_dir: Path) -> dict[str, str]:

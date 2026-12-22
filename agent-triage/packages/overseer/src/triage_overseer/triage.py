@@ -19,7 +19,7 @@ from triage_mcp import docs as mcp_docs
 from triage_mcp import git as mcp_git
 from triage_mcp.server import Context, Tree
 
-from . import claude, docs, document, git, github, output
+from . import claude, crates, docs, document, git, github, output
 
 log = logging.getLogger(__name__)
 
@@ -242,6 +242,30 @@ def _attempt(
     store.insert(db, "attempt", row | values)
 
 
+def locked_packages(git_dir: Path, base: str) -> list[dict]:
+    """Return the packages of `Cargo.lock` of the base branch, or none if it is not valid."""
+    lock = mcp_git.show(git_dir, base, "Cargo.lock")
+    try:
+        packages = tomllib.loads(lock.decode(errors="replace")).get("package", []) if lock else []
+    except tomllib.TOMLDecodeError:
+        return []
+    return [p for p in packages if isinstance(p, dict)] if isinstance(packages, list) else []
+
+
+def deps(cfg: Config, git_dir: Path, base: str) -> dict[str, tuple[Tree, str]]:
+    """Return the tree `deps` of the crates of `Cargo.lock` of the base branch, and its
+    description. An error of git gives no tree."""
+    try:
+        tree = crates.tree(cfg.var, locked_packages(git_dir, base))
+    except subprocess.SubprocessError as error:
+        if claude.STOP.is_set():
+            raise claude.Stopped from error
+        log.warning("no source of the dependencies: %s", error)
+        return {}
+    text = "the source of each crates.io crate in Cargo.lock of the base branch"
+    return {"deps": (tree, f"{text}, in a directory <name>-<version>")} if tree else {}
+
+
 def pins(cfg: Config, repo: Repo, git_dir: Path, base: str) -> dict[str, tuple[Tree, str]]:
     """Fetch each pin of `repo` that `Cargo.lock` of the base branch names.
 
@@ -249,18 +273,10 @@ def pins(cfg: Config, repo: Repo, git_dir: Path, base: str) -> dict[str, tuple[T
     `Cargo.lock` is used. A pin that is not from crates.io or from the git repository of the pin,
     or that git cannot fetch, has no tree.
     """
-    lock = mcp_git.show(git_dir, base, "Cargo.lock")
-    try:
-        packages = tomllib.loads(lock.decode(errors="replace")).get("package", []) if lock else []
-    except tomllib.TOMLDecodeError:
-        return {}
-    if not isinstance(packages, list):
-        return {}
+    packages = locked_packages(git_dir, base)
     out = {}
     for pin in repo.pins:
-        package = next(
-            (p for p in packages if isinstance(p, dict) and p.get("name") == pin.package), None
-        )
+        package = next((p for p in packages if p.get("name") == pin.package), None)
         if package is None:
             continue
         source, version = str(package.get("source", "")), str(package.get("version", ""))
@@ -334,7 +350,8 @@ def prepare(
     trees = {
         "base": (Tree(git_dir, base), f"{repo.slug} at the tip of {pr['baseRefName']}"),
         "head": (Tree(git_dir, head), "the head of the PR"),
-    } | pins(cfg, repo, git_dir, base)
+    }
+    trees |= deps(cfg, git_dir, base) | pins(cfg, repo, git_dir, base)
     versions = stored_docs(cfg)
     context = Context(
         slug=slug,
