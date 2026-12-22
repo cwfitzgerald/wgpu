@@ -807,7 +807,10 @@ ROUTES = [
 
 
 class Headers:
-    """ASGI wrapper that adds `HEADERS` to each response, also errors and static files."""
+    """ASGI wrapper that adds `HEADERS` to each response, also errors and static files.
+
+    A browser must ask for a static file each time, so that it never shows a page with old CSS.
+    """
 
     def __init__(self, app):
         self.app = app
@@ -815,12 +818,14 @@ class Headers:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        names = {name for name, _ in HEADERS}
+        static = scope["path"].startswith("/static/")
+        added = HEADERS + ([(b"cache-control", b"no-cache")] if static else [])
+        names = {name for name, _ in added}
 
         async def send_with_headers(message):
             if message["type"] == "http.response.start":
                 kept = [h for h in message.get("headers", []) if h[0].lower() not in names]
-                message["headers"] = kept + HEADERS
+                message["headers"] = kept + added
             await send(message)
 
         await self.app(scope, receive, send_with_headers)

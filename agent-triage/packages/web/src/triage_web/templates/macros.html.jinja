@@ -299,7 +299,8 @@ set. #}
 {% for v in rows %}
 <div class="verdict{% if v.tone %} {{ v.tone }}{% endif %}">
 <span class="name">{{ v.name }}</span>
-<span class="value">{% if v.tone and v.tone != "info" %}<span class="badge {{ v.tone }}">{{ v.value }}</span>{% else %}{{ v.value }}{% endif %}{{ sure(v.confidence) }}</span>
+<span class="value">{{ v.value }}</span>
+<span>{{ sure(v.confidence) }}</span>
 <span class="reason">{{ v.reason or "" }}</span>
 </div>
 {% endfor %}

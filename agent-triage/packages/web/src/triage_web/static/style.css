@@ -1540,7 +1540,8 @@ pre.code {
   font-weight: 400;
 }
 
-/* The verdicts of an output: one row each, with the name, the value and the reason. */
+/* The verdicts of an output: one row each, with the name, the value, the confidence and the
+reason. */
 .verdicts {
   margin: 0.75rem 0;
   border-top: 1px solid var(--border);
@@ -1548,7 +1549,8 @@ pre.code {
 
 .verdict {
   display: grid;
-  grid-template-columns: 7rem 14rem minmax(0, 1fr);
+  grid-template-columns: 7rem 7rem 8.5rem minmax(0, 1fr);
+  align-items: baseline;
   gap: 0.2rem 1rem;
   padding: 0.4rem 0.6rem;
   border-bottom: 1px solid var(--border);
@@ -1566,6 +1568,14 @@ pre.code {
   background: var(--bad-soft);
 }
 
+.verdict.warn .value {
+  color: var(--warn);
+}
+
+.verdict.bad .value {
+  color: var(--bad);
+}
+
 .verdict .name {
   color: var(--muted);
 }
@@ -1576,7 +1586,8 @@ pre.code {
 
 @media (max-width: 720px) {
   .verdict {
-    grid-template-columns: 7rem minmax(0, 1fr);
+    grid-template-columns: 4.6rem minmax(0, 1fr) 7.5rem;
+    column-gap: 0.5rem;
   }
 
   .verdict .reason {

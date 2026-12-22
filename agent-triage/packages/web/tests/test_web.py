@@ -526,7 +526,7 @@ def test_each_confidence_shows(client, github, db):
     assert f"Changes needed</span> {word.format('high')}" in one
     assert f"Changes needed</span> {word.format('medium')}" in two
     assert f"</span> {word.format('medium')}<br>" in one
-    assert f"AI-written {word.format('low')}" in one
+    assert f'<span class="value">AI-written</span>\n<span> {word.format("low")}</span>' in one
     # The verdict, 2 findings, the related item, 4 verdicts and the tag.
     assert one.count('class="confidence"') == 9
     # An older run has no confidence, and "No findings" has none.
@@ -711,6 +711,7 @@ def test_headers(client, github, db):
         assert r.headers["x-content-type-options"] == "nosniff"
         assert r.headers["referrer-policy"] == "same-origin"
     assert responses[-1].headers["cache-control"] == "no-store"
+    assert client.get("/static/style.css").headers["cache-control"] == "no-cache"
     scripts = re.findall(r"<script.*?</script>", responses[-1].text)
     assert scripts == ['<script src="/static/app.js" defer></script>']
     cookie = client.get("/login", follow_redirects=False).headers["set-cookie"].lower()
