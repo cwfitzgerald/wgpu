@@ -1,71 +1,8 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import JOB, ago, soon, board, run_link, pr_link with context %}
+{% from "macros.html.jinja" import board with context %}
 {% block title %}Queues{% endblock %}
 {% block main %}
 <h1>Queues</h1>
-<div data-live="system">
-<div class="stats">
-<div class="stat"><b>{{ system.pool }}</b><span>PRs in the pool</span></div>
-<div class="stat"><b>{{ system.waiting.first }}</b><span>wait for a first run</span></div>
-<div class="stat"><b>{{ system.waiting.retry }}</b><span>wait for a retry</span></div>
-<div class="stat"><b>{{ system.waiting.head }}</b><span>wait for a run of a new head</span></div>
-<div class="stat"><b>{{ system.running | length }}</b><span>runs in progress</span></div>
-</div>
-{% if system.running %}
-<ul class="plain">
-{% for r in system.running %}<li>{{ run_link(r.id) }}, {{ pr_link(r.repo, r.number) }}, {{ r.trigger }}, since {{ r.started_at | when }}</li>
-{% endfor %}</ul>
-{% endif %}
-</div>
-<section id="daemon" data-live="daemon">
-{% set tone = {"Sleeping": "ok", "Working": "info"} %}
-<h2>Daemon <span class="badge {{ tone.get(daemon.status, "bad") }}">{{ daemon.status }}</span></h2>
-{% if daemon.at %}
-<p class="meta">checked in {{ ago(daemon.at) }}{% if daemon.due %}{% if daemon.status == "Overdue" %} · due {{ ago(daemon.due) }}{% elif daemon.next %} · next {{ soon(daemon.next) }}{% endif %} · started {{ ago(daemon.started_at) }}{% endif %}</p>
-{% endif %}
-<div class="scroll">
-<table class="cards" role="table">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">Job</th><th role="columnheader">Last</th><th role="columnheader">Next</th></tr></thead>
-<tbody role="rowgroup">
-{% for j in jobs %}
-<tr role="row">
-<td role="cell" class="head">{{ JOB[j.step] }}{% if j.step in daemon.failed %} <span class="badge bad">failed</span>{% endif %}</td>
-<td role="cell" data-label="Last">{% if j.last %}{{ ago(j.last) }}{% endif %}</td>
-<td role="cell" data-label="Next">{% if daemon.status == "Working" and daemon.step == j.step %}<span class="badge info">now</span>{% elif j.next %}{{ soon(j.next) }}{% endif %}{% if j.due %} <span class="muted">{{ j.due }} due</span>{% if j.held %} <span class="badge bad">held</span>{% endif %}{% endif %}</td>
-</tr>
-{% endfor %}
-</tbody>
-</table>
-</div>
-</section>
-<section class="subscription" id="subscription" data-live="subscription">
-<h2>Claude subscription</h2>
-{% set s = subscription %}
-{% if s %}
-<p class="meta">{% if s.plan %}{{ s.plan }} · {% endif %}read <time class="ago" datetime="{{ s.read_at }}" title="{{ s.read_at | when(zone) }}">{{ s.read_at | age }} ago</time>{% if s.stale %} <span class="badge warn">stale</span>{% endif %}</p>
-{% if s.held %}
-<p><span class="badge bad">Runs held</span> {% for w in s.held %}{{ w.label }} is at {{ w.used_percent | num }}%, at or over its limit of {{ w.limit }}%; it resets {% if w.resets_at %}{{ w.resets_at | when }}{% else %}at an unknown time{% endif %}.{% if not loop.last %} {% endif %}{% endfor %}</p>
-{% elif s.held is none %}
-<p class="muted">Limiter off: the usage reading is stale.</p>
-{% endif %}
-<div class="stats">
-{% for w in s.windows %}
-<div class="stat">
-<b>{{ w.used_percent | num }}%</b><span>{{ w.label }}{% if w.window_minutes %} ({{ (w.window_minutes / 1440) | days }}){% endif %}</span>
-<svg class="fbar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="10"/><rect class="fill" width="{{ w.used_percent | round(1) }}" height="10"/></svg>
-{% if w.resets_at %}<span>Resets {{ w.resets_at | when }}</span>{% endif %}
-{% if w.pace_summary %}<span>{{ w.pace_summary }}</span>{% endif %}
-</div>
-{% endfor %}
-</div>
-{% if s.cost and s.cost.limit %}
-<p>Extra use: {{ s.cost.used | num }} of {{ s.cost.limit | num }} {{ s.cost.currency }}{% if s.cost.period %} ({{ s.cost.period }}){% endif %}</p>
-{% endif %}
-{% else %}
-<p class="muted">Not available: <code>poll</code> and the daemon read it with the CodexBar CLI (<code>codexbar</code>).</p>
-<p class="muted">Limiter off: no usage reading.</p>
-{% endif %}
-</section>
 <div class="actions">
 <button type="button" data-dispatch="/queues/fill-all">Fill all queues</button>
 <span class="act"><button type="button" class="btn" data-act="/queues/clear-all" data-confirm="Confirm: end all assignments">Clear all queues</button><span class="act-error" role="alert"></span></span>

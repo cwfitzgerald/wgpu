@@ -591,16 +591,22 @@ def _dispatch(page: Page, login: str, kind: str) -> Response:
 
 
 def queues(page: Page) -> Response:
+    return page.render(
+        "queues.html.jinja",
+        reviewers=views.boards(page.db, page.cfg, store.now()),
+        limit=assigner.limit("queue_limit"),
+    )
+
+
+def status(page: Page) -> Response:
     now = store.now()
     boards = views.boards(page.db, page.cfg, now)
     system = views.system(page.db, page.cfg, now)
-    status = views.daemon_status(page.db, now)
+    daemon = views.daemon_status(page.db, now)
     return page.render(
-        "queues.html.jinja",
-        reviewers=boards,
+        "status.html.jinja",
         system=system,
-        jobs=views.daemon_jobs(page.db, page.cfg, status, system["due"], boards, now),
-        limit=assigner.limit("queue_limit"),
+        jobs=views.daemon_jobs(page.db, page.cfg, daemon, system["due"], boards, now),
     )
 
 
@@ -774,6 +780,7 @@ ROUTES = [
     ("POST", "/pr/{owner}/{name}/{number:int}/assign", assign, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/triage", request_run, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/unblock/{login}", unblock, MAINTAINER),
+    ("GET", "/status", status, MAINTAINER),
     ("GET", "/queues", queues, MAINTAINER),
     ("POST", "/queues/fill-all", fill_all, MAINTAINER),
     ("POST", "/queues/clear-all", clear_all, MAINTAINER),

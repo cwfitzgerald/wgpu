@@ -22,11 +22,11 @@
 {% if maintainer %}
 <span class="state" data-live="state">
 {% if daemon and daemon.status not in ("Sleeping", "Working") %}
-<a class="usage held" href="/queues#daemon">Daemon {{ daemon.status | lower }}</a>
+<a class="usage held" href="/status#daemon">Daemon {{ daemon.status | lower }}</a>
 {% endif %}
 {% if subscription %}
 {%- set s = subscription -%}
-<a class="usage{{ " stale" if s.stale }}{{ " held" if s.held }}" href="/queues#subscription" title="Claude subscription">
+<a class="usage{{ " stale" if s.stale }}{{ " held" if s.held }}" href="/status#subscription" title="Claude subscription">
 {%- for w in s.windows[:2] %}{{ w.label }} {{ w.used_percent | num }}%{{ " · " if not loop.last }}{% endfor %}
 {%- if s.stale %} (stale){% endif %}
 {%- if s.held %} · runs held until {{ s.until | when if s.until else "an unknown time" }}{% endif -%}
@@ -56,6 +56,7 @@
 {{ item("/security", "Security") }}
 {% if look or path == "/needs-look" %}{{ item("/needs-look", "Needs a look") }}{% endif %}
 <span class="sep"></span>
+{{ item("/status", "Status") }}
 {{ item("/runs", "Runs") }}
 {{ item("/disagreements", "Disagreements") }}
 {{ item("/dispatches", "Dispatches") }}

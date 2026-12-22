@@ -1778,7 +1778,7 @@ details.error-result > pre {
   background: var(--bad-soft);
 }
 
-/* The use of the Claude subscription: the link in the header and the tiles of `/queues`. */
+/* The use of the Claude subscription: the link in the header and the tiles of `/status`. */
 .user .state {
   display: contents;
 }

@@ -234,7 +234,7 @@ first runs.
 The daemon checks in at the start of each step, at each run that it hands out, at the sleep and when
 it stops (`daemon.checker`): it writes the step, the time, the time when the next check-in is due
 (`daemon.STEP_MINUTES`, or the end of the sleep), and the steps whose last try raised to the
-`daemon` row. A check-in that fails is logged and does not stop the loop. `/queues` shows the row
+`daemon` row. A check-in that fails is logged and does not stop the loop. `/status` shows the row
 with the last and the next time of each job. The daemon is overdue 2 minutes after a check-in was due
 (`views.DAEMON_GRACE`), such as after a crash that wrote no stop. The header of each maintainer page
 has a warning while the daemon is overdue, stopped or not started. After the computer slept, the
@@ -1065,7 +1065,7 @@ There is no review if the schema of the run has no `blocking`, as in older runs.
 A label chip has the color of the label on GitHub, from the `label` table. The script sets it with
 `style.setProperty`, which the CSP allows.
 
-The usage values on `/queues` and in the maintainer header are text and numbers of a local tool:
+The usage values on `/status` and in the maintainer header are text and numbers of a local tool:
 they are escaped, and none is a link.
 
 ### Review status
@@ -1119,7 +1119,8 @@ regions. `/me` and the error pages have none.
 | `POST /assignment/{id}/give-back`                  | maintainer | `triage_assigner.give_back` of the assignment.                                                                                  |
 | `POST /assignment/{id}/give-to-someone-else`       | maintainer | `triage_assigner.give_back` of the assignment, with `block`.                                                                    |
 | `POST /assignment/{id}/move`                       | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body.                                                         |
-| `GET /queues`                                      | maintainer | The system state, the daemon and its jobs, the Claude subscription use and the usage limits, and each reviewer.                 |
+| `GET /status`                                      | maintainer | The system state, the daemon and its jobs, the Claude subscription use and the usage limits.                                    |
+| `GET /queues`                                      | maintainer | The queue and the queue limit of each reviewer.                                                                                 |
 | `POST /queues/fill-all`                            | maintainer | The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in the `dispatch_order`, by the logged-in maintainer. |
 | `POST /queues/clear-all`                           | maintainer | `clear`: end all assignments except the `human` ones. The button asks for a second click.                                       |
 | `POST /queues/limits`                              | maintainer | The `queue_limit` of each reviewer of the body, which maps a login to a limit (0 to 50).                                        |

@@ -89,7 +89,7 @@ Each of these rules has a test. See the table in `DESIGN.md`, "Safety moats", an
 
 You need `uv`, `git`, the `claude` CLI logged in, and a GitHub token. Run the commands in this
 folder. The [CodexBar](https://github.com/steipete/CodexBar) CLI `codexbar` is optional: with it,
-`poll` and the daemon read the Claude subscription's use, `/queues` shows it, and the usage limits
+`poll` and the daemon read the Claude subscription's use, `/status` shows it, and the usage limits
 use it.
 
 ```sh
@@ -114,7 +114,7 @@ the specs and fetches them.
 The first poll makes a run for each open PR and takes hours. At most `max_concurrent_runs` runs (a
 setting, 5 at the start; `poll --max-concurrent-runs N` replaces it) go at one time. The daemon does them in batches of 10, with the assigner steps between. It sleeps
 when no run is due, when the run budget or the usage limits stop the due runs, and after an error.
-`/queues` shows when the daemon last checked in and when each job is next.
+`/status` shows when the daemon last checked in and when each job is next.
 
 | Variable                                           | Process  | Content                                                                                          |
 | -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |

@@ -1188,8 +1188,8 @@ def test_maintainer_pages(client, github, db):
     # The nav has each page as a plain item, with no menu.
     nav = re.search(r"<nav[^>]*>(.*?)</nav>", client.get("/").text, re.S).group(1)
     assert re.findall(r'<a href="([^"]+)"', nav) == [
-        *["/", "/queue", "/queues", "/security", "/needs-look", "/runs"],
-        *["/disagreements", "/dispatches", "/audit", "/settings"],
+        *["/", "/queue", "/queues", "/security", "/needs-look", "/status"],
+        *["/runs", "/disagreements", "/dispatches", "/audit", "/settings"],
     ]
     assert "<details" not in nav
 
@@ -1379,7 +1379,7 @@ def test_queue_slots(client, github, db):
     assert bob.count('class="slot free"') == 3 and "#7" in bob and 'class="limit"' not in bob
     assert "no write access" in dan and "no write access" not in alice
     # The system state: 6 PRs wait for a first run, 1 run is running, the pool is empty.
-    stats = re.findall(r"<b>(\d+)</b><span>([^<]+)</span>", page)
+    stats = re.findall(r"<b>(\d+)</b><span>([^<]+)</span>", client.get("/status").text)
     assert stats == [
         ("0", "PRs in the pool"),
         ("6", "wait for a first run"),
@@ -1520,7 +1520,7 @@ def test_filter_boxes(client, github, db):
         "/needs-look": 1,
         "/security": 1,
     }
-    pages |= {"/disagreements": 1, "/me": 0, "/queues": 0, "/settings": 0}
+    pages |= {"/disagreements": 1, "/me": 0, "/status": 0, "/queues": 0, "/settings": 0}
     for path, count in pages.items():
         assert client.get(path).text.count(" data-filter=") == count, path
     # The weight sorts by its number; `/me` has the time zone button of the script.
@@ -1540,7 +1540,8 @@ def test_live_regions_are_on_maintainer_pages_only(client, github, db):
             assert "data-live" not in client.get(path).text, (login, path)
     log_in(client, github)
     live = {
-        "/queues": ["system", "daemon", "subscription", "boards"],
+        "/status": ["system", "daemon", "subscription"],
+        "/queues": ["boards"],
         "/queue": ["count", "free", "next", "assignments"],
     }
     live[f"/pr/{REPO}/1"] = ["read", "run-state", "runs"]
@@ -1558,7 +1559,7 @@ def test_each_page_has_the_time_of_its_data(client, github, db):
     seed_private(db)
     log_in(client, github)
     updated = '<span id="updated"></span>'
-    for path in (f"/pr/{REPO}/1", "/queue", "/queues", "/settings", "/runs", "/audit"):
+    for path in (f"/pr/{REPO}/1", "/queue", "/queues", "/status", "/settings", "/audit"):
         assert client.get(path).text.count(updated) == 1, path
     page = client.get("/").text
     assert updated not in page and page.index('<p class="fresh">') < page.index("<h1>")
@@ -2019,16 +2020,16 @@ def test_label_table_matches_github_labels_as_label_key():
 
 def test_claude_subscription(client, github, db):
     log_in(client, github)
-    body = client.get("/queues").text
+    body = client.get("/status").text
     assert "Not available: <code>poll</code> and the daemon read it with the CodexBar CLI" in body
-    assert 'href="/queues#subscription"' not in body
+    assert 'href="/status#subscription"' not in body
     window = {"label": "<b>Fable</b>", "used_percent": 39, "window_minutes": 10080}
     window |= {"resets_at": None, "pace_stage": "behind", "pace_summary": "Lasts until reset"}
     add_usage(db)
     db.execute(
         "UPDATE usage SET data = json_set(data, '$.windows[2]', json(?))", (json.dumps(window),)
     )
-    body = client.get("/queues").text
+    body = client.get("/status").text
     assert "Claude Enterprise · read <time" in body and "10 min ago</time>" in body
     assert "stale" not in body
     assert "<b>74.5%</b><span>Weekly (7 days)</span>" in body
@@ -2037,10 +2038,10 @@ def test_claude_subscription(client, github, db):
     assert 'Resets <time datetime="2026-12-20T08:50:00Z">' in body
     assert "&lt;b&gt;Fable&lt;/b&gt;" in body and "<span>Lasts until reset</span>" in body
     assert "Extra use: 12.5 of 500 USD (Monthly cap)" in body
-    header = '<a class="usage" href="/queues#subscription" title="Claude subscription">'
+    header = '<a class="usage" href="/status#subscription" title="Claude subscription">'
     assert header + "Session 7% · Weekly 74.5%</a>" in client.get("/runs").text
     add_usage(db, read_at="2026-12-17T11:00:00Z")
-    body = client.get("/queues").text
+    body = client.get("/status").text
     assert '1 h ago</time> <span class="badge warn">stale</span>' in body
     assert "Weekly 74.5% (stale)</a>" in body
     assert "Limiter off: the usage reading is stale." in body
@@ -2058,7 +2059,7 @@ def add_daemon(db, at, step="sleep", due=None, failed="[]"):
 
 def test_daemon_status(client, github, db):
     log_in(client, github)
-    warning = '<a class="usage held" href="/queues#daemon">Daemon {}</a>'
+    warning = '<a class="usage held" href="/status#daemon">Daemon {}</a>'
     assert warning.format("not started") in client.get("/").text
     # The time is 12:00. A check-in is overdue 2 minutes after it was due.
     for row, status in [
@@ -2101,14 +2102,14 @@ def test_daemon_jobs(client, github, db, cfg):
         "dispatches": (None, loop),
         "docs": ("2026-12-17T08:00:00Z", "2026-12-18T08:00:00Z"),
     }
-    page = client.get("/queues").text
+    page = client.get("/status").text
     assert 'Daemon <span class="badge ok">Sleeping</span>' in page
     assert 'Model runs <span class="badge bad">failed</span>' in page
     assert ">in 5 min</time>" in page and "1 due" in page
     # The next loop has no time while the daemon works.
     add_daemon(db, "2026-12-17T11:55:00Z", "runs", "2026-12-17T12:55:00Z")
     assert jobs()["PRs"][1] is None and jobs()["runs"][1] is None
-    assert '<span class="badge info">now</span>' in client.get("/queues").text
+    assert '<span class="badge info">now</span>' in client.get("/status").text
     # A limit holds the runs until its reset.
     add_daemon(db, "2026-12-17T11:55:00Z", due=loop)
     window = {"key": "primary", "label": "Session", "used_percent": 99, "window_minutes": 300}
@@ -2143,33 +2144,33 @@ def test_due_runs(client, github, db, cfg):
 
 def test_usage_limits_show_why_runs_are_held(client, github, db):
     log_in(client, github)
-    assert "Limiter off: no usage reading." in client.get("/queues").text
+    assert "Limiter off: no usage reading." in client.get("/status").text
     add_usage(db)
-    body = client.get("/queues").text
+    body = client.get("/status").text
     assert "Runs held" not in body and "Limiter off" not in body
     assigner.set_settings(db, {"max_session_percent": 7}, "alice")
     window = {"key": None, "label": "Fable only", "used_percent": 100, "resets_at": None}
     db.execute(
         "UPDATE usage SET data = json_set(data, '$.windows[2]', json(?))", (json.dumps(window),)
     )
-    body = client.get("/queues").text
+    body = client.get("/status").text
     held = (
         '<p><span class="badge bad">Runs held</span> Session is at 7%, at or over its limit of 7%;'
     )
     assert held + ' it resets <time datetime="2026-12-20T08:50:00Z">' in body
     assert "Fable only is at" not in body
-    header = '<a class="usage held" href="/queues#subscription" title="Claude subscription">'
+    header = '<a class="usage held" href="/status#subscription" title="Claude subscription">'
     until = '<time datetime="2026-12-20T08:50:00Z">2026-12-20 08:50 UTC</time>'
     assert header + f"Session 7% · Weekly 74.5% · runs held until {until}</a>" in body
     # A window with no label has a fixed name.
     db.execute("UPDATE usage SET data = json_set(data, '$.windows[1].label', json('null'))")
-    assert "Session 7% · Unnamed window 74.5%" in client.get("/queues").text
+    assert "Session 7% · Unnamed window 74.5%" in client.get("/status").text
     # A past reset time does not hold the runs.
     db.execute(
         "UPDATE usage SET data = json_set(data, '$.windows[0].resets_at', ?)",
         (store.ts(datetime(2026, 12, 17, 11, tzinfo=UTC)),),
     )
-    assert "Runs held" not in client.get("/queues").text
+    assert "Runs held" not in client.get("/status").text
 
 
 def test_board_marks_an_assignment_that_waits(client, github, db):

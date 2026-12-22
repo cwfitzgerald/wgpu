@@ -368,7 +368,7 @@ def _run_one(cfg, client, read_token, slug, number, trigger, apply) -> None:
 
 
 def checker(db: sqlite3.Connection, cfg: Config) -> Callable[..., None]:
-    """Return `check_in(step, failed=())`, which writes the `daemon` row that `/queues` shows.
+    """Return `check_in(step, failed=())`, which writes the `daemon` row that `/status` shows.
 
     A step of None is the stop of the daemon. An error is only logged.
     """
