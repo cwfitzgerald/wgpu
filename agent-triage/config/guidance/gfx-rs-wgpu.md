@@ -6,6 +6,8 @@
 - Missing validation. `wgpu-core` must validate; `wgpu-hal` does not, and trusts its caller.
 - Undefined behavior that safe API can reach.
 - Panics in `naga` and `wgpu-core` on any shader or API call. A caller can pass any value.
+- For a PR that changes `naga`: a miss of an item of `docs/review-checklist.md`. Read it in the
+  `base` tree.
 
 Missing tests and missing changelog entries are not findings.
 
