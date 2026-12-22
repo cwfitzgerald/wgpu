@@ -94,7 +94,7 @@ use it.
 
 ```sh
 uv sync
-uv run triage-overseer docs                       # fetch the specs that changed into var/docs.sqlite; the Metal headers need a Mac with Xcode's command line tools
+uv run triage-overseer docs                       # fetch the specs that changed into var/docs.sqlite; only a Mac with Xcode's command line tools gets the Metal headers
 uv run triage-overseer triage gfx-rs/wgpu 1234 --dry-run
 uv run triage-overseer triage gfx-rs/wgpu 1234    # one run, prints the output and labels
 uv run triage-overseer poll                       # refresh the PR facts, make the due runs

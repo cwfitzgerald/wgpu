@@ -104,9 +104,7 @@ def test_fetch_of_a_repository_reads_its_tarball(monkeypatch):
 
 def test_build_fetches_only_the_docs_that_changed(tmp_path, monkeypatch):
     names = ["a", "b", "c"]
-    cfg = SimpleNamespace(
-        var=tmp_path, docs_hours=24, docs=[SimpleNamespace(name=n) for n in names]
-    )
+    cfg = SimpleNamespace(var=tmp_path, docs_hours=24, docs=[Doc(n, n) for n in names])
     states, fetched, down = dict.fromkeys(names, "1"), [], {"c"}
 
     def fetch(doc):
@@ -147,7 +145,7 @@ def test_build_fetches_only_the_docs_that_changed(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("bad", ["text", "table"])
 def test_a_store_that_cannot_be_read_is_written_again(tmp_path, monkeypatch, bad):
-    cfg = SimpleNamespace(var=tmp_path, docs_hours=24, docs=[SimpleNamespace(name="a")])
+    cfg = SimpleNamespace(var=tmp_path, docs_hours=24, docs=[Doc("a", "A")])
     monkeypatch.setattr(docs, "_state", lambda doc: "1")
     monkeypatch.setattr(docs, "fetch", lambda doc: ("v", {"f.txt": "x"}))
     path = docs.store_path(tmp_path)
@@ -158,6 +156,17 @@ def test_a_store_that_cannot_be_read_is_written_again(tmp_path, monkeypatch, bad
             db.execute("CREATE TABLE doc (name, version)")
     assert docs.stale(cfg, datetime.now(UTC))
     assert docs.build(cfg) == [] and not docs.stale(cfg, datetime.now(UTC))
+
+
+def test_an_sdk_doc_needs_a_mac(tmp_path, monkeypatch):
+    cfg = SimpleNamespace(var=tmp_path, docs=[Doc("a", "A"), Doc("m", "M", sdk=["A.h"])])
+    monkeypatch.setattr(docs, "_state", lambda doc: "1")
+    monkeypatch.setattr(docs, "fetch", lambda doc: ("v", {"f.txt": "x"}))
+    for xcrun, names in ((None, ["a"]), ("/usr/bin/xcrun", ["a", "m"])):
+        monkeypatch.setattr(docs.shutil, "which", lambda name, xcrun=xcrun: xcrun)
+        assert docs.build(cfg) == []
+        with contextlib.closing(mcp_docs.connect(docs.store_path(tmp_path))) as db:
+            assert list(docs.versions(db)) == names
 
 
 def test_state(monkeypatch):

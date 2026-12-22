@@ -558,8 +558,9 @@ cannot be read is written again from nothing.
   Vulkan, becomes a line for each VUID below a heading for its command or struct. The version is the
   first 12 hex digits of each file's SHA-256.
 - SDK doc (`sdk`): it reads the headers that match the globs from the frameworks directory of the
-  macOS SDK, which `xcrun` finds, so it needs a Mac with the command line tools. The version is the
-  version of the SDK. These files have no size cap.
+  macOS SDK, which `xcrun` finds, so it needs a Mac with the command line tools. A
+  computer with no `xcrun` skips it, which is not a failure. The version is the version of the SDK.
+  These files have no size cap.
 - Apple doc (`apple`): it reads the pages of `developer.apple.com/documentation/` that match the
   globs, in the Markdown that Apple makes for agents. The index of each framework, a JSON file, lists
   its pages. It uses 8 connections and tries a page three times. Most pages have Swift names, so the

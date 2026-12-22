@@ -14,6 +14,7 @@ import io
 import json
 import logging
 import os
+import shutil
 import sqlite3
 import subprocess
 import tarfile
@@ -260,7 +261,10 @@ def build(cfg: Config) -> list[str]:
                     )
                 with db:
                     for doc in cfg.docs:
-                        if not _store(db, doc):
+                        # macOS always has `xcrun`, also without the SDK.
+                        if doc.sdk and not shutil.which("xcrun"):
+                            log.info("doc %s: skipped, it needs a Mac", doc.name)
+                        elif not _store(db, doc):
                             failed.append(doc.name)
             os.replace(temp, path)
         finally:
