@@ -63,6 +63,17 @@ def _human(event: dict | None, viewer: str | None) -> bool:
     return viewer is None or not _same(actor["login"], viewer)
 
 
+def _only_replies(review: dict) -> bool:
+    """Whether a review only answers threads. GitHub makes such a review for each inline reply."""
+    comments = review["comments"]["nodes"]
+    return (
+        review["state"] == "COMMENTED"
+        and not review["body"].strip()
+        and bool(comments)
+        and all(c["replyTo"] for c in comments)
+    )
+
+
 def _same(a: str, b: str) -> bool:
     return a.casefold() == b.casefold()
 
@@ -96,9 +107,14 @@ def row(cfg: Config, repo: Repo, node: dict, viewer: str, now: datetime) -> dict
             }
         )
     reviews = [
-        {"by": login(r["author"]), "at": r["submittedAt"], "state": r["state"]}
+        {
+            "by": login(r["author"]),
+            "at": r["submittedAt"],
+            "state": r["state"],
+            "head": (r["commit"] or {}).get("oid"),
+        }
         for r in node["reviews"]["nodes"]
-        if r["state"] != "PENDING"
+        if r["state"] != "PENDING" and not _only_replies(r)
     ]
     requests = [
         {"by": login(e["actor"]), "reviewer": e["requestedReviewer"]["login"], "at": e["createdAt"]}

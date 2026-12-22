@@ -40,6 +40,13 @@ def facts_node(number=1, **over) -> dict:
     } | over
 
 
+def review(by, state, at, body="", replies=()):
+    """A review node with one inline comment for each of `replies`: true if it answers a thread."""
+    comments = connection([{"replyTo": {"id": "x"} if r else None} for r in replies])
+    node = {"author": user(by), "state": state, "submittedAt": at, "body": body}
+    return node | {"commit": {"oid": "c"}, "comments": comments}
+
+
 def test_row(cfg):
     labeled = [
         {"createdAt": "1", "actor": user(VIEWER), "label": {"name": "bug"}},
@@ -59,8 +66,12 @@ def test_row(cfg):
         {"createdAt": "10", "actor": None, "requestedReviewer": {"__typename": "Team"}},
     ]
     reviews = [
-        {"author": user("dan"), "state": "CHANGES_REQUESTED", "submittedAt": "11"},
-        {"author": user("eve"), "state": "PENDING", "submittedAt": None},
+        review("dan", "CHANGES_REQUESTED", "11"),
+        review("eve", "PENDING", None),
+        review("dan", "COMMENTED", "12", replies=[True]),
+        review("dan", "COMMENTED", "13", replies=[True, False]),
+        review("dan", "COMMENTED", "14", body="Text", replies=[True]),
+        review("dan", "APPROVED", "15", replies=[True]),
     ]
     files = [
         {"path": "core/a.rs", "additions": 10, "deletions": 5},
@@ -94,7 +105,13 @@ def test_row(cfg):
             {"login": "dan", "by": "carol", "at": "6", "human": True},
             {"login": "eve", "by": VIEWER, "at": "7", "human": False},
         ],
-        "reviews": [{"by": "dan", "at": "11", "state": "CHANGES_REQUESTED"}],
+        # Not the pending review, nor the one that only answers a thread.
+        "reviews": [
+            {"by": "dan", "at": "11", "state": "CHANGES_REQUESTED", "head": "c"},
+            {"by": "dan", "at": "13", "state": "COMMENTED", "head": "c"},
+            {"by": "dan", "at": "14", "state": "COMMENTED", "head": "c"},
+            {"by": "dan", "at": "15", "state": "APPROVED", "head": "c"},
+        ],
         "requests": [{"by": "alice", "reviewer": "dan", "at": "9"}],
     }
     assert json.loads(row["files"]) == ["core/a.rs", "tests/a.rs", "Cargo.lock", "b.rs"]

@@ -109,7 +109,10 @@ FACT_FIELDS = (
     headRefOid baseRefName
     labels(first: 100) { nodes { name } }
     assignees(first: 100) { nodes { login } }
-    reviews(last: 100) { nodes { author { login } state submittedAt } }
+    reviews(last: 100) { nodes {
+      author { login } state submittedAt body commit { oid }
+      comments(first: 20) { nodes { replyTo { id } } }
+    } }
     labeled: timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes {
       ... on LabeledEvent { createdAt actor { login __typename } label { name } }
     } }

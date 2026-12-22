@@ -895,9 +895,9 @@ def _result(entry: dict | None) -> dict | None:
 
 
 def rereviews(db) -> set[int]:
-    """The ids of the assignments that sync rule 4 set from `reviewed` back to `active`.
+    """The ids of the assignments that sync rule 3 set from `reviewed` back to `active`.
 
-    Rule 4 is the only change from `reviewed` to `active`, and each change writes an audit row.
+    Rule 3 is the only change from `reviewed` to `active`, and each change writes an audit row.
     """
     rows = db.execute(
         "SELECT DISTINCT subject FROM audit WHERE kind = 'assignment'"

@@ -9,6 +9,7 @@ from triage_core import store
 from .pool import rank
 from .priority import priority
 from .tables import (
+    IN_A_SLOT,
     assignment,
     audit,
     find_pr_row,
@@ -28,7 +29,7 @@ CO_LEAVES = ("returned", "removed", "given_back")
 
 
 def sync(db: sqlite3.Connection, cfg, now: datetime) -> None:
-    """Apply the `removed` rule and the sync rules 1 to 7 to the assignments, in one transaction."""
+    """Apply the `removed` rule and the sync rules to the assignments, in one transaction."""
     at = store.ts(now)
     with store.write(db):
         s = settings(db)
@@ -42,7 +43,7 @@ def sync(db: sqlite3.Connection, cfg, now: datetime) -> None:
 
 
 def _rules(db, cfg, assignment_id: int, s: dict, now: datetime, at: str) -> None:
-    """The `removed` rule and rules 1 to 5 for one assignment.
+    """The `removed` rule and rules 1 to 4 for one assignment.
 
     Each rule sees the changes of the rules before it.
     """
@@ -61,27 +62,25 @@ def _rules(db, cfg, assignment_id: int, s: dict, now: datetime, at: str) -> None
     if pr["state"] in ("closed", "merged"):
         end(db, a, pr["state"], f"rule 1: PR is {pr['state']}", at)
         return
-    if pr["draft"]:
-        end(db, a, "draft", "rule 2: PR is a draft", at)
-        return
     login = a["reviewer"].lower()
     own = [x for x in json.loads(pr["reviews"]) if x["by"].lower() == login]
     review_at = own[-1]["at"] if own else None
     state, since = a["state"], a["active_since"]
     if state == "active" and review_at and review_at > since:
         state = "reviewed"
-        change(db, a, {"state": state}, f"rule 3: review at {review_at}", at)
+        change(db, a, {"state": state}, f"rule 2: review at {review_at}", at)
     if state == "reviewed":
         asks = [q for q in json.loads(pr["requests"]) if q["reviewer"].lower() == login]
         after = review_at or since
         if asks and asks[-1]["at"] > after:
             state, since = "active", asks[-1]["at"]
-            reason = f"rule 4: review request at {since} after review at {after}"
+            reason = f"rule 3: review request at {since} after review at {after}"
             change(db, a, {"state": state, "active_since": since}, reason, at)
     days = s["expire_days"]
-    expired = days > 0 and now - store.parse(since) > timedelta(days=days)
+    since = max(since, pr["ready_at"])
+    expired = days > 0 and not pr["draft"] and now - store.parse(since) > timedelta(days=days)
     if state == "active" and a["source"] != "human" and expired:
-        end(db, a, "expired", f"rule 5: active since {since}, over {days} days", at)
+        end(db, a, "expired", f"rule 4: active and ready since {since}, over {days} days", at)
 
 
 def change(db, a: dict, new: dict, reason: str, at: str, actor: str = ACTOR) -> None:
@@ -113,9 +112,9 @@ def end(db, a: dict, end_reason: str, reason: str, at: str, actor: str = ACTOR) 
 
 
 def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
-    """Rule 6: a `human` assignment for each human assignee that is a reviewer of the config.
+    """Rule 5: a `human` assignment for each human assignee that is a reviewer of the config.
 
-    The author of the PR gets none. Rules 3 and 4 apply to the assignment before the slot count.
+    The author of the PR gets none. Rules 2 and 3 apply to the assignment before the slot count.
     """
     for pr in (p for p in store.open_prs(db, cfg) if not p["draft"]):
         for x in json.loads(pr["assignees"]):
@@ -127,9 +126,9 @@ def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
                 continue
             new_id = insert_assignment(db, pr, r.login, "human", at, active_since=x["at"] or at)
             if x["at"]:
-                reason = f"rule 6: GitHub assignee, set by {x['by']} at {x['at']}"
+                reason = f"rule 5: GitHub assignee, set by {x['by']} at {x['at']}"
             else:
-                reason = "rule 6: GitHub assignee, the assign event is unknown"
+                reason = "rule 5: GitHub assignee, the assign event is unknown"
             audit(db, at, ACTOR, "assignment", new_id, None, assignment(db, new_id), reason)
             _rules(db, cfg, new_id, s, now, at)
             if assignment(db, new_id)["state"] == "active":
@@ -137,15 +136,13 @@ def _human_assignees(db, cfg, s: dict, now: datetime, at: str) -> None:
 
 
 def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str) -> None:
-    """Rule 6: end active `dispatch` and `co` assignments of an over-limit reviewer as `returned`.
+    """Rule 5: end active `dispatch` and `co` assignments of an over-limit reviewer as `returned`.
 
     `dispatch` assignments go first, then `co`. In each, the lowest current weight goes first; ties
     by the newest assignment.
     """
     limit = find_reviewer_row(db, login)["queue_limit"]
-    active = db.execute(
-        "SELECT * FROM assignment WHERE reviewer = ? AND state = 'active'", (login,)
-    ).fetchall()
+    active = db.execute(f"{IN_A_SLOT} AND reviewer = ?", (login,)).fetchall()
     over = len(active) - limit
     if over <= 0:
         return
@@ -154,7 +151,7 @@ def _return_over_limit(db, cfg, login: str, human_id: int, s: dict, now, at: str
     for _, weight, minus_id in sorted(weighed)[:over]:
         a = assignment(db, -minus_id)
         reason = (
-            f"rule 6: {login} is over the limit {limit} after human assignment {human_id};"
+            f"rule 5: {login} is over the limit {limit} after human assignment {human_id};"
             f" dispatch before co, lowest current weight first; {a['source']}, weight {weight:.4g}"
         )
         end(db, a, "returned", reason, at)
@@ -170,7 +167,7 @@ def _weight(db, cfg, a, s: dict, now: datetime) -> float:
 
 
 def _unassigned(db, at: str) -> None:
-    """Rule 7: end each `human` assignment whose reviewer is no longer an assignee of the PR."""
+    """Rule 6: end each `human` assignment whose reviewer is no longer an assignee of the PR."""
     rows = db.execute(
         "SELECT * FROM assignment WHERE source = 'human' AND state != 'ended' ORDER BY id"
     ).fetchall()
@@ -180,5 +177,5 @@ def _unassigned(db, at: str) -> None:
             continue
         logins = {x["login"].lower() for x in json.loads(pr["assignees"])}
         if a["reviewer"].lower() not in logins:
-            reason = f"rule 7: {a['reviewer']} is not an assignee of the PR"
+            reason = f"rule 6: {a['reviewer']} is not an assignee of the PR"
             end(db, dict(a), "unassigned", reason, at)

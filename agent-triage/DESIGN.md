@@ -165,11 +165,7 @@ parentheses.
 - A poll stop error (for example a network error) after a run started ends that run as `failed`,
   and it counts toward `max_failures`.
 - No schema migration (see "Storage").
-- A `reviewed` assignment stays until the PR closes. If the author pushes fixes and does not ask for
-  a new review, the PR waits and nothing shows it.
-- A PR that goes to draft and back loses its reviewer: sync rule 2 ends the assignment.
-- Not verified: whether GitHub lets an author ask for a new review from a reviewer with no access
-  to the repository (the `write = false` case).
+- A `reviewed` assignment stays until the PR closes, or until the author asks for a new review.
 - Mirrors only grow. The overseer never deletes `refs/pr/<n>`.
 - The overseer reads the whole output of `git diff` into memory. Files over 4 MiB are binary, but a
   PR with very many smaller files is bounded only by the 60 s git timeout.
@@ -675,6 +671,8 @@ Definitions:
 - `human`: true for a label or an assignee if the newest event that set it has a `User` actor that
   is not the login of the overseer's token (GraphQL `viewer`), or if there is no such event. If the
   viewer is in `[[reviewer]]`, its events count as human too.
+- `reviews`: no pending review, and no review that only answers threads: GitHub makes a `COMMENTED`
+  review for each inline reply. `head` is the commit that the review is of.
 - Login comparisons ignore case everywhere.
 - In each text, a lone surrogate becomes `?`, so that SQLite can store it.
 
@@ -754,8 +752,8 @@ A PR is in the pool if each of these is true, checked in this order:
 - It has an `ok` run, and its newest `ok` run has `injection.verdict` false.
 - It has no assignment that is not `ended`.
 - `simulate_no_assignments` is true, or the PR has no GitHub assignee.
-- It does not wait on its author: no reviewer of `[[reviewer]]` has a newest review with state
-  `CHANGES_REQUESTED` and no review request for that reviewer after that review.
+- It does not wait on its author: no reviewer of `[[reviewer]]` has a newest review, less the
+  `COMMENTED` ones, with state `CHANGES_REQUESTED` and no review request for that reviewer after it.
 - Its weight is above 0.
 
 Failing CI and merge conflicts do not take a PR out of the pool. A PR whose newest run failed uses
@@ -770,13 +768,13 @@ counts, and no `ok` run on it.
 ### Rules
 
 - A reviewer's queue is the reviewer's assignments that are not `ended`.
-- `active`: waits for a review of the reviewer. It uses one slot.
+- `active`: waits for a review of the reviewer. It uses one slot, unless the PR is a draft.
 - `reviewed`: the reviewer submitted a review after `active_since`. It uses no slot. The PR stays
   out of the pool.
 - `ended`: see `end_reason`. When a `co` assignment ends as `returned`, `removed` or `given_back`,
   its partner stays and waits for a new co-reviewer. Else, when an assignment ends as `expired`,
   `returned`, `unassigned`, `removed` or `given_back`, its partner ends as `partner`.
-- `free = queue_limit - (count of active assignments)`. It can be below 0.
+- `free = queue_limit - (count of active assignments that use a slot)`. It can be below 0.
 - Each pick has exactly one reviewer with `write = true`. A pick of a `write = false` reviewer also
   makes a `co` assignment for a write reviewer, which uses one slot of that reviewer. If no write
   reviewer has a free slot, the pick's assignment **waits**: it has no partner until a write
@@ -880,36 +878,35 @@ end it (`removed`). Else apply these rules in this order; each rule sees the cha
 before it:
 
 1. The PR is closed or merged: end it (`closed` or `merged`).
-2. The PR is a draft: end it (`draft`).
-3. `active`, and the reviewer has a review after `active_since`: `reviewed`.
-4. `reviewed`, and a review request for the reviewer is after the reviewer's newest review:
+2. `active`, and the reviewer has a review after `active_since`: `reviewed`.
+3. `reviewed`, and a review request for the reviewer is after the reviewer's newest review:
    `active`, and `active_since` is the time of the request. This never ends another assignment of
    the reviewer. A reviewer over the limit gets no more PRs until under it.
-5. `active`, not `human`, `expire_days` above 0, and `active_since` more than `expire_days` days
-   ago: end it (`expired`).
+4. `active`, not `human`, not a draft, `expire_days` above 0, and `active_since` and `ready_at` more
+   than `expire_days` days ago: end it (`expired`).
 
 If `simulate_no_assignments` is false, also:
 
-6. Each human assignee of an open non-draft PR who is in `[[reviewer]]`, is not the author and has
+5. Each human assignee of an open non-draft PR who is in `[[reviewer]]`, is not the author and has
    no open assignment on it gets one (`source = 'human'`, `active`). `active_since` is the time of
    the assign event, else the time of the sync. The rules above apply to the new row first. If it
    is still `active` and that reviewer's `free` is below 0, end their active `dispatch`, then `co`,
    assignments as `returned`, lowest current weight first, ties by newest assignment, until `free`
    is 0 or none are left.
-7. A `human` assignment whose reviewer is no longer an assignee of the PR ends (`unassigned`).
+6. A `human` assignment whose reviewer is no longer an assignee of the PR ends (`unassigned`).
 
 The bot does not change a `human` assignment in any other way, and does not add a co-reviewer to
-it. A `manual` assignment follows rules 1 to 5 as a `dispatch` assignment does; rule 6 does not end
+it. A `manual` assignment follows rules 1 to 4 as a `dispatch` assignment does; rule 5 does not end
 it.
 
 Sync changes only assignments that are not `ended`, so it does not bring back an ended assignment. A
 GitHub review request for the reviewer of an ended assignment does not bring the assignment back:
-rule 4 applies only to a `reviewed` assignment, and rule 6 reads only the assignees. If that
-reviewer is also a GitHub assignee of the PR, rule 6 gives them a `human` assignment at the next
+rule 3 applies only to a `reviewed` assignment, and rule 5 reads only the assignees. If that
+reviewer is also a GitHub assignee of the PR, rule 5 gives them a `human` assignment at the next
 sync, as for any assignee.
 
 Each change writes an `audit` row with actor `daemon` (or the login, for a button) and a `reason`
-that names the rule and the fact, for example `rule 3: review at 2026-12-17T10:00:00Z`.
+that names the rule and the fact, for example `rule 2: review at 2026-12-17T10:00:00Z`.
 
 ## Web
 

@@ -26,14 +26,14 @@ def rank(db: sqlite3.Connection, pr) -> int:
 def waits_on_author(pr, cfg) -> str | None:
     """Why the PR waits on its author, or None.
 
-    It waits if the newest review of a reviewer requests changes and no later request asks that
-    reviewer again.
+    It waits if the newest review of a reviewer, less the `COMMENTED` ones, requests changes and no
+    later request asks that reviewer again.
     """
     reviews = json.loads(pr["reviews"])
     requests = json.loads(pr["requests"])
     for r in cfg.reviewers:
         login = r.login.lower()
-        own = [x for x in reviews if x["by"].lower() == login]
+        own = [x for x in reviews if x["by"].lower() == login and x["state"] != "COMMENTED"]
         if not own or own[-1]["state"] != "CHANGES_REQUESTED":
             continue
         at = own[-1]["at"]

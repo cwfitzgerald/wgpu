@@ -214,12 +214,15 @@ def find_reviewer_row(db: sqlite3.Connection, login: str) -> sqlite3.Row | None:
     return db.execute("SELECT * FROM reviewer WHERE login = ?", (login,)).fetchone()
 
 
+# The assignments that use a slot. A draft keeps its reviewer and uses none.
+IN_A_SLOT = """SELECT assignment.* FROM assignment LEFT JOIN pr USING (repo, number)
+  WHERE assignment.state = 'active' AND pr.draft IS NOT 1"""
+
+
 def reviewers(db: sqlite3.Connection, cfg) -> list[dict]:
     """Each reviewer of the config: its database row, `write`, `active` and `free`."""
     active = dict(
-        db.execute(
-            "SELECT lower(reviewer), count(*) FROM assignment WHERE state = 'active' GROUP BY 1"
-        ).fetchall()
+        db.execute(f"SELECT lower(reviewer), count(*) FROM ({IN_A_SLOT}) GROUP BY 1").fetchall()
     )
     out = []
     for r in cfg.reviewers:

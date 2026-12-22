@@ -271,7 +271,7 @@ def test_sync_keeps_manual_changes(db, cfg, add_pr, add_run, now):
     assigner.sync(db, cfg, now)
     # A review request does not bring back a PR that the reviewer gave back.
     assert [r[3] for r in rows(db)] == ["ended", "active"]
-    # Rule 6 does not return a manual assignment when a GitHub assignee puts Bob over the limit.
+    # Rule 5 does not return a manual assignment when a GitHub assignee puts Bob over the limit.
     cfg.simulate_no_assignments = False
     assigner.set_reviewer(db, cfg, "Bob", queue_limit=0, actor="a")
     add_pr(3, assignees=[{"login": "Bob", "by": "c", "at": "2026-12-17T00:00:00Z", "human": True}])

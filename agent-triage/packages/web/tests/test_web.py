@@ -1224,11 +1224,11 @@ def test_queue_slots(client, github, db):
     again = add_assignment(db, 5, "alice")
     add_assignment(db, 6, "alice", state="reviewed")
     add_assignment(db, 7, "Bob", state="reviewed")
-    # Sync rule 4 writes this audit row when it sets an assignment back to `active`.
+    # Sync rule 3 writes this audit row when it sets an assignment back to `active`.
     db.execute(
         "INSERT INTO audit (at, actor, kind, subject, old, new, reason) VALUES"
         " ('2026-12-16T01:00:00Z', 'daemon', 'assignment', ?, '{\"state\": \"reviewed\"}',"
-        ' \'{"state": "active", "active_since": "2026-12-16T01:00:00Z"}\', \'rule 4: x\')',
+        ' \'{"state": "active", "active_since": "2026-12-16T01:00:00Z"}\', \'rule 3: x\')',
         (str(again),),
     )
     assert views.rereviews(db) == {again}
