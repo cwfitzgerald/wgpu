@@ -68,7 +68,7 @@ Nothing else: not the reviewers, the weights, the queues, other runs, a token or
   comes from the author, a fact, so a steered model cannot put a contributor PR in it. A repository
   with `impact` has no `webgpu` field.
 - The injection verdict, which takes the PR out of the pool.
-- The findings, which are public, and short texts that only logged-in maintainers see.
+- The texts of its output. Most are public ("Public view").
 
 ### Why the MCP server is safe
 
@@ -109,7 +109,7 @@ parentheses.
 | Run budget and `max_concurrent_runs` ("Runs")                                                                               | `triage_overseer.daemon`                                       | `test_daemon::test_budget_stops_retry_and_head_runs`, `test_daemon::test_first_runs_have_no_budget_and_max_runs_stops`, `test_daemon::test_a_pr_that_breaks_the_cli_waits_after_max_failures`, `test_daemon::test_the_budget_counts_runs_in_flight`, `test_daemon::test_runs_are_made_with_max_concurrent_runs_at_once`                       |
 | Usage limits ("Runs")                                                                                                       | `triage_core.store.usage_holds`, `triage_overseer.daemon`      | `test_daemon::test_usage_limits_hold_each_run`, `test_daemon::test_no_usage_read_holds_no_run`, `test_daemon::test_the_daemon_reads_the_usage_again_between_runs`, `test_cli::test_triage`                                                                                                                                                    |
 | The web process has no token and only requests runs; it loads no `triage_mcp` or `triage_overseer`                          | `triage_web.app`                                               | (web) `test_moats::test_web_imports_no_model`, `test_web::test_run_request`                                                                                                                                                                                                                                                                   |
-| Public pages show only the public view: the findings are its only model text ("Public view")                                | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_only_the_findings`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                                                                                                                  |
+| Public pages show only the public view ("Public view")                                | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_only_the_public_view`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                                                                                                                  |
 | Two PRs that differ only in the security verdict or the no-classification reason give the same public pages ("Public view") | `triage_web.views.public_pr`                                   | `test_web::test_security_flag_is_invisible_on_public_pages`, `test_web::test_reason_is_invisible_on_public_pages`                                                                                                                                                                                                                             |
 | Maintainer routes give 404 to others; `[[reviewer]]` checked at each request ("Access")                                     | `triage_web.app.guard`                                         | `test_web::test_maintainer_routes_refuse_others`, `test_web::test_removed_maintainer_loses_access`                                                                                                                                                                                                                                            |
 | Escaping, CSP and script rules; links hold only a config slug and an integer ("Access")                                     | `triage_web.app`, `static/app.js`                              | `test_web::test_model_text_is_escaped`, `test_web::test_run_page`, `test_web::test_model_output_links_only_config_repos`, `test_web::test_headers`, (web) `test_moats::test_scripts_come_only_from_the_static_file`                                                                                                                           |
@@ -167,9 +167,9 @@ parentheses.
   `--host 0.0.0.0`, each host of the network.
 - The public view shows the free tags, the path labels and the weight. A tag such as `tag: crash` on
   a PR that the model flags as a security problem is public. The PR itself is public on GitHub.
-- The findings are public, also on a PR that the model flags as a security problem. Only the prompt
-  keeps security words and problems of the base branch out of them. PR text can steer them, and the
-  page shows them with no check by a maintainer.
+- Most texts of the model are public, also on a PR that the model flags as a security problem. Only
+  the prompt keeps security words and problems of the base branch out of them. PR text can steer
+  them, and the page shows them with no check by a maintainer.
 - The overseer reads the last 100 timeline events of each kind that it uses. A PR with more loses
   the older events, such as an old review request. The `human` flag of a label or an assignee comes
   from these events too.
@@ -1068,16 +1068,21 @@ Referrer-Policy: same-origin
 ### Public view
 
 Public pages get PR data only through `triage_web.views.public_pr`. The public view of a PR holds
-GitHub facts (title, author and draft flag), the review and fixed values: the type, the impact, the
+GitHub facts (title, author and draft flag), the review, the public texts and fixed values: the type, the impact, the
 category, the labels, and the weight with its factors and inputs. The PR page also names each
 reviewer with its status, so that the author knows whom to ask for a new review. `/` and the PR page
 show the phase of a classified PR (see "Review status"), and `/` names no reviewer. The labels are the
 run's free tags and the path labels (`by_path`) that are in the config, less `dropped`. A dropped
 label and its reason are not public. A draft gets the facts and the reviewers only. A PR with no
 `ok` run or with an injection verdict gets the facts only: a dispatched PR had an `ok` run with no
-injection verdict, so its reviewer would show which of the two it is. No other model text (reasons,
-quotes, summary, transcript), no confidence, no security field, no run, no queue, no dispatch and no
-usage data. This text can reveal a security problem.
+injection verdict, so its reviewer would show which of the two it is. The view has no `injection`,
+`security`, `serious_fix` or `drop`, no transcript, no run, no queue, no dispatch and no usage data:
+they can reveal a security problem.
+
+The public texts (`triage_web.views.public_text`) are the summary, the authorship, and the values,
+confidences and reasons of `type`, `webgpu`, `trivial`, `tags` and `related`. A run has them only if
+its schema has `authorship`: the prompt of an older run told the model that these texts are private.
+A page shows a confidence only if it is not `high`: "likely" for `medium`, "unsure" for `low`.
 
 `/` also shows the category shares of the settings (`triage_web.views.shares`), which are not of a PR.
 

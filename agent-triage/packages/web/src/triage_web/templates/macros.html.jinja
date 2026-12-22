@@ -185,12 +185,19 @@ the reviewers. #}
 {%- endif %}
 {%- endmacro %}
 
+{# The word of a confidence that is not high. #}
+{% set UNSURE = {"medium": "likely", "low": "unsure"} %}
+
+{% macro unsure(confidence) -%}
+{% if confidence in UNSURE %} <span class="unsure">({{ UNSURE[confidence] }})</span>{% endif %}
+{%- endmacro %}
+
 {# The colour of the badge of each verdict of `views.public_review`. #}
 {% set VERDICT = {"Changes needed": "bad", "Minor problems": "warn"} %}
 
 {# The verdict, the state and the commit of a `views.public_review`. #}
 {% macro verdict_line(r) -%}
-<span class="badge{% if r.verdict in VERDICT %} {{ VERDICT[r.verdict] }}{% endif %}">{{ r.verdict }}</span>{% if r.outdated %} <span class="badge">Outdated</span>{% endif %} <code>{{ r.head[:10] }}</code>
+<span class="badge{% if r.verdict in VERDICT %} {{ VERDICT[r.verdict] }}{% endif %}">{{ r.verdict }}</span>{{ unsure(r.confidence) }}{% if r.outdated %} <span class="badge">Outdated</span>{% endif %} <code>{{ r.head[:10] }}</code>
 {%- endmacro %}
 
 {# The colour of the badge of each review status and phase. #}
@@ -262,7 +269,7 @@ set. #}
 {% macro finding_list(items) %}
 <ul class="findings">
 {% for f in items %}
-<li>{% if f.title is defined %}<b>{{ f.title }}</b>{% if f.blocking %} <span class="badge bad">Blocking</span>{% endif %}<br>{% endif %}{% if f.path %}{% set place %}{{ f.path }}{% if f.line is not none %}:{{ f.line }}{% endif %}{% endset %}{% if f.anchor %}<a href="#{{ f.anchor }}"><code>{{ place }}</code></a>{% else %}<code>{{ place }}</code>{% endif %} {% endif %}{{ f.text }}</li>
+<li>{% if f.title is defined %}<b>{{ f.title }}</b>{% if f.blocking %} <span class="badge bad">Blocking</span>{% endif %}{{ unsure(f.confidence) }}<br>{% endif %}{% if f.path %}{% set place %}{{ f.path }}{% if f.line is not none %}:{{ f.line }}{% endif %}{% endset %}{% if f.anchor %}<a href="#{{ f.anchor }}"><code>{{ place }}</code></a>{% else %}<code>{{ place }}</code>{% endif %} {% endif %}{{ f.text }}</li>
 {% endfor %}
 </ul>
 {% endmacro %}
@@ -275,27 +282,37 @@ set. #}
 {% endif %}
 {% if s.related %}
 <h3>Related</h3>
+{{ related_list(s.related) }}
+{% endif %}
+{% endmacro %}
+
+{# The items of `views.linked`. #}
+{% macro related_list(items) %}
 <ul class="findings">
-{% for r in s.related %}
-<li><span class="muted">{{ r.relation }}</span> {% if r.href %}<a class="pr-ref" href="{{ r.href }}">{{ r.repo }}#{{ r.number }}</a>{% else %}<span class="pr-ref">{{ r.repo }}#{{ r.number }}</span>{% endif %} {{ r.reason }}</li>
+{% for r in items %}
+<li><span class="muted">{{ r.relation | replace("_", " ") }}</span> {% if r.href %}<a class="pr-ref" href="{{ r.href }}">{{ r.repo }}#{{ r.number }}</a>{% else %}<span class="pr-ref">{{ r.repo }}#{{ r.number }}</span>{% endif %}{% if r.state %} <span class="badge">{{ r.state }}</span>{% endif %}{{ unsure(r.confidence) }} {{ r.reason }}</li>
 {% endfor %}
 </ul>
-{% endif %}
+{% endmacro %}
+
+{# The rows of `views.verdicts`. #}
+{% macro verdict_rows(rows) %}
+<div class="verdicts">
+{% for v in rows %}
+<div class="verdict{% if v.tone %} {{ v.tone }}{% endif %}">
+<span class="name">{{ v.name }}</span>
+<span class="value">{% if v.tone and v.tone != "info" %}<span class="badge {{ v.tone }}">{{ v.value }}</span>{% else %}{{ v.value }}{% endif %}{{ unsure(v.confidence) }}</span>
+<span class="reason">{{ v.reason or "" }}</span>
+</div>
+{% endfor %}
+</div>
 {% endmacro %}
 
 {# The output of an ok run from `views.model_said`: the summary, the verdicts, the findings and
 the related items. #}
 {% macro model_said(s) %}
 <p class="summary">{{ s.summary }}</p>
-<div class="verdicts">
-{% for v in s.verdicts %}
-<div class="verdict{% if v.tone %} {{ v.tone }}{% endif %}">
-<span class="name">{{ v.name }}</span>
-<span class="value">{% if v.tone and v.tone != "info" %}<span class="badge {{ v.tone }}">{{ v.value }}</span>{% else %}{{ v.value }}{% endif %}{% if v.confidence %} <span class="muted">{{ v.confidence }} confidence</span>{% endif %}</span>
-<span class="reason">{{ v.reason or "" }}</span>
-</div>
-{% endfor %}
-</div>
+{{ verdict_rows(s.verdicts) }}
 {{ findings(s) }}
 {% endmacro %}
 
@@ -310,7 +327,7 @@ reason. #}
 <tbody role="rowgroup">
 {% for x in rl.labels %}
 <tr role="row">
-<td role="cell" class="head">{{ chip(x.label, colors, dropped=x.dropped) }}</td>
+<td role="cell" class="head">{{ chip(x.label, colors, dropped=x.dropped) }}{{ unsure(x.confidence) }}</td>
 <td role="cell" data-label="Origin">{{ ORIGIN[x.origin] }}</td>
 <td role="cell" data-label="Status">{{ x.status | join(", ") }}</td>
 <td role="cell" data-label="Reason">{{ x.reason or "" }}</td>

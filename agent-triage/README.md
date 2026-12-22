@@ -24,8 +24,7 @@ The model gets three inputs, and nothing else:
 What it can change: the labels that it proposes (only from the config list), the path labels of the
 PR that it drops (they do not go on, and none comes off GitHub), the `type` and `webgpu` fields that
 pick the priority category (a wgpu-native PR has no `webgpu` field), the injection verdict that
-takes a PR out of the pool, the findings, which are public, and short texts that only maintainers
-see.
+takes a PR out of the pool, and the texts of its output, most of which are public.
 
 To see the exact text for a PR, with no model run:
 
@@ -76,8 +75,8 @@ The design assumes that a PR author steers the model. These hold even then:
   (`config.FORBIDDEN_LABELS`), and only the path labels when the model saw an injection.
 - The web process uses no GitHub token and starts no model run. Its "Triage now" button only
   writes a request, and the daemon makes the run.
-- Private fields stay private: the security flag, the reasons and all model text except the findings
-  are on maintainer pages only. Public pages get fixed values and the findings, as a review.
+- Private fields stay private: the injection, security, serious-fix and drop fields, and the
+  transcript, are on maintainer pages only.
 - A run budget caps the retry and head runs per hour and per day. First runs have no budget: each PR
   gets one.
 - Usage limits: no run starts while the Claude subscription's session or weekly window is at or

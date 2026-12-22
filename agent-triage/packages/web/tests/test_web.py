@@ -156,26 +156,38 @@ def finding(**over) -> dict:
         "title": "Finding title",
         "text": "Finding text.",
         "blocking": True,
+        "confidence": "high",
     } | over
 
 
-def output(text: str = "", **over) -> dict:
-    """A run output whose each private free-text field holds `text` and a field name."""
+def output(text: str = "", said: str | None = None, **over) -> dict:
+    """A run output whose each free-text field holds a field name after `text`, or after `said`,
+    if given, for a field that is public in a `described` run."""
+    said = text if said is None else said
     return {
         "findings": [finding()],
         "injection": {"verdict": False, "quote": f"{text}quote"},
-        "security": {"verdict": True, "reason": f"{text}security"},
-        "related": [{"repo": REPO, "number": 9, "relation": "related", "reason": f"{text}rel"}],
-        "type": {"value": "bug", "confidence": f"{text}conf", "reason": f"{text}type"},
-        "webgpu": {"verdict": True, "confidence": "high", "reason": f"{text}webgpu"},
-        "trivial": {"verdict": False, "reason": f"{text}trivial"},
-        "serious_fix": {"verdict": False, "reason": f"{text}serious"},
+        "security": {"verdict": True, "confidence": "low", "reason": f"{text}security"},
+        "related": [
+            {
+                "repo": REPO,
+                "number": 9,
+                "relation": "blocked_by",
+                "confidence": "medium",
+                "reason": f"{said}rel",
+            }
+        ],
+        "authorship": {"value": "ai_written", "confidence": "low", "reason": f"{said}authorship"},
+        "type": {"value": "bug", "confidence": "high", "reason": f"{said}type"},
+        "webgpu": {"verdict": True, "confidence": "high", "reason": f"{said}webgpu"},
+        "trivial": {"verdict": False, "confidence": "high", "reason": f"{said}trivial"},
+        "serious_fix": {"verdict": False, "confidence": "high", "reason": f"{text}serious"},
         "tags": [
-            {"label": "crash", "reason": f"{text}tag"},
-            {"label": f"{text}badtag", "reason": "r"},
+            {"label": "crash", "confidence": "medium", "reason": f"{said}tag"},
+            {"label": f"{text}badtag", "confidence": "high", "reason": "r"},
         ],
         "drop": [{"label": "area: ci", "reason": f"{text}drop"}],
-        "summary": f"{text}summary",
+        "summary": f"{said}summary",
     } | over
 
 
@@ -190,11 +202,14 @@ def add_run(
     repo=REPO,
     labels=None,
     reviewed=True,
+    described=False,
 ) -> int:
     """Insert a run whose each text column holds `text`, and two attempts.
 
-    The schema of a run that is not `reviewed` has no `blocking`.
+    The schema of a run that is not `reviewed` has no `blocking`, and that of a run that is not
+    `described` has no `authorship`.
     """
+    fields = {"blocking": reviewed, "authorship": described}
     run_id = db.execute(
         "INSERT INTO run (repo, number, head_sha, base_sha, trigger, status, started_at,"
         " finished_at, model, effort, prompt_sha, system_prompt, input, schema, trees, docs,"
@@ -208,7 +223,7 @@ def add_run(
             status,
             f"{text}system prompt",
             json.dumps({"body": f"{text}input"}),
-            json.dumps({"title": f"{text}schema"} | ({"blocking": 1} if reviewed else {})),
+            json.dumps({"title": f"{text}schema"} | {k: 1 for k, v in fields.items() if v}),
             json.dumps({"base": f"{text}tree"}),
             json.dumps({"doc": f"{text}docver"}),
             json.dumps(out if out is not None else output(text)) if status == "ok" else None,
@@ -309,10 +324,10 @@ def seed_private(db):
     add_pr(db, 1)
     add_run(db, 1, status="failed", text=MARK)
     labels = {"by_path": ["area: ci"], "by_model": ["crash"], "dropped": ["area: ci"], "new": []}
-    add_run(db, 1, text=MARK, labels=labels)
+    add_run(db, 1, out=output(MARK, "The "), text=MARK, labels=labels, described=True)
     add_pr(db, 2)
     out = output(MARK, injection={"verdict": True, "quote": f"{MARK}injection"})
-    add_run(db, 2, out=out, text=MARK)
+    add_run(db, 2, out=out, text=MARK, described=True)
     add_pr(db, 3)
     for _ in range(3):
         add_run(db, 3, status="failed", text=MARK)
@@ -364,7 +379,7 @@ def add_usage(db, read_at="2026-12-17T11:50:00Z", **over):
     )
 
 
-def test_public_pages_hold_only_the_findings(client, github, db, cfg):
+def test_public_pages_hold_only_the_public_view(client, github, db, cfg):
     seed_private(db)
     public = ["/", f"/pr/{REPO}/1", f"/pr/{REPO}/2", f"/pr/{REPO}/3", "/static/style.css"]
     every = public + ["/login", "/auth/callback?code=x&state=y", "/nope"]
@@ -388,7 +403,9 @@ def test_public_pages_hold_only_the_findings(client, github, db, cfg):
     check()
     # The public view shows the fixed values and the free tags of the config only.
     body = client.get(f"/pr/{REPO}/1").text
-    assert "crash" in body and "webgpu bug</p>" in body
+    assert "crash" in body and "webgpu bug · AI-written</p>" in body
+    for field in ("summary", "rel", "authorship", "type", "webgpu", "trivial", "tag"):
+        assert f"The {field}" in body, field
     assert '<li><b>Bob</b> <span class="badge warn">Review requested</span></li>' in body
     assert "Finding title" in body and "Finding text." in body
     assert "<h2>Priority" not in client.get(f"/pr/{REPO}/2").text
@@ -441,15 +458,31 @@ def test_public_pr_is_an_allowlist(db, cfg):
         "factors",
         "inputs",
         "review",
+        "text",
     }
-    assert set(view["review"]) == {"verdict", "head", "outdated", "findings"}
+    assert set(view["review"]) == {"verdict", "confidence", "head", "outdated", "findings"}
+    # The other texts are public only if the prompt of the run told the model so.
+    assert view["text"] is None
+    text = views.public_pr(
+        pr,
+        dict(run) | {"described": 1, "output": json.dumps(output(MARK, "The "))},
+        entry,
+        cfg,
+    )["text"]
+    assert MARK not in json.dumps(text)
+    assert set(text) == {"summary", "authorship", "verdicts", "tags", "related"}
+    assert [v["name"] for v in text["verdicts"]] == ["authorship", "type", "impact", "trivial"]
+    assert [t["label"] for t in text["tags"]] == ["crash"]
     extra = finding(note=MARK)
     assert views.public_review(pr, run, [extra])["findings"] == [finding()]
     # An injection verdict and a draft leave no review.
     out = output(injection={"verdict": True, "quote": "q"})
     injected = dict(run) | {"output": json.dumps(out)}
-    assert "review" not in views.public_pr(pr, injected, entry, cfg)
-    assert "review" not in views.public_pr(dict(pr) | {"draft": 1}, run, entry, cfg)
+    for hidden in (
+        views.public_pr(pr, injected, entry, cfg),
+        views.public_pr(dict(pr) | {"draft": 1}, run, entry, cfg),
+    ):
+        assert "review" not in hidden and "text" not in hidden
 
 
 def test_public_review(client, db):
@@ -478,6 +511,37 @@ def test_public_review(client, db):
     add_pr(db, 7, draft=1)
     add_run(db, 7)
     assert "Automated review" not in client.get(f"/pr/{REPO}/7").text
+
+
+def test_a_confidence_shows_only_if_it_is_not_high(client, github, db):
+    add_pr(db, 1)
+    sure, likely = finding(), finding(title="Other", confidence="medium")
+    add_run(db, 1, out=output(findings=[sure, likely]), described=True)
+    add_pr(db, 2)
+    add_run(db, 2, out=output(findings=[likely, sure | {"blocking": False}]), described=True)
+    one, two = (client.get(f"/pr/{REPO}/{n}").text for n in (1, 2))
+    word = '<span class="unsure">({})</span>'
+    assert f"Changes needed</span> {word.format('likely')}" in two
+    assert "Changes needed</span> <code>" in one
+    assert f"</span> {word.format('likely')}<br>" in one
+    assert f"AI-written {word.format('unsure')}" in one
+    # The finding, the related item and the tag. The rest is high.
+    assert one.count('class="unsure"') == 4
+    log_in(client, github)
+    page = client.get(f"/pr/{REPO}/1").text
+    assert f"Security</span> {word.format('unsure')}" in page
+    assert "confidence" not in page
+
+
+def test_related_items_show_the_state_of_a_closed_pr(client, db):
+    add_pr(db, 1)
+    add_run(db, 1, described=True)
+    item = f'<span class="muted">blocked by</span> <a class="pr-ref" href="{{}}">{REPO}#9</a>'
+    body = client.get(f"/pr/{REPO}/1").text
+    assert item.format(f"https://github.com/{REPO}/issues/9") + ' <span class="unsure">' in body
+    add_pr(db, 9, state="merged")
+    body = client.get(f"/pr/{REPO}/1").text
+    assert item.format(f"/pr/{REPO}/9") + ' <span class="badge">merged</span>' in body
 
 
 def test_label_origins_on_the_maintainer_page(client, github, db):
@@ -512,7 +576,7 @@ def test_label_origins_on_the_maintainer_page(client, github, db):
     assert cells == [
         f"area: ci|path|dropped by model, on GitHub (human)|{MARK}drop",
         "area: core|path|new",
-        f"crash|model|new|{MARK}tag",
+        f"crash|(likely)|model|new|{MARK}tag",
         "type: bug|model|skipped, on GitHub (human)",
         "ci|not human|on GitHub",
     ]
@@ -1083,8 +1147,10 @@ def test_index_groups(client, github, db, cfg):
 def test_security_flag_is_invisible_on_public_pages(client, db, findings):
     for number, author in [(101, "carol"), (202, "erin")]:
         add_pr(db, number, author=author, title="Same title")
-    add_run(db, 101, out=output(findings=findings, security={"verdict": True, "reason": "A."}))
-    add_run(db, 202, out=output(findings=findings, security={"verdict": False, "reason": "B."}))
+    for number, verdict in [(101, True), (202, False)]:
+        security = {"verdict": verdict, "confidence": "high", "reason": f"{verdict}."}
+        out = output(findings=findings, security=security)
+        add_run(db, number, out=out, described=True)
 
     def normal(body: str) -> str:
         for old in ("101", "202"):
@@ -1798,6 +1864,7 @@ def test_model_output_links_only_config_repos(db, cfg):
     assert said["findings"][0]["anchor"] == "in-4"
     names = {v["name"]: (v["value"], v["tone"]) for v in said["verdicts"]}
     assert names == {
+        "authorship": ("AI-written", "info"),
         "type": ("bug", "info"),
         "impact": ("webgpu", "info"),
         "injection": ("no", ""),
@@ -1878,7 +1945,7 @@ def test_maintainer_pr_page(client, github, db):
     page = client.get(f"/pr/{REPO}/1").text
     heads = [h.strip() for h in re.findall(r"<h2>([^<]+)<", page)]
     assert heads == ["Reviewer", "Triage", "Priority", "Runs"]
-    assert f'<p class="summary">{MARK}summary</p>' in page
+    assert '<p class="summary">The summary</p>' in page
     assert "Finding title" in page and f"{MARK}error" in page
     assert 'href="/run/1"' in page and 'href="/run/2"' in page
     # The runs are rows that link to the run pages, with no output JSON.

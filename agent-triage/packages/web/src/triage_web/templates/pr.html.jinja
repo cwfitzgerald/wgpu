@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, findings, finding_list, verdict_line, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness with context %}
+{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, findings, finding_list, related_list, verdict_rows, unsure, verdict_line, label_table, chip, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness with context %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block fresh %}<p class="fresh">{% if maintainer %}<span data-live="read">{{ freshness(fresh) }}</span><span id="updated"></span>{% else %}{{ freshness(fresh) }}{% endif %}</p>{% endblock %}
 {% block main %}
@@ -9,12 +9,13 @@
 {% set phase = phase_badge(pr.phase, pr.reviewers) %}
 {% if private %}
 {% set f = private.facts %}
-<p class="meta">{{ f.author }} <span class="muted">({{ f.author_class }}{% if f.author_merged is not none %}, {{ f.author_merged }} merged{% endif %})</span> · {{ "draft" if f.draft else f.state }} · {{ plural(f.size, "line") }}{% if not f.draft %} · ready {{ f.ready_at | age }} ago{% endif %} · updated {{ f.updated_at | age }} ago{% if private.entry %} · {{ private.entry.inputs.impact or "no impact" }} {{ private.entry.inputs.type }}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
+<p class="meta">{{ f.author }} <span class="muted">({{ f.author_class }}{% if f.author_merged is not none %}, {{ f.author_merged }} merged{% endif %})</span> · {{ "draft" if f.draft else f.state }} · {{ plural(f.size, "line") }}{% if not f.draft %} · ready {{ f.ready_at | age }} ago{% endif %} · updated {{ f.updated_at | age }} ago{% if private.entry %} · {{ private.entry.inputs.impact or "no impact" }} {{ private.entry.inputs.type }}{% endif %}{% if pr.text and pr.text.authorship %} · {{ pr.text.authorship }}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
 {% else %}
-<p class="meta">{{ pr.author }}{% if pr.draft %} · draft{% endif %}{% if pr.classified %} · {{ plural(pr.inputs.size, "line") }} · ready {{ pr.inputs.days | days }} ago · {{ pr.impact }} {{ pr.type }}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
+<p class="meta">{{ pr.author }}{% if pr.draft %} · draft{% endif %}{% if pr.classified %} · {{ plural(pr.inputs.size, "line") }} · ready {{ pr.inputs.days | days }} ago · {{ pr.impact }} {{ pr.type }}{% if pr.text and pr.text.authorship %} · {{ pr.text.authorship }}{% endif %}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
 {% endif %}
 
 {% if not private %}
+{% if pr.text %}<p class="summary">{{ pr.text.summary }}</p>{% endif %}
 {% if pr.reviewers %}
 <h2>{{ "Reviewer" if pr.reviewers | length < 2 else "Reviewers" }}</h2>
 <ul class="reviewers">
@@ -31,7 +32,27 @@
 {% if r.findings %}{{ finding_list(r.findings) }}{% endif %}
 </details>
 {% endif %}
-{% if pr.labels %}
+{% if pr.text %}
+{% if related %}
+<details class="block">
+<summary>Related <span class="muted">{{ related | length }}</span></summary>
+{{ related_list(related) }}
+</details>
+{% endif %}
+<details class="block">
+<summary>Classification</summary>
+{{ verdict_rows(pr.text.verdicts) }}
+</details>
+{% endif %}
+{% if pr.text and pr.text.tags %}
+<details class="block">
+<summary>Labels {{ chips(pr.labels, colors) }}</summary>
+<ul class="findings">
+{% for t in pr.text.tags %}<li>{{ chip(t.label, colors) }}{{ unsure(t.confidence) }} {{ t.reason }}</li>
+{% endfor %}
+</ul>
+</details>
+{% elif pr.labels %}
 <h2>Labels</h2>
 {{ chips(pr.labels, colors) }}
 {% endif %}
@@ -75,7 +96,7 @@
 <p class="summary">{{ s.summary }}</p>
 {% if s.flags %}
 <ul class="flags">
-{% for x in s.flags %}<li><span class="badge {{ x.tone }}">{{ x.name }}</span> {{ x.reason or "" }}</li>
+{% for x in s.flags %}<li><span class="badge {{ x.tone }}">{{ x.name }}</span>{{ unsure(x.confidence) }} {{ x.reason or "" }}</li>
 {% endfor %}
 </ul>
 {% endif %}
@@ -84,6 +105,12 @@
 </div>
 {% else %}
 {% call empty() %}No ok run.{% endcall %}
+{% endif %}
+{% if private.said %}
+<details class="block">
+<summary>Classification</summary>
+{{ verdict_rows(private.said.verdicts) }}
+</details>
 {% endif %}
 {% set rl = private.labels %}
 {% if rl.labels %}

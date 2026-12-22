@@ -1532,6 +1532,13 @@ pre.code {
   overflow-wrap: anywhere;
 }
 
+/* The word of a confidence that is not high. */
+.unsure {
+  color: var(--muted);
+  font-size: 0.88em;
+  font-weight: 400;
+}
+
 /* The verdicts of an output: one row each, with the name, the value and the reason. */
 .verdicts {
   margin: 0.75rem 0;

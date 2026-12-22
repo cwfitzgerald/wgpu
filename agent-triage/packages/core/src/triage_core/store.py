@@ -237,19 +237,21 @@ def read_only(path: Path) -> sqlite3.Connection | None:
     return db
 
 
-# The column `reviewed` of a `run` query: 1 if the schema of the run asks for the findings as a
-# public review.
-REVIEWED = "run.schema LIKE '%\"blocking\"%' AS reviewed"
+# The columns of a `run` query that tell which texts the model wrote as public, from the schema of
+# the run: `reviewed` is 1 for the findings, and `described` is 1 for the other public texts.
+PUBLIC = (
+    "run.schema LIKE '%\"blocking\"%' AS reviewed, run.schema LIKE '%\"authorship\"%' AS described"
+)
 
 
 def classification(db: sqlite3.Connection, repo: str, number: int) -> sqlite3.Row | None:
     """Return the classification of a PR: its newest `ok` run, on any head.
 
     The row has the columns that the readers of a classification use, not the large texts, and
-    `REVIEWED`.
+    `PUBLIC`.
     """
     query = (
-        f"SELECT id, repo, number, head_sha, status, output, labels, {REVIEWED} FROM run"
+        f"SELECT id, repo, number, head_sha, status, output, labels, {PUBLIC} FROM run"
         " WHERE repo = ? AND number = ? AND status = 'ok' ORDER BY id DESC"
     )
     return db.execute(query, (repo, number)).fetchone()

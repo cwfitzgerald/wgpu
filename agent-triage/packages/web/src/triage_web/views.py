@@ -1,8 +1,9 @@
 """The data of each page, read from the database with plain SQL and `triage_assigner`.
 
-`public_pr` makes the only view of a PR that a public page gets, with `public_review`. Each other
-function here is for maintainer pages, and its result can hold private model text. The functions
-read `run.output` and `run.labels` with defaults, as rows from older code can lack newer keys.
+`public_pr` makes the only view of a PR that a public page gets, with `public_review` and
+`public_text`. Each other function here is for maintainer pages, and its result can hold private
+model text. The functions read `run.output` and `run.labels` with defaults, as rows from older code
+can lack newer keys.
 """
 
 import functools
@@ -20,6 +21,15 @@ from triage_core.config import Config, label_key
 TYPES = ("bug", "enhancement")
 IMPACTS = ("webgpu", "native")
 AUTHOR_CLASSES = ("maintainer", "contributor", "bot")
+# The name of each `authorship`. `not_stated` has a name only in the table of the verdicts.
+AUTHORSHIP = {
+    "hand_written": "Hand-written",
+    "ai_assisted": "AI-assisted",
+    "ai_written": "AI-written",
+}
+CONFIDENCE = ("low", "medium", "high")
+# The rows of `verdicts` that are public.
+PUBLIC_VERDICTS = ("authorship", "type", "impact", "trivial")
 FACTORS = ("size", "author", "concurrency", "wait")
 SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 # The most rows that a list page shows.
@@ -276,16 +286,20 @@ def reviewers(db, pr) -> list[dict]:
 def public_review(pr: sqlite3.Row, run: sqlite3.Row, findings: list[dict]) -> dict | None:
     """The findings of a run as a public review, or None if the run is not `reviewed`.
 
-    `verdict` comes from the findings only, so it tells nothing of the rest of the output.
+    `verdict` comes from the findings only, so it tells nothing of the rest of the output. Its
+    `confidence` is the highest of the findings that decide it.
     """
     if not run["reviewed"]:
         return None
-    if any(f["blocking"] for f in findings):
-        verdict = "Changes needed"
+    decide = [f for f in findings if f["blocking"]] or findings
+    if decide:
+        verdict = "Changes needed" if decide[0]["blocking"] else "Minor problems"
     else:
-        verdict = "Minor problems" if findings else "No findings"
+        verdict = "No findings"
+    levels = [_enum(f.get("confidence"), CONFIDENCE) for f in decide]
     return {
         "verdict": verdict,
+        "confidence": "medium" if levels and set(levels) == {"medium"} else "high",
         "head": str(run["head_sha"]),
         "outdated": run["head_sha"] != pr["head_sha"],
         "findings": [
@@ -295,8 +309,40 @@ def public_review(pr: sqlite3.Row, run: sqlite3.Row, findings: list[dict]) -> di
                 "title": str(f["title"]),
                 "text": str(f["text"]),
                 "blocking": bool(f["blocking"]),
+                "confidence": _enum(f.get("confidence"), CONFIDENCE),
             }
             for f in findings
+        ],
+    }
+
+
+def public_text(output: dict, free: set[str]) -> dict:
+    """The public texts of an output, less the findings, in a new dict.
+
+    `free` holds the labels of the free tags of the config.
+    """
+    return {
+        "summary": str(output["summary"]),
+        "authorship": AUTHORSHIP.get(output["authorship"]["value"]),
+        "verdicts": [v for v in verdicts(output) if v["name"] in PUBLIC_VERDICTS],
+        "tags": [
+            {
+                "label": str(t["label"]),
+                "confidence": _enum(t["confidence"], CONFIDENCE),
+                "reason": str(t["reason"]),
+            }
+            for t in output["tags"]
+            if t["label"] in free
+        ],
+        "related": [
+            {
+                "repo": str(r["repo"]),
+                "number": int(r["number"]),
+                "relation": str(r["relation"]),
+                "confidence": _enum(r["confidence"], CONFIDENCE),
+                "reason": str(r["reason"]),
+            }
+            for r in output["related"]
         ],
     }
 
@@ -308,14 +354,15 @@ def public_pr(
     cfg: Config,
     review: dict | None = None,
 ) -> dict:
-    """The public view of a PR: GitHub facts, fixed values and `public_review`, in a new dict.
+    """The public view of a PR: GitHub facts, fixed values, `public_review` and `public_text`, in a
+    new dict.
 
-    The findings are its only model text. Its labels are the free tags and the path labels of the
-    config that the run holds, less the path labels that the model dropped. `review` is the result
-    of `review`: its `reviewers` and its `phase`. A draft gets the facts and the `reviewers` only.
-    A PR with no `ok` run, or whose run has an injection verdict, gets the
-    facts only: a dispatched PR had an `ok` run with no injection verdict, so its reviewer would
-    show which of the two it is.
+    `text` is None if the run is not `described`. The labels are the free tags and the path labels
+    of the config that the run holds, less the path labels that the model dropped. `review` is the
+    result of `review`: its `reviewers` and its `phase`. A draft gets the facts and the `reviewers`
+    only. A PR with no `ok` run, or whose run has an injection verdict, gets the facts only: a
+    dispatched PR had an `ok` run with no injection verdict, so its reviewer would show which of
+    the two it is.
     """
     view = {
         "repo": str(pr["repo"]),
@@ -351,6 +398,7 @@ def public_pr(
             "classified": True,
             "phase": review and str(review["phase"]),
             "review": public_review(pr, run, output["findings"]),
+            "text": public_text(output, free) if run["described"] else None,
             "type": _enum(inputs["type"], TYPES),
             "impact": _enum(inputs["impact"], IMPACTS),
             "labels": sorted({x for x in by_path if x in paths} | {x for x in tags if x in free}),
@@ -443,7 +491,7 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], l
     # With `GROUP BY`, SQLite takes each bare column from the row that has `max(run.id)`.
     runs = db.execute(
         "SELECT run.repo, run.number, max(run.id) AS id, run.head_sha, run.output,"
-        f" run.labels, {store.REVIEWED}"
+        f" run.labels, {store.PUBLIC}"
         " FROM run JOIN pr USING (repo, number)"
         " WHERE run.status = 'ok' AND pr.state = 'open'"
         " GROUP BY run.repo, run.number"
@@ -587,9 +635,8 @@ def run_labels(run, github: list[dict] = ()) -> dict:
     """
     found = json.loads(run["labels"] or "{}") if run else {}
     output = json.loads(run["output"]) if run else {}
-    reasons = {
-        t.get("label"): t.get("reason") for t in output.get("tags", []) if isinstance(t, dict)
-    }
+    tags = {t.get("label"): t for t in output.get("tags", []) if isinstance(t, dict)}
+    reasons = {label: t.get("reason") for label, t in tags.items()}
     # A drop that an injection verdict withholds is not in `dropped`, and shows no reason.
     reasons |= {
         d.get("label"): d.get("reason")
@@ -604,6 +651,7 @@ def run_labels(run, github: list[dict] = ()) -> dict:
         item
         | {
             "reason": reasons.get(item["label"]),
+            "confidence": tags.get(item["label"], {}).get("confidence"),
             "human": on.get(label_key(item["label"]), {}).get("human"),
         }
         | {m: item["label"] in found.get(m, []) for m in MARKS}
@@ -782,6 +830,10 @@ def verdicts(output: dict) -> list[dict]:
     """The classification and the verdicts of an output, as rows of the verdict table."""
     kind = output.get("type") or {}
     rows = [("type", str(kind.get("value")), "info", kind.get("confidence"), kind.get("reason"))]
+    if isinstance(output.get("authorship"), dict):
+        a = output["authorship"]
+        name = AUTHORSHIP.get(a.get("value"), "Not stated")
+        rows.insert(0, ("authorship", name, "info", a.get("confidence"), a.get("reason")))
     if isinstance(output.get("webgpu"), dict):
         w = output["webgpu"]
         impact = "webgpu" if w.get("verdict") else "native"
@@ -791,24 +843,38 @@ def verdicts(output: dict) -> list[dict]:
         true = v.get("verdict") is True
         reason = v.get("quote") if name == "injection" else v.get("reason")
         tone = TRUE_TONES[name] if true else ""
-        rows.append((name.replace("_", " "), "yes" if true else "no", tone, None, reason))
+        value = "yes" if true else "no"
+        rows.append((name.replace("_", " "), value, tone, v.get("confidence"), reason))
     keys = ("name", "value", "tone", "confidence", "reason")
     return [dict(zip(keys, row, strict=True)) for row in rows]
 
 
 def flags(output: dict) -> list[dict]:
-    """The verdicts of an output that are true, as badges: `name`, `tone` and `reason`."""
+    """The verdicts of an output that are true, as badges."""
     reach = (output.get("security") or {}).get("reach")
     names = {"security": f"Security ({reach})"} if reach in ("web", "native") else {}
     return [
         {
             "name": names.get(v["name"], v["name"].capitalize()),
             "tone": v["tone"],
+            "confidence": v["confidence"],
             "reason": v["reason"],
         }
         for v in verdicts(output)
         if v["tone"] and v["tone"] != "info"
     ]
+
+
+def linked(db, cfg: Config, items: list[dict]) -> list[dict]:
+    """The `related` items of an output, each with its link, and its state if it is a PR of the
+    `pr` table that is not open."""
+    out = []
+    for r in items:
+        href = pr_href(db, cfg, r.get("repo"), r.get("number"))
+        pr = find_pr(db, r["repo"], r["number"]) if href else None
+        state = pr["state"] if pr and pr["state"] != "open" else None
+        out.append(r | {"href": href, "state": state})
+    return out
 
 
 def model_said(db, cfg: Config, run, files: dict[str, str] | None = None) -> dict | None:
@@ -825,18 +891,13 @@ def model_said(db, cfg: Config, run, files: dict[str, str] | None = None) -> dic
         for f in output.get("findings", [])
         if isinstance(f, dict)
     ]
-    related = [
-        r | {"href": pr_href(db, cfg, r.get("repo"), r.get("number"))}
-        for r in output.get("related", [])
-        if isinstance(r, dict)
-    ]
     return {
         "run_id": run["id"],
         "summary": output.get("summary"),
         "verdicts": verdicts(output),
         "flags": flags(output),
         "findings": findings,
-        "related": related,
+        "related": linked(db, cfg, output.get("related", [])),
     }
 
 
