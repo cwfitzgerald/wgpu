@@ -109,9 +109,11 @@ about the code, not about the author, and do not name your tools, your input or 
 - title: the problem, in one short phrase.
 - text: the case that fails and what happens then, and the change that fixes it if the code shows
   it. Two to four sentences.
-- blocking: true if the PR must not merge with the problem. Undefined behavior, a crash or a
-  validation hole that the PR adds is always blocking. false for a real problem with a small
-  effect, which can also be fixed after the merge, and when in doubt.
+- blocking: true if the PR adds the problem and something fails because of it: a wrong result, a
+  crash, undefined behavior, a validation hole, a build or CI check that fails, or a use that worked
+  before and now does not. A rare case or a small effect does not change that. false for the rest:
+  a part of the goal that the PR does not reach, a cost in speed or memory with no failure, or a
+  text that is wrong. The rule for doubt does not apply.
 - path and line at the PR head, or null.
 
 A finding is about what the PR does: a problem that it adds, or a part of its goal that it does not

@@ -566,13 +566,14 @@ maintainers; nothing uses it.
 - `findings`: a public code review for the author, with no limit on the count. A finding is a problem
   that the PR adds, or a part of its goal that it does not reach. It describes the behavior of the
   code and never says or hints that something bears on security. A security problem that the base
-  branch has and the PR does not try to fix is only in `security`.
+  branch has and the PR does not try to fix is only in `security`. `blocking` is true for each
+  problem that the PR adds and that makes something fail, also in a rare case.
 - `type`: `bug` fixes behavior that is wrong. All else is `enhancement`, also refactors, docs and
   dependency bumps.
 - `security`: the threat model of `SECURITY.md`: web content that escapes to the GPU or the host,
   memory safety, data of other origins or applications, resource exhaustion. An experimental feature
   does not count. A problem that the PR adds is not a security problem, whatever its effect: it is a
-  finding, and a serious one blocks the merge.
+  finding.
 - `drop`: drop a path label only when each change in its area has no effect of its own there:
   stubs that a shared interface needs, follow-up renames, generated files. Keep it for any change
   of behavior and for tests of the area. The rule for doubt does not apply: when in doubt, keep it.
