@@ -700,10 +700,11 @@ def test_a_bad_lock_file_gives_no_pins(cfg, work, monkeypatch, text):
 
 
 def test_stored_docs(cfg, monkeypatch):
-    cfg.docs = [Doc("spec", "S", pdfs=["u"]), Doc("other", "O", pdfs=["u"])]
+    cfg.docs = [Doc("spec", "S", urls=["u"]), Doc("other", "O", urls=["u"])]
     assert triage.stored_docs(cfg) == {}
+    monkeypatch.setattr(docs, "_state", lambda doc: "s")
     monkeypatch.setattr(docs, "fetch", lambda doc: ("v1", {"a.txt": "text"}))
-    cfg.docs.append(Doc("gone", "G", pdfs=["u"]))
+    cfg.docs.append(Doc("gone", "G", urls=["u"]))
     docs.build(cfg)
     cfg.docs = cfg.docs[:2]
     # A doc that is in the store but not in the config is not offered.

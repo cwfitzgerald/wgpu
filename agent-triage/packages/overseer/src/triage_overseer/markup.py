@@ -1,10 +1,11 @@
-"""The conversion of HTML and Markdown docs to plain Markdown text.
+"""The conversion of HTML, Markdown and Vulkan's valid usage rules to plain Markdown text.
 
 It keeps the headings, the lists, the tables and the code, and drops what only a browser needs:
 styles, link targets and metadata.
 """
 
 import html
+import json
 import re
 from html.parser import HTMLParser
 
@@ -31,6 +32,7 @@ SHOW = {hidden: c for c, hidden in HIDE.items()}
 ESCAPE = re.compile(r"\\([!\"$%&'()*+,\-./:;<=>?@\[\\\]^_`{}~])")
 # The start of a line that comes from a heading tag, until `from_html` returns.
 HEAD = "\0"
+ITEM = "- "
 BLOCKS = {"p", "div", "table", "ul", "ol", "dl", "dt", "dd", "hr", "pre", "blockquote", "title"}
 
 
@@ -82,11 +84,11 @@ class _Text(HTMLParser):
     def __init__(self):
         super().__init__()
         self.out, self.cells = [], None
-        self.pre = self.skip = 0
+        self.pre = self.skip = self.lists = 0
 
     def _line(self):
-        """End the line, if it has text."""
-        if self.out and not self.out[-1].endswith("\n"):
+        """End the line, if it has text. The text of a list item can be in a block of its own."""
+        if self.out and not self.out[-1].endswith("\n") and self.out[-1].lstrip() != ITEM:
             self.out.append("\n")
 
     def _end_row(self):
@@ -108,17 +110,18 @@ class _Text(HTMLParser):
         elif tag in ("td", "th") and self.cells is not None:
             self.cells.append("")
         elif self.cells is not None:
-            if tag == "br" and self.cells:
-                self.cells[-1] += " "
+            if self.cells and (tag in ("br", "li") or tag in BLOCKS):
+                self.cells[-1] += " - " if tag == "li" else " "
         elif re.fullmatch("h[1-6]", tag):
             self._line()
             self.out.append(HEAD + "#" * int(tag[1]) + " ")
         elif tag == "li":
             self._line()
-            self.out.append("- ")
+            self.out.append("  " * (self.lists - 1) + ITEM)
         elif tag == "br" or tag in BLOCKS:
             self._line()
         self.pre += tag == "pre"
+        self.lists += tag in ("ul", "ol")
 
     def handle_endtag(self, tag):
         if tag in ("style", "script"):
@@ -131,6 +134,8 @@ class _Text(HTMLParser):
             self._line()
         if tag == "pre":
             self.pre = max(0, self.pre - 1)
+        elif tag in ("ul", "ol"):
+            self.lists = max(0, self.lists - 1)
 
     def handle_data(self, data):
         if self.skip:
@@ -142,7 +147,7 @@ class _Text(HTMLParser):
             self.out.append(data)
         else:
             text = re.sub(r"\s+", " ", data)
-            if not self.out or self.out[-1].endswith("\n"):
+            if not self.out or self.out[-1].endswith("\n") or self.out[-1].lstrip() == ITEM:
                 text = text.lstrip()
             if text:
                 self.out.append(text)
@@ -160,5 +165,16 @@ def from_html(text: str) -> str:
             line = f" {line}"
         # A heading with no text is only an anchor.
         if not re.fullmatch(rf"{HEAD}#+\s*", line):
-            out.append(line.removeprefix(HEAD).rstrip())
+            out.append(line.replace(HEAD, "").rstrip())
     return "\n".join(out) + "\n"
+
+
+def from_valid_usage(text: bytes) -> str:
+    """Return the rules of Vulkan's `validusage.json`: a heading for each command, struct or SPIR-V
+    environment, and below it a line `VUID: text` for each rule."""
+    out = []
+    for name, groups in json.loads(text)["validation"].items():
+        out.append(f"\n# {name}\n")
+        for rule in (r for rules in groups.values() for r in rules):
+            out.append(f"{rule['vuid']}: {' '.join(from_html(rule['text']).split())}")
+    return "\n".join(out).lstrip() + "\n"

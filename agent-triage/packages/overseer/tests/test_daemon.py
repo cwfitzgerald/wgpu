@@ -13,7 +13,7 @@ import triage_assigner
 from conftest import NOW, SLUG, add_pr, add_run, add_usage
 from triage_core import store
 from triage_mcp.github import GraphQLError, RateLimited
-from triage_overseer import claude, daemon, facts, github, triage, usage
+from triage_overseer import claude, daemon, docs, facts, github, triage, usage
 
 # `fakes` replaces it.
 UPDATE = usage.update
@@ -544,6 +544,15 @@ def test_daemon_loop(cfg, db, monkeypatch):
         return "codexbar is not on PATH"
 
     monkeypatch.setattr(usage, "update", update)
+    # The failed refresh of the docs does not stop the loop.
+    stale = iter([True, False, True, False])
+    monkeypatch.setattr(docs, "stale", lambda cfg, now: next(stale))
+
+    def build(cfg):
+        calls.append("docs")
+        raise RuntimeError("no disk space")
+
+    monkeypatch.setattr(docs, "build", build)
     refreshes = iter([None, RuntimeError("GitHub is down"), None, None])
     runs = iter([True, claude.ClaudeError("Not logged in"), False])
 
@@ -579,9 +588,9 @@ def test_daemon_loop(cfg, db, monkeypatch):
     # and after the runs, with the error of the previous read. The read at the start of a loop
     # is skipped if the last read is less than `USAGE_REREAD` old.
     assert calls == [
-        *["init", "usage", "refresh", "runs", "usage", "sync", "dispatches"],
+        *["init", "usage", "docs", "refresh", "runs", "usage", "sync", "dispatches"],
         *["refresh", "sleep"],
-        *["usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
+        *["usage", "docs", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
         *["usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
     ]
     assert usage_errors == [None] + ["codexbar is not on PATH"] * 5

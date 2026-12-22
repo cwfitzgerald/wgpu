@@ -141,14 +141,16 @@ def main(argv: list[str] | None = None) -> None:
     mode.add_argument(
         "--dry-run", action="store_true", help="print the prompt and the input; run no model"
     )
-    sub.add_parser("docs", help="fetch each doc of config/triage.toml and write the doc store")
+    sub.add_parser("docs", help="write the doc store, with a fetch of the docs that changed")
     sync = sub.add_parser("labels", help="compare the label descriptions of GitHub to the config")
     sync.add_argument("--apply", action="store_true", help="set the descriptions on GitHub")
     args = p.parse_args(argv)
     setup_logging()
     cfg = config.load(config.find())
     if args.command == "docs":
-        return docs.build(cfg)
+        if failed := docs.build(cfg):
+            raise SystemExit(f"the fetch of these docs failed: {', '.join(failed)}")
+        return None
     token = github.token()
     client = github.Client(token)
     if args.command == "labels":

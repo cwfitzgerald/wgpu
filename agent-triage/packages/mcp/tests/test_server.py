@@ -42,6 +42,7 @@ def server(work, tmp_path, monkeypatch):
     base, head)`.
     """
     cfg = SimpleNamespace(var=tmp_path, docs=[SimpleNamespace(name=n) for n in DOCS])
+    monkeypatch.setattr(docs, "_state", lambda doc: "s")
     monkeypatch.setattr(docs, "fetch", lambda doc: ("v", DOCS[doc.name]))
     docs.build(cfg)
     (work / "src").mkdir()

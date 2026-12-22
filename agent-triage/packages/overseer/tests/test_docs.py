@@ -1,12 +1,15 @@
 import contextlib
 import io
+import json
 import subprocess
 import tarfile
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from triage_core.config import Doc
 from triage_mcp import docs as mcp_docs
 from triage_overseer import docs, markup
 
@@ -98,23 +101,71 @@ def test_fetch_of_a_repository_reads_its_tarball(monkeypatch):
     assert urls == ["https://codeload.github.com/o/r/tar.gz/refs/heads/main"]
 
 
-def test_a_failed_build_keeps_the_old_store(tmp_path, monkeypatch):
-    cfg = SimpleNamespace(var=tmp_path, docs=[SimpleNamespace(name="a"), SimpleNamespace(name="b")])
-    monkeypatch.setattr(docs, "fetch", lambda doc: ("v1", {f"{doc.name}.txt": "x"}))
-    docs.build(cfg)
+def test_build_fetches_only_the_docs_that_changed(tmp_path, monkeypatch):
+    names = ["a", "b", "c"]
+    cfg = SimpleNamespace(
+        var=tmp_path, docs_hours=24, docs=[SimpleNamespace(name=n) for n in names]
+    )
+    states, fetched, down = dict.fromkeys(names, "1"), [], {"c"}
 
-    def fails(doc):
-        if doc.name == "b":
+    def fetch(doc):
+        fetched.append(doc.name)
+        if doc.name in down:
             raise httpx.ConnectError("down")
-        return "v2", {}
+        return f"v{states[doc.name]}", {"f.txt": f"{doc.name}{states[doc.name]}"}
 
-    monkeypatch.setattr(docs, "fetch", fails)
-    with pytest.raises(httpx.ConnectError):
-        docs.build(cfg)
-    db = mcp_docs.connect(docs.store_path(tmp_path))
-    assert docs.versions(db) == {"a": "v1", "b": "v1"}
-    assert mcp_docs.read(db, "b", "b.txt") == "x" and mcp_docs.read(db, "b", "nope") is None
+    def texts():
+        with contextlib.closing(mcp_docs.connect(docs.store_path(tmp_path))) as db:
+            return docs.versions(db), [mcp_docs.read(db, n, "f.txt") for n in names]
+
+    monkeypatch.setattr(docs, "_state", lambda doc: states[doc.name])
+    monkeypatch.setattr(docs, "fetch", fetch)
+    assert docs.stale(cfg, datetime.now(UTC))
+    # A doc that fails does not stop the others.
+    assert docs.build(cfg) == ["c"]
+    assert texts() == ({"a": "v1", "b": "v1"}, ["a1", "b1", None])
+    assert not docs.stale(cfg, datetime.now(UTC) + timedelta(hours=23))
+    assert docs.stale(cfg, datetime.now(UTC) + timedelta(hours=25))
+    fetched.clear()
+    down.clear()
+    states["a"] = "2"
+    assert docs.build(cfg) == [] and fetched == ["a", "c"]
+    assert texts() == ({"a": "v2", "b": "v1", "c": "v1"}, ["a2", "b1", "c1"])
+    # A changed doc that fails keeps its old text, and the next build tries again.
+    fetched.clear()
+    down.add("b")
+    states["b"] = "2"
+    assert docs.build(cfg) == ["b"] and docs.build(cfg) == ["b"] and fetched == ["b", "b"]
+    assert texts()[1] == ["a2", "b1", "c1"]
+    # A doc that is not in the config is not in the store.
+    cfg.docs.pop()
+    docs.build(cfg)
+    assert texts()[0] == {"a": "v2", "b": "v1"}
     assert mcp_docs.connect(tmp_path / "none.sqlite") is None and docs.versions(None) == {}
+
+
+def test_state(monkeypatch):
+    marks = {"etag": "1"}
+    seen = []
+
+    def head(url, **kw):
+        seen.append(url)
+        request = httpx.Request("HEAD", url)
+        return httpx.Response(200, headers=marks, request=request)
+
+    monkeypatch.setattr(httpx, "head", head)
+    doc = Doc("a", "A", repo="o/r", ref="main")
+    first = docs._state(doc)
+    assert docs._state(doc) == first
+    assert seen[0] == "https://codeload.github.com/o/r/tar.gz/refs/heads/main"
+    marks["etag"] = "2"
+    second = docs._state(doc)
+    doc.paths = ["x/*"]
+    assert len({first, second, docs._state(doc)}) == 3
+    # With no mark, the fetch cannot be skipped.
+    marks.clear()
+    with pytest.raises(KeyError):
+        docs._state(doc)
 
 
 def test_tarball_size_limit(monkeypatch):
@@ -203,17 +254,37 @@ a<b>c; [x](y)
 
 def test_html():
     text = """<style>x</style><h1>Spec</h1><h3 id=a></h3><p>One
-<a href=#b>two</a><sup>(3)</sup><br>three<ul><li>item</ul>
+<a href=#b>two</a><sup>(3)</sup><br>three<ul><li>item<li>
+<div><p>in a block</p></div><ol><li><p>nested</p></ol><li><h4>head</h4></ul>
 <pre>
 op  dst
   x &lt; y
 </pre>
 <table><tr><td># a<td>b
-<tr><td>c</td><td>d</table>
+<tr><td>c</td><td><p>d</p><p>e</p><ul><li>f</ul></table>
 <h2>Next</h2>after<table><tr><td>e<h2>Last</h2>kept"""
     lines = [x for x in markup.clean("s.htm", text).splitlines() if x]
     assert lines == [
-        *["# Spec", "One two^((3))", "three", "- item", "op  dst", "  x < y"],
+        *[
+            "# Spec",
+            "One two^((3))",
+            "three",
+            "- item",
+            "- in a block",
+            "  - nested",
+            "- #### head",
+            "op  dst",
+            "  x < y",
+        ],
         # A row or a table with no end tag keeps the text after it.
-        *[" # a | b", "c | d", "## Next", "after", "e", "## Last", "kept"],
+        *[" # a | b", "c | d e - f", "## Next", "after", "e", "## Last", "kept"],
     ]
+
+
+def test_valid_usage(monkeypatch):
+    rule = {"vuid": "VUID-vkCmdDraw-None-1", "text": "<code>a</code>\n<strong>must</strong> be 2"}
+    text = json.dumps({"validation": {"vkCmdDraw": {"core": [rule]}, "B": {"core": [rule]}}})
+    monkeypatch.setattr(docs, "download", lambda url: text.encode())
+    _, files = docs.fetch(Doc("vuid", "V", urls=["https://a.example/r/validusage.json"]))
+    line = "VUID-vkCmdDraw-None-1: a must be 2\n"
+    assert files == {"validusage.md": f"# vkCmdDraw\n\n{line}\n# B\n\n{line}"}

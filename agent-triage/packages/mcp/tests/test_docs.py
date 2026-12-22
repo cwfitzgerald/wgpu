@@ -15,6 +15,7 @@ def store(tmp_path, monkeypatch):
         "empty.txt": "",
     }
     cfg = SimpleNamespace(var=tmp_path, docs=[SimpleNamespace(name="d")])
+    monkeypatch.setattr(builder, "_state", lambda doc: "s")
     monkeypatch.setattr(builder, "fetch", lambda doc: ("v", files))
     builder.build(cfg)
     return docs.connect(builder.store_path(tmp_path))
@@ -47,6 +48,7 @@ def test_grep(store):
 def test_grep_of_a_long_line_with_many_matches_is_fast(tmp_path, monkeypatch):
     cfg = SimpleNamespace(var=tmp_path, docs=[SimpleNamespace(name="d")])
     monkeypatch.setattr(builder, "WRAP", 3_000_000)
+    monkeypatch.setattr(builder, "_state", lambda doc: "s")
     monkeypatch.setattr(builder, "fetch", lambda doc: ("v", {"x.svg": "a" * 2_000_000 + "\nb"}))
     builder.build(cfg)
     db = docs.connect(builder.store_path(tmp_path))
@@ -78,9 +80,10 @@ word
 @pytest.fixture
 def spec(tmp_path, monkeypatch):
     header = "/*!\n @abstract word\n */\n@interface A : B\n@protocol C;\n"
-    pdf = "1.2 Types ......... 9\n1.2 Types\nword\n1.0 | X\n"
+    pdf = "1.2 Types ......... 9\n1.2 Types . . . . 9\n1.2 Types\nword\n1.0 | X\n"
     files = {"s.adoc": SPEC, "a.h": header, "p.txt": pdf, "x.json": "# word"}
     cfg = SimpleNamespace(var=tmp_path, docs=[SimpleNamespace(name="d")])
+    monkeypatch.setattr(builder, "_state", lambda doc: "s")
     monkeypatch.setattr(builder, "fetch", lambda doc: ("v", files))
     builder.build(cfg)
     return docs.connect(builder.store_path(tmp_path))
@@ -91,7 +94,7 @@ def test_outline(spec):
     assert docs.outline(spec, "d", "s.adoc") == found
     assert docs.outline(spec, "d", "s.adoc", 5) == found[2:]
     assert docs.outline(spec, "d", "a.h") == ["4\t@interface A : B"]
-    assert docs.outline(spec, "d", "p.txt") == ["2\t1.2 Types"]
+    assert docs.outline(spec, "d", "p.txt") == ["3\t1.2 Types"]
     assert docs.outline(spec, "d", "x.json") == [] and docs.outline(spec, "d", "no") is None
 
 

@@ -94,7 +94,7 @@ use it.
 
 ```sh
 uv sync
-uv run triage-overseer docs                       # fetch the specs into var/docs.sqlite, on a Mac with Xcode's command line tools
+uv run triage-overseer docs                       # fetch the specs that changed into var/docs.sqlite; the Metal headers need a Mac with Xcode's command line tools
 uv run triage-overseer triage gfx-rs/wgpu 1234 --dry-run
 uv run triage-overseer triage gfx-rs/wgpu 1234    # one run, prints the output and labels
 uv run triage-overseer poll                       # refresh the PR facts, make the due runs
@@ -107,6 +107,8 @@ uv run triage-web --port 8000                     # the web UI on 127.0.0.1 (--h
 
 `poll`, `daemon` and `triage` take `--apply` to add labels on GitHub. `--apply` refuses the token
 of a reviewer: use a bot account. Deployment of the web UI is not set up.
+
+The daemon refreshes the specs once a day (`docs_hours`).
 
 The first poll makes a run for each open PR and takes hours. At most `max_concurrent_runs` runs (a
 setting, 5 at the start; `poll --max-concurrent-runs N` replaces it) go at one time. The daemon does them in batches of 10, with the assigner steps between. It sleeps

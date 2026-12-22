@@ -85,12 +85,16 @@ class Pin:
     """The tag of a version from a registry, with `{version}` for the version."""
 
 
+# The suffix of the text of a file of `Doc.urls`, by the suffix of the file.
+DOC_SUFFIXES = {".pdf": ".txt", ".html": ".html", ".json": ".md"}
+
+
 @dataclass
 class Doc:
     """Docs or specs that `triage-overseer docs` fetches and the model reads.
 
-    A doc is a branch of a GitHub repository (`repo` and `ref`), a list of PDFs (`pdfs`) or headers
-    of the macOS SDK (`sdk`).
+    A doc is a branch of a GitHub repository (`repo` and `ref`), a list of files (`urls`) or
+    headers of the macOS SDK (`sdk`).
     """
 
     name: str
@@ -103,12 +107,14 @@ class Doc:
     """Globs of the files of `repo` to keep. Empty: all."""
     sdk: list[str] = field(default_factory=list)
     """Globs of headers in the frameworks directory of the macOS SDK."""
-    pdfs: list[str] = field(default_factory=list)
-    """The https URLs of PDFs. The overseer converts each to text."""
+    urls: list[str] = field(default_factory=list)
+    """The https URLs of PDFs, HTML pages and Vulkan's `validusage.json`."""
 
-    def pdf_names(self) -> list[str]:
-        """Return the file name of the text of each PDF."""
-        return [PurePosixPath(urlparse(url).path).stem + ".txt" for url in self.pdfs]
+    def url_names(self) -> list[str]:
+        """Return the file name of the text of each file of `urls`. The keys of `DOC_SUFFIXES` are
+        the kinds of file."""
+        paths = [PurePosixPath(urlparse(url).path) for url in self.urls]
+        return [p.stem + DOC_SUFFIXES[p.suffix] for p in paths if p.suffix in DOC_SUFFIXES]
 
 
 @dataclass
@@ -188,6 +194,7 @@ class Config:
     """`MAX_THINKING_TOKENS` of the CLI."""
     poll_minutes: int = 10
     retriage_hours: int = 24
+    docs_hours: int = 24
     max_runs_per_hour: int = 10
     max_runs_per_day: int = 60
     max_failures: int = 3
@@ -246,18 +253,20 @@ def _check_repo(repo: Repo) -> None:
 
 def _check_docs(docs: list[Doc]) -> None:
     for doc in docs:
-        one = sum(map(bool, (doc.repo, doc.pdfs, doc.sdk))) == 1
+        one = sum(map(bool, (doc.repo, doc.urls, doc.sdk))) == 1
         if not one or bool(doc.repo) != bool(doc.ref) or (doc.paths and not doc.repo):
-            raise SystemExit(f"doc {doc.name}: give repo and ref, pdfs, or sdk; paths needs repo")
+            raise SystemExit(f"doc {doc.name}: give repo and ref, urls, or sdk; paths needs repo")
         # `sdk` globs read files of this computer.
         if any(".." in g.split("/") or g.startswith("/") for g in doc.sdk):
             raise SystemExit(f"doc {doc.name}: an sdk glob must stay in the SDK")
         if doc.repo and not re.fullmatch(r"[\w.-]+/[\w.-]+", doc.repo):
             raise SystemExit(f"doc {doc.name}: repo must be owner/name")
-        names = set(doc.pdf_names())
-        https = all(url.startswith("https://") for url in doc.pdfs)
-        if not https or len(names) != len(doc.pdfs) or ".txt" in names:
-            raise SystemExit(f"doc {doc.name}: each PDF needs an https URL and its own file name")
+        https = all(url.startswith("https://") for url in doc.urls)
+        if not https or len(set(doc.url_names())) != len(doc.urls):
+            raise SystemExit(
+                f"doc {doc.name}: each URL must be https, with its own file name that ends in"
+                f" {', '.join(DOC_SUFFIXES)}"
+            )
     if len({d.name for d in docs}) != len(docs):
         raise SystemExit("two docs have the same name")
 
@@ -307,6 +316,7 @@ def load(path: Path) -> Config:
         "max_thinking_tokens",
         "poll_minutes",
         "retriage_hours",
+        "docs_hours",
         "max_runs_per_hour",
         "max_runs_per_day",
         "max_failures",

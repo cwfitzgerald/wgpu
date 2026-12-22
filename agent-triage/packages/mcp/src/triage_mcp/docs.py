@@ -24,7 +24,7 @@ HEADER = re.compile(
     r"@(interface|protocol)\b(?!.*;)|typedef (NS_(ERROR_)?ENUM|NS_OPTIONS|struct)\b"
 )
 # A line of a table of contents has a row of dots.
-NUMBERED = re.compile(r"\d+(\.\d+)+ [A-Z](?!.*(\.{4}| \| ))")
+NUMBERED = re.compile(r"\d+(\.\d+)+ [A-Z](?!.*((\. ?){4}| \| ))")
 # The time limit of one search, in seconds. The check runs between files.
 SEARCH_TIME = 20
 

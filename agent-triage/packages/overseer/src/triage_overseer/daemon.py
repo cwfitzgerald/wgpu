@@ -14,7 +14,7 @@ import triage_assigner
 from triage_core import store
 from triage_core.config import MAX_CONCURRENT_RUNS, Config
 
-from . import claude, facts, github, triage, usage
+from . import claude, docs, facts, github, triage, usage
 
 log = logging.getLogger(__name__)
 
@@ -372,8 +372,8 @@ def daemon(
     apply: bool,
     sleep=time.sleep,
 ) -> None:
-    """Loop: the Claude usage, refresh, at most `BATCH_RUNS` runs, the usage again, the assigner
-    steps, then sleep. Never returns.
+    """Loop: the Claude usage, the docs if `docs.stale`, refresh, at most `BATCH_RUNS` runs, the
+    usage again, the assigner steps, then sleep. Never returns.
 
     The usage read at the start of a loop is skipped if the read at the end of the last loop is
     less than `USAGE_REREAD` old.
@@ -386,6 +386,12 @@ def daemon(
     while True:
         more = False
         read_usage(False)
+        if docs.stale(cfg, store.now()):
+            log.info("daemon: refresh the docs")
+            try:
+                docs.build(cfg)
+            except Exception:
+                log.exception("the refresh of the docs stopped")
         try:
             facts.refresh(db, cfg, client, store.now())
         except Exception:

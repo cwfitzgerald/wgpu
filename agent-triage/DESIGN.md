@@ -118,7 +118,7 @@ parentheses.
 ### Not in the table
 
 - The model cannot choose the host or URL of a request. Doc URLs come from the config, and only
-  `triage-overseer docs` fetches them. The model never makes the overseer download or parse
+  the daemon and `triage-overseer docs` fetch them. The model never makes the overseer download or parse
   anything. A PDF URL must be a source that the operator trusts: pdfplumber parses it in the
   overseer process.
 - A pin comes from `Cargo.lock` of the base branch, not of the PR head, so only a user with push
@@ -213,6 +213,9 @@ One poll:
 2. With `--apply`: for each open PR whose newest `ok` run is on the current head and has
    `labels.applied` false, `add_labels` adds its `labels.new` (see "Labels"). No model run.
 3. Make the due runs (see "Runs").
+
+Before step 1, the daemon refreshes the doc store if it is `docs_hours` or more old (see "Doc
+store"). A failure is logged and does not stop the loop.
 
 The daemon runs the assigner steps (`triage_assigner.sync`, then
 `triage_assigner.scheduled_dispatches`) after steps 2 and 3. A failure in step 2 or 3 is logged and
@@ -505,7 +508,8 @@ The trees:
   source from the pin's repository, or the tag `tag` of the version of a crates.io source, fetched
   into the mirror of the pinned repository. The package's first entry in `Cargo.lock` is used.
 
-Each tree name is unique: the config refuses a pin named `base`, `head` or the name of another pin.
+Each tree name is unique: the config refuses a pin named `base`, `head` or the name of another
+pin.
 
 `search_docs` searches each file once and gives one result for each line. A line `[doc:file, line:
 heading]` names the section of the results below it, but not in a C header, where a comment comes
@@ -513,7 +517,7 @@ before its declaration. A match cannot cross a
 line break, `^` and `$` match at each line, and `\A` and `\z` match at the start and the end of the
 file. `\C` is not allowed. A pattern that needs more than 8 MiB of RE2 memory is an error. A search
 that runs over about 20 s stops with an error; the check runs between files. `run.docs` holds the
-doc versions at step 3. If `triage-overseer docs` replaces the store before the model starts, the
+doc versions at step 3. If a refresh replaces the store before the model starts, the
 tools read the new store.
 
 An error, such as a missing file or the tool call limit, goes to the model as the text of the tool
@@ -522,24 +526,31 @@ and PRs that it returned, and an error.
 
 ### Doc store
 
-`triage-overseer docs` builds `var/docs.sqlite`:
+The daemon refreshes `var/docs.sqlite` each `docs_hours`, and `triage-overseer docs` does it at once.
+A refresh reads the `ETag` or `Last-Modified` header of each URL, or the build of the SDK. It fetches
+only a doc for which this, its source in the config, or the code of the conversion changed. A doc
+whose fetch fails keeps its old text, and the next refresh tries again.
 
 - Repository doc (`repo` and `ref`): it reads the GitHub tarball of the branch over https. It keeps
   each regular file of at most 8 MiB with no NUL byte, at most 512 MiB in total. `paths` limits it to
   the files that match one of its globs. The version is the tarball's commit.
-- An HTML or Markdown file of a repository becomes plain Markdown (`triage_overseer.markup`): the
+- An HTML page or a Markdown file becomes plain Markdown (`triage_overseer.markup`): the
   headings, lists, code and table rows stay, with `|` between cells. Styles, link targets and the
   front matter go, except its title.
-- PDF doc (`pdfs`): it downloads each PDF over https and converts it to text with pdfplumber. A
-  line `[page N]` starts each page, and each table row is one line with `|` between cells. The
-  version is the first 12 hex digits of each PDF's SHA-256.
+- File doc (`urls`): it downloads each PDF, HTML page or `validusage.json` over https. pdfplumber
+  converts a PDF to text: a line `[page N]` starts each page, and each table row is one line with `|`
+  between cells. In a PDF of TeX, the overseer also turns sideways pages, and restores
+  check marks, underscores and superscripts (`2^(27)`). `validusage.json`, the valid usage rules of
+  Vulkan, becomes a line for each VUID below a heading for its command or struct. The version is the
+  first 12 hex digits of each file's SHA-256.
 - SDK doc (`sdk`): it reads the headers that match the globs from the frameworks directory of the
   macOS SDK, which `xcrun` finds, so it needs a Mac with the command line tools. The version is the
-  version of the SDK. These files have no size cap. The site terms of Apple do not permit a program to read its web docs.
+  version of the SDK. These files have no size cap. The site terms of Apple do not permit a program
+  to read its web docs.
 - A glob that matches no file is an error.
 - Each download stops at 256 MiB. Each file is stored with `\n` line breaks, and a line wraps at 300
   characters, so that the line cut of the tools loses no text.
-- If a fetch fails, the old store stays. The model does not see a doc that is not in the store.
+- The new store replaces the old one in one step. The model does not see a doc that is not in the store.
 
 ## Output
 
@@ -1146,7 +1157,7 @@ lists the environment variables.
 `config/triage.toml` holds `[[repo]]` (`slug`, `guidance`, `impact`, `bots`, `test_paths`,
 `generated_paths`, `[[repo.tag]]`, `[[repo.path_label]]` with `label` and `paths`, `[[repo.pin]]`
 with `name`, `slug`, `package` and `tag`), `[[doc]]` (`name`, `description`, and `repo` with `ref`
-and `paths`, `pdfs`, or `sdk`), `[[reviewer]]` (`login`, `write`, default true, and `timezone`, default
+and `paths`, `urls`, or `sdk`), `[[reviewer]]` (`login`, `write`, default true, and `timezone`, default
 `America/New_York`), `[defaults]`, `[web]`, and these top-level keys:
 
 | Key                       | Default                 | Content                                                         |
@@ -1158,6 +1169,7 @@ and `paths`, `pdfs`, or `sdk`), `[[reviewer]]` (`login`, `write`, default true, 
 | `readable`                | the slugs of `[[repo]]` | The repositories that the GitHub tools can read.                |
 | `poll_minutes`            | 10                      | The daemon's sleep.                                             |
 | `retriage_hours`          | 24                      | See "Runs" and "Errors".                                        |
+| `docs_hours`              | 24                      | See "Doc store".                                                |
 | `max_runs_per_hour`       | 10                      | See "Run budget".                                               |
 | `max_runs_per_day`        | 60                      | See "Run budget".                                               |
 | `max_failures`            | 3                       | See "Runs".                                                     |
@@ -1169,10 +1181,10 @@ and `paths`, `pdfs`, or `sdk`), `[[reviewer]]` (`login`, `write`, default true, 
 
 The config also refuses: an `impact` other than `native`, a field of the repository that is not on
 exactly one tag, a tag with a field that the repository does not have, a pin named `base`, `head`
-or like another pin, two reviewers with one login, an unknown time zone, a doc that does not have
-exactly one source (`repo` with `ref`, `pdfs`, or `sdk`), `paths` with no `repo`, an `sdk` glob that
-leaves the SDK, a doc `repo` that is not `owner/name`, a PDF URL
-that is not https, two PDFs of a doc with the same file name, two docs with one name, a
+or like another pin, two reviewers with one login, an unknown time zone, a doc that does not
+have exactly one source (`repo` with `ref`, `urls`, or `sdk`), `paths` with no `repo`, an `sdk` glob
+that leaves the SDK, a doc `repo` that is not `owner/name`, a doc URL that is not https or whose
+suffix is not `.pdf`, `.html` or `.json`, two files of a doc with the same name, two docs with one name, a
 `[defaults]` that does not have exactly the keys of `config.SETTINGS`, a config with no `[web]`,
 and the label clashes of "Labels".
 
