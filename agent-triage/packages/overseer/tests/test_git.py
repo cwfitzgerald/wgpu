@@ -28,7 +28,7 @@ def test_a_second_holder_of_the_mirror_lock_waits(tmp_path):
     [
         (-signal.SIGINT, False, claude.Stopped),
         (1, True, claude.Stopped),
-        (1, False, subprocess.CalledProcessError),
+        (1, False, subprocess.SubprocessError),
     ],
 )
 def test_only_a_fetch_that_ctrl_c_stopped_raises_stopped(tmp_path, monkeypatch, code, stop, error):
@@ -36,11 +36,12 @@ def test_only_a_fetch_that_ctrl_c_stopped_raises_stopped(tmp_path, monkeypatch, 
 
     def run(git_dir, *args, **kwargs):
         if args[0] == "fetch":
-            raise subprocess.CalledProcessError(code, ["git", "fetch"])
+            raise subprocess.CalledProcessError(code, ["git", "fetch"], stderr=b"fatal: no ref\n")
 
     monkeypatch.setattr(git, "run", run)
     monkeypatch.setattr(claude, "STOP", threading.Event())
     if stop:
         claude.STOP.set()
-    with pytest.raises(error):
+    text = "git fetch: fatal: no ref" if error is subprocess.SubprocessError else None
+    with pytest.raises(error, match=text):
         git.fetch(tmp_path / "o-r.git", "https://github.com/o/r.git", [])

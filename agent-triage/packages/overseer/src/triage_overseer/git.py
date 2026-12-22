@@ -37,7 +37,8 @@ def locked(git_dir: Path):
 def fetch(git_dir: Path, url: str, specs: list[str]) -> None:
     """Fetch `specs` from `url` into the bare mirror `git_dir`. Make the mirror if it is missing.
 
-    The caller holds `locked(git_dir)`. Raise `claude.Stopped` if Ctrl-C stopped the fetch.
+    The caller holds `locked(git_dir)`. Raise `claude.Stopped` if Ctrl-C stopped the fetch, and a
+    `SubprocessError` with the error of git if it failed.
     """
     if not git_dir.exists():
         run(git_dir, "init", "-q", "--bare", str(git_dir))
@@ -47,7 +48,8 @@ def fetch(git_dir: Path, url: str, specs: list[str]) -> None:
         # The fetch is in the process group of the overseer, so SIGINT gets to it too.
         if claude.STOP.is_set() or error.returncode == -signal.SIGINT:
             raise claude.Stopped from error
-        raise
+        text = (error.stderr or b"")[-300:].decode(errors="replace").strip()
+        raise subprocess.SubprocessError(f"git fetch: {text}") from error
 
 
 def fetch_pr(var: Path, slug: str, number: int, base_ref: str) -> tuple[Path, str | None]:
