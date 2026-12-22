@@ -348,7 +348,7 @@ def prepare(
         trees={name: t for name, (t, _) in trees.items()},
         checks={c["name"]: c["job"] for c in checks if c["job"] is not None},
         store=str(docs.store_path(cfg.var)),
-        docs=sorted(stored),
+        docs=list(stored),
     )
     ci = document.ci_facts(pr, checks)
     descriptions = {name: text for name, (_, text) in trees.items()}

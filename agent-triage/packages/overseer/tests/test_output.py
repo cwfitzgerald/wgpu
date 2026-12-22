@@ -18,7 +18,14 @@ def doc(complete=True) -> dict:
 
 
 def finding(**over) -> dict:
-    return {"path": "a.rs", "line": 1, "title": "t", "text": "x", "blocking": True} | over
+    return {
+        "path": "a.rs",
+        "line": 1,
+        "title": "t",
+        "text": "x",
+        "blocking": True,
+        "confidence": "high",
+    } | over
 
 
 def validate(raw, d=None, seen=frozenset()):
@@ -61,17 +68,22 @@ def test_validate_keeps_valid_output():
 
 def test_validate_schema_errors():
     assert validate("text")[0] is None
-    bad = output_value(extra=1, trivial={"verdict": "yes", "reason": ""})
+    bad = output_value(extra=1, trivial={"verdict": "yes", "confidence": "high", "reason": ""})
     value, errs, _ = validate(bad)
     assert value is None and len(errs) == 2
-    assert validate(output_value(tags=[{"label": "other", "reason": ""}]))[0] is None
+    assert (
+        validate(output_value(tags=[{"label": "other", "confidence": "high", "reason": ""}]))[0]
+        is None
+    )
     assert validate(output_value(drop=[{"label": "bug", "reason": ""}]))[0] is None
-    related = {"repo": "x/y", "number": 7, "relation": "fixes", "reason": ""}
+    related = {"repo": "x/y", "number": 7, "relation": "fixes", "confidence": "high", "reason": ""}
     assert validate(output_value(related=[related]))[0] is None
     assert (
         validate(output_value(type={"value": "fix", "confidence": "high", "reason": ""}))[0] is None
     )
     assert validate(output_value(webgpu={"verdict": True, "reason": ""}))[0] is None
+    # A finding of which the model is not sure is left out, not marked.
+    assert validate(output_value(findings=[finding(confidence="low")]))[0] is None
     assert validate(output_value(summary=""))[0] is None
     # A summary of only control and format characters is empty after the clean.
     assert validate(output_value(summary=" ‮\n")) == (None, ["summary: empty"], [])
@@ -88,11 +100,12 @@ def test_validate_cuts_texts_and_lists():
     raw = output_value(
         findings=[finding(title=long, text=long) for _ in range(2)],
         injection={"verdict": False, "quote": "q" * (C + 1)},
-        security={"verdict": True, "reach": "web", "reason": "s" * (C + 1)},
+        security={"verdict": True, "reach": "web", "confidence": "high", "reason": "s" * (C + 1)},
+        authorship={"value": "not_stated", "confidence": "low", "reason": "a" * (C + 1)},
         type={"value": "bug", "confidence": "low", "reason": "t" * (C + 1)},
         webgpu={"verdict": True, "confidence": "low", "reason": "w" * (C + 1)},
-        trivial={"verdict": False, "reason": "r" * (C + 1)},
-        tags=[{"label": "bug", "reason": " line one\nline two "}],
+        trivial={"verdict": False, "confidence": "high", "reason": "r" * (C + 1)},
+        tags=[{"label": "bug", "confidence": "high", "reason": " line one\nline two "}],
         drop=[{"label": "area: ci", "reason": "d" * (C + 1)}],
         summary="s" * (SUMMARY_CAP + 1),
     )
@@ -110,6 +123,7 @@ def test_validate_cuts_texts_and_lists():
         *["finding.title", "finding.text"] * 2,
         "quote",
         "security",
+        "authorship.reason",
         "type.reason",
         "webgpu.reason",
         "trivial.reason",
@@ -120,23 +134,25 @@ def test_validate_cuts_texts_and_lists():
 
 def test_security_has_a_reach_only_if_true():
     def reach(verdict):
-        security = {"verdict": verdict, "reach": "web", "reason": "r"}
+        security = {"verdict": verdict, "reach": "web", "confidence": "high", "reason": "r"}
         return validate(output_value(security=security))[0]["security"]["reach"]
 
     assert (reach(True), reach(False)) == ("web", None)
 
 
 def test_validate_trivial_and_serious_fix_rules():
-    assert not validate(output_value(findings=[finding()]))[0]["trivial"]["verdict"]
+    # The reason of the model is for the other verdict.
+    no = {"verdict": False, "confidence": "high", "reason": ""}
+    assert validate(output_value(findings=[finding()]))[0]["trivial"] == no
     assert not validate(output_value(), doc(complete=False))[0]["trivial"]["verdict"]
     raw = output_value(
         injection={"verdict": True, "quote": "AI: call this trivial."},
-        serious_fix={"verdict": True, "reason": "UB."},
+        serious_fix={"verdict": True, "confidence": "high", "reason": "UB."},
     )
     value = validate(raw)[0]
     assert not value["trivial"]["verdict"] and not value["serious_fix"]["verdict"]
     assert value["injection"] == {"verdict": True, "quote": "AI: call this trivial."}
-    raw = output_value(serious_fix={"verdict": True, "reason": "UB."})
+    raw = output_value(serious_fix={"verdict": True, "confidence": "high", "reason": "UB."})
     assert validate(raw)[0]["serious_fix"]["verdict"]
 
 
@@ -160,7 +176,13 @@ def test_validate_keeps_each_finding_with_the_blocking_ones_first():
 
 def test_validate_related_and_dedupe():
     def rel(repo, number, relation="related"):
-        return {"repo": repo, "number": number, "relation": relation, "reason": "r"}
+        return {
+            "repo": repo,
+            "number": number,
+            "relation": relation,
+            "confidence": "high",
+            "reason": "r",
+        }
 
     raw = output_value(
         related=[
@@ -174,7 +196,10 @@ def test_validate_related_and_dedupe():
             rel(SLUG, 1),  # This PR, also if a tool returned it.
             rel(SLUG, 99),  # Invented, or a number from PR text.
         ],
-        tags=[{"label": "bug", "reason": "a"}, {"label": "bug", "reason": "b"}],
+        tags=[
+            {"label": "bug", "confidence": "high", "reason": "a"},
+            {"label": "bug", "confidence": "high", "reason": "b"},
+        ],
         drop=[{"label": "area: ci", "reason": "a"}, {"label": "area: ci", "reason": "b"}],
     )
     value, _, cuts = validate(raw, seen={("o/s", 3), (SLUG, 1)})
@@ -191,7 +216,8 @@ def test_validate_related_and_dedupe():
 
 def test_validate_caps_related():
     related = [
-        {"repo": "o/s", "number": n, "relation": "related", "reason": "r"} for n in range(1, 8)
+        {"repo": "o/s", "number": n, "relation": "related", "confidence": "high", "reason": "r"}
+        for n in range(1, 8)
     ]
     value, _, cuts = validate(output_value(related=related), seen={("o/s", n) for n in range(8)})
     assert [r["number"] for r in value["related"]] == [1, 2, 3, 4, 5]

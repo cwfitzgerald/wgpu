@@ -16,11 +16,11 @@ Missing tests and missing changelog entries are not findings.
 Set `serious_fix` only if the PR fixes one of these:
 
 - Undefined behavior that safe API can reach.
-- A panic or a hang on untrusted input (`naga`, `wgpu-core`).
-- A validation hole that web content can reach.
+- A panic or a hang on a shader or an API call (`naga`, `wgpu-core`).
+- A validation hole that web input can reach.
 - A crash, device loss, wrong output or unbounded leak that users hit on common hardware.
 
-The test is what web content can reach. A problem of the first three kinds that only native code
+The test is what web input can reach. A problem of the first three kinds that only native code
 reaches is not a serious fix. Native-only paths are, for example, a native-only feature (`f64`,
 ray queries, multiview) and a front end that takes no web input (SPIR-V, GLSL). The `serious_fix`
 reason names the problem that the diff fixes. An integer overflow that panics only with overflow

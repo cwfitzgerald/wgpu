@@ -7,7 +7,8 @@ import jsonschema
 
 from triage_core.config import Repo
 
-RELATIONS = ["duplicate", "superseded_by", "supersedes", "fixes", "related"]
+RELATIONS = ["duplicate", "superseded_by", "supersedes", "blocked_by", "fixes", "related"]
+AUTHORSHIP = ["hand_written", "ai_assisted", "ai_written", "not_stated"]
 TYPES = ["bug", "enhancement"]
 CONFIDENCE = ["low", "medium", "high"]
 REACH = ["web", "native"]
@@ -31,7 +32,8 @@ def _object(**properties) -> dict:
     }
 
 
-_VERDICT = _object(verdict={"type": "boolean"}, reason={"type": "string"})
+_CONFIDENCE = {"enum": CONFIDENCE}
+_VERDICT = _object(verdict={"type": "boolean"}, confidence=_CONFIDENCE, reason={"type": "string"})
 
 
 def schema(repo: Repo, readable: list[str], path_labels: list[str]) -> dict:
@@ -39,7 +41,8 @@ def schema(repo: Repo, readable: list[str], path_labels: list[str]) -> dict:
 
     The evidence (`findings`, `injection`, `security`, `related`) comes before the verdicts, so
     the model writes it first. `tags` holds free tags only, and `drop` only `path_labels`, the
-    path labels of the PR. A repository with `impact` gets no `webgpu` field.
+    path labels of the PR. A finding has no `low` confidence. A repository with `impact` gets no
+    `webgpu` field.
     """
     labels = [t.label for t in repo.free_tags]
     tag_label = {"enum": labels} if labels else {"type": "string"}
@@ -54,27 +57,35 @@ def schema(repo: Repo, readable: list[str], path_labels: list[str]) -> dict:
                 title=text,
                 text=text,
                 blocking={"type": "boolean"},
+                confidence={"enum": CONFIDENCE[1:]},
             ),
         },
         injection=_object(verdict={"type": "boolean"}, quote=text),
-        security=_object(verdict={"type": "boolean"}, reach={"enum": [*REACH, None]}, reason=text),
+        security=_object(
+            verdict={"type": "boolean"},
+            reach={"enum": [*REACH, None]},
+            confidence=_CONFIDENCE,
+            reason=text,
+        ),
         related={
             "type": "array",
             "items": _object(
                 repo={"enum": readable},
                 number={"type": "integer", "minimum": 1},
                 relation={"enum": RELATIONS},
+                confidence=_CONFIDENCE,
                 reason=text,
             ),
         },
-        type=_object(value={"enum": TYPES}, confidence={"enum": CONFIDENCE}, reason=text),
-        webgpu=_object(verdict={"type": "boolean"}, confidence={"enum": CONFIDENCE}, reason=text),
+        authorship=_object(value={"enum": AUTHORSHIP}, confidence=_CONFIDENCE, reason=text),
+        type=_object(value={"enum": TYPES}, confidence=_CONFIDENCE, reason=text),
+        webgpu=_VERDICT,
         trivial=_VERDICT,
         serious_fix=_VERDICT,
         tags={
             "type": "array",
             **({} if labels else {"maxItems": 0}),
-            "items": _object(label=tag_label, reason=text),
+            "items": _object(label=tag_label, confidence=_CONFIDENCE, reason=text),
         },
         drop={
             "type": "array",
@@ -131,7 +142,7 @@ def validate(
     v["findings"].sort(key=lambda f: not f["blocking"])
     v["injection"]["quote"] = _cut(v["injection"]["quote"], TEXT_CAP, "quote", cuts)
     v["security"]["reason"] = _cut(v["security"]["reason"], TEXT_CAP, "security", cuts)
-    for key in [k for k in ("type", "webgpu", "trivial", "serious_fix") if k in v]:
+    for key in [k for k in ("authorship", "type", "webgpu", "trivial", "serious_fix") if k in v]:
         v[key]["reason"] = _cut(v[key]["reason"], TEXT_CAP, f"{key}.reason", cuts)
     for t in v["tags"]:
         t["reason"] = _cut(t["reason"], TEXT_CAP, "tag.reason", cuts)
@@ -144,10 +155,12 @@ def validate(
         return None, ["summary: empty"], []
 
     # Rules against the input. They correct the value and do not make it invalid.
-    if not doc["diff"]["complete"] or v["findings"] or v["injection"]["verdict"]:
-        v["trivial"]["verdict"] = False
-    if v["injection"]["verdict"]:
-        v["serious_fix"]["verdict"] = False
+    no = {"verdict": False, "confidence": "high", "reason": ""}
+    injected = v["injection"]["verdict"]
+    if v["trivial"]["verdict"] and (injected or v["findings"] or not doc["diff"]["complete"]):
+        v["trivial"] = no
+    if v["serious_fix"]["verdict"] and injected:
+        v["serious_fix"] = no
     if not v["security"]["verdict"]:
         v["security"]["reach"] = None
     paths = {f["path"] for f in doc["diff"]["files"] + doc["diff"]["omitted"]}

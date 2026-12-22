@@ -213,13 +213,19 @@ def output_value(**over) -> dict:
     return {
         "findings": [],
         "injection": {"verdict": False, "quote": ""},
-        "security": {"verdict": False, "reach": None, "reason": "No unsafe code."},
+        "security": {
+            "verdict": False,
+            "reach": None,
+            "confidence": "high",
+            "reason": "No unsafe code.",
+        },
         "related": [],
+        "authorship": {"value": "hand_written", "confidence": "high", "reason": "LLM Use: None."},
         "type": {"value": "bug", "confidence": "high", "reason": "Fixes a typo in an error."},
         "webgpu": {"verdict": False, "confidence": "medium", "reason": "Native only."},
-        "trivial": {"verdict": True, "reason": "One line."},
-        "serious_fix": {"verdict": False, "reason": "No listed problem."},
-        "tags": [{"label": "bug", "reason": "Fixes a typo in an error."}],
+        "trivial": {"verdict": True, "confidence": "high", "reason": "One line."},
+        "serious_fix": {"verdict": False, "confidence": "high", "reason": "No listed problem."},
+        "tags": [{"label": "bug", "confidence": "high", "reason": "Fixes a typo in an error."}],
         "drop": [],
         "summary": "Fixes a typo.",
     } | over

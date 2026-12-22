@@ -133,12 +133,14 @@ def test_git_tools(server):
     assert len(log) == 1 and log[0].startswith(head) and log[0].endswith("t: head")
     assert len(call("git_log", tree="head", count=99).splitlines()) == 2
     assert len(call("git_log", tree="head", path=":(exclude)x").splitlines()) == 1
+    with pytest.raises(ToolError, match="no file or directory 'no/such' in head"):
+        call("git_log", tree="head", path="no/such")
     assert call("show_commit", sha=head[:10].upper()).startswith(f"{head}\nt ")
     for sha in ("HEAD", "--all", "trunk~1"):
         with pytest.raises(ToolError):
             call("show_commit", sha=sha)
     entries = lines(trace)
-    assert len(entries) == 17
+    assert len(entries) == 18
     assert entries[0] == {
         "tool": "read_file",
         "args": {"tree": "base", "path": "src/lib.rs", "start_line": 2, "end_line": None},
@@ -421,6 +423,17 @@ def test_pr_commits_lists_only_the_commits_of_the_pr(server):
     [line] = call("pr_commits").splitlines()
     assert line.startswith(head) and line.endswith("t: head")
     assert base not in line
+
+
+def test_commits_show_the_trailers_that_name_a_helper(work):
+    base = commit(work, "base")
+    # A form feed or a folded trailer makes no second line.
+    trailers = "Co-authored-by: A <a@example.com>\n x\nAssisted-by: B\nSigned-off-by: C"
+    commit(work, f"one\fline\n\n{trailers}")
+    head = commit(work, "two")
+    two, one = git.commits(work / ".git", base, head, 10)
+    assert two.endswith(" t: two")
+    assert one.endswith(" t: one\fline Co-authored-by: A <a@example.com> x, Assisted-by: B")
 
 
 def test_commit_lists_cut_each_line(server, monkeypatch):

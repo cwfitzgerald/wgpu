@@ -190,15 +190,27 @@ TRACE = [
     {"tool": "search_github", "args": {}, "chars": 10, "items": [{"repo": "o/s", "number": 3}]},
     {"tool": "read_file", "args": {}, "chars": 0, "items": [], "error": "no file"},
 ]
-RELATED = {"repo": "o/s", "number": 3, "relation": "related", "reason": "Same bug."}
-INVENTED = {"repo": "o/s", "number": 4, "relation": "duplicate", "reason": "Same."}
+RELATED = {
+    "repo": "o/s",
+    "number": 3,
+    "relation": "related",
+    "confidence": "high",
+    "reason": "Same bug.",
+}
+INVENTED = {
+    "repo": "o/s",
+    "number": 4,
+    "relation": "duplicate",
+    "confidence": "high",
+    "reason": "Same.",
+}
 
 
 def test_run_stores_the_run(cfg, db, work, setup):
     answers, labels, pr = setup
     # The base tree is the tip of the base branch; the diff is from the merge base.
     tip = git_cmd(work, "rev-parse", "trunk")
-    tags = [{"label": "bug", "reason": "b"}, {"label": "docs", "reason": "d"}]
+    tags = [{"label": x, "confidence": "high", "reason": "r"} for x in ("bug", "docs")]
     answers.append((TRACE, result(output_value(tags=tags, related=[RELATED, INVENTED]))))
     run_id = run(db, cfg, apply=True)
     [row] = runs(db)
@@ -507,7 +519,13 @@ def test_overlapping_prs_come_from_the_database(cfg, db, setup):
     add_pr(db, 2, title="Other", draft=1, author="bob", files='["core/a.rs", "x.rs"]')
     add_pr(db, 3, files='["core/a.rs"]', state="closed")
     add_pr(db, 4, files='["core/a.rs"]', repo="o/s")
-    overlap = {"repo": SLUG, "number": 2, "relation": "duplicate", "reason": "Same file."}
+    overlap = {
+        "repo": SLUG,
+        "number": 2,
+        "relation": "duplicate",
+        "confidence": "high",
+        "reason": "Same file.",
+    }
     answers.append(([], result(output_value(related=[overlap]))))
     run(db, cfg)
     [row] = runs(db)
@@ -543,7 +561,13 @@ def test_referenced_items_are_in_the_facts_and_can_be_related(cfg, db, setup, mo
         return [item]
 
     monkeypatch.setattr(github, "referenced", referenced)
-    related = {"repo": SLUG, "number": 9, "relation": "related", "reason": "Same bug."}
+    related = {
+        "repo": SLUG,
+        "number": 9,
+        "relation": "related",
+        "confidence": "high",
+        "reason": "Same bug.",
+    }
     answers.append(([], result(output_value(related=[related]))))
     run(db, cfg)
     [row] = runs(db)

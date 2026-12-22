@@ -216,7 +216,7 @@ class Context:
     store: str
     """The directory of the doc store."""
     docs: list[str]
-    """The docs of the store that the tools can read."""
+    """The docs of the store that the tools can read, in the order of a search of all docs."""
 
     def dump(self) -> str:
         trees = {k: {"git_dir": str(t.git_dir), "commit": t.commit} for k, t in self.trees.items()}
@@ -358,6 +358,8 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
             t = tree_of(tree)
             n = max(1, min(count, LOG_LIMIT))
             found = git.log(t.git_dir, t.commit, path.strip("/"), n)
+            if not found and not git.exists(t.git_dir, t.commit, path.strip("/")):
+                raise ValueError(f"no file or directory {path!r} in {tree}")
             return "\n".join(line[:LINE_CHARS] for line in found) or "[no commits]", ()
 
         return call("git_log", {"tree": tree, "path": path, "count": count}, body)
@@ -467,7 +469,10 @@ def server(context: Context, client: github.ReadClient, trace: Path, limit: int)
 
     @tool
     def pr_commits() -> str:
-        """List the commits of the PR, newest first, as `sha date author: subject`. At most 100."""
+        """List the commits of the PR, newest first, as `sha date author: subject`. At most 100.
+
+        The trailers of the message that name a co-author or an assistant come after the subject.
+        """
 
         def body():
             found = git.commits(git_dir, base, head, COMMITS_LIMIT)

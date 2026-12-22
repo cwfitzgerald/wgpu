@@ -156,13 +156,24 @@ def log(git_dir: Path, rev: str, path: str, limit: int) -> list[str]:
     args = ["log", f"--max-count={limit}", "--format=%H %as %an: %s", rev]
     if path:
         args += ["--", f":(literal){path}"]
-    return run(git_dir, *args).stdout.decode(errors="replace").splitlines()
+    return _rows(run(git_dir, *args).stdout)
+
+
+def _rows(out: bytes) -> list[str]:
+    """The lines of `out`. Only a newline ends a line, so that commit text adds none."""
+    return out.decode(errors="replace").removesuffix("\n").split("\n") if out else []
 
 
 def commits(git_dir: Path, base: str, head: str, limit: int) -> list[str]:
-    """Return at most `limit` commits of `head` that `base` does not have, newest first."""
-    args = ["log", f"--max-count={limit}", "--format=%H %as %an: %s", head, f"^{base}"]
-    return run(git_dir, *args).stdout.decode(errors="replace").splitlines()
+    """Return at most `limit` commits of `head` that `base` does not have, newest first.
+
+    Each has the trailers of its message that name a co-author or an assistant.
+    """
+    keys = "key=Co-authored-by,key=Assisted-by,key=Generated-by"
+    # The space after `%` adds a space only if there is a trailer.
+    line = f"--format=%H %as %an: %s% (trailers:{keys},unfold,separator=%x2C )"
+    args = ["log", f"--max-count={limit}", line, head, f"^{base}"]
+    return _rows(run(git_dir, *args).stdout)
 
 
 def commit(git_dir: Path, sha: str) -> str | None:
