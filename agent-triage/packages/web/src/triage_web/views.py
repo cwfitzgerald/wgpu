@@ -1,8 +1,8 @@
 """The data of each page, read from the database with plain SQL and `triage_assigner`.
 
-`public_pr` makes the only view of a PR that a public page gets. Each other function here is for
-maintainer pages, and its result can hold private model text. The functions read `run.output` and
-`run.labels` with defaults, as rows from older code can lack newer keys.
+`public_pr` makes the only view of a PR that a public page gets, with `public_review`. Each other
+function here is for maintainer pages, and its result can hold private model text. The functions
+read `run.output` and `run.labels` with defaults, as rows from older code can lack newer keys.
 """
 
 import functools
@@ -352,16 +352,44 @@ def reviewers(db, pr) -> list[dict]:
     ]
 
 
+def public_review(pr: sqlite3.Row, run: sqlite3.Row, findings: list[dict]) -> dict | None:
+    """The findings of a run as a public review, or None if the run is not `reviewed`.
+
+    `verdict` comes from the findings only, so it tells nothing of the rest of the output.
+    """
+    if not run["reviewed"]:
+        return None
+    if any(f["blocking"] for f in findings):
+        verdict = "Changes needed"
+    else:
+        verdict = "Minor problems" if findings else "No findings"
+    return {
+        "verdict": verdict,
+        "head": str(run["head_sha"]),
+        "outdated": run["head_sha"] != pr["head_sha"],
+        "findings": [
+            {
+                "path": f["path"] and str(f["path"]),
+                "line": f["line"] and int(f["line"]),
+                "title": str(f["title"]),
+                "text": str(f["text"]),
+                "blocking": bool(f["blocking"]),
+            }
+            for f in findings
+        ],
+    }
+
+
 def public_pr(
     pr: sqlite3.Row, run: sqlite3.Row | None, entry: dict | None, cfg: Config, reviewers=()
 ) -> dict:
-    """The public view of a PR: GitHub facts and fixed values only, copied into a new dict.
+    """The public view of a PR: GitHub facts, fixed values and `public_review`, in a new dict.
 
-    It holds no model text. Its labels are the free tags and the path labels of the config that the
-    run holds, less the path labels that the model dropped. A draft gets the facts and the
-    `reviewers` only. A PR with no `ok` run, or whose run has an injection verdict, gets the facts
-    only: a dispatched PR had an `ok` run with no injection verdict, so its reviewer would show
-    which of the two it is.
+    The findings are its only model text. Its labels are the free tags and the path labels of the
+    config that the run holds, less the path labels that the model dropped. A draft gets the facts
+    and the `reviewers` only. A PR with no `ok` run, or whose run has an injection verdict, gets the
+    facts only: a dispatched PR had an `ok` run with no injection verdict, so its reviewer would
+    show which of the two it is.
     """
     view = {
         "repo": str(pr["repo"]),
@@ -394,6 +422,7 @@ def public_pr(
     view.update(
         {
             "classified": True,
+            "review": public_review(pr, run, output["findings"]),
             "type": _enum(inputs["type"], TYPES),
             "impact": _enum(inputs["impact"], IMPACTS),
             "labels": sorted({x for x in by_path if x in paths} | {x for x in tags if x in free}),
@@ -485,7 +514,8 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], l
     """
     # With `GROUP BY`, SQLite takes each bare column from the row that has `max(run.id)`.
     runs = db.execute(
-        "SELECT run.repo, run.number, max(run.id) AS id, run.output, run.labels"
+        "SELECT run.repo, run.number, max(run.id) AS id, run.head_sha, run.output,"
+        f" run.labels, {store.REVIEWED}"
         " FROM run JOIN pr USING (repo, number)"
         " WHERE run.status = 'ok' AND pr.state = 'open'"
         " GROUP BY run.repo, run.number"

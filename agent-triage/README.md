@@ -3,8 +3,9 @@
 Tools to triage the PRs of `gfx-rs/wgpu` and `gfx-rs/wgpu-native`. An LLM (`claude -p`) reads each
 PR that is ready for review and classifies it: bug or enhancement, WebGPU or native (each
 wgpu-native PR is native), free tags, a security flag. A fixed formula turns that and the PR facts
-into a weight, and a weighted random dispatch gives PRs to reviewers. The model only classifies: it
-cannot write, assign or set a priority. Nothing writes to GitHub without `--apply`.
+into a weight, and a weighted random dispatch gives PRs to reviewers. The LLM also reviews the code,
+for the public PR page. The model cannot write, assign or set a priority. Nothing writes to GitHub
+without `--apply`.
 
 `DESIGN.md` is the full contract. This file is the short tour.
 
@@ -20,10 +21,11 @@ The model gets three inputs, and nothing else:
 3. The results of its tool calls: read-only git, doc and GitHub reads. The prompt tells it to read
    the code around the diff and to search GitHub for related PRs and issues in each run.
 
-What it can change: the labels that it proposes (only from the config list), the path labels of
-the PR that it drops (they do not go on, and none comes off GitHub), the `type` and `webgpu`
-fields that pick the priority category (a wgpu-native PR has no `webgpu` field), the injection
-verdict that takes a PR out of the pool, and short texts that only maintainers see.
+What it can change: the labels that it proposes (only from the config list), the path labels of the
+PR that it drops (they do not go on, and none comes off GitHub), the `type` and `webgpu` fields that
+pick the priority category (a wgpu-native PR has no `webgpu` field), the injection verdict that
+takes a PR out of the pool, the findings, which are public, and short texts that only maintainers
+see.
 
 To see the exact text for a PR, with no model run:
 
@@ -74,8 +76,8 @@ The design assumes that a PR author steers the model. These hold even then:
   (`config.FORBIDDEN_LABELS`), and only the path labels when the model saw an injection.
 - The web process uses no GitHub token and starts no model run. Its "Triage now" button only
   writes a request, and the daemon makes the run.
-- Private fields stay private: the security flag, the reasons and all model text are on maintainer
-  pages only. Public pages get fixed values.
+- Private fields stay private: the security flag, the reasons and all model text except the findings
+  are on maintainer pages only. Public pages get fixed values and the findings, as a review.
 - A run budget caps the retry and head runs per hour and per day. First runs have no budget: each PR
   gets one.
 - Usage limits: no run starts while the Claude subscription's session or weekly window is at or

@@ -35,8 +35,8 @@ Run these in `agent-triage/`.
 - The web process uses no GitHub token and starts no model run: it can only request one, with a
   `request` row that the daemon reads. `triage_web` imports nothing from `triage_overseer` or
   `triage_mcp`.
-- Public pages get PR data only through `triage_web.views.public_pr`. Model text and the security
-  field go on maintainer pages only.
+- Public pages get PR data only through `triage_web.views.public_pr`. The findings are the only model
+  text on them. All other model text and the security field go on maintainer pages only.
 - Each new safety moat gets a row in DESIGN.md, "Safety moats", and a test.
 
 ## Web UI

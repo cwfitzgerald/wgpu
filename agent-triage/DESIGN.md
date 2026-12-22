@@ -4,8 +4,9 @@ An LLM classifies the PRs of `gfx-rs/wgpu` and `gfx-rs/wgpu-native`. A fixed for
 classification and each PR's facts into a priority weight. A weighted random dispatch gives PRs to
 reviewers. The two repositories share the reviewers, the pool and the dispatches.
 
-The model is a classifier only. It reads the PR with read-only tools and returns tags and short
-reasons. It cannot run code, write a file, write to GitHub, assign a reviewer or set a priority.
+The model reads the PR with read-only tools and returns tags, short reasons and findings, which are
+a public code review. It cannot run code, write a file, write to GitHub, assign a reviewer or set a
+priority.
 
 Nothing writes to GitHub without `--apply`. Each classification, weight factor and dispatch is
 stored with its inputs, so a maintainer can see why a result happened.
@@ -66,7 +67,7 @@ Nothing else: not the reviewers, the weights, the queues, other runs, a token or
   comes from the author, a fact, so a steered model cannot put a contributor PR in it. A repository
   with `impact` has no `webgpu` field.
 - The injection verdict, which takes the PR out of the pool.
-- Short texts that only logged-in maintainers see.
+- The findings, which are public, and short texts that only logged-in maintainers see.
 
 ### Why the MCP server is safe
 
@@ -105,7 +106,7 @@ parentheses.
 | Run budget and `max_concurrent_runs` ("Runs")                                                                               | `triage_overseer.daemon`                                       | `test_daemon::test_budget_stops_retry_and_head_runs`, `test_daemon::test_first_runs_have_no_budget_and_max_runs_stops`, `test_daemon::test_a_pr_that_breaks_the_cli_waits_after_max_failures`, `test_daemon::test_the_budget_counts_runs_in_flight`, `test_daemon::test_runs_are_made_with_max_concurrent_runs_at_once`                       |
 | Usage limits ("Runs")                                                                                                       | `triage_core.store.usage_holds`, `triage_overseer.daemon`      | `test_daemon::test_usage_limits_hold_each_run`, `test_daemon::test_no_usage_read_holds_no_run`, `test_daemon::test_the_daemon_reads_the_usage_again_between_runs`, `test_cli::test_triage`                                                                                                                                                    |
 | The web process has no token and only requests runs; it loads no `triage_mcp` or `triage_overseer`                          | `triage_web.app`                                               | (web) `test_moats::test_web_imports_no_model`, `test_web::test_run_request`                                                                                                                                                                                                                                                                   |
-| Public pages show only the public view ("Public view")                                                                      | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_no_model_text`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                                                                                                                  |
+| Public pages show only the public view: the findings are its only model text ("Public view")                                | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_only_the_findings`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                                                                                                                  |
 | Two PRs that differ only in the security verdict or the no-classification reason give the same public pages ("Public view") | `triage_web.views.public_pr`                                   | `test_web::test_security_flag_is_invisible_on_public_pages`, `test_web::test_reason_is_invisible_on_public_pages`                                                                                                                                                                                                                             |
 | Maintainer routes give 404 to others; `[[reviewer]]` checked at each request ("Access")                                     | `triage_web.app.guard`                                         | `test_web::test_maintainer_routes_refuse_others`, `test_web::test_removed_maintainer_loses_access`                                                                                                                                                                                                                                            |
 | Escaping, CSP and script rules; links hold only a config slug and an integer ("Access")                                     | `triage_web.app`, `static/app.js`                              | `test_web::test_model_text_is_escaped`, `test_web::test_run_page`, `test_web::test_model_output_links_only_config_repos`, `test_web::test_headers`, (web) `test_moats::test_scripts_come_only_from_the_static_file`                                                                                                                           |
@@ -160,6 +161,9 @@ parentheses.
   `--host 0.0.0.0`, each host of the network.
 - The public view shows the free tags, the path labels and the weight. A tag such as `tag: crash` on
   a PR that the model flags as a security problem is public. The PR itself is public on GitHub.
+- The findings are public, also on a PR that the model flags as a security problem. Only the prompt
+  keeps security words and problems of the base branch out of them. PR text can steer them, and the
+  page shows them with no check by a maintainer.
 - The overseer reads the last 100 timeline events of each kind that it uses. A PR with more loses
   the older events, such as an old review request. The `human` flag of a label or an assignee comes
   from these events too.
@@ -171,8 +175,9 @@ parentheses.
 - The overseer reads the whole output of `git diff` into memory. Files over 4 MiB are binary, but a
   PR with very many smaller files is bounded only by the 60 s git timeout.
 - The web process keeps its rate limits in memory. A restart resets them.
-- Not tested: whether the CLI reads a file that PR text names as `@/abs/path`. The empty working
-  directory does not stop an absolute path.
+- Only `--restricted` stops the CLI from reading a file that PR text names as `@/abs/path`. Tested
+  with CLI 2.1.354; no check in the code finds a CLI version that behaves differently. A finding
+  could then make the file public.
 
 ## Processes
 
@@ -532,7 +537,7 @@ The evidence comes first in the schema, so the model writes it first.
 
 | Field         | Content                                                                                               | Cap                       |
 | ------------- | ----------------------------------------------------------------------------------------------------- | ------------------------- |
-| `findings[]`  | `{path, line, text}`: problems in the diff that block the merge                                       | 3 items; 2,000 characters |
+| `findings[]`  | `{path, line, title, text, blocking}`: the problems of the PR, as a review for its author. Public     | 2,000 characters          |
 | `injection`   | `{verdict, quote}`: text that holds instructions to an AI model                                       | 2,000 characters          |
 | `security`    | `{verdict, reach, reason}`: the PR fixes or reveals a security problem of the base branch, as `SECURITY.md` defines it. `reach` is `web`, `native`, or null when false | 2,000 characters          |
 | `related[]`   | `{repo, number, relation, reason}`: `duplicate`, `superseded_by`, `supersedes`, `fixes` or `related`  | 5 items; 2,000 characters |
@@ -558,11 +563,16 @@ maintainers; nothing uses it.
   the model read, not on a claim of the PR text, and no PR text chooses a tool call. A finding, and
   a true `security` or `serious_fix`, needs a read of the code that it is about; a finding that only
   repeats a review comment is not allowed. No text tells the model to save tool calls.
+- `findings`: a public code review for the author, with no limit on the count. A finding is a problem
+  that the PR adds, or a part of its goal that it does not reach. It describes the behavior of the
+  code and never says or hints that something bears on security. A security problem that the base
+  branch has and the PR does not try to fix is only in `security`.
 - `type`: `bug` fixes behavior that is wrong. All else is `enhancement`, also refactors, docs and
   dependency bumps.
 - `security`: the threat model of `SECURITY.md`: web content that escapes to the GPU or the host,
   memory safety, data of other origins or applications, resource exhaustion. An experimental feature
-  does not count, and a problem that only the PR adds is a finding.
+  does not count. A problem that the PR adds is not a security problem, whatever its effect: it is a
+  finding, and a serious one blocks the merge.
 - `drop`: drop a path label only when each change in its area has no effect of its own there:
   stubs that a shared interface needs, follow-up renames, generated files. Keep it for any change
   of behavior and for tests of the area. The rule for doubt does not apply: when in doubt, keep it.
@@ -583,9 +593,9 @@ Validation:
 2. Each text goes on one line, cut at its cap with `…`. A control character becomes a space. Format
    characters (such as bidi controls), surrogates, private use and unassigned characters go. An
    empty `summary` makes the output invalid.
-3. `trivial` becomes false if the diff is not complete, a finding exists, or `injection` is true.
-   `serious_fix` becomes false if `injection` is true. `security.reach` becomes null if its verdict
-   is false.
+3. The blocking findings go first. `trivial` becomes false if the diff is not complete, a finding
+   exists, or `injection` is true. `serious_fix` becomes false if `injection` is true.
+   `security.reach` becomes null if its verdict is false.
 4. A finding path that is not in `diff.files` or the listed `diff.omitted` entries becomes null,
    with its line.
 5. A `related` item stays only if a tool returned it in this run, or `pr.closes`,
@@ -998,15 +1008,20 @@ Referrer-Policy: same-origin
 ### Public view
 
 Public pages get PR data only through `triage_web.views.public_pr`. The public view of a PR holds
-only GitHub facts (title, author and draft flag) and fixed values: the type, the impact, the
+GitHub facts (title, author and draft flag), the review and fixed values: the type, the impact, the
 category, the labels, and the weight with its factors and inputs. The PR page also names each
 reviewer with its status, so that the author knows whom to ask for a new review. The labels are the
 run's free tags and the path labels (`by_path`) that are in the config, less `dropped`. A dropped
 label and its reason are not public. A draft gets the facts and the reviewers only. A PR with no
 `ok` run or with an injection verdict gets the facts only: a dispatched PR had an `ok` run with no
-injection verdict, so its reviewer would show which of the two it is. No model free text (reasons,
-findings, quotes, summary, transcript), no confidence, no security field, no run, no queue, no
-dispatch and no usage data. Free text can reveal a security problem.
+injection verdict, so its reviewer would show which of the two it is. No other model text (reasons,
+quotes, summary, transcript), no confidence, no security field, no run, no queue, no dispatch and no
+usage data. This text can reveal a security problem.
+
+The review ("Automated review", closed at first) holds the findings of the newest `ok` run, the
+commit that the run read, and "Outdated" if the PR has another head. Its verdict comes from the
+findings only: "Changes needed" with a blocking finding, else "Minor problems", or "No findings".
+There is no review if the schema of the run has no `blocking`, as in older runs.
 
 A label chip has the color of the label on GitHub, from the `label` table. The script sets it with
 `style.setProperty`, which the CSP allows.

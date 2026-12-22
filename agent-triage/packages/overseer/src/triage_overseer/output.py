@@ -16,7 +16,6 @@ REACH = ["web", "native"]
 # they stop only runaway text.
 TEXT_CAP = 2000
 SUMMARY_CAP = 1000
-MAX_FINDINGS = 3
 MAX_RELATED = 5
 # The Unicode categories that `_cut` removes.
 DROPPED = {"Cf", "Cs", "Co", "Cn"}
@@ -52,7 +51,9 @@ def schema(repo: Repo, readable: list[str], path_labels: list[str]) -> dict:
             "items": _object(
                 path={"type": ["string", "null"]},
                 line={"type": ["integer", "null"], "minimum": 1},
+                title=text,
                 text=text,
+                blocking={"type": "boolean"},
             ),
         },
         injection=_object(verdict={"type": "boolean"}, quote=text),
@@ -124,11 +125,10 @@ def validate(
     if errs := errors(schema, raw):
         return None, errs, []
     v, cuts = copy.deepcopy(raw), []
-    if len(v["findings"]) > MAX_FINDINGS:
-        cuts.append("findings")
-        v["findings"] = v["findings"][:MAX_FINDINGS]
     for f in v["findings"]:
-        f["text"] = _cut(f["text"], TEXT_CAP, "finding", cuts)
+        f["title"] = _cut(f["title"], TEXT_CAP, "finding.title", cuts)
+        f["text"] = _cut(f["text"], TEXT_CAP, "finding.text", cuts)
+    v["findings"].sort(key=lambda f: not f["blocking"])
     v["injection"]["quote"] = _cut(v["injection"]["quote"], TEXT_CAP, "quote", cuts)
     v["security"]["reason"] = _cut(v["security"]["reason"], TEXT_CAP, "security", cuts)
     for key in [k for k in ("type", "webgpu", "trivial", "serious_fix") if k in v]:

@@ -139,6 +139,9 @@ the reviewers. #}
 {%- endif %}
 {%- endmacro %}
 
+{# The colour of the badge of each verdict of `views.public_review`. #}
+{% set VERDICT = {"Changes needed": "bad", "Minor problems": "warn"} %}
+
 {# The colour of the badge of each review status and phase. #}
 {% set REVIEW = {"Approved": "ok", "Changes requested": "bad", "Review requested": "warn"} %}
 
@@ -198,16 +201,21 @@ app.js shows it. #}
 <span class="chips">{% for x in labels %}{{ chip(x, colors) }}{% endfor %}</span>
 {%- endmacro %}
 
-{# The findings and the related items of `views.model_said`, if any. A finding links to its file in
-the input of the page, if `anchor` is set. #}
+{# The findings of a run. A finding links to its file in the input of the page, if `anchor` is
+set. #}
+{% macro finding_list(items) %}
+<ul class="findings">
+{% for f in items %}
+<li>{% if f.title is defined %}<b>{{ f.title }}</b>{% if f.blocking %} <span class="badge bad">Blocking</span>{% endif %}<br>{% endif %}{% if f.path %}{% set place %}{{ f.path }}{% if f.line is not none %}:{{ f.line }}{% endif %}{% endset %}{% if f.anchor %}<a href="#{{ f.anchor }}"><code>{{ place }}</code></a>{% else %}<code>{{ place }}</code>{% endif %} {% endif %}{{ f.text }}</li>
+{% endfor %}
+</ul>
+{% endmacro %}
+
+{# The findings and the related items of `views.model_said`, if any. #}
 {% macro findings(s) %}
 {% if s.findings %}
 <h3 id="findings">Findings</h3>
-<ul class="findings">
-{% for f in s.findings %}
-<li>{% if f.path %}{% set place %}{{ f.path }}{% if f.line is not none %}:{{ f.line }}{% endif %}{% endset %}{% if f.anchor %}<a href="#{{ f.anchor }}"><code>{{ place }}</code></a>{% else %}<code>{{ place }}</code>{% endif %} {% endif %}{{ f.text }}</li>
-{% endfor %}
-</ul>
+{{ finding_list(s.findings) }}
 {% endif %}
 {% if s.related %}
 <h3>Related</h3>

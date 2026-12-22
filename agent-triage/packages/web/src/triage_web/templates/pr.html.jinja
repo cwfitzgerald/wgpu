@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, review_badges, audit_heads, findings, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request with context %}
+{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, review_badges, audit_heads, findings, finding_list, VERDICT, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request with context %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block main %}
 {% set url = github_url(pr.repo, pr.number) %}
@@ -21,6 +21,14 @@
 </ul>
 {% endif %}
 {% if pr.classified %}
+{% if pr.review %}
+{% set r = pr.review %}
+<details class="block">
+<summary>Automated review <span class="muted">{{ plural(r.findings | length, "finding") }}</span></summary>
+<p><span class="badge{% if r.verdict in VERDICT %} {{ VERDICT[r.verdict] }}{% endif %}">{{ r.verdict }}</span>{% if r.outdated %} <span class="badge">Outdated</span>{% endif %} <code>{{ r.head[:10] }}</code></p>
+{% if r.findings %}{{ finding_list(r.findings) }}{% endif %}
+</details>
+{% endif %}
 {% if pr.labels %}
 <h2>Labels</h2>
 {{ chips(pr.labels, colors) }}

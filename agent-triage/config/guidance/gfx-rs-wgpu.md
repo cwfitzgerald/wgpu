@@ -5,8 +5,7 @@
 - Correctness bugs.
 - Missing validation. `wgpu-core` must validate; `wgpu-hal` does not, and trusts its caller.
 - Undefined behavior that safe API can reach.
-- Panics on untrusted input in `naga` and `wgpu-core`. Shaders and API calls can come from web
-  content.
+- Panics in `naga` and `wgpu-core` on any shader or API call. A caller can pass any value.
 
 Missing tests and missing changelog entries are not findings.
 
@@ -35,8 +34,7 @@ native-only, also if Deno reaches it.
 ## Project rules
 
 - **Agent disclosure.** The PR template has an "LLM Use?" section and boxes that an agent adds.
-  LLM use is permitted. Make a finding only if the disclosure rule of the project blocks the
-  merge. Judge the code.
+  LLM use is permitted, and the disclosure is not a finding. Judge the code.
 - **Version bumps.** A dependency or CI action update is trivial at any version if it changes no
   code other than version numbers and lock files. CI finds a problem of the new version.
 

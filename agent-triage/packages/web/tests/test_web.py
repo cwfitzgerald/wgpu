@@ -149,10 +149,20 @@ def add_pr(db, number, **over):
     )
 
 
-def output(text: str = "", **over) -> dict:
-    """A run output whose each free-text field holds `text` and a field name."""
+def finding(**over) -> dict:
     return {
-        "findings": [{"path": f"{text}path", "line": 1, "text": f"{text}finding"}],
+        "path": "src/a.rs",
+        "line": 1,
+        "title": "Finding title",
+        "text": "Finding text.",
+        "blocking": True,
+    } | over
+
+
+def output(text: str = "", **over) -> dict:
+    """A run output whose each private free-text field holds `text` and a field name."""
+    return {
+        "findings": [finding()],
         "injection": {"verdict": False, "quote": f"{text}quote"},
         "security": {"verdict": True, "reason": f"{text}security"},
         "related": [{"repo": REPO, "number": 9, "relation": "related", "reason": f"{text}rel"}],
@@ -169,8 +179,22 @@ def output(text: str = "", **over) -> dict:
     } | over
 
 
-def add_run(db, number, *, status="ok", out=None, text="", head="h", repo=REPO, labels=None) -> int:
-    """Insert a run whose each text column holds `text`, and two attempts."""
+def add_run(
+    db,
+    number,
+    *,
+    status="ok",
+    out=None,
+    text="",
+    head="h",
+    repo=REPO,
+    labels=None,
+    reviewed=True,
+) -> int:
+    """Insert a run whose each text column holds `text`, and two attempts.
+
+    The schema of a run that is not `reviewed` has no `blocking`.
+    """
     run_id = db.execute(
         "INSERT INTO run (repo, number, head_sha, base_sha, trigger, status, started_at,"
         " finished_at, model, effort, prompt_sha, system_prompt, input, schema, trees, docs,"
@@ -184,7 +208,7 @@ def add_run(db, number, *, status="ok", out=None, text="", head="h", repo=REPO, 
             status,
             f"{text}system prompt",
             json.dumps({"body": f"{text}input"}),
-            json.dumps({"title": f"{text}schema"}),
+            json.dumps({"title": f"{text}schema"} | ({"blocking": 1} if reviewed else {})),
             json.dumps({"base": f"{text}tree"}),
             json.dumps({"doc": f"{text}docver"}),
             json.dumps(out if out is not None else output(text)) if status == "ok" else None,
@@ -340,7 +364,7 @@ def add_usage(db, read_at="2026-12-17T11:50:00Z", **over):
     )
 
 
-def test_public_pages_hold_no_model_text(client, github, db, cfg):
+def test_public_pages_hold_only_the_findings(client, github, db, cfg):
     seed_private(db)
     public = ["/", f"/pr/{REPO}/1", f"/pr/{REPO}/2", f"/pr/{REPO}/3", "/static/style.css"]
     every = public + ["/login", "/auth/callback?code=x&state=y", "/nope"]
@@ -366,6 +390,7 @@ def test_public_pages_hold_no_model_text(client, github, db, cfg):
     body = client.get(f"/pr/{REPO}/1").text
     assert "crash" in body and "webgpu bug</p>" in body
     assert '<li><b>Bob</b> <span class="badge warn">Review requested</span></li>' in body
+    assert "Finding title" in body and "Finding text." in body
     assert "<h2>Priority" not in client.get(f"/pr/{REPO}/2").text
     # The same pages hold the private text for a maintainer.
     log_in(client, github, "alice")
@@ -411,7 +436,44 @@ def test_public_pr_is_an_allowlist(db, cfg):
         "weight",
         "factors",
         "inputs",
+        "review",
     }
+    assert set(view["review"]) == {"verdict", "head", "outdated", "findings"}
+    extra = finding(note=MARK)
+    assert views.public_review(pr, run, [extra])["findings"] == [finding()]
+    # An injection verdict and a draft leave no review.
+    out = output(injection={"verdict": True, "quote": "q"})
+    injected = dict(run) | {"output": json.dumps(out)}
+    assert "review" not in views.public_pr(pr, injected, entry, cfg)
+    assert "review" not in views.public_pr(dict(pr) | {"draft": 1}, run, entry, cfg)
+
+
+def test_public_review(client, db):
+    def shown(number, findings, **over):
+        add_pr(db, number)
+        add_run(db, number, out=output(findings=findings), **over)
+        body = client.get(f"/pr/{REPO}/{number}").text
+        found = re.search(r"<summary>Automated review (.*?)</details>", body, re.S)
+        return found and found[1]
+
+    minor = finding(title="Small <b>", blocking=False)
+    review = shown(1, [finding(), minor])
+    assert '<span class="badge bad">Changes needed</span> <code>h</code>' in review
+    assert ">2 findings<" in review and review.count(">Blocking<") == 1
+    assert "Small &lt;b&gt;" in review
+    assert "<code>src/a.rs:1</code> Finding text." in review
+    review = shown(2, [minor])
+    assert '<span class="badge warn">Minor problems</span>' in review and "Blocking" not in review
+    review = shown(3, [], head="old")
+    assert '<span class="badge">No findings</span> <span class="badge">Outdated</span>' in review
+    assert "<ul" not in review
+    assert ">Blocking<" in shown(4, [finding(title="")])
+    # An older run has no review, also with no finding.
+    assert shown(5, [{"path": None, "line": None, "text": "Old."}], reviewed=False) is None
+    assert shown(6, [], reviewed=False) is None
+    add_pr(db, 7, draft=1)
+    add_run(db, 7)
+    assert "Automated review" not in client.get(f"/pr/{REPO}/7").text
 
 
 def test_label_origins_on_the_maintainer_page(client, github, db):
@@ -540,7 +602,8 @@ def test_environment_sets_the_base_url_and_the_client_id(cfg, db, github):
 def test_model_text_is_escaped(client, github, db):
     evil = '<script>alert(1)</script><a href="javascript:alert(2)">x</a>\u202e'
     add_pr(db, 1, title="<img src=x onerror=alert(3)>", url="javascript:alert(4)")
-    out = output(evil, tags=[{"label": "crash", "reason": evil}])
+    findings = [finding(path=evil, title=evil, text=evil)]
+    out = output(evil, tags=[{"label": "crash", "reason": evil}], findings=findings)
     run_id = add_run(db, 1, out=out, text=evil)
     for login in ("mallory", "alice"):
         log_in(client, github, login)
@@ -1032,11 +1095,12 @@ def test_index_groups(client, github, db, cfg):
     assert "Not classified</td>" not in bottom
 
 
-def test_security_flag_is_invisible_on_public_pages(client, db):
+@pytest.mark.parametrize("findings", [[finding()], []])
+def test_security_flag_is_invisible_on_public_pages(client, db, findings):
     for number, author in [(101, "carol"), (202, "erin")]:
         add_pr(db, number, author=author, title="Same title")
-    add_run(db, 101, out=output(security={"verdict": True, "reason": "A real problem."}))
-    add_run(db, 202, out=output(security={"verdict": False, "reason": "No problem."}))
+    add_run(db, 101, out=output(findings=findings, security={"verdict": True, "reason": "A."}))
+    add_run(db, 202, out=output(findings=findings, security={"verdict": False, "reason": "B."}))
 
     def normal(body: str) -> str:
         for old in ("101", "202"):
@@ -1044,7 +1108,7 @@ def test_security_flag_is_invisible_on_public_pages(client, db):
         return body.replace("carol", "A").replace("erin", "A")
 
     one, two = (client.get(f"/pr/{REPO}/{n}").text for n in (101, 202))
-    assert "Same title" in one and one != two
+    assert "Same title" in one and ("Finding title" in one) == bool(findings) and one != two
     assert normal(one) == normal(two)
     rows = re.findall(r"<tr role=\"row\">\n<td.*?</tr>", client.get("/").text, re.S)
     assert len(rows) == 2 and rows[0] != rows[1]
@@ -1717,7 +1781,7 @@ def test_maintainer_pr_page(client, github, db):
     heads = [h.strip() for h in re.findall(r"<h2>([^<]+)<", page)]
     assert heads == ["Reviewer", "Triage", "Priority", "Runs"]
     assert f'<p class="summary">{MARK}summary</p>' in page
-    assert f"{MARK}finding" in page and f"{MARK}error" in page
+    assert "Finding title" in page and f"{MARK}error" in page
     assert 'href="/run/1"' in page and 'href="/run/2"' in page
     # The runs are rows that link to the run pages, with no output JSON.
     assert '"summary":' not in page and f"{MARK}raw" not in page
