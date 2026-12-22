@@ -596,7 +596,8 @@ maintainers; nothing uses it.
   that the PR adds, or a part of its goal that it does not reach. It describes the behavior of the
   code and never says or hints that something bears on security. A security problem that the base
   branch has and the PR does not try to fix is only in `security`. `blocking` is true for each
-  problem that the PR adds and that makes something fail, also in a rare case.
+  problem that the PR adds and that makes a CI check, a valid API call or a shader fail, also in a
+  rare case, and for missing validation.
 - `type`: `bug` fixes behavior that is wrong. All else is `enhancement`, also refactors, docs and
   dependency bumps.
 - `security`: the threat model of `SECURITY.md`: web content that escapes to the GPU or the host,

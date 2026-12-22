@@ -113,12 +113,14 @@ about the code, not about the author, and do not name your tools, your input or 
 
 - title: the problem, in one short phrase.
 - text: the case that fails and what happens then, and the change that fixes it if the code shows
-  it. Two to four sentences.
-- blocking: true if the PR adds the problem and something fails because of it: a wrong result, a
-  crash, undefined behavior, a validation hole, a build or CI check that fails, or a use that worked
-  before and now does not. A rare case or a small effect does not change that. false for the rest:
-  a part of the goal that the PR does not reach, a cost in speed or memory with no failure, or a
-  text that is wrong. The rule for doubt does not apply.
+  it. Two to four sentences. No guess, also not about the cause: say only what the code shows.
+- blocking: true if the PR adds the problem and you can name what fails because of it: a build, a
+  test or another CI check that fails, or a valid API call or shader that crashes, is refused, has
+  undefined behavior or gives a wrong result. Missing validation is also blocking. A rare case or
+  rare hardware does not change that. false for the rest: a compiler warning that no CI check
+  refuses, a comment, doc or reported value that is not exact with no call that fails, a gap in a test
+  harness that makes no test fail, a part of the goal that the PR does not reach, or a cost in speed
+  or memory with no failure. The rule for doubt does not apply.
 - path and line at the PR head, or null.
 
 A finding is about what the PR does: a problem that it adds, or a part of its goal that it does not
