@@ -810,7 +810,7 @@ def test_settings_validation(client, github, db):
     assert 'name="wait_cap" type="number" value="2.5" min="0" step="any"' in page
     assert 'name="author_floor" type="number" value="0.5" min="0" max="1" step="any"' in page
     assert 'name="max_weekly_percent" type="number" value="90" min="1" max="100" step="1"' in page
-    assert 'Native enhancement <code class="key">share_native_enhancement</code>' in page
+    assert '<label for="s-share_native_enhancement">Native enhancement</label>' in page
 
 
 def test_one_field_saves(client, github, db, cfg):
@@ -1222,10 +1222,20 @@ def test_shares(client, github, db):
     assert [x["percent"] for x in views.shares(s | dict.fromkeys(keys, 0))] == [0] * 4
     log_in(client, github)
     values = dict(zip(keys, ("3", "1", "0", "0"), strict=True))
+    values |= {"size_floor": "0.5", "size_half": "400", "author_floor": "0.5", "author_half": "3"}
+    values |= {"concurrency_half": "2", "wait_cap": "1.5", "wait_days": "180"}
     assert post(client, "/settings", values).json()["ok"]
     page = client.get("/settings").text
-    names = ["formula", "Shares", "Size", "Author", "Concurrency", "Wait"]
+    names = ["Shares", "Size", "Author", "Concurrency", "Wait"]
     assert re.findall(r'data-live="([^"]+)"', page) == names
+    for formula in (
+        "weight = size × author × concurrency × wait",
+        "0.5 + 0.5 / (1 + lines / 400)",
+        "0.5 + 0.5 × merged / (merged + 3)",
+        "1 / (1 + (rank − 1) / 2)",
+        "min(1.5, 1 + days / 180)",
+    ):
+        assert f"<code>{formula}</code>" in page
     # A visitor sees the shares, and no curve.
     post(client, "/logout")
     visitor = client.get("/").text

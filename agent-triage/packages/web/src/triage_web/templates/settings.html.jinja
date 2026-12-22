@@ -3,7 +3,6 @@
 {% block title %}Settings{% endblock %}
 {% block main %}
 <h1>Settings</h1>
-<div data-live="formula">{{ formula(settings) }}</div>
 <form action="/settings" class="settings">
 {% for g in groups %}
 <fieldset class="card">
@@ -13,14 +12,14 @@
 {% for f in g.fields %}
 {% set lim = f.limit %}
 <div class="field">
-<label for="s-{{ f.key }}">{{ f.label }} <code class="key">{{ f.key }}</code></label>
+<label for="s-{{ f.key }}">{{ f.label }}</label>
 <span class="control"><input id="s-{{ f.key }}" name="{{ f.key }}" type="number" value="{{ f.value }}" min="{{ lim.low }}"{% if lim.high is not none %} max="{{ lim.high }}"{% endif %} step="{{ 1 if lim.integer else 'any' }}" required></span>
 <p class="help">{% if lim.integer %}Integer, {{ lim.low | num }}{% if lim.high is not none %} to {{ lim.high | num }}{% else %} or more{% endif %}{% else %}{{ "Above" if lim.above else "At least" }} {{ lim.low | num }}{% if lim.high is not none %}, at most {{ lim.high | num }}{% endif %}{% endif %}</p>
 </div>
 {% endfor %}
 </div>
-{% if g.curve %}<div data-live="{{ g.title }}">{{ curve(g.title, g.curve) }}</div>{% endif %}
-{% if g.title == "Shares" %}<div data-live="{{ g.title }}">{{ share_bars(shares) }}</div>{% endif %}
+{% if g.curve %}<div data-live="{{ g.title }}">{{ curve(g.title, g.curve) }}<p class="formula">{{ formula(g.title, settings) }}</p></div>{% endif %}
+{% if g.title == "Shares" %}<div data-live="{{ g.title }}">{{ share_bars(shares, settings) }}</div>{% endif %}
 </div>
 </fieldset>
 {% endfor %}

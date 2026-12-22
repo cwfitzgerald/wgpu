@@ -363,7 +363,7 @@ function watch(form, field) {
     }
     show(error);
     busy = false;
-    // A saved setting can change the formula of the page.
+    // A saved setting can change a chart of the page.
     if (!error) updateLive?.();
     if (again) {
       again = false;

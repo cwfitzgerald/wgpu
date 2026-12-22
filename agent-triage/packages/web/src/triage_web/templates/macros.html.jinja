@@ -73,26 +73,17 @@ context`. #}
 {{ i.author_class }}{% if i.author_merged is not none %}, {{ i.author_merged }} merged{% endif %}, {{ i.size }} lines, rank {{ i.rank }}, {{ i.days | num }} days; {{ i.type }} ({{ i.type_source }}), {{ i.impact or "no impact" }}{% if i.impact %} ({{ i.impact_source }}){% endif %}
 {%- endmacro %}
 
-{% macro formula(s) %}
-{% set total = s.share_webgpu_bug + s.share_native_bug + s.share_webgpu_enhancement + s.share_native_enhancement %}
-<div class="card formula">
-<ol>
-<li>PRs of maintainers.</li>
-<li>Else a random category that has a PR: WebGPU bug {{ s.share_webgpu_bug | num }}/{{ total | num }}, native bug {{ s.share_native_bug | num }}/{{ total | num }}, WebGPU enhancement {{ s.share_webgpu_enhancement | num }}/{{ total | num }}, native enhancement {{ s.share_native_enhancement | num }}/{{ total | num }}.</li>
-<li>In each, a random PR by <code>weight = size × author × concurrency × wait</code>.</li>
-</ol>
-<dl class="kv">
-<dt>size</dt>
-<dd><code>{{ s.size_floor | num }} + {{ (1 - s.size_floor) | num }} / (1 + lines / {{ s.size_half | num }})</code>. Lines are the changed lines less tests and generated files.</dd>
-<dt>author</dt>
-<dd>Contributor: <code>{{ s.author_floor | num }} + {{ (1 - s.author_floor) | num }} × m / (m + {{ s.author_half | num }})</code>, <code>m</code> = merged PRs of the author. Maintainer or bot: 1.</dd>
-<dt>concurrency</dt>
-<dd>Contributor: <code>1 / (1 + (rank - 1) / {{ s.concurrency_half | num }})</code>, rank among the open PRs of the author, oldest first. Maintainer or bot: 1.</dd>
-<dt>wait</dt>
-<dd><code>min({{ s.wait_cap | num }}, 1 + days / {{ s.wait_days | num }})</code>, days since the PR became ready.</dd>
-</dl>
-</div>
-{% endmacro %}
+{# The formula of the factor of a settings group, or of the weight. #}
+{% macro formula(title, s) -%}
+<code>
+{%- if title == "Shares" %}weight = size × author × concurrency × wait
+{%- elif title == "Size" %}{{ s.size_floor | num }} + {{ (1 - s.size_floor) | num }} / (1 + lines / {{ s.size_half | num }})
+{%- elif title == "Author" %}{{ s.author_floor | num }} + {{ (1 - s.author_floor) | num }} × merged / (merged + {{ s.author_half | num }})
+{%- elif title == "Concurrency" %}1 / (1 + (rank − 1) / {{ s.concurrency_half | num }})
+{%- elif title == "Wait" %}min({{ s.wait_cap | num }}, 1 + days / {{ s.wait_days | num }})
+{%- endif -%}
+</code>
+{%- endmacro %}
 
 {# A weight or a factor, rounded, with more digits on hover. #}
 {% macro rounded(value) -%}
@@ -104,8 +95,9 @@ context`. #}
 <svg class="fbar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="10"/><rect class="fill {{ t.pull }}" width="{{ (t.bar * 100) | round(1) }}" height="10"/><rect class="one" x="{{ (t.one * 100 - 0.75) | round(1) }}" width="1.5" height="10"/></svg>
 {%- endmacro %}
 
-{# The order of a dispatch: the maintainers, then the categories by share, from `views.shares`. #}
-{% macro share_bars(shares) %}
+{# The order of a dispatch: the maintainers, then the categories by share, from `views.shares`.
+With `settings`, also the weight in each. #}
+{% macro share_bars(shares, settings=None) %}
 <ol class="shares">
 <li>
 <ul><li><svg aria-hidden="true"><rect class="maintainer" width="100%" height="100%" rx="2"/></svg>maintainer</li></ul>
@@ -115,6 +107,7 @@ context`. #}
 <ul>{% for s in shares %}<li><svg aria-hidden="true"><rect class="{{ s.key }}" width="100%" height="100%" rx="2"/></svg>{{ s.name }} <b>{{ s.percent | round | int }}%</b></li>{% endfor %}</ul>
 <svg aria-hidden="true">{% for s in shares if s.percent %}<rect class="{{ s.key }}" x="{{ s.x | round(2) }}%" width="{{ s.percent | round(2) }}%" height="100%" rx="4"><title>{{ s.name }} {{ s.percent | round | int }}%</title></rect>{% endfor %}</svg>
 </li>
+{% if settings %}<li>{{ formula("Shares", settings) }}</li>{% endif %}
 </ol>
 {% endmacro %}
 

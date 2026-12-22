@@ -1122,7 +1122,7 @@ have none.
 | `POST /queues/limits`                              | maintainer | The `queue_limit` of each reviewer of the body, which maps a login to a limit (0 to 50).                                        |
 | `POST /queues/{login}/fill`                        | maintainer | A `fill` dispatch for a reviewer that is not paused, by the logged-in maintainer.                                               |
 | `GET /me`, `POST /me`                              | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name), `paused` (`"0"` or `"1"`) and `theme` (`system`, `light` or `dark`).     |
-| `GET /settings`, `POST /settings`                  | maintainer | Each setting, with a chart of the shares and of each factor.                                                                    |
+| `GET /settings`, `POST /settings`                  | maintainer | Each setting, with a chart of the shares, and the chart and the formula of each factor.                                         |
 | `GET /audit`                                       | maintainer | The newest 500 audit rows.                                                                                                      |
 | `GET /dispatches`, `GET /dispatches/{id}`          | maintainer | The newest 500 dispatches; one dispatch with all its stored data and its replay result.                                         |
 | `GET /security`                                    | maintainer | Open PRs whose newest `ok` run has `security.verdict` true.                                                                     |

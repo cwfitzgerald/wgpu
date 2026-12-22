@@ -757,6 +757,10 @@ button.confirm {
 
 /* Settings forms: a group of fields in each fieldset. */
 
+form.settings {
+  margin-top: 1rem;
+}
+
 form.settings fieldset {
   margin: 0 0 0.75rem;
   min-width: 0;
@@ -810,16 +814,6 @@ form.settings fieldset > .muted {
   font-weight: 600;
   min-width: 0;
   overflow-wrap: break-word;
-}
-
-.field .key {
-  display: block;
-  padding: 0;
-  background: none;
-  color: var(--muted);
-  font-weight: 400;
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
 }
 
 .field input[type="number"] {
@@ -1494,7 +1488,8 @@ nav .sep {
 }
 
 .formula {
-  margin-bottom: 1.25rem;
+  margin: 0;
+  text-align: center;
 }
 
 /* Run page */
