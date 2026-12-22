@@ -3,7 +3,6 @@
 {% block title %}Needs a look{% endblock %}
 {% block main %}
 <h1>Needs a look</h1>
-<p class="lead">Open PRs whose classification has an injection verdict, and open PRs whose runs failed too often on the current head. None of them is in the pool.</p>
 {% if items %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="PRs">
@@ -21,6 +20,6 @@
 </table>
 </div>
 {% else %}
-{% call empty() %}Nothing needs a look: no injection verdict, and no PR over the failure limit.{% endcall %}
+{% call empty() %}None.{% endcall %}
 {% endif %}
 {% endblock %}

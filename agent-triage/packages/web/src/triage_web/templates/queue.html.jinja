@@ -16,7 +16,7 @@
 {% for a in items %}
 <li class="card">
 <div class="pr">
-<a class="title" href="{{ github_url(a.repo, a.number) }}">{{ a.title }}</a> <span class="pr-ref muted">{{ a.repo }}#{{ a.number }}</span>
+<a class="title" href="{{ github_url(a.repo, a.number) }}">{{ a.title }}</a> <a class="pr-ref" href="/pr/{{ a.repo }}/{{ a.number }}">{{ a.repo }}#{{ a.number }}</a>
 <p class="facts">{% if a.state == "reviewed" %}{{ review_badges(a) }} {% endif %}{% for f in a.flags %}<span class="badge {{ f.tone }}">{{ f.name }}</span> {% endfor %}{% if a.findings %}<a class="badge" href="/pr/{{ a.repo }}/{{ a.number }}#findings">{{ plural(a.findings, "finding") }}</a> {% endif %}<span class="muted">{{ a.author }}{% if a.size is not none %} · {{ plural(a.size, "line") }}{% endif %}{% if a.state == "active" %} · requested {{ a.active_since | age }} ago{% endif %}{% if a.partner %} · with {{ a.partner }}{% elif a.waits %} · no co-reviewer yet{% endif %}</span></p>
 {% if a.summary %}<p class="said">{{ a.summary }}</p>{% endif %}
 </div>

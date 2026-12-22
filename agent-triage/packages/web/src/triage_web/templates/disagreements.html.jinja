@@ -3,7 +3,6 @@
 {% block title %}Disagreements{% endblock %}
 {% block main %}
 <h1>Disagreements</h1>
-<p class="lead">Open PRs where a human label sets the type or the impact, and the classification does not agree. The human label wins.</p>
 {% if items %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="PRs">
@@ -23,6 +22,6 @@
 </table>
 </div>
 {% else %}
-{% call empty() %}No disagreement: each human type or impact label agrees with the classification.{% endcall %}
+{% call empty() %}None.{% endcall %}
 {% endif %}
 {% endblock %}

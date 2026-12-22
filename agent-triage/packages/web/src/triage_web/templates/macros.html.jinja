@@ -1,7 +1,8 @@
 {# Shared parts of pages. #}
 
+{# A PR: its number goes to its page here, its title to GitHub. #}
 {% macro pr_link(repo, number, title="") -%}
-<a class="pr-ref" href="/pr/{{ repo }}/{{ number }}">{{ repo }}#{{ number }}</a>{% if title %} {{ title }}{% endif %}
+<a class="pr-ref" href="/pr/{{ repo }}/{{ number }}">{{ repo }}#{{ number }}</a>{% if title %} <a class="pr-title" href="{{ github_url(repo, number) }}">{{ title }}</a>{% endif %}
 {%- endmacro %}
 
 {% macro run_link(id) -%}
@@ -62,6 +63,7 @@ context`. #}
 
 {% macro formula(s) %}
 <div class="card formula">
+<p><code>chance of the next pick = weight / total weight of the pool</code></p>
 <p><code>weight = tier × size × author × concurrency × wait</code></p>
 <dl class="kv">
 <dt>tier</dt>
@@ -102,28 +104,12 @@ context`. #}
 </div>
 {% endmacro %}
 
-{# The colors of the factor bars. #}
-{% macro factor_legend() %}
-<p class="legend"><span><span class="swatch down"></span> pulls the weight down (below 1)</span><span><span class="swatch up"></span> pushes it up (above 1)</span><span><span class="swatch none"></span> 1, no effect</span><span>The mark on each bar is 1.</span></p>
-{% endmacro %}
-
-{# The weight of a list row: a bar against the top weight of the list, and one small bar for each factor. #}
-{% macro weight_mini(ts, value, top) -%}
-<div class="wmini">
-<b>{{ "%.3g" | format(value) }}</b>
-<svg class="wbar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="6"/><rect class="fill" width="{{ (value / top * 100) | round(1) if top else 0 }}" height="6"/></svg>
-<svg class="factors" viewBox="0 0 54 18" role="img" aria-label="{% for t in ts %}{{ t.name }} {{ t.value | num }}{{ ', ' if not loop.last }}{% endfor %}">
-{% for t in ts %}<g><title>{{ t.name }} {{ t.value | num }}: {{ t.input }}</title><rect class="track" x="{{ loop.index0 * 11 }}" width="10" height="18"/><rect class="fill {{ t.pull }}" x="{{ loop.index0 * 11 }}" y="{{ (18 - t.bar * 18) | round(1) }}" width="10" height="{{ (t.bar * 18) | round(1) }}"/></g>{% endfor %}
-</svg>
-</div>
-{%- endmacro %}
-
-{# The letter and the name of each kind of slot. #}
-{% set KIND = {"dispatch": ("D", "dispatch"), "co": ("C", "co-review"), "manual": ("M", "manual"), "human": ("H", "human"), "rereview": ("R", "re-review")} %}
+{# The name of each source of an assignment. #}
+{% set KIND = {"dispatch": "dispatch", "co": "co-review", "manual": "manual", "human": "GitHub"} %}
 
 {% macro slot(a, over=False) -%}
-{% set name %}{{ KIND[a.kind][1] }}{{ ", over the limit" if over }}{{ ", waits for a co-reviewer" if a.waits }}: {{ a.repo }}#{{ a.number }} {{ a.title }}{% endset -%}
-<a class="slot k-{{ a.kind }}{{ " over" if over }}{{ " waits" if a.waits }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ name }}" aria-label="{{ name }}"><span class="k">{{ KIND[a.kind][0] }}</span><span class="n">{{ a.number }}</span></a>
+{% set name %}{{ a.repo }}#{{ a.number }} {{ a.title }}{{ ", over the limit" if over }}{{ ", no co-reviewer yet" if a.waits }}{% endset -%}
+<a class="slot{{ " over" if over }}{{ " waits" if a.waits }}" href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ name }}" aria-label="{{ name }}">{{ a.number }}</a>
 {%- endmacro %}
 
 {# The buttons that return an active assignment to the pool or give it to a reviewer. `logins` are
@@ -158,15 +144,6 @@ the reviewers. #}
 {% macro review_badges(r) -%}
 <span class="badge{% if r.status in REVIEW %} {{ REVIEW[r.status] }}{% endif %}">{{ r.status }}</span>{% if r.new_commits %} <span class="badge info">New commits</span>{% endif %}
 {%- endmacro %}
-
-{% macro slot_legend() %}
-<p class="legend">
-{% for kind, (letter, name) in KIND.items() %}<span><span class="slot k-{{ kind }} mini"><span class="k">{{ letter }}</span></span> {{ name }}</span>{% endfor %}
-<span><span class="slot free mini"></span> free</span>
-<span><span class="slot over mini"></span> over the limit</span>
-<span><span class="slot waits mini"></span> waits for a co-reviewer</span>
-</p>
-{% endmacro %}
 
 {# A reviewer's slots against the limit, its state marks and its dispatches. The clock and the next dispatch
 are in the time zone of the reviewer. With `fill`, a button fills the reviewer's queue. Import it
@@ -207,15 +184,15 @@ Next: {% if r.next_dispatch is none %}none, paused{% elif r.next_dispatch.due %}
 {# The fixed text of each label origin. #}
 {% set ORIGIN = {"path": "path", "model": "model", "both": "path + model", "human": "human", "not_human": "not human"} %}
 
-{# A label in its color on GitHub, with its origin if `origin` is set, struck through if
-`dropped`. `colors` maps a label to its color; app.js shows it. #}
-{% macro chip(label, colors, origin=None, dropped=False) -%}
+{# A label in its color on GitHub, struck through if `dropped`. `colors` maps a label to its color;
+app.js shows it. #}
+{% macro chip(label, colors, dropped=False) -%}
 {%- set color = colors.get(label_key(label)) -%}
-<span class="chip{{ ' dropped' if dropped }}"{% if color %} data-color="{{ color }}"{% endif %}>{% if origin %}<span class="o">{{ ORIGIN[origin] }}</span>{% endif %}<span class="l">{{ label }}</span></span>
+<span class="chip{{ ' dropped' if dropped }}"{% if color %} data-color="{{ color }}"{% endif %}>{{ label }}</span>
 {%- endmacro %}
 
-{% macro chips(labels, colors, origins=True) -%}
-<span class="chips">{% for x in labels %}{{ chip(x.label, colors, x.origin if origins else None) }}{% endfor %}</span>
+{% macro chips(labels, colors) -%}
+<span class="chips">{% for x in labels %}{{ chip(x, colors) }}{% endfor %}</span>
 {%- endmacro %}
 
 {# The findings and the related items of `views.model_said`, if any. A finding links to its file in

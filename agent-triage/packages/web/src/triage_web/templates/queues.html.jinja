@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import board, slot_legend, run_link, pr_link with context %}
+{% from "macros.html.jinja" import board, run_link, pr_link with context %}
 {% block title %}Queues{% endblock %}
 {% block main %}
 <h1>Queues</h1>
@@ -26,8 +26,6 @@
 <p><span class="badge bad">Runs held</span> {% for w in s.held %}{{ w.label }} is at {{ w.used_percent | num }}%, at or over its limit of {{ w.limit }}%; it resets {% if w.resets_at %}{{ w.resets_at | when }}{% else %}at an unknown time{% endif %}.{% if not loop.last %} {% endif %}{% endfor %}</p>
 {% elif s.held is none %}
 <p class="muted">Limiter off: the usage reading is stale.</p>
-{% else %}
-<p class="muted">Runs go on: each window is under its limit.</p>
 {% endif %}
 <div class="stats">
 {% for w in s.windows %}
@@ -57,7 +55,6 @@
 </div>
 <details class="block">
 <summary>Queue limits</summary>
-<p class="help">A dispatch fills a queue up to its limit. Each change saves when you leave the field or press Enter. Integer, {{ limit.low }} to {{ limit.high }}.</p>
 <form action="/queues/limits" class="settings">
 {% for r in reviewers %}
 <div class="field">
@@ -66,10 +63,5 @@
 </div>
 {% endfor %}
 </form>
-</details>
-<details class="block">
-<summary>How this works</summary>
-<p>Each slot is one active assignment. A dispatch fills the free slots. A reviewed PR uses no slot until a new review request.</p>
-{{ slot_legend() }}
 </details>
 {% endblock %}

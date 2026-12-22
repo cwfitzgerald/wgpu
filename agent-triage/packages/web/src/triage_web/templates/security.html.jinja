@@ -6,11 +6,12 @@
 {% if items %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="PRs">
-<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Run</th><th role="columnheader">Reason</th></tr></thead>
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Reach</th><th role="columnheader">Run</th><th role="columnheader">Reason</th></tr></thead>
 <tbody role="rowgroup">
 {% for i in items %}
 <tr role="row">
 <td role="cell" class="head title">{{ pr_link(i.repo, i.number, i.title) }}</td>
+<td role="cell" data-label="Reach">{% if i.reach %}<span class="badge{{ " bad" if i.reach == "web" }}">{{ i.reach }}</span>{% endif %}</td>
 <td role="cell" data-label="Run">{{ run_link(i.run_id) }}</td>
 <td role="cell" data-label="Reason"><pre class="inline">{{ i.reason }}</pre></td>
 </tr>
@@ -19,6 +20,6 @@
 </table>
 </div>
 {% else %}
-{% call empty() %}No open PR has a security verdict.{% endcall %}
+{% call empty() %}None.{% endcall %}
 {% endif %}
 {% endblock %}

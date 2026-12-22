@@ -976,16 +976,15 @@ Public pages get PR data only through `triage_web.views.public_pr`. The public v
 only GitHub facts (title, author and draft flag) and fixed values: the type and the impact with
 their sources, the labels, and the weight with its factors and inputs. The PR page also names each
 reviewer with its status, so that the author knows whom to ask for a new review. The labels are the
-run's free tags and the path labels (`by_path`) that are in the config, less `dropped`, each with a
-fixed origin: `path`, `model` or `both`. A dropped label and its reason are not public. A draft gets
-the facts and the reviewers only. A PR with no `ok` run or with an injection verdict gets the facts
-only: a dispatched PR had an `ok` run with no injection verdict, so its reviewer would show which of
-the two it is. No model free text (reasons, findings, quotes, summary, transcript), no confidence,
-no security field, no run, no queue, no dispatch and no usage data. Free text can reveal a security
-problem.
+run's free tags and the path labels (`by_path`) that are in the config, less `dropped`. A dropped
+label and its reason are not public. A draft gets the facts and the reviewers only. A PR with no
+`ok` run or with an injection verdict gets the facts only: a dispatched PR had an `ok` run with no
+injection verdict, so its reviewer would show which of the two it is. No model free text (reasons,
+findings, quotes, summary, transcript), no confidence, no security field, no run, no queue, no
+dispatch and no usage data. Free text can reveal a security problem.
 
 A label chip has the color of the label on GitHub, from the `label` table. The script sets it with
-`style.setProperty`, which the CSP allows. A word in the chip, not the color, gives the origin.
+`style.setProperty`, which the CSP allows.
 
 The usage values on `/queues` and in the maintainer header are text and numbers of a local tool:
 they are escaped, and none is a link.

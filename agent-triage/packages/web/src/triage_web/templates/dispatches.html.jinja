@@ -3,7 +3,6 @@
 {% block title %}Dispatches{% endblock %}
 {% block main %}
 <h1>Dispatches</h1>
-<p class="lead">Newest first, at most 500 rows. Each dispatch stores its seed and pool, so a replay gives the same picks.</p>
 {% if dispatches %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="dispatches">
@@ -25,6 +24,6 @@
 </table>
 </div>
 {% else %}
-{% call empty() %}No dispatch yet. The daemon makes a scheduled dispatch each day at {{ "%02d:00" | format(hour) }} in the time zone of each reviewer, and the buttons on <a href="/queue">My queue</a> make one now.{% endcall %}
+{% call empty() %}No dispatch.{% endcall %}
 {% endif %}
 {% endblock %}

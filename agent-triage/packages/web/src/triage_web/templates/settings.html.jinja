@@ -3,8 +3,7 @@
 {% block title %}Settings{% endblock %}
 {% block main %}
 <h1>Settings</h1>
-<p class="lead">Each change saves when you leave the field or press Enter. The config gives only the start values; the <a href="/audit">audit log</a> keeps each change.</p>
-<p class="lead">The weight of a PR is its tier times its size, author, concurrency and wait factors. A dispatch picks a PR with a higher weight more often.</p>
+{{ formula(settings) }}
 <form action="/settings" class="settings">
 {% for g in groups %}
 <fieldset class="card">
@@ -24,6 +23,4 @@
 </fieldset>
 {% endfor %}
 </form>
-<h2>Formula</h2>
-{{ formula(settings) }}
 {% endblock %}

@@ -280,13 +280,16 @@ def label_colors(db) -> dict[str, dict[str, str]]:
 
 
 def holders(db) -> dict[tuple[str, int], list[dict]]:
-    """The assignments that are not ended, by PR: the reviewer and the state of each."""
+    """The reviewers of the assignments that are not ended, by PR, each with its
+    `review_status`."""
     out = {}
     rows = db.execute(
         "SELECT repo, number, reviewer, state FROM assignment WHERE state != 'ended' ORDER BY id"
     )
     for r in rows:
-        out.setdefault((r["repo"], r["number"]), []).append(dict(r))
+        if pr := find_pr(db, r["repo"], r["number"]):
+            holder = {"login": r["reviewer"]} | review_status(pr, r)
+            out.setdefault((r["repo"], r["number"]), []).append(holder)
     return out
 
 
@@ -340,7 +343,7 @@ def public_pr(
     """The public view of a PR: GitHub facts and fixed values only, copied into a new dict.
 
     It holds no model text. Its labels are the free tags and the path labels of the config that the
-    run holds, less the path labels that the model dropped, each with a fixed origin. A draft gets
+    run holds, less the path labels that the model dropped. A draft gets
     the facts and the `reviewers` only. A PR with no `ok` run, or whose run has an injection
     verdict, gets the facts only: a dispatched PR had an `ok` run with no injection verdict, so its
     reviewer would show which of the two it is.
@@ -380,7 +383,7 @@ def public_pr(
             "type_source": _enum(inputs["type_source"], SOURCES),
             "impact": _enum(inputs["impact"], IMPACTS),
             "impact_source": _enum(inputs["impact_source"], SOURCES),
-            "labels": origins([x for x in by_path if x in paths], [x for x in tags if x in free]),
+            "labels": sorted({x for x in by_path if x in paths} | {x for x in tags if x in free}),
             "weight": float(entry["weight"]),
             "factors": {k: float(entry["factors"][k]) for k in FACTORS},
             "inputs": {
@@ -959,24 +962,10 @@ def _result(entry: dict | None) -> dict | None:
     return entry | {"lines": lines, "short": _short(text)}
 
 
-def rereviews(db) -> set[int]:
-    """The ids of the assignments that sync rule 3 set from `reviewed` back to `active`.
-
-    Rule 3 is the only change from `reviewed` to `active`, and each change writes an audit row.
-    """
-    rows = db.execute(
-        "SELECT DISTINCT subject FROM audit WHERE kind = 'assignment'"
-        " AND json_extract(old, '$.state') = 'reviewed' AND json_extract(new, '$.state') = 'active'"
-    )
-    return {int(r[0]) for r in rows if r[0].isdigit()}
-
-
-def queue(db, login: str, again: set[int]) -> list[dict]:
+def queue(db, login: str) -> list[dict]:
     """The assignments of a reviewer that are not ended, with the title, the author, the size and
-    the draft flag of each PR, its kind, its `review_status`, the reviewer of its partner, and
+    the draft flag of each PR, its `review_status`, the reviewer of its partner, and
     the summary, the flags and the number of findings of its newest `ok` run.
-
-    The kind is the source, or `rereview` for an active assignment whose id is in `again`.
     """
     partners = {
         r["id"]: r["reviewer"]
@@ -987,7 +976,6 @@ def queue(db, login: str, again: set[int]) -> list[dict]:
         pr = find_pr(db, a["repo"], a["number"])
         run = store.classification(db, a["repo"], a["number"])
         output = json.loads(run["output"]) if run else {}
-        rereview = a["state"] == "active" and a["id"] in again
         items.append(
             dict(a)
             | {
@@ -995,7 +983,6 @@ def queue(db, login: str, again: set[int]) -> list[dict]:
                 "author": pr["author"] if pr else "",
                 "size": pr["size"] if pr else None,
                 "draft": bool(pr["draft"]) if pr else False,
-                "kind": "rereview" if rereview else a["source"],
                 "partner": partners.get(a["partner_id"]),
                 "summary": output.get("summary", ""),
                 "flags": flags(output),
@@ -1039,13 +1026,13 @@ def next_dispatch(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
     return {"due": False, "at": at, "hours": (at - now).total_seconds() / 3600}
 
 
-def board(db, reviewer: dict, now: datetime, again: set[int], hour: int) -> dict:
+def board(db, reviewer: dict, now: datetime, hour: int) -> dict:
     """A reviewer with its queue as slots: the active assignments up to the limit, the free
     slots, the active assignments over the limit, and the drafts and the reviewed ones, which use
     no slot. Also its last dispatch and its next scheduled dispatch. `waits` marks an assignment
     that waits for a co-reviewer.
     """
-    items = queue(db, reviewer["login"], again)
+    items = queue(db, reviewer["login"])
     for a in items:
         a["waits"] = waits(a, reviewer["write"])
     open_items = [a for a in items if a["state"] == "active"]
@@ -1070,9 +1057,8 @@ def board(db, reviewer: dict, now: datetime, again: set[int], hour: int) -> dict
 
 def boards(db, cfg: Config, now: datetime) -> list[dict]:
     """The `board` of each reviewer of the config."""
-    again = rereviews(db)
     hour = int(assigner.settings(db)["dispatch_hour"])
-    return [board(db, r, now, again, hour) for r in assigner.reviewers(db, cfg)]
+    return [board(db, r, now, hour) for r in assigner.reviewers(db, cfg)]
 
 
 def system(db, cfg: Config, now: datetime) -> dict:
@@ -1180,7 +1166,8 @@ def dispatch_page(db, dispatch_id: int) -> dict | None:
 
 
 def security(db, cfg: Config) -> list[dict]:
-    """Open PRs whose classification has a security verdict, with the reason."""
+    """Open PRs whose classification has a security verdict, with the reason and the reach. The
+    ones that web content can reach go first."""
     out = []
     for pr in store.open_prs(db, cfg):
         run = store.classification(db, pr["repo"], pr["number"])
@@ -1188,8 +1175,9 @@ def security(db, cfg: Config) -> list[dict]:
             continue
         found = json.loads(run["output"])["security"]
         if found["verdict"]:
-            out.append(_item(pr) | {"run_id": run["id"], "reason": found["reason"]})
-    return out
+            item = {"run_id": run["id"], "reason": found["reason"], "reach": found.get("reach")}
+            out.append(_item(pr) | item)
+    return sorted(out, key=lambda i: i["reach"] != "web")
 
 
 def disagreements(db, cfg: Config, now: datetime) -> list[dict]:

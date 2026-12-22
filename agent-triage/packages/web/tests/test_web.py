@@ -390,19 +390,14 @@ def test_public_pr_is_an_allowlist(db, cfg):
     who = {"login": "Bob", "status": "Approved", "new_commits": False}
     view = views.public_pr(pr, run, entry, cfg, [who | {"weight": MARK}])
     assert MARK not in json.dumps(view) and view["reviewers"] == [who]
-    assert view["labels"] == [
-        {"label": "area: core", "origin": "path"},
-        {"label": "crash", "origin": "model"},
-    ]
+    assert view["labels"] == ["area: core", "crash"]
     cfg.repos[0].path_labels.append(PathLabel("crash", ["x/**"]))
     view = views.public_pr(pr, run, entry, cfg)
-    assert view["labels"][1] == {"label": "crash", "origin": "both"}
+    assert view["labels"] == ["area: core", "crash"]
     # A path label that the model dropped is not public.
     db.execute("UPDATE run SET labels = ?", (json.dumps(labels | {"dropped": ["area: core"]}),))
     run = store.classification(db, REPO, 1)
-    assert views.public_pr(pr, run, entry, cfg)["labels"] == [{"label": "crash", "origin": "both"}]
-    assert {k for x in view["labels"] for k in x} == {"label", "origin"}
-    assert {x["origin"] for x in view["labels"]} <= {"path", "model", "both"}
+    assert views.public_pr(pr, run, entry, cfg)["labels"] == ["crash"]
     assert set(view) == {
         "repo",
         "number",
@@ -439,10 +434,9 @@ def test_label_origins_on_the_maintainer_page(client, github, db):
     }
     add_run(db, 1, text=MARK, labels=labels)
     public = client.get(f"/pr/{REPO}/1").text
-    assert '<span class="o">path</span><span class="l">area: core</span>' in public
-    assert '<span class="o">model</span><span class="l">crash</span>' in public
+    assert '<span class="chip">area: core</span><span class="chip">crash</span>' in public
     assert f"{MARK}tag" not in public and "type: bug" not in public
-    assert '<span class="o">human' not in public and '"l">ci<' not in public
+    assert ">ci<" not in public
     for page in (public, client.get("/").text):
         assert "area: core" in page and "area: ci" not in page and f"{MARK}drop" not in page
     log_in(client, github)
@@ -459,7 +453,7 @@ def test_label_origins_on_the_maintainer_page(client, github, db):
         "type: bug|model|skipped, on GitHub (human)",
         "ci|not human|on GitHub",
     ]
-    assert '<span class="chip dropped"><span class="l">area: ci</span>' in table
+    assert '<span class="chip dropped">area: ci</span>' in table
     assert table.count("chip dropped") == 1
 
 
@@ -487,9 +481,9 @@ def test_label_chips_have_the_color_of_github(client, github, db):
     db.execute(
         "INSERT INTO label VALUES (?, 'Area:  Core', 'd4c5f9'), ('o/s', 'crash', '000000')", (REPO,)
     )
-    core = '<span class="chip" data-color="d4c5f9"><span class="o">path</span>'
+    core = '<span class="chip" data-color="d4c5f9">area: core</span>'
     # A label of another repository gives no color.
-    crash = '<span class="chip"><span class="o">model</span><span class="l">crash</span>'
+    crash = '<span class="chip">crash</span>'
     for url in ("/", f"/pr/{REPO}/1"):
         page = client.get(url).text
         assert core in page and crash in page, url
@@ -1151,7 +1145,7 @@ def test_maintainer_pages(client, github, db):
     # The nav has each page as a plain item, with no menu.
     nav = re.search(r"<nav[^>]*>(.*?)</nav>", client.get("/").text, re.S).group(1)
     assert re.findall(r'<a href="([^"]+)"', nav) == [
-        *["/", "/queue", "/queues", "/runs", "/needs-look", "/security"],
+        *["/", "/queue", "/queues", "/security", "/needs-look", "/runs"],
         *["/disagreements", "/dispatches", "/audit", "/settings"],
     ]
     assert "<details" not in nav
@@ -1228,31 +1222,17 @@ def test_queue_slots(client, github, db):
     db.execute("UPDATE run SET status = 'running', output = NULL")
     for n, source in [(1, "dispatch"), (2, "co"), (3, "human"), (4, "dispatch")]:
         add_assignment(db, n, "alice", source)
-    again = add_assignment(db, 5, "alice")
+    add_assignment(db, 5, "alice")
     add_assignment(db, 6, "alice", state="reviewed")
     add_assignment(db, 7, "Bob", state="reviewed")
-    # Sync rule 3 writes this audit row when it sets an assignment back to `active`.
-    db.execute(
-        "INSERT INTO audit (at, actor, kind, subject, old, new, reason) VALUES"
-        " ('2026-12-16T01:00:00Z', 'daemon', 'assignment', ?, '{\"state\": \"reviewed\"}',"
-        ' \'{"state": "active", "active_since": "2026-12-16T01:00:00Z"}\', \'rule 3: x\')',
-        (str(again),),
-    )
-    assert views.rereviews(db) == {again}
     log_in(client, github)
     page = client.get("/queues").text
     alice, bob, dan = re.split(r'<div class="board[ "]', page)[1:]
     # The limit is 3: three slots, then the limit mark and two over it.
-    kinds = re.findall(r'class="slot k-(\w+)( over)?"', alice)
-    assert kinds == [
-        ("dispatch", ""),
-        ("co", ""),
-        ("human", ""),
-        ("dispatch", " over"),
-        ("rereview", " over"),
-    ]
+    slots = re.findall(r'class="slot( over)?" href="/pr/o/r/(\d)"', alice)
+    assert slots == [("", "1"), ("", "2"), ("", "3"), (" over", "4"), (" over", "5")]
     assert 'class="limit"' in alice and 'class="slot free"' not in alice
-    assert f'aria-label="re-review, over the limit: {REPO}#5 PR 5"' in alice
+    assert f'aria-label="{REPO}#5 PR 5, over the limit"' in alice
     assert "Reviewed, no slot:" in alice and "#6" in alice
     assert bob.count('class="slot free"') == 3 and "#7" in bob and 'class="limit"' not in bob
     assert "no write access" in dan and "no write access" not in alice
@@ -1271,7 +1251,7 @@ def test_queue_slots(client, github, db):
     # A draft uses no slot.
     db.execute("UPDATE pr SET draft = 1 WHERE number = 1")
     alice = re.split(r'<div class="board[ "]', client.get("/queues").text)[1]
-    assert alice.count('class="slot k-') == 4 and "Draft, no slot:" in alice
+    assert alice.count('href="/pr/o/r/') == 6 and "Draft, no slot:" in alice
     assert '<h2>Draft <span class="count">1</span></h2>' in client.get("/queue").text
 
 
@@ -1318,7 +1298,7 @@ def test_board_with_limit_0(db, cfg, now):
     add_pr(db, 1)
     add_assignment(db, 1, "alice")
     alice = assigner.reviewer(db, cfg, "alice") | {"queue_limit": 0}
-    b = views.board(db, alice, now, set(), 3)
+    b = views.board(db, alice, now, 3)
     assert (len(b["filled"]), b["empty"], len(b["over"])) == (0, 0, 1)
 
 
@@ -1343,7 +1323,7 @@ def test_priority_tiles(client, db, cfg):
     page = client.get(f"/pr/{REPO}/1").text
     assert page.count('<div class="tile ') == 6 and "400 changed lines" in page
     assert '<rect class="fill down" width="50.0" height="10"/>' in page
-    assert 'class="wmini"' in client.get("/").text
+    assert 'data-sort="2.25">2.25</td>' in client.get("/").text
 
 
 def test_error_pages(client, github):
@@ -1509,7 +1489,7 @@ def test_index_shows_reviewers_to_maintainers(client, github, db):
     assert "Bob" not in client.get("/").text
     log_in(client, github)
     cell = re.search(r'data-label="Reviewer">(.*?)</td>', client.get("/").text)[1]
-    assert cell == 'Bob <span class="muted">(reviewed)</span>'
+    assert cell == '<div>Bob <span class="badge">Commented</span></div>'
 
 
 def test_duration():
@@ -1654,7 +1634,7 @@ def test_runs_page(client, github, db):
     states = ["running", "failed", "failed", "ok", "ok", "failed"]
     assert got == [(state, f"run {6 - i}") for i, state in enumerate(states)]
     assert f"<summary>{MARK}first line</summary>" in page and "second line" in page
-    assert f'href="/pr/{REPO}/1">{REPO}#1</a> PR 1' in page
+    assert f'href="/pr/{REPO}/1">{REPO}#1</a> <a class="pr-title"' in page
     assert "10 in<br>0 out" in page and "model, medium" in page
 
 
@@ -1822,7 +1802,7 @@ def test_usage_limits_show_why_runs_are_held(client, github, db):
     assert "Limiter off: no usage reading." in client.get("/queues").text
     add_usage(db)
     body = client.get("/queues").text
-    assert "Runs go on: each window is under its limit." in body and "held" not in body
+    assert "Runs held" not in body and "Limiter off" not in body
     assigner.set_settings(db, {"max_session_percent": 7}, "alice")
     window = {"key": None, "label": "Fable only", "used_percent": 100, "resets_at": None}
     db.execute(
@@ -1845,7 +1825,7 @@ def test_usage_limits_show_why_runs_are_held(client, github, db):
         "UPDATE usage SET data = json_set(data, '$.windows[0].resets_at', ?)",
         (store.ts(datetime(2026, 12, 17, 11, tzinfo=UTC)),),
     )
-    assert "Runs go on" in client.get("/queues").text
+    assert "Runs held" not in client.get("/queues").text
 
 
 def test_board_marks_an_assignment_that_waits(client, github, db):
@@ -1855,8 +1835,7 @@ def test_board_marks_an_assignment_that_waits(client, github, db):
     add_assignment(db, 2, "alice")
     log_in(client, github, "alice")
     page = client.get("/queues").text
-    assert page.count('class="slot k-dispatch waits"') == 1
-    assert "dispatch, waits for a co-reviewer: " in page
+    assert page.count('class="slot waits"') == 1 and ", no co-reviewer yet" in page
     assert "no co-reviewer yet" in client.get(f"/pr/{REPO}/1").text
     assert "no co-reviewer yet" not in client.get(f"/pr/{REPO}/2").text
 

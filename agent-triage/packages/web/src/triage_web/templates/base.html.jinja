@@ -43,9 +43,10 @@
 {% if maintainer %}
 {{ item("/queue", "My queue") }}
 {{ item("/queues", "Queues") }}
-{{ item("/runs", "Runs") }}
-{{ item("/needs-look", "Needs a look") }}
 {{ item("/security", "Security") }}
+{% if look or path == "/needs-look" %}{{ item("/needs-look", "Needs a look") }}{% endif %}
+<span class="sep"></span>
+{{ item("/runs", "Runs") }}
 {{ item("/disagreements", "Disagreements") }}
 {{ item("/dispatches", "Dispatches") }}
 {{ item("/audit", "Audit") }}

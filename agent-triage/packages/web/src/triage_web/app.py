@@ -80,7 +80,9 @@ class Page:
     def render(self, template: str, status: int = 200, **data) -> HTMLResponse:
         if self.maintainer:
             zone = views.timezone(self.db, self.maintainer)
-            data["subscription"] = views.subscription(self.db, store.now())
+            now = store.now()
+            data["subscription"] = views.subscription(self.db, now)
+            data["look"] = len(assigner.needs_look(self.db, self.cfg, now))
         else:
             zone = "UTC"
         return render(
@@ -422,7 +424,7 @@ def run(page: Page) -> Response:
 def queue(page: Page) -> Response:
     me = assigner.reviewer(page.db, page.cfg, page.maintainer)
     hour = int(assigner.settings(page.db)["dispatch_hour"])
-    board = views.board(page.db, me, store.now(), views.rereviews(page.db), hour)
+    board = views.board(page.db, me, store.now(), hour)
     groups = views.queue_groups(board["queue"])
     return page.render("queue.html.jinja", me=board, groups=groups, logins=logins(page.cfg))
 
@@ -663,8 +665,7 @@ def audit(page: Page) -> Response:
 
 
 def dispatches(page: Page) -> Response:
-    hour = int(assigner.settings(page.db)["dispatch_hour"])
-    return page.render("dispatches.html.jinja", dispatches=views.dispatches(page.db), hour=hour)
+    return page.render("dispatches.html.jinja", dispatches=views.dispatches(page.db))
 
 
 def dispatch(page: Page) -> Response:

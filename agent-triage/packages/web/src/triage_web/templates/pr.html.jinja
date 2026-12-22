@@ -38,7 +38,7 @@
 {% if current %}
 <ul class="reviewers">
 {% for a in current %}
-<li><b>{{ a.reviewer }}</b> {{ review_badges(a) }} <span class="muted">{% if a.state == "active" %}requested {{ a.active_since | age }} ago · {% endif %}{{ kind_link(KIND[a.source][1], a.dispatch_id) }}{% if a.waits %} · no co-reviewer yet{% endif %}</span>
+<li><b>{{ a.reviewer }}</b> {{ review_badges(a) }} <span class="muted">{% if a.state == "active" %}requested {{ a.active_since | age }} ago · {% endif %}{{ kind_link(KIND[a.source], a.dispatch_id) }}{% if a.waits %} · no co-reviewer yet{% endif %}</span>
 <div class="acts">{{ assignment_actions(a, logins) }}</div></li>
 {% endfor %}
 </ul>
@@ -77,7 +77,7 @@
 {% set rl = private.labels %}
 {% if rl.labels %}
 <details class="block">
-<summary>Labels {{ chips(rl.labels | rejectattr("dropped") | list, colors, origins=False) }}</summary>
+<summary>Labels {{ chips(rl.labels | rejectattr("dropped") | map(attribute="label"), colors) }}</summary>
 {{ label_table(rl, colors) }}
 </details>
 {% endif %}

@@ -3,7 +3,6 @@
 {% block title %}Audit{% endblock %}
 {% block main %}
 <h1>Audit</h1>
-<p class="lead">Each change of a setting, a reviewer or an assignment. Newest first, at most 500 rows.</p>
 {% if rows %}
 {% set columns = audit_columns(rows) %}
 <div class="scroll">
@@ -24,6 +23,6 @@
 </table>
 </div>
 {% else %}
-{% call empty() %}No audit row yet. The web process writes the first rows at start.{% endcall %}
+{% call empty() %}No audit row.{% endcall %}
 {% endif %}
 {% endblock %}
