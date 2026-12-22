@@ -46,7 +46,8 @@ def sync(db: sqlite3.Connection, cfg, now: datetime) -> None:
 def _rules(db, cfg, assignment_id: int, s: dict, now: datetime, at: str) -> None:
     """The `removed` rule and rules 1 to 4 for one assignment.
 
-    Each rule sees the changes of the rules before it.
+    Each rule sees the changes of the rules before it. A review of the co-reviewer also counts for
+    its partner. After it, a request for one of the two counts for both.
     """
     a = assignment(db, assignment_id)
     if a["state"] == "ended":
@@ -63,19 +64,25 @@ def _rules(db, cfg, assignment_id: int, s: dict, now: datetime, at: str) -> None
     if pr["state"] in ("closed", "merged"):
         end(db, a, pr["state"], f"rule 1: PR is {pr['state']}", at)
         return
-    login = a["reviewer"].lower()
-    own = [x for x in json.loads(pr["reviews"]) if x["by"].lower() == login]
-    review_at = own[-1]["at"] if own else None
+    # The newest review of each login, and the newest request for it: the time and the login.
+    reviewed = {x["by"].lower(): (x["at"], x["by"]) for x in json.loads(pr["reviews"])}
+    asked = {q["reviewer"].lower(): (q["at"], q["reviewer"]) for q in json.loads(pr["requests"])}
+    me = a["reviewer"].lower()
+    partner = a["partner_id"] and assignment(db, a["partner_id"])["reviewer"].lower()
+    co = me if a["source"] == "co" else partner
+    review_at, by = max((reviewed[x] for x in {me, co} if x in reviewed), default=("", ""))
     state, since = a["state"], a["active_since"]
-    if state == "active" and review_at and review_at > since:
+    if state == "active" and review_at > since:
         state = "reviewed"
-        change(db, a, {"state": state}, f"rule 2: review at {review_at}", at)
+        change(db, a, {"state": state}, f"rule 2: review of {by} at {review_at}", at)
     if state == "reviewed":
-        asks = [q for q in json.loads(pr["requests"]) if q["reviewer"].lower() == login]
+        # Before the review of the co-reviewer, a request for one is not a request for both.
+        askable = {me, partner} if reviewed.get(co, ("",))[0] > since else {me}
+        ask_at, who = max((asked[x] for x in askable if x in asked), default=("", ""))
         after = review_at or since
-        if asks and asks[-1]["at"] > after:
-            state, since = "active", asks[-1]["at"]
-            reason = f"rule 3: review request at {since} after review at {after}"
+        if ask_at > after:
+            state, since = "active", ask_at
+            reason = f"rule 3: review request for {who} at {since} after review at {after}"
             change(db, a, {"state": state, "active_since": since}, reason, at)
     days = s["expire_days"]
     since = max(since, pr["ready_at"])

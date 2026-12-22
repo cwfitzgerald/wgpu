@@ -788,8 +788,8 @@ counts, and no `ok` run on it.
 
 - A reviewer's queue is the reviewer's assignments that are not `ended`.
 - `active`: waits for a review of the reviewer. It uses one slot, unless the PR is a draft.
-- `reviewed`: the reviewer submitted a review after `active_since`. It uses no slot. The PR stays
-  out of the pool.
+- `reviewed`: the reviewer, or its co-reviewer, submitted a review after `active_since`. It uses no
+  slot. The PR stays out of the pool.
 - `ended`: see `end_reason`. When a `co` assignment ends as `returned`, `removed` or `given_back`,
   its partner stays and waits for a new co-reviewer. Else, when an assignment ends as `expired`,
   `returned`, `unassigned`, `removed` or `given_back`, its partner ends as `partner`.
@@ -900,10 +900,13 @@ end it (`removed`). Else apply these rules in this order; each rule sees the cha
 before it:
 
 1. The PR is closed or merged: end it (`closed` or `merged`).
-2. `active`, and the reviewer has a review after `active_since`: `reviewed`.
-3. `reviewed`, and a review request for the reviewer is after the reviewer's newest review:
-   `active`, and `active_since` is the time of the request. This never ends another assignment of
-   the reviewer. A reviewer over the limit gets no more PRs until under it.
+2. `active`, and the reviewer has a review after `active_since`: `reviewed`. A review of the
+   co-reviewer also counts for its partner, so it clears both. A review of the partner, who has no
+   write access, clears only its own assignment.
+3. `reviewed`, and a review request for the reviewer is after the newest review that rule 2 counts:
+   `active`, and `active_since` is the time of the request. If the co-reviewer has a review after
+   `active_since`, a request for one of the two brings both back. This never ends another
+   assignment of the reviewer. A reviewer over the limit gets no more PRs until under it.
 4. `active`, not `human`, not a draft, `expire_days` above 0, and `active_since` and `ready_at` more
    than `expire_days` days ago: end it (`expired`).
 
@@ -929,7 +932,8 @@ reviewer is also a GitHub assignee of the PR, rule 5 gives them a `human` assign
 sync, as for any assignee.
 
 Each change writes an `audit` row with actor `daemon` (or the login, for a button) and a `reason`
-that names the rule and the fact, for example `rule 2: review at 2026-12-17T10:00:00Z`.
+that names the rule and the fact, for example
+`rule 2: review of alice at 2026-12-17T10:00:00Z`.
 
 ## Web
 

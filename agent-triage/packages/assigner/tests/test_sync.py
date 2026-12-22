@@ -53,7 +53,7 @@ def test_rule_2_review_after_active_since(db, cfg, add_pr, now):
     a, b = assign(db, 1), assign(db, 2)
     assigner.sync(db, cfg, now)
     assert (get(db, a)["state"], get(db, b)["state"]) == ("active", "reviewed")
-    assert reason(db, b) == ["rule 2: review at 2026-12-13T00:00:00Z"]
+    assert reason(db, b) == ["rule 2: review of ALICE at 2026-12-13T00:00:00Z"]
     audit = db.execute("SELECT old, new FROM audit WHERE subject = ?", (str(b),)).fetchone()
     assert (json.loads(audit["old"]), json.loads(audit["new"])) == (
         {"state": "active"},
@@ -75,19 +75,87 @@ def test_rule_3_re_request_reactivates_and_ends_nothing(db, cfg, add_pr, now):
     assert get(db, a)["state"] == "reviewed"
     assert (get(db, b)["state"], get(db, b)["active_since"]) == ("active", late["at"])
     assert reason(db, b) == [
-        "rule 3: review request at 2026-12-14T00:00:00Z after review at 2026-12-13T00:00:00Z"
+        "rule 3: review request for Alice at 2026-12-14T00:00:00Z"
+        " after review at 2026-12-13T00:00:00Z"
     ]
     # Over the limit, the reviewer keeps each PR and gets no more.
     assert all(get(db, i)["state"] == "active" for i in others)
     assert assigner.reviewers(db, cfg)[0]["free"] == -1
 
 
+def pair(db, **over) -> tuple[int, int]:
+    """An assignment of `dan`, with no write access, and its `co` of `alice`, on PR 1."""
+    main = assign(db, 1, "dan", **over)
+    co = assign(db, 1, "alice", source="co", partner=main, **over)
+    db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (co, main))
+    return main, co
+
+
+def test_a_review_of_the_co_reviewer_clears_the_pair(db, cfg, add_pr, now):
+    review = {"by": "Alice", "at": "2026-12-13T00:00:00Z", "state": "CHANGES_REQUESTED"}
+    add_pr(1, reviews=[review])
+    ids = pair(db)
+    assigner.sync(db, cfg, now)
+    assert [get(db, i)["state"] for i in ids] == ["reviewed", "reviewed"]
+    assert reason(db, ids[0]) == ["rule 2: review of Alice at 2026-12-13T00:00:00Z"]
+
+
+@pytest.mark.parametrize("before_the_pair", [True, False])
+def test_a_review_with_no_write_access_clears_only_itself(db, cfg, add_pr, now, before_the_pair):
+    old = {"by": "alice", "at": "2026-12-11T00:00:00Z", "state": "COMMENTED"}
+    review = {"by": "dan", "at": "2026-12-13T00:00:00Z", "state": "APPROVED"}
+    # The first request for the co-reviewer does not bring the other reviewer back.
+    ask = {"by": "carol", "reviewer": "alice", "at": "2026-12-14T00:00:00Z"}
+    add_pr(1, reviews=[old, review] if before_the_pair else [review], requests=[ask])
+    ids = pair(db)
+    assigner.sync(db, cfg, now)
+    assert [get(db, i)["state"] for i in ids] == ["reviewed", "active"]
+
+
+def test_a_co_review_after_a_request_for_the_partner_clears_both(db, cfg, add_pr, now):
+    by_dan = {"by": "dan", "at": "2026-12-13T00:00:00Z", "state": "COMMENTED"}
+    ask = {"by": "carol", "reviewer": "dan", "at": "2026-12-14T00:00:00Z"}
+    by_alice = {"by": "alice", "at": "2026-12-15T00:00:00Z", "state": "APPROVED"}
+    add_pr(1, reviews=[by_dan, by_alice], requests=[ask])
+    ids = pair(db)
+    assigner.sync(db, cfg, now)
+    assert [get(db, i)["state"] for i in ids] == ["reviewed", "reviewed"]
+
+
+@pytest.mark.parametrize("asked", ["alice", "dan"])
+@pytest.mark.parametrize("dan_reviews", [True, False])
+def test_a_new_request_for_one_brings_the_pair_back(db, cfg, add_pr, now, asked, dan_reviews):
+    reviews = [{"by": "alice", "at": "2026-12-13T00:00:00Z", "state": "CHANGES_REQUESTED"}]
+    if dan_reviews:
+        reviews.append({"by": "dan", "at": "2026-12-13T06:00:00Z", "state": "COMMENTED"})
+    ask = {"by": "carol", "reviewer": asked, "at": "2026-12-14T00:00:00Z"}
+    add_pr(1, reviews=reviews, requests=[ask])
+    ids = pair(db, state="reviewed")
+    for _ in range(2):
+        assigner.sync(db, cfg, now)
+        got = [(get(db, i)["state"], get(db, i)["active_since"]) for i in ids]
+        assert got == [("active", ask["at"])] * 2
+        assert all(len(reason(db, i)) == 1 for i in ids)
+
+
+def test_a_review_after_the_new_request_clears_the_pair_by_the_same_rule(db, cfg, add_pr, now):
+    first = {"by": "alice", "at": "2026-12-13T00:00:00Z", "state": "CHANGES_REQUESTED"}
+    ask = {"by": "carol", "reviewer": "alice", "at": "2026-12-14T00:00:00Z"}
+    by_dan = {"by": "dan", "at": "2026-12-14T06:00:00Z", "state": "APPROVED"}
+    by_alice = {"by": "alice", "at": "2026-12-14T12:00:00Z", "state": "APPROVED"}
+    add_pr(1, reviews=[first, by_dan], requests=[ask])
+    main, co = pair(db)
+    assigner.sync(db, cfg, now)
+    assert (get(db, main)["state"], get(db, co)["state"]) == ("reviewed", "active")
+    db.execute("UPDATE pr SET reviews = ?", (json.dumps([first, by_dan, by_alice]),))
+    assigner.sync(db, cfg, now)
+    assert (get(db, main)["state"], get(db, co)["state"]) == ("reviewed", "reviewed")
+
+
 def test_rule_4_expiry_ends_the_partner(db, cfg, add_pr, now):
     add_pr(1)
     add_pr(2)
-    main = assign(db, 1, "dan")
-    co = assign(db, 1, "alice", source="co", partner=main)
-    db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (co, main))
+    main, co = pair(db)
     done = assign(db, 2, state="reviewed")
     assigner.sync(db, cfg, now)
     assert get(db, main)["state"] == "active"
@@ -114,8 +182,9 @@ def test_rules_2_then_3_in_one_sync(db, cfg, add_pr, now):
     assigner.sync(db, cfg, now)
     assert (get(db, a)["state"], get(db, a)["active_since"]) == ("active", ask["at"])
     assert reason(db, a) == [
-        "rule 2: review at 2026-12-13T00:00:00Z",
-        "rule 3: review request at 2026-12-14T00:00:00Z after review at 2026-12-13T00:00:00Z",
+        "rule 2: review of alice at 2026-12-13T00:00:00Z",
+        "rule 3: review request for alice at 2026-12-14T00:00:00Z"
+        " after review at 2026-12-13T00:00:00Z",
     ]
 
 
@@ -264,7 +333,7 @@ def test_rule_5_returns_nothing_for_a_reviewed_human_assignment(db, cfg, add_pr,
     assigner.sync(db, cfg, now)
     (h,) = db.execute("SELECT * FROM assignment WHERE source = 'human'").fetchall()
     assert (h["state"], h["active_since"]) == ("reviewed", "2026-12-15T00:00:00Z")
-    assert reason(db, h["id"])[1] == "rule 2: review at 2026-12-15T06:00:00Z"
+    assert reason(db, h["id"])[1] == "rule 2: review of alice at 2026-12-15T06:00:00Z"
     assert get(db, kept)["state"] == "active"
 
 
