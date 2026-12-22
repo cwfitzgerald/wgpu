@@ -10,7 +10,7 @@
 </div>
 <div class="dispatch-result" role="status"></div>
 <div data-live="assignments">
-{% for name, items in groups %}
+{% for name, items in me.groups.items() if items %}
 <h2>{{ name }} <span class="count">{{ items | length }}</span></h2>
 <ul class="queue">
 {% for a in items %}

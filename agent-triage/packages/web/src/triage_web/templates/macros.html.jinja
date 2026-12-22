@@ -139,12 +139,16 @@ the reviewers. #}
 {%- endif %}
 {%- endmacro %}
 
-{# The colour of the badge of each review status. #}
+{# The colour of the badge of each review status and phase. #}
 {% set REVIEW = {"Approved": "ok", "Changes requested": "bad", "Review requested": "warn"} %}
+
+{% macro review_badge(name) -%}
+<span class="badge{% if name in REVIEW %} {{ REVIEW[name] }}{% endif %}">{{ name }}</span>
+{%- endmacro %}
 
 {# The status of a reviewer, from `views.review_status`. #}
 {% macro review_badges(r) -%}
-<span class="badge{% if r.status in REVIEW %} {{ REVIEW[r.status] }}{% endif %}">{{ r.status }}</span>{% if r.new_commits %} <span class="badge info">New commits</span>{% endif %}
+{% if r.status %}{{ review_badge(r.status) }}{% endif %}{% if r.new_commits %} <span class="badge info">New commits</span>{% endif %}
 {%- endmacro %}
 
 {# A reviewer's slots against the limit, its state marks and its dispatches. The clock and the next dispatch
@@ -170,12 +174,9 @@ are in the time zone of the reviewer. With `fill`, a button fills the reviewer's
 <span class="count{{ ' over' if r.over }}"><b>{{ r.active }}</b>/{{ r.queue_limit }}</span>
 {% if fill and not r.paused %}<button type="button" class="btn small" data-dispatch="/queues/{{ r.login }}/fill">Fill{% if r.empty %} ({{ r.empty }}){% endif %}</button>{% endif %}
 </div>
-{% if r.drafts %}
-<p class="reviewed"><span class="muted">Draft, no slot:</span> {% for a in r.drafts %}<a href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ a.repo }}#{{ a.number }} {{ a.title }}">#{{ a.number }}</a> {% endfor %}</p>
-{% endif %}
-{% if r.reviewed %}
-<p class="reviewed"><span class="muted">Reviewed, no slot:</span> {% for a in r.reviewed %}<a href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ a.repo }}#{{ a.number }} {{ a.title }}">#{{ a.number }}</a> {% endfor %}</p>
-{% endif %}
+{% for name, items in r.groups.items() if items and name != "Review requested" %}
+<p class="reviewed"><span class="muted">{{ name }}:</span> {% for a in items %}<a href="/pr/{{ a.repo }}/{{ a.number }}" title="{{ a.repo }}#{{ a.number }} {{ a.title }}">#{{ a.number }}</a> {% endfor %}</p>
+{% endfor %}
 <p class="dispatches muted">
 Last dispatch: {% if r.last_dispatch %}<a href="/dispatches/{{ r.last_dispatch.id }}">{{ r.last_dispatch.at | when }}</a>, {{ r.last_dispatch.kind }}, {{ r.last_dispatch.picks }} {{ "pick" if r.last_dispatch.picks == 1 else "picks" }}{% else %}none{% endif %}.
 Next: {% if r.next_dispatch is none %}none, paused{% elif r.next_dispatch.due %}due now, at the next daemon pass{% else %}{{ r.next_dispatch.at | when(r.timezone, short=True) }}, in {% if r.next_dispatch.hours < 1 %}{{ (r.next_dispatch.hours * 60) | round | int }} min{% else %}{{ r.next_dispatch.hours | round | int }} h{% endif %}{% endif %}.

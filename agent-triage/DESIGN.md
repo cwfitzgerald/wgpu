@@ -1016,8 +1016,16 @@ they are escaped, and none is a link.
 words of GitHub. An `active` assignment is "Review requested". A `reviewed` one has the state of the
 newest review of the reviewer that is not `COMMENTED`, else "Commented": as on GitHub, a comment
 does not replace an approval or a request for changes. "New commits" shows if the head of the newest
-review is not the head of the PR. `/queue` has a group for the requested reviews, one for the
-reviewed PRs and one for the drafts.
+review is not the head of the PR. A reviewer with no review, whose assignment the review of the
+co-reviewer cleared, has no status, and "New commits" goes by the review of the co-reviewer.
+
+Each open assignment also has a phase: "Review requested" while it is `active`, "Approved" after an
+approval, else "Waiting for author". A review of the co-reviewer decides the phase of both. `/queue`
+and `/queues` group the PRs of a reviewer by phase, with the drafts apart. `/` gives a maintainer the
+phase of each PR and a filter by it (`triage_web.views.review`): the first of "Review requested",
+"Waiting for author" and "Approved" that a reviewer of the PR is in. An approval with no write access
+alone counts as "Review requested". A PR with no open assignment is "Waiting for author" if the pool
+rule says so, else "No reviewer".
 
 ### Live regions
 

@@ -368,9 +368,11 @@ def index(page: Page) -> Response:
     now = store.now()
     prs, others = views.index(page.db, page.cfg, settings, now)
     colors = views.label_colors(page.db)
-    held, reasons, requests = {}, {}, {}
+    reviews, reasons, requests = {}, {}, {}
     if page.maintainer:
-        held = views.holders(page.db)
+        for v in prs:
+            pr = views.find_pr(page.db, v["repo"], v["number"])
+            reviews[v["repo"], v["number"]] = views.review(page.db, page.cfg, pr)
         requests = store.requests(page.db)
         for v in others:
             pr = views.find_pr(page.db, v["repo"], v["number"])
@@ -383,7 +385,7 @@ def index(page: Page) -> Response:
         requests=requests,
         fresh=views.freshness(page.db, page.cfg, now),
         colors=colors,
-        held=held,
+        reviews=reviews,
     )
 
 
@@ -423,8 +425,7 @@ def queue(page: Page) -> Response:
     me = assigner.reviewer(page.db, page.cfg, page.maintainer)
     hour = int(assigner.settings(page.db)["dispatch_hour"])
     board = views.board(page.db, me, store.now(), hour)
-    groups = views.queue_groups(board["queue"])
-    return page.render("queue.html.jinja", me=board, groups=groups, logins=logins(page.cfg))
+    return page.render("queue.html.jinja", me=board, logins=logins(page.cfg))
 
 
 def logins(cfg: Config) -> list[str]:

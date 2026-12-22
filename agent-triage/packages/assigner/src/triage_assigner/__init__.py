@@ -5,7 +5,7 @@ It reads and writes `var/triage.sqlite` only: no network, no GitHub token, no mo
 
 from .dispatch import dispatch, replay, scheduled_dispatches
 from .manual import assign, clear, give_back, move, request_run, unblock
-from .pool import needs_look, pool, pool_reason, rank
+from .pool import needs_look, pool, pool_reason, rank, waits_on_author
 from .priority import priority
 from .sync import sync
 from .tables import (
@@ -47,4 +47,5 @@ __all__ = [
     "settings",
     "sync",
     "unblock",
+    "waits_on_author",
 ]

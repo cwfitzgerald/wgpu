@@ -274,18 +274,21 @@ def label_colors(db) -> dict[str, dict[str, str]]:
     return out
 
 
-def holders(db) -> dict[tuple[str, int], list[dict]]:
-    """The reviewers of the assignments that are not ended, by PR, each with its
-    `review_status`."""
-    out = {}
-    rows = db.execute(
-        "SELECT repo, number, reviewer, state FROM assignment WHERE state != 'ended' ORDER BY id"
-    )
-    for r in rows:
-        if pr := find_pr(db, r["repo"], r["number"]):
-            holder = {"login": r["reviewer"]} | review_status(pr, r)
-            out.setdefault((r["repo"], r["number"]), []).append(holder)
-    return out
+def review(db, cfg: Config, pr) -> dict:
+    """The `reviewers` of a PR, and its `phase`: the first of `PHASES` that one of them is in.
+
+    A PR with no reviewer has "Waiting for author" or "No reviewer". An approval with no write
+    access alone does not make a PR "Approved".
+    """
+    found = reviewers(db, pr)
+    if not found:
+        waiting = assigner.waits_on_author(pr, cfg)
+        return {"reviewers": [], "phase": PHASES[1] if waiting else "No reviewer"}
+    phase = min((r["phase"] for r in found), key=PHASES.index)
+    write = any(getattr(cfg.reviewer(r["login"]), "write", False) for r in found)
+    if phase == "Approved" and not write:
+        phase = PHASES[0]
+    return {"reviewers": found, "phase": phase}
 
 
 def origins(by_path, by_model) -> list[dict]:
@@ -304,32 +307,49 @@ REVIEW_STATES = {
 }
 
 
-def review_status(pr, a) -> dict:
-    """The `status` of the reviewer of an open assignment, and `new_commits`: the PR has commits
-    after the review.
+# The phases of the review of a PR with a reviewer.
+PHASES = ("Review requested", "Waiting for author", "Approved")
 
-    As on GitHub, a comment does not replace an approval or a request for changes.
+
+def review_status(pr, a, partner=None) -> dict:
+    """The review of the reviewer of an open assignment. `partner` is its partner assignment.
+
+    `status` is the state of the review, in the words of GitHub, or None if the review of the
+    co-reviewer cleared the assignment and the reviewer has none. As on GitHub, a comment does not
+    replace an approval or a request for changes. `new_commits`: the PR has commits after the
+    review. `phase` is one of `PHASES`; a review of the co-reviewer decides it.
     """
-    login = a["reviewer"].lower()
-    own = [x for x in json.loads(pr["reviews"]) if x["by"].lower() == login]
-    head = None
     if a["state"] == "active":
-        status = "Review requested"
-    else:
+        return {"status": PHASES[0], "new_commits": False, "phase": PHASES[0]}
+
+    def newest(login: str) -> tuple[str | None, str | None]:
+        own = [x for x in json.loads(pr["reviews"]) if x["by"].lower() == login.lower()]
         states = [x["state"] for x in own if x["state"] != "COMMENTED"]
-        status = REVIEW_STATES.get(states[-1] if states else "COMMENTED", "Commented")
-        head = own[-1].get("head") if own else None
-    return {"status": status, "new_commits": head is not None and head != pr["head_sha"]}
+        word = REVIEW_STATES.get(states[-1] if states else "COMMENTED", "Commented")
+        return (word, own[-1].get("head")) if own else (None, None)
+
+    status, head = newest(a["reviewer"])
+    decision = status
+    if a["source"] != "co" and partner and partner["state"] == "reviewed":
+        decision, co_head = newest(partner["reviewer"])
+        head = head if status else co_head
+    return {
+        "status": status,
+        "new_commits": head is not None and head != pr["head_sha"],
+        "phase": "Approved" if decision == "Approved" else "Waiting for author",
+    }
 
 
 def reviewers(db, pr) -> list[dict]:
     """The reviewers of the open assignments of a PR, each with its `review_status`."""
     rows = db.execute(
-        "SELECT reviewer, state FROM assignment WHERE repo = ? AND number = ?"
-        " AND state != 'ended' ORDER BY id",
+        "SELECT * FROM assignment WHERE repo = ? AND number = ? AND state != 'ended' ORDER BY id",
         (pr["repo"], pr["number"]),
-    )
-    return [{"login": a["reviewer"]} | review_status(pr, a) for a in rows]
+    ).fetchall()
+    by_id = {a["id"]: a for a in rows}
+    return [
+        {"login": a["reviewer"]} | review_status(pr, a, by_id.get(a["partner_id"])) for a in rows
+    ]
 
 
 def public_pr(
@@ -358,7 +378,7 @@ def public_pr(
         view["reviewers"] = [
             {
                 "login": str(r["login"]),
-                "status": str(r["status"]),
+                "status": r["status"] and str(r["status"]),
                 "new_commits": bool(r["new_commits"]),
             }
             for r in reviewers
@@ -531,7 +551,8 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
     assignments = db.execute(
         "SELECT * FROM assignment WHERE repo = ? AND number = ? ORDER BY id", (repo, number)
     ).fetchall()
-    ids = [str(a["id"]) for a in assignments]
+    by_id = {a["id"]: a for a in assignments}
+    ids = [str(x) for x in by_id]
     audit_rows = db.execute(
         "SELECT * FROM audit WHERE kind = 'assignment' AND subject IN"
         f" ({', '.join('?' * len(ids))}) ORDER BY id",
@@ -554,7 +575,7 @@ def pr_private(db, cfg: Config, pr, entry: dict | None, now: datetime) -> dict:
             | {
                 "waits": waits(a, getattr(cfg.reviewer(a["reviewer"]), "write", True)),
             }
-            | (review_status(pr, a) if a["state"] != "ended" else {})
+            | (review_status(pr, a, by_id.get(a["partner_id"])) if a["state"] != "ended" else {})
             for a in assignments
         ],
         "blocked": blocked(assignments),
@@ -950,15 +971,13 @@ def queue(db, login: str) -> list[dict]:
     the draft flag of each PR, its `review_status`, the reviewer of its partner, and
     the summary, the flags and the number of findings of its newest `ok` run.
     """
-    partners = {
-        r["id"]: r["reviewer"]
-        for r in db.execute("SELECT id, reviewer FROM assignment WHERE state != 'ended'")
-    }
+    partners = {r["id"]: r for r in db.execute("SELECT * FROM assignment WHERE state != 'ended'")}
     items = []
     for a in assigner.queue(db, login):
         pr = find_pr(db, a["repo"], a["number"])
         run = store.classification(db, a["repo"], a["number"])
         output = json.loads(run["output"]) if run else {}
+        partner = partners.get(a["partner_id"])
         items.append(
             dict(a)
             | {
@@ -966,25 +985,24 @@ def queue(db, login: str) -> list[dict]:
                 "author": pr["author"] if pr else "",
                 "size": pr["size"] if pr else None,
                 "draft": bool(pr["draft"]) if pr else False,
-                "partner": partners.get(a["partner_id"]),
+                "partner": partner and partner["reviewer"],
                 "summary": output.get("summary", ""),
                 "flags": flags(output),
                 "findings": len(output.get("findings", [])),
             }
-            | (review_status(pr, a) if pr else {"status": "Review requested", "new_commits": False})
+            | (review_status(pr, a, partner) if pr else {"phase": PHASES[a["state"] == "reviewed"]})
         )
     return items
 
 
-def queue_groups(items: list[dict]) -> list[tuple[str, list[dict]]]:
-    """The items of a `queue` in the groups of the page, less the empty ones. The reviewed PRs with
-    new commits go first."""
-    groups = {"Review requested": [], "Reviewed": [], "Draft": []}
+def queue_groups(items: list[dict]) -> dict[str, list[dict]]:
+    """The items of a `queue` by phase, and the drafts. In "Waiting for author", the PRs with new
+    commits go first."""
+    groups = {name: [] for name in (*PHASES, "Draft")}
     for a in items:
-        active = "Review requested" if a["state"] == "active" else "Reviewed"
-        groups["Draft" if a["draft"] else active].append(a)
-    groups["Reviewed"].sort(key=lambda a: not a["new_commits"])
-    return [(name, group) for name, group in groups.items() if group]
+        groups["Draft" if a["draft"] else a["phase"]].append(a)
+    groups["Waiting for author"].sort(key=lambda a: not a["new_commits"])
+    return groups
 
 
 def next_dispatch(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
@@ -1010,28 +1028,26 @@ def next_dispatch(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
 
 
 def board(db, reviewer: dict, now: datetime, hour: int) -> dict:
-    """A reviewer with its queue as slots: the active assignments up to the limit, the free
-    slots, the active assignments over the limit, and the drafts and the reviewed ones, which use
-    no slot. Also its last dispatch and its next scheduled dispatch. `waits` marks an assignment
-    that waits for a co-reviewer.
+    """A reviewer with its `queue_groups`, and the first group as slots: the assignments up to the
+    limit, the free slots and the assignments over the limit. The other groups use no slot. Also
+    its last dispatch and its next scheduled dispatch. `waits` marks an assignment that waits for a
+    co-reviewer.
     """
     items = queue(db, reviewer["login"])
     for a in items:
         a["waits"] = waits(a, reviewer["write"])
-    open_items = [a for a in items if a["state"] == "active"]
-    active = [a for a in open_items if not a["draft"]]
+    groups = queue_groups(items)
+    active = groups[PHASES[0]]
     limit = reviewer["queue_limit"]
     last = db.execute(
         "SELECT id, at, kind, picks FROM dispatch WHERE reviewer = ? ORDER BY id DESC LIMIT 1",
         (reviewer["login"],),
     ).fetchone()
     return reviewer | {
-        "queue": items,
+        "groups": groups,
         "filled": active[:limit],
         "empty": max(0, limit - len(active)),
         "over": active[limit:],
-        "drafts": [a for a in open_items if a["draft"]],
-        "reviewed": [a for a in items if a["state"] == "reviewed"],
         "last_dispatch": last and dict(last) | {"picks": len(json.loads(last["picks"]))},
         "next_dispatch": next_dispatch(db, reviewer, hour, now),
         "local": now.astimezone(ZoneInfo(reviewer["timezone"])),
