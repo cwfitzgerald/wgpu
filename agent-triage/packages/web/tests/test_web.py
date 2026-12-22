@@ -1474,6 +1474,18 @@ def test_live_regions_are_on_maintainer_pages_only(client, github, db):
         assert re.findall(r'data-live="([^"]+)"', client.get(path).text) == names, path
 
 
+def test_each_page_has_the_time_of_its_data(client, github, db):
+    seed_private(db)
+    log_in(client, github)
+    updated = '<p class="fresh" id="updated"></p>'
+    for path in (f"/pr/{REPO}/1", "/queue", "/queues", "/settings", "/runs", "/audit"):
+        assert client.get(path).text.count(updated) == 1, path
+    page = client.get("/").text
+    assert updated not in page and page.index('<p class="fresh">') < page.index("<h1>")
+    for path in ("/me", "/nope"):
+        assert 'class="fresh"' not in client.get(path).text, path
+
+
 def test_input_sections():
     text = (
         "===== triage:facts =====\n"

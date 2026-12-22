@@ -1084,6 +1084,10 @@ page, so it gets only what the page shows to that user. Public pages have no liv
 maintainer pages poll, and maintainers have no rate limit. A live region holds no filtered list: a
 swap would drop the filter box.
 
+The top right of each page, opposite the title, has the time of its data: on `/` the last read of
+each repository, else the load or the last update of the live regions. `/me` and the error pages
+have none.
+
 ### Routes
 
 | Route                                              | Who        | Content                                                                                                                         |

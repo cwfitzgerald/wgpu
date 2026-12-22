@@ -1,8 +1,8 @@
 {% extends "base.html.jinja" %}
 {% from "macros.html.jinja" import pr_link, run_link, error_text, run_request, empty, chips, phase_badge, review_badges, rounded with context %}
+{% block fresh %}<p class="fresh">{% for f in fresh %}<span>{{ f.repo }}: {% if f.at %}read <time class="ago" datetime="{{ f.at }}" title="{{ f.at | when(zone) }}">{{ f.at | age }} ago</time>{% else %}not read yet{% endif %}{% if f.stale %} <span class="stale">(stale)</span>{% endif %}</span>{% endfor %}</p>{% endblock %}
 {% block main %}
 <h1>Open PRs</h1>
-<p class="fresh">{% for f in fresh %}<span>{{ f.repo }}: {% if f.at %}read <time class="ago" datetime="{{ f.at }}" title="{{ f.at | when(zone) }}">{{ f.at | age }} ago</time>{% else %}not read yet{% endif %}{% if f.stale %} <span class="stale">(stale)</span>{% endif %}</span>{% endfor %}</p>
 {% if prs %}
 <div class="scroll">
 <table class="cards" role="table" data-filter="PRs">

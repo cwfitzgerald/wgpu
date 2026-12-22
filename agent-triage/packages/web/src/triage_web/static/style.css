@@ -243,20 +243,34 @@ nav a[aria-current="page"] {
   padding: 1.5rem 1rem 3rem;
 }
 
-/* The time of the last PR list read on `/`. */
+/* The time of the data of a page, opposite its title. */
 .fresh {
+  float: right;
   color: var(--muted);
   font-size: 0.875rem;
-  margin: 0 0 1.25rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  margin: 0.3rem 0 0 1rem;
 }
 
 .fresh > span {
-  display: block;
+  margin-left: 1rem;
 }
 
 .fresh .stale {
   color: var(--warn);
   font-weight: 600;
+}
+
+.fresh.off {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .fresh > span {
+    display: block;
+  }
 }
 
 /* The line of facts under the `<h1>` of a PR, a run or a dispatch. */
@@ -894,19 +908,6 @@ form.settings fieldset > .muted {
   .mark.saved {
     animation-timing-function: step-end;
   }
-}
-
-/* The live line of `app.js` after the heading of a page with live regions. */
-
-.live {
-  margin: 0 0 0.75rem;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
-.live.off {
-  color: var(--bad);
-  font-weight: 600;
 }
 
 /* The filter box of `app.js` before a table or a select. */

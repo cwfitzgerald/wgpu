@@ -198,22 +198,21 @@ function slashKey(event) {
 
 /**
  * Fetches the page again every `LIVE_EVERY` ms while the tab is visible, and puts each
- * `[data-live]` region of the new page in place of the region of the same name. A line after the
- * `<h1>` shows the time of the last update. An error, or a new page that lacks a region (for
+ * `[data-live]` region of the new page in place of the region of the same name. `#updated` shows
+ * the time of the load or of the last update. An error, or a new page that lacks a region (for
  * example a PR page after the session ended), stops the updates and the mark says "not live".
  * Gives a function that updates now, or nothing if the page has no live region.
  */
 function live() {
-  if (!document.querySelector("[data-live]")) return null;
-  const mark = document.createElement("p");
-  mark.className = "live";
-  document.querySelector("h1")?.after(mark);
+  const mark = document.getElementById("updated");
+  if (!mark) return null;
   const stamp = () => (mark.textContent = `updated ${new Date().toTimeString().slice(0, 8)}`);
+  stamp();
+  if (!document.querySelector("[data-live]")) return null;
   let timer = 0;
   let busy = false;
   let stopped = false;
   let last = Date.now();
-  stamp();
   next();
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && Date.now() - last >= LIVE_EVERY) update();
