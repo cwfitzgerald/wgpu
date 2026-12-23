@@ -5,7 +5,7 @@ import math
 import random
 import secrets
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from triage_core import store
@@ -114,17 +114,20 @@ def replay(row) -> list[dict]:
 def due_day(db: sqlite3.Connection, me: dict, hour: int, now: datetime) -> date | None:
     """The day whose scheduled dispatch of the reviewer `me` is due: the newest day of its schedule
     whose `hour` is past in its time zone. None if that day or a later one has a scheduled dispatch,
-    or if the reviewer is paused.
+    if the reviewer is paused, or if the hour was past when its last pause ended.
     """
     days = SCHEDULES[me["schedule"]]
     if me["paused"] or not days:
         return None
-    local = now.astimezone(ZoneInfo(me["timezone"]))
+    zone = ZoneInfo(me["timezone"])
+    local = now.astimezone(zone)
     day = local.date()
     if local.hour < hour:
         day -= timedelta(days=1)
     while day.weekday() not in days:
         day -= timedelta(days=1)
+    if store.ts(datetime.combine(day, time(hour), zone)) <= me["resumed_at"]:
+        return None
     done = db.execute(
         "SELECT 1 FROM dispatch WHERE kind = 'scheduled' AND reviewer = ? AND local_date >= ?",
         (me["login"], day.isoformat()),

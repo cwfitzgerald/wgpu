@@ -804,7 +804,8 @@ limits are in memory.
   check-in replaces it.
 - The classification of a PR is its newest `ok` run, on any head.
 - Each table is made with `CREATE TABLE IF NOT EXISTS`, so a changed table does not change in an old
-  database. `triage_assigner.init` adds the later columns `theme` and `schedule` of `reviewer`. There is no other
+  database. `triage_assigner.init` adds the later columns `theme`, `schedule` and `resumed_at`
+  of `reviewer`. There is no other
   migration: after another change of a table, delete `var/triage.sqlite`. The PR facts
   come back at the next poll, but the run history, the settings, the assignments, the dispatches and
   the audit log are lost.
@@ -957,9 +958,12 @@ several picks, a PR's chance to be in the dispatch is not in proportion to its w
   its `schedule` (`triage_assigner.SCHEDULES`: `daily`, `weekdays`, `twice a week`, `weekly` or
   `never`) whose `dispatch_hour` is past in its time zone, if no scheduled dispatch is for that day
   or a later one. So a dispatch is never before its day and hour, a dispatch that the daemon misses
-  runs as soon as it can, and several missed days give one dispatch. `dispatch` makes the check in
-  its own transaction, and returns None with no change if no day is due. The reviewers go in the `dispatch_order`: those with no write access first, while the write
-  reviewers have free slots for the co-reviews, then the others. Each of the two groups is in a
+  runs as soon as it can, and several missed days give one dispatch. A day whose hour passes while
+  the reviewer is paused, or has the schedule `never`, is not missed (`reviewer.resumed_at`): the
+  first dispatch is on the next day of the schedule. `dispatch` makes the check in its own
+  transaction, and returns None with no change if no day is due. The reviewers go in the
+  `dispatch_order`: those with no write access first, while the write reviewers have free slots for
+  the co-reviews, then the others. Each of the two groups is in a
   random order, so that no reviewer always gets the first choice of the pool.
 - "One more" and "Fill" in the web UI run a `one_more` or a `fill` dispatch for the
   logged-in reviewer, also when paused.

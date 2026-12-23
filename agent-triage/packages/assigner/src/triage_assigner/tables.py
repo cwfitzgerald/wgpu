@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS reviewer (
   timezone TEXT NOT NULL,          -- IANA name
   paused INTEGER NOT NULL DEFAULT 0,
   theme TEXT NOT NULL DEFAULT 'system',   -- of `THEMES`
-  schedule TEXT NOT NULL DEFAULT 'daily'  -- of `SCHEDULES`
+  schedule TEXT NOT NULL DEFAULT 'daily',  -- of `SCHEDULES`
+  resumed_at TEXT NOT NULL DEFAULT ''     -- the end of the last pause or `never` schedule, or ''
 );
 
 CREATE TABLE IF NOT EXISTS dispatch (
@@ -152,7 +153,7 @@ def init(db: sqlite3.Connection, cfg) -> None:
     with store.write(db):
         # `SCHEMA` does not change a table that exists.
         columns = {c["name"] for c in db.execute("PRAGMA table_info(reviewer)")}
-        for name, default in (("theme", "system"), ("schedule", "daily")):
+        for name, default in (("theme", "system"), ("schedule", "daily"), ("resumed_at", "")):
             if name not in columns:
                 db.execute(
                     f"ALTER TABLE reviewer ADD COLUMN {name} TEXT NOT NULL DEFAULT '{default}'"
@@ -262,6 +263,7 @@ def reviewers(db: sqlite3.Connection, cfg) -> list[dict]:
                 "paused": bool(row["paused"]),
                 "theme": row["theme"],
                 "schedule": row["schedule"],
+                "resumed_at": row["resumed_at"],
                 "write": r.write,
                 "active": n,
                 "free": row["queue_limit"] - n,
@@ -276,6 +278,11 @@ def reviewer(db: sqlite3.Connection, cfg, login: str) -> dict:
     if not found:
         raise ValueError(f"{login} is not a reviewer of the config")
     return found[0]
+
+
+def _off(me: dict) -> bool:
+    """Whether a reviewer gets no scheduled dispatch."""
+    return bool(me["paused"]) or not SCHEDULES[me["schedule"]]
 
 
 def set_reviewer(
@@ -320,9 +327,12 @@ def set_reviewer(
         new["paused"] = bool(new["paused"])
         if old == new:
             return
+        cols = dict(new)
+        if _off(old) and not _off(new):
+            cols["resumed_at"] = _now()
         db.execute(
-            f"UPDATE reviewer SET {', '.join(f'{k} = ?' for k in new)} WHERE login = ?",
-            (*new.values(), row["login"]),
+            f"UPDATE reviewer SET {', '.join(f'{k} = ?' for k in cols)} WHERE login = ?",
+            (*cols.values(), row["login"]),
         )
         audit(db, _now(), actor, "reviewer", row["login"], old, new)
 

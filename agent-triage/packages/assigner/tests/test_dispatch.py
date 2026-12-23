@@ -6,6 +6,7 @@ import pytest
 
 import triage_assigner as assigner
 from triage_assigner.dispatch import choose, waiting
+from triage_core import store
 
 
 def assignment_partner(db, assignment_id):
@@ -292,7 +293,8 @@ def test_scheduled_dispatch_checks_in_its_transaction(db, cfg, now):
     assert assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", now) is None
     assigner.set_reviewer(db, cfg, "dan", paused=True, actor="a")
     assert assigner.dispatch(db, cfg, "dan", "scheduled", "daemon", now) is None
-    assigner.set_reviewer(db, cfg, "dan", paused=False, actor="a")
+    # A pause that ended before each day of this test.
+    db.execute("UPDATE reviewer SET paused = 0, resumed_at = '2026-12-01T00:00:00Z'")
     # The dispatch of the 16th is late, and that of the 17th is not due before the hour.
     assigner.set_settings(db, {"dispatch_hour": 8}, "a")
     late = assigner.dispatch(db, cfg, "dan", "scheduled", "daemon", now)
@@ -338,6 +340,34 @@ def test_a_missed_scheduled_dispatch_runs_once_and_late(db, cfg):
     # Several missed days give one dispatch.
     assigner.set_reviewer(db, cfg, "alice", schedule="daily", actor="a")
     assert (run(25, 9), run(25, 10)) == ("2026-12-25", None)
+
+
+@pytest.mark.parametrize(
+    "off, on",
+    [({"paused": True}, {"paused": False}), ({"schedule": "never"}, {"schedule": "weekly"})],
+)
+def test_no_late_dispatch_for_a_day_of_a_pause(db, cfg, monkeypatch, off, on):
+    def ran(day, hour):
+        at = datetime(2026, 12, day, hour, tzinfo=UTC)
+        return assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", at) is not None
+
+    def change(day, hour, **fields):
+        monkeypatch.setattr(store, "now", lambda: datetime(2026, 12, day, hour, tzinfo=UTC))
+        assigner.set_reviewer(db, cfg, "alice", actor="a", **fields)
+
+    change(8, 0, schedule="weekly")
+    assert ran(8, 0)
+    # The pause ends on a Wednesday, after the Monday of its schedule.
+    change(9, 0, **off)
+    assert not ran(14, 3)
+    change(16, 0, **on)
+    # Another change does not move the end of the pause.
+    change(21, 4, queue_limit=5)
+    assert (ran(16, 1), ran(21, 2), ran(21, 5)) == (False, False, True)
+    # A pause that ends before the hour of the day does not stop its dispatch.
+    change(22, 0, **off)
+    change(28, 2, **on)
+    assert ran(28, 3)
 
 
 def test_scheduled_dispatches_once_per_local_date(db, cfg):
