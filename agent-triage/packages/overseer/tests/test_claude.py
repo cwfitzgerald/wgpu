@@ -187,6 +187,11 @@ def test_run_errors(fake_cli, events, error, match):
     assert (error is claude.TaskError) == isinstance(raised.value, claude.TaskError)
 
 
+def no_times(transcript):
+    """The entries without `at`."""
+    return [{k: v for k, v in e.items() if k != "at"} for e in transcript.entries]
+
+
 def test_run_keeps_the_transcript_in_order(fake_cli):
     script = printer(
         init(),
@@ -204,7 +209,7 @@ def test_run_keeps_the_transcript_in_order(fake_cli):
     fake_cli(script)
     transcript = claude.Transcript()
     run(transcript)
-    assert transcript.entries == [
+    assert no_times(transcript) == [
         {"kind": "thinking", "text": "Hmm."},
         {"kind": "text", "text": "Reading."},
         {"kind": "tool_use", "id": "t1", "tool": TOOL, "input": '{"path": "a.rs"}'},
@@ -221,9 +226,18 @@ def test_run_keeps_the_transcript_of_a_failure(fake_cli):
     transcript = claude.Transcript()
     with pytest.raises(claude.TaskError, match="tool Bash"):
         run(transcript)
-    assert transcript.entries == [
+    assert no_times(transcript) == [
         {"kind": "tool_use", "id": "t1", "tool": "Bash", "input": '{"command": "ls"}'}
     ]
+
+
+def test_transcript_times(monkeypatch):
+    clock = iter([100, 103.21, 103.64])
+    monkeypatch.setattr(claude.time, "monotonic", lambda: next(clock))
+    transcript = claude.Transcript()
+    transcript.add(assistant(tool_use("a", {})))
+    transcript.add(user(tool_result("a", "x")))
+    assert [e["at"] for e in transcript.entries] == [3.2, 3.6]
 
 
 def test_transcript_caps(monkeypatch):
@@ -238,7 +252,7 @@ def test_transcript_caps(monkeypatch):
         assistant({"type": "text", "text": "e"}),
     ]:
         transcript.add(e)
-    assert transcript.entries == [
+    assert no_times(transcript) == [
         {"kind": "text", "text": "a" * 10, "cut": True},
         {"kind": "text", "text": "b" * 5},
         # The id takes 1 of the last 10 characters.

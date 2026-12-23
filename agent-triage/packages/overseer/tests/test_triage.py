@@ -186,6 +186,8 @@ def result(value, cost=0.25):
 
 
 NOTE = {"type": "text", "text": "Reading core."}
+# The transcript entry of `NOTE`, without `at`.
+NOTE_ENTRY = {"kind": "text", "text": "Reading core."}
 TRACE = [
     {"tool": "search_github", "args": {}, "chars": 10, "items": [{"repo": "o/s", "number": 3}]},
     {"tool": "read_file", "args": {}, "chars": 0, "items": [], "error": "no file"},
@@ -258,12 +260,14 @@ def test_run_stores_the_run(cfg, db, work, setup):
     assert "changelog.d" not in row["input"]
     assert row["started_at"] <= row["finished_at"]
     [attempt] = attempts(db, run_id)
-    assert dict(attempt) == {
+    attempt = dict(attempt)
+    [entry] = json.loads(attempt.pop("transcript"))
+    assert entry.pop("at") >= 0 and entry == NOTE_ENTRY
+    assert attempt == {
         "run_id": run_id,
         "n": 1,
         "raw_output": json.dumps(output_value(tags=tags, related=[RELATED, INVENTED])),
         "errors": "[]",
-        "transcript": '[{"kind": "text", "text": "Reading core."}]',
         "tool_calls": json.dumps(TRACE),
         "usage": '{"input_tokens": 5}',
         "cost_usd": 0.25,
@@ -423,7 +427,8 @@ def test_failures(cfg, db, setup, monkeypatch):
     # The trace of a process that failed is kept.
     [attempt] = attempts(db, runs(db)[0]["id"])
     assert json.loads(attempt["tool_calls"]) == TRACE and attempt["raw_output"] is None
-    assert json.loads(attempt["transcript"]) == [{"kind": "text", "text": "Reading core."}]
+    [entry] = json.loads(attempt["transcript"])
+    assert entry.pop("at") >= 0 and entry == NOTE_ENTRY
     answers.append(([], claude.ClaudeError("Not logged in")))
     with pytest.raises(claude.ClaudeError) as raised:
         run(db, cfg)

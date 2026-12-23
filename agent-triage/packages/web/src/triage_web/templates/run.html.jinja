@@ -23,6 +23,11 @@
 </details>
 {%- endmacro %}
 
+{# The time of a turn from the start of the attempt, and how long it took. #}
+{% macro times(t) -%}
+{% if t.at is defined %}<span class="times">{% if t.seconds is not none %}{{ t.seconds | duration }} · {% endif %}{{ "%d:%02d" | format(t.at // 60, t.at % 60) }}</span>{% endif %}
+{%- endmacro %}
+
 {# The MCP side of a tool call: the size of the result and the issues and PRs it gave. #}
 {% macro call_info(c) -%}
 <span class="muted">Server: {{ "{:,}".format(c.chars or 0) }} characters{% if c.get("items") %}, gave{% for i in c["items"] %} {% if i.href %}<a class="pr-ref" href="{{ i.href }}">{{ i.repo }}#{{ i.number }}</a>{% else %}{{ i.repo }}#{{ i.number }}{% endif %}{% endfor %}{% endif %}</span>
@@ -120,11 +125,12 @@
 {% for t in a.turns %}
 {% set tid = aid ~ "-t" ~ loop.index %}
 {% if t.kind == "text" %}
-<div class="turn text"><div class="who">model{% if t.cut %} <span class="badge warn">cut</span>{% endif %}</div><div class="say">{{ t.text }}</div></div>
+<div class="turn text">{{ times(t) }}<div class="who">model{% if t.cut %} <span class="badge warn">cut</span>{% endif %}</div><div class="say">{{ t.text }}</div></div>
 {% elif t.kind == "thinking" %}
-<details class="turn thinking"><summary><span class="who">thinking</span> <span class="muted">{{ "{:,}".format(t.text | length) }} characters</span>{% if t.cut %} <span class="badge warn">cut</span>{% endif %}</summary><div class="say">{{ t.text }}</div></details>
+<details class="turn thinking"><summary><span class="who">thinking</span> <span class="muted">{{ "{:,}".format(t.text | length) }} characters</span>{% if t.cut %} <span class="badge warn">cut</span>{% endif %}{{ times(t) }}</summary><div class="say">{{ t.text }}</div></details>
 {% elif t.kind == "tool" %}
 <div class="turn tool">
+{{ times(t) }}
 <div class="who">{{ t.tool }}{% if t.cut %} <span class="badge warn">cut</span>{% endif %}</div>
 {% if t.args is not none %}
 <dl class="args">{% for k, v in t.args %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>

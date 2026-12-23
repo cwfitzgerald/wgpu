@@ -1905,6 +1905,22 @@ def test_transcript_turns_pairs_uses_results_and_calls():
     assert [i["href"] for i in free[0]["items"]] == [f"/pr/{REPO}/5", None]
 
 
+def test_transcript_turns_times():
+    transcript = [
+        {"kind": "thinking", "text": "plan", "at": 20.5},
+        {"kind": "tool_use", "id": "a", "tool": "mcp__harness__grep", "input": "{}", "at": 21},
+        {"kind": "tool_use", "id": "b", "tool": "mcp__harness__grep", "input": "{}", "at": 21},
+        {"kind": "tool_result", "id": "a", "text": "x", "error": False, "at": 21.5},
+        {"kind": "text", "text": "done", "at": 81.5},
+    ]
+    turns, _ = views.transcript_turns(transcript, [], lambda repo, number: None)
+    assert [t["seconds"] for t in turns] == [20.5, 0.5, None, 60]
+    # Entries with no times.
+    old = [{k: v for k, v in e.items() if k != "at"} for e in transcript]
+    turns, _ = views.transcript_turns(old, [], lambda repo, number: None)
+    assert {t["seconds"] for t in turns} == {None}
+
+
 def test_model_output_links_only_config_repos(db, cfg):
     add_pr(db, 1)
     add_pr(db, 9)

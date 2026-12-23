@@ -1827,6 +1827,13 @@ details.section > summary {
   letter-spacing: 0.03em;
 }
 
+.turn .times {
+  float: right;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
 .turn.tool .who {
   font-family: var(--mono);
   text-transform: none;

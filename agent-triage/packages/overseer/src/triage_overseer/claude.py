@@ -130,6 +130,7 @@ def server_config(server_args: list[str], token: str) -> dict:
 class Transcript:
     """The ordered text, thinking, tool calls and tool results of one process.
 
+    `at` of an entry is the seconds from the creation of the transcript to the event of the entry.
     Each string of an entry is cut at `ENTRY_LIMIT` characters, and all strings together at
     `TRANSCRIPT_LIMIT`. An entry with a cut string has `"cut": true`. One entry `{"kind": "cut"}`
     takes the place of the entries that come after the total limit, if there are any. The text is
@@ -139,6 +140,7 @@ class Transcript:
     def __init__(self) -> None:
         self.entries: list[dict] = []
         self.left = TRANSCRIPT_LIMIT
+        self.start = time.monotonic()
 
     def add(self, event: dict) -> None:
         """Add the entries of an `assistant` or `user` event. Ignore other events and blocks."""
@@ -167,7 +169,7 @@ class Transcript:
             if self.entries[-1:] != [{"kind": "cut"}]:
                 self.entries.append({"kind": "cut"})
             return
-        entry = {"kind": kind}
+        entry = {"kind": kind, "at": round(time.monotonic() - self.start, 1)}
         for key, value in fields.items():
             if isinstance(value, str):
                 kept = value[: min(ENTRY_LIMIT, self.left)]

@@ -946,20 +946,24 @@ def transcript_turns(
     Each `tool_use` gets its `tool_result` by id and the first unmatched MCP call of the same
     tool whose arguments hold its input, which must be a JSON object: `args`, the input as
     `(key, JSON text)` pairs, and `call` with `chars`, `items` and `error`. A result with no tool
-    use is a turn of its own. `href` gives the link of an item, or None.
+    use is a turn of its own. `href` gives the link of an item, or None. If the entries have `at`,
+    `seconds` of a tool turn is the time to its result, and of each other turn the time since the
+    entry before it.
     """
     results = {e.get("id"): e for e in transcript if e.get("kind") == "tool_result"}
     uses = {e.get("id") for e in transcript if e.get("kind") == "tool_use"}
     free = list(calls)
     turns = []
+    last = 0
     for e in transcript:
         kind = e.get("kind")
+        since, last = _seconds(last, e.get("at")), e.get("at")
         if kind == "tool_result":
             if e.get("id") not in uses:
                 turns.append({"kind": "result", "result": _result(e)})
             continue
         if kind != "tool_use":
-            turns.append(e)
+            turns.append(e | {"seconds": since})
             continue
         tool = MCP_PREFIX.sub("", e.get("tool", ""), count=1)
         try:
@@ -981,9 +985,14 @@ def transcript_turns(
                 "args": pairs,
                 "result": _result(results.get(e.get("id"))),
                 "call": call,
+                "seconds": _seconds(e.get("at"), results.get(e.get("id"), {}).get("at")),
             }
         )
     return turns, [_call(c, href) for c in free]
+
+
+def _seconds(start: float | None, end: float | None) -> float | None:
+    return None if start is None or end is None else end - start
 
 
 def _matches(call: dict, tool: str, args) -> bool:
