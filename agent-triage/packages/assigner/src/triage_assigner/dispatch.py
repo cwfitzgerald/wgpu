@@ -13,6 +13,7 @@ from triage_core import store
 from .pool import given_back, scan, waits_on_author
 from .sync import change
 from .tables import (
+    SCHEDULES,
     assignment,
     audit,
     find_pr_row,
@@ -122,8 +123,9 @@ def dispatch(
 ) -> int | None:
     """Run one dispatch for a reviewer of the config and return the id of its `dispatch` row.
 
-    A `scheduled` dispatch runs only if the reviewer is not paused, its local time is at or after
-    `dispatch_hour`, and it has no scheduled dispatch for its local date; else it returns None.
+    A `scheduled` dispatch runs only if the reviewer is not paused, its local date is a day of its
+    `schedule`, its local time is at or after `dispatch_hour`, and it has no scheduled dispatch for
+    its local date; else it returns None.
     `seed` is for tests; else it is `secrets.randbits(63)`.
     """
     if kind not in KINDS:
@@ -141,7 +143,8 @@ def dispatch(
                 " AND local_date = ?",
                 (me["login"], local_date),
             ).fetchone()
-            if me["paused"] or local.hour < s["dispatch_hour"] or done:
+            off = me["paused"] or local.weekday() not in SCHEDULES[me["schedule"]]
+            if off or local.hour < s["dispatch_hour"] or done:
                 return None
         wanted = 1 if kind == "one_more" else max(0, me["free"])
         entries, excluded = scan(db, cfg, now, me["login"])

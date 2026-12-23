@@ -257,8 +257,14 @@ nav a[aria-current="page"] {
   margin: 0.3rem 0 0 1rem;
 }
 
-.fresh > span {
+.fresh > span,
+.fresh [data-live] > span + span {
   margin-left: 1rem;
+}
+
+.fresh .act {
+  display: inline-flex;
+  margin: 0 0 0 1rem;
 }
 
 .fresh .stale {
@@ -272,8 +278,9 @@ nav a[aria-current="page"] {
 }
 
 @media (max-width: 720px) {
-  .fresh > span {
-    display: block;
+  .fresh {
+    float: none;
+    margin: 0 0 0.5rem;
   }
 }
 
@@ -939,6 +946,34 @@ form.settings fieldset > .muted {
 .field.invalid select {
   border-color: var(--bad);
   box-shadow: 0 0 0 1px var(--bad);
+}
+
+/* The fields of each reviewer, one row each. */
+.reviewer-fields .field {
+  display: table-cell;
+  padding: 0.35rem 0.75rem;
+  border-top: 0;
+}
+
+.reviewer-fields td,
+.reviewer-fields tbody th {
+  vertical-align: middle;
+}
+
+.reviewer-fields tbody th {
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.reviewer-fields .control {
+  flex-wrap: nowrap;
+}
+
+.reviewer-fields input[type="number"] {
+  width: 5rem;
 }
 
 /* The save state of `app.js` after each field, in a fixed width so that nothing moves. */

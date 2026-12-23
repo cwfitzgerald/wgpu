@@ -9,6 +9,7 @@ from .pool import needs_look, pool, pool_reason, rank, waits_on_author
 from .priority import author_factor, concurrency_factor, priority, size_factor, wait_factor
 from .sync import sync
 from .tables import (
+    SCHEDULES,
     THEMES,
     Limit,
     check_setting,
@@ -23,6 +24,7 @@ from .tables import (
 )
 
 __all__ = [
+    "SCHEDULES",
     "THEMES",
     "Limit",
     "assign",

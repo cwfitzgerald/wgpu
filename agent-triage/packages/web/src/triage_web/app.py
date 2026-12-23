@@ -1,12 +1,13 @@
 """The web UI: the app factory, the route table with the access of each route, and `main`.
 
-The process uses no GitHub token and starts no model run: it can only write a `request` row, which
-the daemon reads. Its only network calls are the two OAuth calls.
+The process starts no model run: it can only write a `request` row, which the daemon reads. Its
+network calls are the two OAuth calls and the PR facts refresh, with a token that can only read.
 """
 
 import argparse
 import ipaddress
 import json
+import logging
 import os
 import re
 import secrets
@@ -17,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+import httpx
 import jinja2
 import uvicorn
 from markupsafe import Markup
@@ -33,9 +35,12 @@ from starlette.staticfiles import StaticFiles
 import triage_assigner as assigner
 from triage_core import config, store
 from triage_core.config import Config
+from triage_overseer import facts, github, github_app
 
 from . import auth, views
 from .limits import Window
+
+log = logging.getLogger(__name__)
 
 HERE = Path(__file__).parent
 HEADERS = [
@@ -85,6 +90,7 @@ class Page:
             data["subscription"] = views.subscription(self.db, now)
             data["daemon"] = views.daemon_status(self.db, now)
             data["look"] = len(assigner.needs_look(self.db, self.cfg, now))
+            data["can_refresh"] = self.request.app.state.github is not None
         else:
             zone = "UTC"
         return render(
@@ -439,7 +445,8 @@ def queue(page: Page) -> Response:
     me = assigner.reviewer(page.db, page.cfg, page.maintainer)
     hour = int(assigner.settings(page.db)["dispatch_hour"])
     board = views.board(page.db, me, store.now(), hour)
-    return page.render("queue.html.jinja", me=board, logins=logins(page.cfg))
+    fresh = views.freshness(page.db, page.cfg, store.now())
+    return page.render("queue.html.jinja", me=board, logins=logins(page.cfg), fresh=fresh)
 
 
 def logins(cfg: Config) -> list[str]:
@@ -560,21 +567,67 @@ def clear_all(page: Page) -> Response:
     return answer({}, cleared=assigner.clear(page.db, page.maintainer, store.now()))
 
 
-def limits_post(page: Page) -> Response:
-    """Set the queue limit of each reviewer of the body, which maps a login to a limit."""
+def reviewers_post(page: Page) -> Response:
+    """Save the fields of the body, which maps `login.field` to a value. A field that is not valid
+    does not stop the others.
+    """
     errors = {}
-    for login, value in page.body.items():
-        if not NUMBER.fullmatch(value):
-            errors[login] = NOT_NUMBER
-            continue
-        try:
-            limit = assigner.check_setting("queue_limit", value)
-            assigner.set_reviewer(
-                page.db, page.cfg, login, actor=page.maintainer, queue_limit=limit
-            )
-        except ValueError as e:
-            errors[login] = str(e)
+    for key, value in page.body.items():
+        login, _, field = key.rpartition(".")
+        if field not in REVIEWER_FIELDS:
+            errors[key] = f"{field} is not a field"
+        elif found := views.field_errors(save_reviewer(page, login, {field: value})):
+            [errors[key]] = found.values()
     return answer(errors)
+
+
+# The fields of a reviewer that each maintainer can change.
+REVIEWER_FIELDS = ("queue_limit", "timezone", "schedule", "paused")
+
+
+def save_reviewer(page: Page, login: str, body: dict[str, str]) -> dict[str, str]:
+    """Change the fields of a reviewer to the texts of `body`, or none if one is not valid. Return
+    the error of each field.
+    """
+    body, errors = dict(body), {}
+    if "queue_limit" in body and not NUMBER.fullmatch(body["queue_limit"]):
+        errors["queue_limit"] = NOT_NUMBER
+    elif "queue_limit" in body:
+        try:
+            body["queue_limit"] = assigner.check_setting("queue_limit", body["queue_limit"])
+        except ValueError as e:
+            errors["queue_limit"] = str(e)
+    if "timezone" in body and body["timezone"] not in zoneinfo.available_timezones():
+        errors["timezone"] = f"{body['timezone']} is not an IANA time zone"
+    if body.get("paused", "0") not in ("0", "1"):
+        errors["paused"] = "paused must be 0 or 1"
+    if body.get("theme", "system") not in assigner.THEMES:
+        errors["theme"] = "theme must be system, light or dark"
+    if body.get("schedule", "daily") not in assigner.SCHEDULES:
+        errors["schedule"] = f"schedule must be one of {', '.join(assigner.SCHEDULES)}"
+    if errors:
+        return errors
+    if "paused" in body:
+        body["paused"] = body["paused"] == "1"
+    try:
+        assigner.set_reviewer(page.db, page.cfg, login, actor=page.maintainer, **body)
+    except ValueError as e:
+        errors["form"] = str(e)
+    return errors
+
+
+def refresh(page: Page) -> Response:
+    """Read the PR facts from GitHub, then sync the assignments with them."""
+    client = page.request.app.state.github
+    if client is None:
+        return answer({"refresh": "no GitHub App"})
+    try:
+        facts.refresh(page.db, page.cfg, client, store.now())
+    except (facts.Outage, github.GraphQLError, github_app.AppError, httpx.HTTPError) as e:
+        log.warning("the refresh failed: %r", e)
+        return answer({"refresh": "GitHub could not be read"})
+    assigner.sync(page.db, page.cfg, store.now())
+    return answer({})
 
 
 def _dispatch(page: Page, login: str, kind: str) -> Response:
@@ -594,6 +647,8 @@ def queues(page: Page) -> Response:
         "queues.html.jinja",
         reviewers=views.boards(page.db, page.cfg, store.now()),
         limit=assigner.limit("queue_limit"),
+        timezones=views.timezones(),
+        schedules=views.SCHEDULE_NAMES,
     )
 
 
@@ -617,38 +672,14 @@ def me(page: Page) -> Response:
         limit=assigner.limit("queue_limit"),
         timezones=views.timezones(),
         themes=assigner.THEMES,
+        schedules=views.SCHEDULE_NAMES,
     )
 
 
 def me_post(page: Page) -> Response:
     """Save the fields of the body. A field that is not in the body keeps its value."""
-    body = {
-        k: v for k, v in page.body.items() if k in ("queue_limit", "timezone", "paused", "theme")
-    }
-    errors = {}
-    if "queue_limit" in body and not NUMBER.fullmatch(body["queue_limit"]):
-        errors["queue_limit"] = NOT_NUMBER
-    elif "queue_limit" in body:
-        try:
-            body["queue_limit"] = assigner.check_setting("queue_limit", body["queue_limit"])
-        except ValueError as e:
-            errors["queue_limit"] = str(e)
-    if "timezone" in body and body["timezone"] not in zoneinfo.available_timezones():
-        errors["timezone"] = f"{body['timezone']} is not an IANA time zone"
-    if body.get("paused", "0") not in ("0", "1"):
-        errors["paused"] = "paused must be 0 or 1"
-    if body.get("theme", "system") not in assigner.THEMES:
-        errors["theme"] = "theme must be system, light or dark"
-    if not errors:
-        convert = {"queue_limit": int, "timezone": str, "paused": lambda v: v == "1", "theme": str}
-        changes = {k: convert[k](v) for k, v in body.items()}
-        try:
-            assigner.set_reviewer(
-                page.db, page.cfg, page.maintainer, actor=page.maintainer, **changes
-            )
-        except ValueError as e:
-            errors["form"] = str(e)
-    return answer(errors)
+    body = {k: v for k, v in page.body.items() if k in (*REVIEWER_FIELDS, "theme")}
+    return answer(save_reviewer(page, page.maintainer, body))
 
 
 def settings(page: Page) -> Response:
@@ -780,11 +811,12 @@ ROUTES = [
     ("POST", "/pr/{owner}/{name}/{number:int}/assign", assign, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/triage", request_run, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/unblock/{login}", unblock, MAINTAINER),
+    ("POST", "/refresh", refresh, MAINTAINER),
     ("GET", "/status", status, MAINTAINER),
     ("GET", "/queues", queues, MAINTAINER),
     ("POST", "/queues/fill-all", fill_all, MAINTAINER),
     ("POST", "/queues/clear-all", clear_all, MAINTAINER),
-    ("POST", "/queues/limits", limits_post, MAINTAINER),
+    ("POST", "/queues/reviewers", reviewers_post, MAINTAINER),
     ("POST", "/queues/{login}/fill", fill_for, MAINTAINER),
     ("GET", "/me", me, MAINTAINER),
     ("POST", "/me", me_post, MAINTAINER),
@@ -830,13 +862,20 @@ class Headers:
 
 
 def create_app(
-    cfg: Config, db_path: Path, *, env=os.environ, http=auth.http, dev_login: str | None = None
+    cfg: Config,
+    db_path: Path,
+    *,
+    env=os.environ,
+    http=auth.http,
+    dev_login: str | None = None,
+    client: github.Client | None = None,
 ) -> Headers:
     """The ASGI app. Raises `SystemExit` if a secret is missing.
 
     `TRIAGE_BASE_URL` and `TRIAGE_OAUTH_CLIENT_ID` replace `web.base_url` and
     `web.github_client_id` of the config. `http` sends the two OAuth requests; tests replace it.
     With `dev_login`, a login in `[[reviewer]]`, the app needs no secret and has no OAuth routes.
+    `client` reads the PR facts; without it, the pages have no "Refresh" button.
     """
     if dev_login is not None:
         reviewer = cfg.reviewer(dev_login)
@@ -879,6 +918,7 @@ def create_app(
     app.state.client_id = env.get("TRIAGE_OAUTH_CLIENT_ID") or web.github_client_id
     app.state.db_path = db_path
     app.state.http = http
+    app.state.github = client
     app.state.client_secret = client_secret
     app.state.dev_login = dev_login
     app.state.templates = templates()
@@ -900,7 +940,9 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     cfg = config.load(config.find())
     path = store.path(cfg)
-    app = create_app(cfg, path, dev_login=args.dev_login)
+    app_tokens = github_app.tokens([r.slug for r in cfg.repos], apply=False)
+    client = github.Client(app_tokens[1]) if app_tokens else None
+    app = create_app(cfg, path, dev_login=args.dev_login, client=client)
     db = store.connect(path)
     try:
         store.init(db)

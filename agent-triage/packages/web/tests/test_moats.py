@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import httpx
 from starlette.testclient import TestClient
 
 from triage_core import config
@@ -28,6 +29,8 @@ def config_with_alice(tmp_path) -> Config:
 def serve(monkeypatch, cfg) -> list:
     """Make `main` load `cfg` and give each app and host to the list instead of serving."""
     calls = []
+    for name in ("TRIAGE_APP_CLIENT_ID", "TRIAGE_APP_KEY", "TRIAGE_APP_KEY_FILE"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(config, "find", lambda: None)
     monkeypatch.setattr(config, "load", lambda path: cfg)
     monkeypatch.setattr(web.uvicorn, "run", lambda app, **kw: calls.append((app, kw["host"])))
@@ -39,8 +42,30 @@ def test_web_imports_no_model():
     run = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
     assert run.returncode == 0, run.stderr
     loaded = set(run.stdout.split())
-    assert not any(m.startswith(("triage_mcp", "triage_overseer")) for m in loaded)
+    assert {m for m in loaded if m.startswith(("triage_mcp.", "triage_overseer."))} == {
+        "triage_mcp.git",
+        "triage_mcp.github",
+        "triage_overseer.document",
+        "triage_overseer.facts",
+        "triage_overseer.github",
+        "triage_overseer.github_app",
+    }
     assert "triage_web.app" in loaded and "triage_assigner" in loaded
+
+
+def test_the_web_token_can_only_read(tmp_path, monkeypatch):
+    given = []
+
+    def tokens(slugs, apply):
+        given.append(apply)
+        return (lambda: "own"), (lambda: "read")
+
+    monkeypatch.setattr(web.github_app, "tokens", tokens)
+    calls = serve(monkeypatch, config_with_alice(tmp_path))
+    web.main(["--dev-login", "alice"])
+    client = calls[0][0].app.state.github
+    request = next(client.http.auth.auth_flow(httpx.Request("GET", "https://t")))
+    assert given == [False] and request.headers["Authorization"] == "bearer read"
 
 
 def test_no_variable_turns_dev_login_on(tmp_path, monkeypatch):

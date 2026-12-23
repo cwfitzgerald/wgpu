@@ -299,6 +299,26 @@ def test_scheduled_dispatch_checks_in_its_transaction(db, cfg, now):
     assert not db.in_transaction
 
 
+def test_scheduled_dispatch_only_on_the_days_of_the_schedule(db, cfg):
+    # 2026-12-18 at 20:00 UTC is a Friday for alice and a Saturday for Bob, in Tokyo.
+    friday = datetime(2026, 12, 18, 20, tzinfo=UTC)
+    days = {"daily": 7, "weekdays": 5, "twice a week": 2, "weekly": 1, "never": 0}
+    assert {name: len(d) for name, d in assigner.SCHEDULES.items()} == days
+    for login in ("alice", "Bob"):
+        assigner.set_reviewer(db, cfg, login, schedule="weekdays", actor="a")
+    assert assigner.dispatch(db, cfg, "Bob", "scheduled", "daemon", friday) is None
+    assert assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", friday) is not None
+    assigner.set_reviewer(db, cfg, "alice", schedule="weekly", actor="a")
+    got = [
+        assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", friday + timedelta(days=n))
+        for n in range(1, 8)
+    ]
+    assert [n for n, i in enumerate(got, 1) if i is not None] == [3]
+    # A button works on each day.
+    assigner.set_reviewer(db, cfg, "alice", schedule="never", actor="a")
+    assert assigner.dispatch(db, cfg, "alice", "fill", "alice", friday) is not None
+
+
 def test_scheduled_dispatches_once_per_local_date(db, cfg):
     at = datetime(2026, 12, 17, 2, tzinfo=UTC)
     # alice (UTC) is at 02:00, Bob (Tokyo) at 11:00, dan (New York) at 21:00 of 2026-12-16.

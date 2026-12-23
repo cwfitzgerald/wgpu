@@ -1,6 +1,7 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import empty, assignment_actions, review_badges, user with context %}
+{% from "macros.html.jinja" import empty, assignment_actions, review_badges, refresh, user with context %}
 {% block title %}My queue{% endblock %}
+{% block fresh %}<p class="fresh">{{ refresh(fresh, can_refresh) }}</p>{% endblock %}
 {% block main %}
 <h1>My queue <span class="count" data-live="count">{{ me.active }}/{{ me.queue_limit }}</span>{% if me.paused %} <a class="badge warn" href="/me">paused</a>{% endif %}</h1>
 <div class="actions">

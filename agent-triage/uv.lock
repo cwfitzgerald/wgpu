@@ -1213,6 +1213,7 @@ dependencies = [
     { name = "starlette" },
     { name = "triage-assigner" },
     { name = "triage-core" },
+    { name = "triage-overseer" },
     { name = "uvicorn" },
 ]
 
@@ -1224,6 +1225,7 @@ requires-dist = [
     { name = "starlette", specifier = ">=0.46" },
     { name = "triage-assigner", editable = "packages/assigner" },
     { name = "triage-core", editable = "packages/core" },
+    { name = "triage-overseer", editable = "packages/overseer" },
     { name = "uvicorn", specifier = ">=0.34" },
 ]
 

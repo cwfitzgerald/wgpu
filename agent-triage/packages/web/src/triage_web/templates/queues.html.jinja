@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import board, user with context %}
+{% from "macros.html.jinja" import board, user, zone_options with context %}
 {% block title %}Queues{% endblock %}
 {% block main %}
 <h1>Queues</h1>
@@ -12,14 +12,26 @@
 {% for r in reviewers %}{{ board(r, fill=True) }}{% endfor %}
 </div>
 <details class="block">
-<summary>Queue limits</summary>
-<form action="/queues/limits" class="settings">
+<summary>Reviewers</summary>
+<form action="/queues/reviewers" class="settings">
+<div class="scroll">
+<table class="reviewer-fields">
+<thead><tr><th>Reviewer</th><th>Queue limit</th><th>Time zone</th><th>Refill</th><th>Paused</th></tr></thead>
+<tbody>
 {% for r in reviewers %}
-<div class="field">
-<label for="limit-{{ r.login }}">{{ user(r.login) }}</label>
-<span class="control"><input id="limit-{{ r.login }}" name="{{ r.login }}" type="number" value="{{ r.queue_limit }}" min="{{ limit.low }}" max="{{ limit.high }}" step="1" required></span>
-</div>
+<tr>
+<th scope="row">{{ user(r.login) }}</th>
+<td class="field"><span class="control"><input name="{{ r.login }}.queue_limit" type="number" value="{{ r.queue_limit }}" min="{{ limit.low }}" max="{{ limit.high }}" step="1" required aria-label="Queue limit of {{ r.login }}"></span></td>
+<td class="field"><span class="control"><select name="{{ r.login }}.timezone" aria-label="Time zone of {{ r.login }}">{{ zone_options(timezones, r.timezone) }}</select></span></td>
+<td class="field"><span class="control"><select name="{{ r.login }}.schedule" aria-label="Refill of {{ r.login }}">
+{% for value, name in schedules.items() %}<option value="{{ value }}"{% if value == r.schedule %} selected{% endif %}>{{ name }}</option>{% endfor %}
+</select></span></td>
+<td class="field"><span class="control"><input name="{{ r.login }}.paused" type="checkbox" value="1"{% if r.paused %} checked{% endif %} aria-label="Pause {{ r.login }}"></span></td>
+</tr>
 {% endfor %}
+</tbody>
+</table>
+</div>
 </form>
 </details>
 {% endblock %}

@@ -34,6 +34,20 @@ actors `daemon` and `config` of the audit log are not users. #}
 <span>{{ f.repo }}: {% if f.at %}read {{ ago(f.at) }}{% else %}not read yet{% endif %}{% if f.stale %} <span class="stale">(stale)</span>{% endif %}</span>
 {%- endmacro %}
 
+{# The options of a time zone select, by region. #}
+{% macro zone_options(timezones, selected) -%}
+{% for region, names in timezones %}
+<optgroup label="{{ region }}">
+{% for name in names %}<option value="{{ name }}"{% if name == selected %} selected{% endif %}>{{ name }}</option>{% endfor %}
+</optgroup>
+{% endfor %}
+{%- endmacro %}
+
+{# The age of the last read of each repository of `fresh`, live, and with `can` a button that reads now. #}
+{% macro refresh(fresh, can) -%}
+<span data-live="read">{% for f in fresh %}{{ freshness(f) }}{% endfor %}</span><span id="updated"></span>{% if can %}<span class="act"><button type="button" class="btn small" data-act="/refresh">Refresh</button><span class="act-error" role="alert"></span></span>{% endif %}
+{%- endmacro %}
+
 {# The name of each step of the daemon. #}
 {% set JOB = {"PRs": "Read the PRs", "runs": "Model runs", "dispatches": "Dispatches", "docs": "Docs"} %}
 
@@ -54,9 +68,9 @@ actors `daemon` and `config` of the audit log are not users. #}
 {% for c in columns %}<th role="columnheader">{{ c | capitalize }}</th>{% endfor %}
 {%- endmacro %}
 
-{# The cells of the audit `columns` of a row. A value of more than 4 fields starts closed. #}
+{# The cells of the audit `columns` of a row. A value of more than 5 fields starts closed. #}
 {% macro audit_cells(a, columns) -%}
-{% for c in columns %}<td role="cell" data-label="{{ c | capitalize }}"{% if c != "reason" %} class="change"{% endif %}>{% if a[c] %}{% set text = a[c] if c == "reason" else a[c] | fields %}{% set lines = text.count("\n") + 1 %}{% if lines > 4 and c != "reason" %}<details class="more"><summary>{{ lines }} fields</summary><span class="fields">{{ text }}</span></details>{% else %}<span class="fields">{{ text }}</span>{% endif %}{% endif %}</td>{% endfor %}
+{% for c in columns %}<td role="cell" data-label="{{ c | capitalize }}"{% if c != "reason" %} class="change"{% endif %}>{% if a[c] %}{% set text = a[c] if c == "reason" else a[c] | fields %}{% set lines = text.count("\n") + 1 %}{% if lines > 5 and c != "reason" %}<details class="more"><summary>{{ lines }} fields</summary><span class="fields">{{ text }}</span></details>{% else %}<span class="fields">{{ text }}</span>{% endif %}{% endif %}</td>{% endfor %}
 {%- endmacro %}
 
 {# An error: its first line, and the rest in a closed block. #}
@@ -249,7 +263,7 @@ are in the time zone of the reviewer. With `fill`, a button fills the reviewer's
 {% endfor %}
 <p class="dispatches muted">
 Last dispatch: {% if r.last_dispatch %}<a href="/dispatches/{{ r.last_dispatch.id }}">{{ r.last_dispatch.at | when }}</a>, {{ r.last_dispatch.kind }}, {{ r.last_dispatch.picks }} {{ "pick" if r.last_dispatch.picks == 1 else "picks" }}{% else %}none{% endif %}.
-Next: {% if r.next_dispatch is none %}none, paused{% elif r.next_dispatch.due %}due now, after the model runs{% else %}{{ r.next_dispatch.at | when(r.timezone, short=True) }}, in {% if r.next_dispatch.hours < 1 %}{{ (r.next_dispatch.hours * 60) | round | int }} min{% else %}{{ r.next_dispatch.hours | round | int }} h{% endif %}{% endif %}.
+Next: {% if r.next_dispatch is none %}none{% if r.paused %}, paused{% endif %}{% elif r.next_dispatch.due %}due now, after the model runs{% else %}{{ r.next_dispatch.at | when(r.timezone, short=True) }}, in {% if r.next_dispatch.hours < 1 %}{{ (r.next_dispatch.hours * 60) | round | int }} min{% else %}{{ r.next_dispatch.hours | round | int }} h{% endif %}{% endif %}.
 </p>
 </div>
 {% endmacro %}

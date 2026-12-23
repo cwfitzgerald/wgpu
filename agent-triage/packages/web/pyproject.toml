@@ -11,6 +11,7 @@ dependencies = [
     "starlette>=0.46",
     "triage-assigner",
     "triage-core",
+    "triage-overseer",
     "uvicorn>=0.34",
 ]
 
@@ -24,3 +25,4 @@ build-backend = "hatchling.build"
 [tool.uv.sources]
 triage-assigner = { workspace = true }
 triage-core = { workspace = true }
+triage-overseer = { workspace = true }

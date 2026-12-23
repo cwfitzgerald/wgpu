@@ -29,7 +29,7 @@ The folder `agent-triage/` of the wgpu repository is a uv workspace.
 | `packages/core`           | `triage_core`: the config (`config.py`) and the store (`store.py`). No network, token or model. No deps.     |
 | `packages/overseer`       | `triage_overseer`: all GitHub and model access, the CLI and the daemon. Holds the two GitHub writes.         |
 | `packages/assigner`       | `triage_assigner`: priority, pool, dispatches and assignments. Database only: no network, token or model.    |
-| `packages/web`            | `triage_web`: the web UI. Uses `triage_assigner` and `triage_core`. No GitHub token, no model.               |
+| `packages/web`            | `triage_web`: the web UI. Reads the PR facts through `triage_overseer`. No GitHub write, no model.           |
 | `packages/*/tests`        | Tests with fakes. No network, GitHub or model.                                                               |
 | `var/`                    | Not in git: `triage.sqlite`, `docs/`, `git/` (mirrors), `lock`.                                              |
 
@@ -109,7 +109,7 @@ parentheses.
 | `--apply` refuses a reviewer's token ("Processes")                                                                          | `triage_overseer.cli`                                          | `test_cli::test_apply_refuses_the_token_of_a_reviewer`                                                                                                                                                                                                                                                                                        |
 | Run budget and `max_concurrent_runs` ("Runs")                                                                               | `triage_overseer.daemon`                                       | `test_daemon::test_budget_stops_retry_and_head_runs`, `test_daemon::test_first_runs_have_no_budget_and_max_runs_stops`, `test_daemon::test_a_pr_that_breaks_the_cli_waits_after_max_failures`, `test_daemon::test_the_budget_counts_runs_in_flight`, `test_daemon::test_runs_are_made_with_max_concurrent_runs_at_once`                       |
 | Usage limits ("Runs")                                                                                                       | `triage_core.store.usage_holds`, `triage_overseer.daemon`      | `test_daemon::test_usage_limits_hold_each_run`, `test_daemon::test_no_usage_read_holds_no_run`, `test_daemon::test_the_daemon_reads_the_usage_again_between_runs`, `test_cli::test_triage`                                                                                                                                                    |
-| The web process has no token and only requests runs; it loads no `triage_mcp` or `triage_overseer`                          | `triage_web.app`                                               | (web) `test_moats::test_web_imports_no_model`, `test_web::test_run_request`                                                                                                                                                                                                                                                                   |
+| The web process gets a token that can only read, and starts no run: it loads no code that does ("GitHub tokens")            | `triage_web.app`                                               | (web) `test_moats::test_web_imports_no_model`, `test_moats::test_the_web_token_can_only_read`, `test_web::test_run_request`                                                                                                                                                                                                                   |
 | Public pages show only the public view ("Public view")                                | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_only_the_public_view`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                                                                                                                  |
 | Two PRs that differ only in the security verdict or the no-classification reason give the same public pages ("Public view") | `triage_web.views.public_pr`                                   | `test_web::test_security_flag_is_invisible_on_public_pages`, `test_web::test_reason_is_invisible_on_public_pages`                                                                                                                                                                                                                             |
 | Maintainer routes give 404 to others; the account ID checked at each request ("Access")                                     | `triage_web.app.guard`                                         | `test_web::test_maintainer_routes_refuse_others`, `test_web::test_removed_maintainer_loses_access`, `test_web::test_a_maintainer_is_an_account_id`                                                                                                                                                                                            |
@@ -261,17 +261,22 @@ data.
 
 `triage-web` serves the web UI (see "Web"). A dispatch from a button runs in the web process
 through `triage_assigner`. The "Triage now" button starts no run: it writes a `request` row, and
-the poll in progress or the next one makes the run.
+the poll in progress or the next one makes the run. The "Refresh" button reads the PR facts in the
+web process, with the code of the poll (`facts.refresh`), also while the daemon does the same: each
+row is one write, and a row that gets older facts is read again at the next refresh.
 
 ### GitHub tokens
 
 The overseer has two tokens: its own, for the reads and the label writes, and the token of the
-tools. They come from a GitHub App or from the environment.
+tools. They come from a GitHub App or from the environment. The web process has one token, only from
+a GitHub App: with no app, the pages have no "Refresh" button.
 
 With `TRIAGE_APP_CLIENT_ID` and one of `TRIAGE_APP_KEY` (the private key) and `TRIAGE_APP_KEY_FILE`
 (its path), `triage_overseer.github_app` signs a JWT with the key and gets installation tokens of
 the app for the repositories of `[[repo]]`, which have one owner. The token of the tools can only
-read, and the token of the overseer can write (`issues` and `pull_requests`) only with `--apply`.
+read, and so can the token of the web process. The token of the overseer can write (`issues` and
+`pull_requests`) only with `--apply`. The key itself can make a token that writes, so who controls
+the web process can write labels.
 GitHub makes a token valid for one hour. The overseer makes a new one when less than 35 minutes are
 left, so that the token of a run stays valid for its two attempts. A key that cannot sign stops the
 start. An error of the app stops the poll, as a network error does.
@@ -798,7 +803,7 @@ limits are in memory.
   check-in replaces it.
 - The classification of a PR is its newest `ok` run, on any head.
 - Each table is made with `CREATE TABLE IF NOT EXISTS`, so a changed table does not change in an old
-  database. `triage_assigner.init` adds the one later column, `reviewer.theme`. There is no other
+  database. `triage_assigner.init` adds the later columns `theme` and `schedule` of `reviewer`. There is no other
   migration: after another change of a table, delete `var/triage.sqlite`. The PR facts
   come back at the next poll, but the run history, the settings, the assignments, the dispatches and
   the audit log are lost.
@@ -947,9 +952,10 @@ several picks, a PR's chance to be in the dispatch is not in proportion to its w
 ### Schedule and buttons
 
 - `scheduled_dispatches(db, cfg, now)`: for each reviewer of the config that is not paused, if the
-  local time in its time zone is at or after `dispatch_hour` and it has no scheduled dispatch for
-  the local date, run a `scheduled` dispatch. A day that the daemon misses gets no dispatch later.
-  `dispatch` makes these checks in its own transaction, and returns None with no change if one
+  local date is a day of its `schedule` (`triage_assigner.SCHEDULES`: `daily`, `weekdays`,
+  `twice a week`, `weekly` or `never`), the local time in its time zone is at or after
+  `dispatch_hour` and it has no scheduled dispatch for the local date, run a `scheduled` dispatch.
+  A day that the daemon misses gets no dispatch later. `dispatch` makes these checks in its own transaction, and returns None with no change if one
   fails. The reviewers go in the `dispatch_order`: those with no write access first, while the write
   reviewers have free slots for the co-reviews, then the others. Each of the two groups is in a
   random order, so that no reviewer always gets the first choice of the pool.
@@ -1172,7 +1178,8 @@ swap would drop the filter box.
 
 The top right of each page, opposite the title, has a time: on `/` and a PR page the last read of the
 repository from GitHub; on a maintainer page, but not `/`, the load or the last update of the live
-regions. `/me` and the error pages have none.
+regions. `/me` and the error pages have none. `/queue` and the PR page of a maintainer have the times
+of both, and the "Refresh" button.
 
 ### Routes
 
@@ -1191,13 +1198,14 @@ regions. `/me` and the error pages have none.
 | `POST /assignment/{id}/give-back`                  | maintainer | `triage_assigner.give_back` of the assignment.                                                                                  |
 | `POST /assignment/{id}/give-to-someone-else`       | maintainer | `triage_assigner.give_back` of the assignment, with `block`.                                                                    |
 | `POST /assignment/{id}/move`                       | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body.                                                         |
+| `POST /refresh`                                    | maintainer | `facts.refresh` in the web process, then the assigner sync. The button is on `/queue` and each PR page.                        |
 | `GET /status`                                      | maintainer | The system state, the daemon and its jobs, the Claude subscription use, the usage limits and the storage.                      |
-| `GET /queues`                                      | maintainer | The queue and the queue limit of each reviewer.                                                                                 |
+| `GET /queues`                                      | maintainer | The queue of each reviewer, and their limit, time zone, refill days and pause.                                                  |
 | `POST /queues/fill-all`                            | maintainer | The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in the `dispatch_order`, by the logged-in maintainer. |
 | `POST /queues/clear-all`                           | maintainer | `clear`: end all assignments except the `human` ones. The button asks for a second click.                                       |
-| `POST /queues/limits`                              | maintainer | The `queue_limit` of each reviewer of the body, which maps a login to a limit (0 to 50).                                        |
+| `POST /queues/reviewers`                           | maintainer | The fields of any reviewer: the body maps `login.field` to a value, with the fields of `/me` but not `theme`.                   |
 | `POST /queues/{login}/fill`                        | maintainer | A `fill` dispatch for a reviewer that is not paused, by the logged-in maintainer.                                               |
-| `GET /me`, `POST /me`                              | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name), `paused` (`"0"` or `"1"`) and `theme` (`system`, `light` or `dark`).     |
+| `GET /me`, `POST /me`                              | maintainer | Own `queue_limit` (0 to 50), `timezone` (an IANA name), `schedule`, `paused` (`"0"` or `"1"`) and `theme` (`system`, `light` or `dark`). |
 | `GET /settings`, `POST /settings`                  | maintainer | Each setting, with a chart of the shares, and the chart and the formula of each factor.                                         |
 | `GET /audit`                                       | maintainer | The newest 500 audit rows.                                                                                                      |
 | `GET /dispatches`, `GET /dispatches/{id}`          | maintainer | The newest 500 dispatches; one dispatch with all its stored data and its replay result.                                         |
@@ -1224,7 +1232,7 @@ a row. A POST takes a number as text of at most 9 digits before and after the po
 
 A `/settings` POST changes all the settings in its body in one transaction
 (`triage_assigner.set_settings`), or none if one is not valid. Each changed setting writes an
-`audit` row; an unchanged one writes none. `triage_assigner.set_reviewer` (`/me`, `/queues/limits`)
+`audit` row; an unchanged one writes none. `triage_assigner.set_reviewer` (`/me`, `/queues/reviewers`)
 changes only the fields in the body: it reads the row, changes it and writes the `audit` row in one
 transaction, so two saves of different fields at the same time both hold.
 
@@ -1244,8 +1252,9 @@ answer is 429. Static files and unknown paths do not count.
 in `var/triage.sqlite`: maintainers change them in the web UI, and the audit log keeps each change.
 The settings are the keys of `[defaults]` (`config.SETTINGS`: the category shares, the factor
 settings, `queue_limit`, `dispatch_hour`, `expire_days`, `max_session_percent`, `max_weekly_percent`
-and `max_concurrent_runs`) and each reviewer's queue limit, time zone, pause and theme. `[defaults]`
-and `[[reviewer]]` give their start values; a theme starts as `system`. A page with no maintainer (the
+and `max_concurrent_runs`) and each reviewer's queue limit, time zone, schedule, pause and theme.
+`[defaults]` and `[[reviewer]]` give their start values; a schedule starts as `daily` and a theme as
+`system`. A page with no maintainer (the
 public view) and the 404 of an unknown path use `system`.
 `README.md`, "What you can change", maps each file to what it controls, and `README.md`, "Run it",
 lists the environment variables.

@@ -71,7 +71,7 @@ LABELS = {
     "wait_days": "Days for +1",
     "wait_cap": "Highest wait factor",
     "queue_limit": "Queue limit",
-    "dispatch_hour": "Daily dispatch hour",
+    "dispatch_hour": "Dispatch hour",
     "expire_days": "Days to take back",
     "max_session_percent": "Session limit (%)",
     "max_weekly_percent": "Weekly limit (%)",
@@ -79,6 +79,15 @@ LABELS = {
     "timezone": "Time zone",
     "paused": "Paused",
     "theme": "Theme",
+    "schedule": "Refill",
+}
+# The name of each value of `assigner.SCHEDULES`.
+SCHEDULE_NAMES = {
+    "daily": "Every day",
+    "weekdays": "Monday to Friday",
+    "twice a week": "Monday and Thursday",
+    "weekly": "Monday",
+    "never": "Never",
 }
 
 
@@ -1070,22 +1079,26 @@ def queue_groups(items: list[dict]) -> dict[str, list[dict]]:
 
 def next_dispatch(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
     """The next scheduled dispatch of a reviewer, as `assigner.scheduled_dispatches` makes it, or
-    None if the reviewer is paused.
+    None if the reviewer is paused or has no day in its schedule.
 
     `due` is true if the dispatch is due now: the daemon makes it after the due runs. Else `at` is
     the local time of the dispatch and `hours` the hours until then.
     """
-    if reviewer["paused"]:
+    days = assigner.SCHEDULES[reviewer["schedule"]]
+    if reviewer["paused"] or not days:
         return None
     zone = ZoneInfo(reviewer["timezone"])
     local = now.astimezone(zone)
-    done = db.execute(
-        "SELECT 1 FROM dispatch WHERE kind = 'scheduled' AND reviewer = ? AND local_date = ?",
-        (reviewer["login"], local.date().isoformat()),
-    ).fetchone()
-    if not done and local.hour >= hour:
+    # A change of the time zone can put a done date after today.
+    query = "SELECT local_date FROM dispatch WHERE kind = 'scheduled' AND reviewer = ?"
+    done = {r[0] for r in db.execute(query, (reviewer["login"],))}
+    day = local.date()
+    if local.hour >= hour and day.weekday() in days and day.isoformat() not in done:
         return {"due": True}
-    day = local.date() + timedelta(days=1 if done else 0)
+    if local.hour >= hour:
+        day += timedelta(days=1)
+    while day.weekday() not in days or day.isoformat() in done:
+        day += timedelta(days=1)
     at = datetime.combine(day, time(hour), zone)
     return {"due": False, "at": at, "hours": (at - now).total_seconds() / 3600}
 

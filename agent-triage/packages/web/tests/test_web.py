@@ -309,6 +309,17 @@ def session(client) -> dict:
     return json.loads(base64.b64decode(data + "=" * (-len(data) % 4)))
 
 
+def test_the_routes_for_all():
+    assert {(m, p) for m, p, _, who in web.ROUTES if who == web.ALL} == {
+        ("GET", "/"),
+        ("GET", "/pr/{owner}/{name}/{number:int}"),
+        ("GET", "/login"),
+        ("GET", "/auth/callback"),
+        ("POST", "/logout"),
+        ("POST", "/public-view/stop"),
+    }
+
+
 def paths():
     """A path for each route, with the ids of the seed."""
     out = []
@@ -898,7 +909,7 @@ def test_settings_validation(client, github, db):
         ("size_half", "abc", "must be a number"),
         ("size_half", "-1", "must be a number"),
         ("size_half", "0", "Lines for halfway must be above 0"),
-        ("dispatch_hour", "24", "Daily dispatch hour must be an integer 0 to 23"),
+        ("dispatch_hour", "24", "Dispatch hour must be an integer 0 to 23"),
         ("expire_days", "1.5", "Days to take back must be an integer 0 to 3650"),
         ("max_session_percent", "0", "Session limit (%) must be an integer 1 to 100"),
         ("max_weekly_percent", "101", "Weekly limit (%) must be an integer 1 to 100"),
@@ -999,12 +1010,18 @@ def test_me_validation(client, github, db, cfg):
     for body, message in bad:
         r = post(client, "/me", body, token)
         assert r.status_code == 422 and message in "\n".join(r.json()["errors"].values()), body
-    body = {"queue_limit": "7", "timezone": "Europe/Berlin", "paused": "1"}
+    body = {
+        "queue_limit": "7",
+        "timezone": "Europe/Berlin",
+        "schedule": "weekly",
+        "paused": "1",
+    }
     assert post(client, "/me", body, token).json() == {"ok": True}
     row = db.execute("SELECT * FROM reviewer WHERE login = 'Bob'").fetchone()
-    assert (row["queue_limit"], row["timezone"], row["paused"]) == (7, "Europe/Berlin", 1)
+    assert {k: str(row[k]) for k in body} == body
     page = client.get("/me").text
     assert '<option value="Europe/Berlin" selected>' in page
+    assert '<option value="weekly" selected>' in page
     assert '<optgroup label="Europe">' in page
     assert 'name="queue_limit" type="number" value="7" min="0" max="50" step="1"' in page
     assert 'name="paused" value="1" checked' in page
@@ -1114,25 +1131,75 @@ def test_clear_all(client, github, db, cfg):
     assert tuple(row) == ("ended", "returned")
 
 
-def test_queue_limits(client, github, db, cfg):
+def test_reviewer_fields_of_someone_else(client, github, db, cfg):
     log_in(client, github, "alice")
     token = csrf(client)
-    assert 'name="Bob"' in client.get("/queues").text
-    assert post(client, "/queues/limits", {"bob": "7"}, token).status_code == 200
-    assert assigner.reviewer(db, cfg, "bob")["queue_limit"] == 7
+    page = client.get("/queues").text
+    assert 'name="Bob.queue_limit"' in page and 'name="Bob.paused"' in page
+    row = "SELECT * FROM reviewer WHERE login = 'Bob'"
+    before = dict(db.execute(row).fetchone())
+    changes = {"queue_limit": "7", "timezone": "UTC", "schedule": "weekly", "paused": "1"}
+    for field, value in changes.items():
+        assert post(client, "/queues/reviewers", {f"Bob.{field}": value}, token).status_code == 200
+    page = client.get("/queues").text.split('name="Bob.timezone"')[1].split("</tr>")[0]
+    assert '<optgroup label="Europe">' in page
+    assert re.findall(r'value="([^"]+)" selected', page) == ["UTC", "weekly"]
+    assert 'name="Bob.paused" type="checkbox" value="1" checked' in page
+    bob = dict(db.execute(row).fetchone())
+    new = {"queue_limit": 7, "timezone": "UTC", "schedule": "weekly", "paused": 1}
+    assert bob == before | new
     audit = db.execute(
         "SELECT actor, subject FROM audit WHERE kind = 'reviewer' AND actor != 'config'"
     ).fetchall()
-    assert [tuple(r) for r in audit] == [("alice", "Bob")]
-    for body, message in [
-        ({"bob": "2.5"}, "integer"),
-        ({"bob": "51"}, "integer 0 to 50"),
-        ({"bob": "x"}, "must be a number"),
-        ({"eve": "3"}, "eve is not a reviewer"),
+    assert [tuple(r) for r in audit] == [("alice", "Bob")] * 4
+    for key, value, message in [
+        ("bob.queue_limit", "2.5", "Queue limit must be an integer"),
+        ("bob.queue_limit", "51", "integer 0 to 50"),
+        ("bob.queue_limit", "x", "must be a number"),
+        ("bob.timezone", "Mars/Base", "Mars/Base is not an IANA time zone"),
+        ("bob.schedule", "hourly", "Refill must be one of daily"),
+        ("bob.paused", "yes", "Paused must be 0 or 1"),
+        ("bob.theme", "dark", "theme is not a field"),
+        ("bob", "3", "bob is not a field"),
+        ("eve.queue_limit", "3", "eve is not a reviewer"),
     ]:
-        r = post(client, "/queues/limits", body, token)
-        assert r.status_code == 422 and message in r.text, body
-    assert assigner.reviewer(db, cfg, "bob")["queue_limit"] == 7
+        r = post(client, "/queues/reviewers", {key: value}, token)
+        assert r.status_code == 422 and message in r.json()["errors"][key], key
+    assert dict(db.execute(row).fetchone()) == bob
+
+
+def test_refresh(client, github, db, cfg, now, monkeypatch):
+    add_pr(db, 1)
+    add_assignment(db, 1, "alice")
+    log_in(client, github, "alice")
+    token = csrf(client)
+    pages = ("/queue", f"/pr/{REPO}/1")
+    assert not any("/refresh" in client.get(path).text for path in pages)
+    assert post(client, "/refresh", token=token).status_code == 422
+
+    hub = client.app.app.state.github = object()
+    failures = [
+        web.facts.Outage("x"),
+        web.github.RateLimited("x"),
+        web.github_app.AppError("x"),
+        httpx.ConnectError("x"),
+    ]
+
+    def refresh(db, cfg, client, at):
+        assert client is hub and at == now
+        if failures:
+            raise failures.pop()
+        with store.write(db):
+            db.execute("UPDATE pr SET state = 'merged'")
+
+    monkeypatch.setattr(web.facts, "refresh", refresh)
+    assert all('data-act="/refresh"' in client.get(path).text for path in pages)
+    while failures:
+        r = post(client, "/refresh", token=token)
+        assert r.status_code == 422 and "GitHub could not be read" in r.text
+    assert post(client, "/refresh", token=token).json() == {"ok": True}
+    # The sync ends the assignment of the merged PR.
+    assert db.execute("SELECT state FROM assignment").fetchone()[0] == "ended"
 
 
 def test_huge_ids_give_404(client, github):
@@ -1542,15 +1609,30 @@ def test_next_dispatch(db, cfg, now):
     alice = assigner.reviewer(db, cfg, "alice")
     # `now` is 12:00 UTC; alice is in UTC with dispatch_hour 3: today's dispatch is due.
     assert views.next_dispatch(db, alice, 3, now) == {"due": True}
+    # `now` is a Thursday.
+    weekly = views.next_dispatch(db, alice | {"schedule": "weekly"}, 3, now)
+    assert (weekly["due"], weekly["at"].day) == (False, 21)
     later = views.next_dispatch(db, alice, 13, now)
     assert (later["at"].hour, later["hours"]) == (13, 1)
     assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", now, seed=1)
     tomorrow = views.next_dispatch(db, alice, 3, now)
     assert (tomorrow["at"].day, tomorrow["hours"]) == (18, 15)
     assert views.next_dispatch(db, alice | {"paused": True}, 3, now) is None
+    for schedule, day in (("weekdays", 18), ("twice a week", 21), ("weekly", 21)):
+        assert views.next_dispatch(db, alice | {"schedule": schedule}, 3, now)["at"].day == day
+    assert views.next_dispatch(db, alice | {"schedule": "never"}, 3, now) is None
     # 12:00 UTC is 21:00 in Tokyo: the next dispatch at 3 is 6 hours later, local time.
     tokyo = views.next_dispatch(db, alice | {"timezone": "Asia/Tokyo"}, 3, now)
     assert (tokyo["at"].day, tokyo["at"].hour, tokyo["hours"]) == (18, 3, 6)
+    # The 17th is done, and it is still the 16th for a zone that the reviewer goes back to.
+    before = now.replace(hour=1)
+    samoa = views.next_dispatch(db, alice | {"timezone": "Pacific/Pago_Pago"}, 3, before)
+    assert samoa == {"due": True}
+    samoa = views.next_dispatch(db, alice | {"timezone": "Pacific/Pago_Pago"}, 23, before)
+    assert samoa["at"].day == 16
+    assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", now.replace(day=16, hour=13), seed=1)
+    samoa = views.next_dispatch(db, alice | {"timezone": "Pacific/Pago_Pago"}, 3, before)
+    assert samoa["at"].day == 18
 
 
 def test_board_with_limit_0(db, cfg, now):
@@ -1658,7 +1740,7 @@ def test_live_regions_are_on_maintainer_pages_only(client, github, db):
     live = {
         "/status": ["system", "daemon", "subscription", "storage"],
         "/queues": ["boards"],
-        "/queue": ["count", "free", "next", "assignments"],
+        "/queue": ["read", "count", "free", "next", "assignments"],
     }
     live[f"/pr/{REPO}/1"] = ["read", "run-state", "runs"]
     for path, names in live.items():
@@ -1668,7 +1750,7 @@ def test_live_regions_are_on_maintainer_pages_only(client, github, db):
 def test_the_audit_page_shows_each_field_of_a_reviewer(client, github, db):
     log_in(client, github)
     assert post(client, "/me", {"paused": "1"}).json() == {"ok": True}
-    assert "paused: true\ntheme: system</span></td>" in client.get("/audit").text
+    assert "paused: true\ntheme: system\nschedule: daily</span></td>" in client.get("/audit").text
 
 
 def test_each_page_has_the_time_of_its_data(client, github, db):

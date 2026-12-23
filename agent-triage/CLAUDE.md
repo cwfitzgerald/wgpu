@@ -33,9 +33,9 @@ Run these in `agent-triage/`.
 - The GitHub writes are `add_labels` and `describe_label` of `triage_overseer.github`, only with
   `--apply`. Do not add another write without a request from the user. Tests and checks must not write to GitHub.
 - `triage_assigner` has no network: no GitHub, no model, the database only.
-- The web process uses no GitHub token and starts no model run: it can only request one, with a
-  `request` row that the daemon reads. `triage_web` imports nothing from `triage_overseer` or
-  `triage_mcp`.
+- The web process gets a GitHub token that can only read, and starts no model run: it can only
+  request one, with a `request` row that the daemon reads. Of `triage_overseer`, `triage_web`
+  imports only `facts`, `github` and `github_app`.
 - Public pages get PR data only through `triage_web.views.public_pr`. The injection, security and
   serious-fix fields, and the transcript, go on maintainer pages only.
 - Each new safety moat gets a row in DESIGN.md, "Safety moats", and a test.

@@ -51,8 +51,8 @@ For what config and settings are, see `DESIGN.md`, "Config".
 | Top-level keys                         | The run budget, retries, model, effort and token limits.                                   |
 | `[defaults]`                           | The start values of the settings.                                                          |
 | Web UI, `/settings`                    | The settings: priority, queue limit, dispatch hour, expiry, usage limits, parallel runs.   |
-| Web UI, `/me`                          | Your own queue limit, time zone, pause and theme.                                          |
-| Web UI, `/queues`                      | The queue limit of each reviewer; fill or clear all queues.                                |
+| Web UI, `/me`                          | Your own queue limit, time zone, refill days, pause and theme.                             |
+| Web UI, `/queues`                      | The same for each reviewer, but not the theme; fill or clear all queues.                   |
 
 ## Why it is safe
 
@@ -73,8 +73,8 @@ The design assumes that a PR author steers the model. These hold even then:
   config,
   never a virtual label, never a label that changes a CI guard or the merge
   (`config.FORBIDDEN_LABELS`), and only the path labels when the model saw an injection.
-- The web process uses no GitHub token and starts no model run. Its "Triage now" button only
-  writes a request, and the daemon makes the run.
+- The web process gets a GitHub token that can only read, for its "Refresh" button, and starts no
+  model run. Its "Triage now" button only writes a request, and the daemon makes the run.
 - Private fields stay private: the injection, security and serious-fix fields, and the transcript, are
   on maintainer pages only.
 - A run budget caps the retry and head runs per hour and per day. First runs have no budget: each PR
@@ -118,9 +118,9 @@ checked in and when each job is next.
 
 | Variable                                           | Process  | Content                                                                                          |
 | -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
-| `TRIAGE_APP_CLIENT_ID`                             | overseer | The client ID of a GitHub App. Its tokens replace `GH_TOKEN` and `GH_READ_TOKEN`.               |
-| `TRIAGE_APP_KEY_FILE`                              | overseer | The path of the private key of the GitHub App.                                                   |
-| `TRIAGE_APP_KEY`                                   | overseer | The private key itself, in place of `TRIAGE_APP_KEY_FILE`.                                       |
+| `TRIAGE_APP_CLIENT_ID`                             | both     | The client ID of a GitHub App. Its tokens replace `GH_TOKEN` and `GH_READ_TOKEN`.               |
+| `TRIAGE_APP_KEY_FILE`                              | both     | The path of the private key of the GitHub App.                                                   |
+| `TRIAGE_APP_KEY`                                   | both     | The private key itself, in place of `TRIAGE_APP_KEY_FILE`.                                       |
 | `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of the label write.                                                   |
 | `GH_READ_TOKEN`                                    | overseer | The token of the tools, with public read access only. Without it, the tools get the write token. |
 | `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | A client secret of the GitHub App or OAuth App. Needed without `--dev-login`.                    |
@@ -160,7 +160,8 @@ TRIAGE_APP_KEY=op://<vault>/<item>/<field>
 op run --env-file var/app.env -- uv run triage-overseer daemon
 ```
 
-For the login of the web UI, generate a client secret and set the variables of "Local web UI".
+For the login of the web UI, generate a client secret and set the variables of "Local web UI". For
+its "Refresh" button, also set the variables of the overseer.
 
 ### Local web UI
 
@@ -211,9 +212,9 @@ enhancement 1/6. In a category, a PR has a chance in proportion to its weight:
 
 The shares are settings. A wgpu-native PR is native from the config.
 
-Each reviewer has one queue for both repositories, with a limit. Once a day, and when a reviewer
-presses "One more" or "Fill", a dispatch picks PRs from the pool. A reviewer with no write access
-gets a co-reviewer with write access on each pick. Each dispatch stores its seed and pool, so it can
+Each reviewer has one queue for both repositories, with a limit. On the refill days
+of the reviewer, and when the reviewer presses "One more" or "Fill", a dispatch picks PRs from the
+pool. A reviewer with no write access gets a co-reviewer with write access on each pick. Each dispatch stores its seed and pool, so it can
 be replayed. On `/queue` and on a PR page, a maintainer can return a PR to the pool, return it and
 block its reviewer from it (until a maintainer clears the block on the PR page), reassign it, or
 assign a PR. See `DESIGN.md`, "Priority", "Pool" and "Assignment".

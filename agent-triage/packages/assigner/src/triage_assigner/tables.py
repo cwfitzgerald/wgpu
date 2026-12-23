@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS reviewer (
   queue_limit INTEGER NOT NULL,
   timezone TEXT NOT NULL,          -- IANA name
   paused INTEGER NOT NULL DEFAULT 0,
-  theme TEXT NOT NULL DEFAULT 'system'    -- of `THEMES`
+  theme TEXT NOT NULL DEFAULT 'system',   -- of `THEMES`
+  schedule TEXT NOT NULL DEFAULT 'daily'  -- of `SCHEDULES`
 );
 
 CREATE TABLE IF NOT EXISTS dispatch (
@@ -78,6 +79,14 @@ CREATE TABLE IF NOT EXISTS audit (
 
 
 THEMES = ("system", "light", "dark")
+# The weekdays of the scheduled dispatches of a reviewer, Monday is 0.
+SCHEDULES = {
+    "daily": (0, 1, 2, 3, 4, 5, 6),
+    "weekdays": (0, 1, 2, 3, 4),
+    "twice a week": (0, 3),
+    "weekly": (0,),
+    "never": (),
+}
 
 
 @dataclass(frozen=True)
@@ -142,8 +151,12 @@ def init(db: sqlite3.Connection, cfg) -> None:
     at = _now()
     with store.write(db):
         # `SCHEMA` does not change a table that exists.
-        if "theme" not in {c["name"] for c in db.execute("PRAGMA table_info(reviewer)")}:
-            db.execute("ALTER TABLE reviewer ADD COLUMN theme TEXT NOT NULL DEFAULT 'system'")
+        columns = {c["name"] for c in db.execute("PRAGMA table_info(reviewer)")}
+        for name, default in (("theme", "system"), ("schedule", "daily")):
+            if name not in columns:
+                db.execute(
+                    f"ALTER TABLE reviewer ADD COLUMN {name} TEXT NOT NULL DEFAULT '{default}'"
+                )
         for key, value in cfg.defaults.items():
             try:
                 value = check_setting(key, value)
@@ -167,6 +180,7 @@ def init(db: sqlite3.Connection, cfg) -> None:
                 "timezone": r.timezone,
                 "paused": False,
                 "theme": "system",
+                "schedule": "daily",
             }
             audit(db, at, "config", "reviewer", r.login, None, new)
 
@@ -247,6 +261,7 @@ def reviewers(db: sqlite3.Connection, cfg) -> list[dict]:
                 "timezone": row["timezone"],
                 "paused": bool(row["paused"]),
                 "theme": row["theme"],
+                "schedule": row["schedule"],
                 "write": r.write,
                 "active": n,
                 "free": row["queue_limit"] - n,
@@ -273,6 +288,7 @@ def set_reviewer(
     timezone: str | None = None,
     paused: bool | None = None,
     theme: str | None = None,
+    schedule: str | None = None,
 ) -> None:
     """Change the fields of the database row of a reviewer that are not None.
 
@@ -287,11 +303,14 @@ def set_reviewer(
         raise ValueError(f"{timezone} is not an IANA time zone")
     if theme is not None and theme not in THEMES:
         raise ValueError(f"theme must be one of {', '.join(THEMES)}")
+    if schedule is not None and schedule not in SCHEDULES:
+        raise ValueError(f"schedule must be one of {', '.join(SCHEDULES)}")
     changes = {
         "queue_limit": queue_limit,
         "timezone": timezone,
         "paused": paused,
         "theme": theme,
+        "schedule": schedule,
     }
     with store.write(db):
         row = find_reviewer_row(db, login)
@@ -302,9 +321,8 @@ def set_reviewer(
         if old == new:
             return
         db.execute(
-            "UPDATE reviewer SET queue_limit = ?, timezone = ?, paused = ?, theme = ?"
-            " WHERE login = ?",
-            (new["queue_limit"], new["timezone"], int(new["paused"]), new["theme"], row["login"]),
+            f"UPDATE reviewer SET {', '.join(f'{k} = ?' for k in new)} WHERE login = ?",
+            (*new.values(), row["login"]),
         )
         audit(db, _now(), actor, "reviewer", row["login"], old, new)
 
