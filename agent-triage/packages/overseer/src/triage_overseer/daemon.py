@@ -23,8 +23,9 @@ log = logging.getLogger(__name__)
 TRIGGER_RANK = {"manual": 0, "first": 1, "retry": 2, "head": 3}
 # The triggers that the run budget limits and counts.
 BUDGETED = ("retry", "head")
-# The most runs that one daemon loop hands out.
-BATCH_RUNS = 10
+# The most runs that one daemon loop hands out. The loop waits for all of them, so a number near
+# `max_concurrent_runs` leaves workers idle.
+BATCH_RUNS = 60
 # The age of the last usage read at which the daemon reads it again before a run.
 USAGE_REREAD = timedelta(minutes=5)
 # The longest time in seconds that `make_runs` blocks. Python runs the handler of a SIGINT that a

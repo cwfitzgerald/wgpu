@@ -211,7 +211,7 @@ for the row of a run whose end could not be written.
 
 | Command                                                   | Function                                                                                                                                                                |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `daemon [--apply]`                                        | `triage_assigner.init`, then a loop of polls with at most `daemon.BATCH_RUNS` (10) runs, the assigner steps, and a sleep.                                               |
+| `daemon [--apply]`                                        | `triage_assigner.init`, then a loop of polls with at most `daemon.BATCH_RUNS` (60) runs, the assigner steps, and a sleep.                                               |
 | `poll [--apply] [--max-runs N] [--max-concurrent-runs N]` | One poll, and no assigner step. `--max-runs N` (0 or more) makes at most N runs of any trigger. `--max-concurrent-runs N` (1 to 16) replaces the setting for this poll. |
 | `triage <owner/name> <n> [--apply \| --dry-run]`          | Refreshes one PR's facts and makes one `manual` run on it, with no due or budget check.                                                                                 |
 | `labels [--apply]`                                        | Prints each label whose description on GitHub is not the one of the config. `--apply` sets it. It takes no lock.                                                        |
