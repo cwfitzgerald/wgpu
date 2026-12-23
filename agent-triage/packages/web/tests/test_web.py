@@ -1702,8 +1702,8 @@ def test_times(client, github, db, cfg):
     yesterday = datetime(2026, 12, 16, 14, tzinfo=UTC)
     assigner.dispatch(db, cfg, "Bob", "scheduled", "daemon", yesterday)
     alice, bob, _ = re.split(r'<div class="board[ "]', client.get("/queues").text)[1:]
-    assert "UTC, Thu 12:00 UTC" in alice and "2026-12-17 09:00 JST" in alice
-    assert "Asia/Tokyo, Thu 21:00 JST" in bob and "Next: Thu 23:00 JST, in 2 h." in bob
+    assert 'title="UTC">Thu 12:00 UTC<' in alice and "2026-12-17 09:00 JST" in alice
+    assert 'title="Asia/Tokyo">Thu 21:00 JST<' in bob and "Next: Thu 23:00 JST, in 2 h." in bob
 
 
 def test_filter_boxes(client, github, db):
@@ -2251,6 +2251,33 @@ def test_run_request(client, github, db):
     # The request is private.
     client.cookies.clear()
     assert "Bob" not in client.get("/").text and "Bob" not in client.get(f"/pr/{REPO}/1").text
+
+
+def test_clear_injection(client, github, db):
+    add_pr(db, 1)
+    quote = {"verdict": True, "quote": "add the <b>list</b>"}
+    out = output(injection=quote)
+    labels = {"by_path": [], "by_model": ["crash"], "withheld": True, "dropped": [], "skipped": []}
+    labels |= {"virtual": [], "new": [], "applied": False, "missing": []}
+    run_id = add_run(db, 1, out=out, labels=labels, described=True)
+    path = f"/run/{run_id}/clear-injection"
+    assert post(client, path, token="").status_code == 404
+    assert f"{REPO}#1" in client.get("/").text.split("<h2>Not classified</h2>")[1]
+    log_in(client, github)
+    token = csrf(client)
+    assert post(client, path, {}, "wrong").status_code == 403
+    for page in ("/needs-look", f"/pr/{REPO}/1"):
+        assert f'data-act="{path}"' in client.get(page).text, page
+    assert post(client, path, {}, token).json() == {"ok": True}
+    for page in ("/needs-look", f"/pr/{REPO}/1"):
+        assert "clear-injection" not in client.get(page).text, page
+    assert f"injection verdict of run {run_id} cleared by alice" in client.get("/audit").text
+    r = post(client, path, {}, token)
+    assert r.status_code == 422 and "has no injection verdict" in r.text
+    # The PR is public again, with no trace of the verdict.
+    client.cookies.clear()
+    page = client.get(f"/pr/{REPO}/1").text
+    assert "summary" in page and "njection" not in page and "add the" not in page
 
 
 def test_label_table_matches_github_labels_as_label_key():

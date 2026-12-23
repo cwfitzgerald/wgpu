@@ -67,7 +67,8 @@ Nothing else: not the reviewers, the weights, the queues, other runs, a token or
   category that gives its PR the best chance, such as one with few PRs. The maintainer category
   comes from the author, a fact, so a steered model cannot put a contributor PR in it. A repository
   with `impact` has no `webgpu` field.
-- The injection verdict, which takes the PR out of the pool.
+- The injection verdict, which takes the PR out of the pool until a maintainer clears it
+  ("Manual changes").
 - The texts of its output. Most are public ("Public view").
 
 ### Why the MCP server is safe
@@ -102,6 +103,7 @@ parentheses.
 | A doc read stays in the directory of its doc ("Doc store")                                                                  | `triage_mcp.docs`                                              | (mcp) `test_docs::test_a_read_stays_in_the_directory_of_the_doc`, `test_server::test_doc_tools`                                                                                                                                                                                                                                               |
 | Path caps of `diff.omitted`, `shared` and threads ("Input")                                                                 | `triage_overseer.document`                                     | `test_document::test_build_shape`, `test_overlapping`, `test_conversation_classes_limits_and_threads`                                                                                                                                                                                                                                         |
 | Labels only from the config enum; injection withholds labels and drops ("Labels")                                           | `triage_overseer.output`, `triage_overseer.triage`             | `test_output::test_schema_enums`, `test_triage::test_injection_withholds_model_labels_and_no_apply_writes_nothing`, `test_triage::test_the_model_can_drop_path_labels`                                                                                                                                                                        |
+| Only a maintainer clears an injection verdict, for one run ("Manual changes") | `triage_assigner.clear_injection`, `triage_web.app` | (assigner) `test_manual::test_clear_injection`, (web) `test_clear_injection` |
 | Virtual labels never reach GitHub ("Labels")                                                                                | `triage_overseer.triage`                                       | `test_triage::test_virtual_labels_are_never_applied`                                                                                                                                                                                                                                                                                          |
 | Write allowlist of `send_labels` ("Labels")                                                                                 | `triage_overseer.triage.send_labels`                           | `test_triage::test_send_labels_sends_only_labels_of_the_config`                                                                                                                                                                                                                                                                               |
 | The config refuses forbidden labels and label clashes ("Labels")                                                            | `triage_core.config`                                           | `test_config::test_refuses_forbidden_labels`, `test_config::test_refuses_label_clashes`                                                                                                                                                                                                                                                       |
@@ -794,8 +796,8 @@ limits are in memory.
 - Times are UTC text, `YYYY-MM-DDTHH:MM:SSZ`. A JSON column holds JSON text, with each lone
   surrogate as `?`.
 - A `run`, `attempt`, `dispatch` or `audit` row does not change after it ends, and nothing deletes
-  it. The one exception: `labels.applied` and `labels.missing` of an `ok` run change once, when
-  step 2 of a poll adds its labels.
+  it. Two exceptions for an `ok` run: `labels.applied` and `labels.missing` change when step 2 of a
+  poll adds its labels, and `clear_injection` changes its `output` and `labels` ("Manual changes").
 - `pr`, `label` and `refresh` rows follow GitHub at each refresh. A `request` row lives until its
   run ends or its PR is not open. `setting` and `reviewer` rows change only through
   `triage_assigner.init` and the web UI, each change with an `audit` row. An `assignment` row
@@ -884,7 +886,8 @@ its newest `ok` run.
 
 The "needs a human look" list holds each open PR whose newest `ok` run has `injection.verdict`
 true, and each open PR with `max_failures` failed runs on its current head that `store.is_failure`
-counts, and no `ok` run on it.
+counts, and no `ok` run on it. "Not an injection" there and on the PR page clears the verdict
+(`clear_injection` in "Manual changes").
 
 ## Assignment
 
@@ -981,6 +984,12 @@ to GitHub.
   the PR goes back to the pool.
 - `unblock(db, repo, number, login, actor, now)`: the `given_back` assignments of `login` on the PR
   become `returned`, with the audit reason `block cleared by <actor>`.
+- `clear_injection(db, run_id, actor, now)` ("Not an injection"): the `injection.verdict` in the
+  output of the run becomes false, and all that reads it follows: the pool, the public view and the
+  labels. `labels` gets the values of a run with no verdict, with `applied` false. The run must be the
+  newest `ok` run of its PR. A later run of the PR has its own verdict. `trivial` and `serious_fix`
+  stay as the output rules left them. The quote stays, `attempt.raw_output` keeps the verdict, and
+  the `audit` row has kind `request`.
 - `clear(db, actor, now)`: end each assignment that is not `ended` and not `human` as `returned`,
   with the audit reason `cleared by <actor>`. A `human` assignment stays: sync makes it again from
   the GitHub assignees. The PRs go back to the pool, with no block for a reviewer.
@@ -1198,6 +1207,7 @@ of both, and the "Refresh" button.
 | `POST /pr/{owner}/{name}/{number}/unblock/{login}` | maintainer | `triage_assigner.unblock` of the reviewer on the PR.                                                                            |
 | `GET /runs`                                        | maintainer | The newest 500 runs.                                                                                                            |
 | `GET /run/{id}`                                    | maintainer | One run: the exact system prompt, input and schema, the output, the transcript, the trace.                                      |
+| `POST /run/{id}/clear-injection`                   | maintainer | `triage_assigner.clear_injection` of the run.                                                                                   |
 | `GET /queue`                                       | maintainer | Own queue, own next dispatch, and the dispatch and assignment buttons.                                                          |
 | `POST /queue/one-more`                             | maintainer | A `one_more` dispatch for oneself.                                                                                              |
 | `POST /queue/fill`                                 | maintainer | A `fill` dispatch for oneself.                                                                                                  |

@@ -84,6 +84,11 @@ context`. #}
 {% if request %}<span class="muted">Requested by {{ user(request.actor) }} at {{ request.at | when }}</span>{% else %}<div class="act"><button type="button" class="btn small" data-act="/pr/{{ repo }}/{{ number }}/triage">Triage now</button><span class="act-error" role="alert"></span></div>{% endif %}
 {%- endmacro %}
 
+{# The button that sets the injection verdict of a run to false. #}
+{% macro clear_injection(run_id) -%}
+<span class="act"><button type="button" class="btn small" data-act="/run/{{ run_id }}/clear-injection" data-confirm="Confirm: not an injection">Not an injection</button><span class="act-error" role="alert"></span></span>
+{%- endmacro %}
+
 {% macro empty() -%}
 <p class="empty">{{ caller() }}</p>
 {%- endmacro %}

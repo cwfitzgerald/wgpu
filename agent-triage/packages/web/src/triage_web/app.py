@@ -522,6 +522,16 @@ def request_run(page: Page) -> Response:
     return answer({})
 
 
+def clear_injection(page: Page) -> Response:
+    """Set the injection verdict of the run of the path to false."""
+    run_id = page.request.path_params["id"]
+    try:
+        assigner.clear_injection(page.db, run_id, page.maintainer, store.now())
+    except ValueError as e:
+        return answer({"run": str(e)})
+    return answer({})
+
+
 def dispatch_button(kind: str):
     """The handler of a dispatch button: a dispatch of `kind` for the logged-in maintainer only. The
     answer has the id of the dispatch and its picks.
@@ -811,6 +821,7 @@ ROUTES = [
     ("POST", "/pr/{owner}/{name}/{number:int}/assign", assign, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/triage", request_run, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/unblock/{login}", unblock, MAINTAINER),
+    ("POST", "/run/{id:int}/clear-injection", clear_injection, MAINTAINER),
     ("POST", "/refresh", refresh, MAINTAINER),
     ("GET", "/status", status, MAINTAINER),
     ("GET", "/queues", queues, MAINTAINER),

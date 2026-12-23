@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, finding_list, related_list, verdict_rows, sure, verdict_line, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness, refresh, user with context %}
+{% from "macros.html.jinja" import KIND, clear_injection, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, finding_list, related_list, verdict_rows, sure, verdict_line, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness, refresh, user with context %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block fresh %}<p class="fresh">{% if maintainer %}{{ refresh([fresh], can_refresh) }}{% else %}{{ freshness(fresh) }}{% endif %}</p>{% endblock %}
 {% block main %}
@@ -45,7 +45,7 @@
 {% if said and said.flags %}
 <div class="card">
 <ul class="flags">
-{% for x in said.flags %}<li><span class="badge {{ x.tone }}">{{ x.name }}</span>{{ sure(x.confidence) }} {{ x.reason or "" }}</li>
+{% for x in said.flags %}<li><span class="badge {{ x.tone }}">{{ x.name }}</span>{{ sure(x.confidence) }} {{ x.reason or "" }}{% if x.name == "Injection" %} {{ clear_injection(said.run_id) }}{% endif %}</li>
 {% endfor %}
 </ul>
 </div>

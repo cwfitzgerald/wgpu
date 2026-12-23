@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, run_link, empty %}
+{% from "macros.html.jinja" import clear_injection, pr_link, run_link, empty %}
 {% block title %}Needs a look{% endblock %}
 {% block main %}
 <h1>Needs a look</h1>
@@ -13,7 +13,7 @@
 <td role="cell" class="head title">{{ pr_link(i.repo, i.number, i.title) }}</td>
 <td role="cell" data-label="Kind"><span class="badge{{ ' bad' if i.kind == 'injection' else ' warn' }}">{{ i.kind }}</span></td>
 <td role="cell" data-label="Run">{{ run_link(i.run_id) }}</td>
-<td role="cell" data-label="Quote or error"><pre class="inline">{{ i.text }}</pre></td>
+<td role="cell" data-label="Quote or error"><pre class="inline">{{ i.text }}</pre>{% if i.kind == "injection" %} {{ clear_injection(i.run_id) }}{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody>

@@ -555,6 +555,27 @@ def test_apply_stored(cfg, db, fakes, monkeypatch):
     assert len(added) == 1
 
 
+def test_apply_stored_keeps_labels_that_changed_during_the_write(cfg, db, fakes, monkeypatch):
+    add_pr(db, 1)
+    old = {"new": ["docs"], "applied": False, "missing": []}
+    run = add_run(db, 1, labels=json.dumps(old))
+    added = []
+
+    def add_labels(client, slug, node_id, labels):
+        added.append(labels)
+        if len(added) == 1:
+            new = json.dumps(old | {"new": ["docs", "area: core"]})
+            db.execute("UPDATE run SET labels = ? WHERE id = ?", (new, run))
+        return []
+
+    monkeypatch.setattr(github, "add_labels", add_labels)
+    monkeypatch.setattr(github, "pr_labels", lambda client, pr_id: [])
+    daemon.apply_stored(db, cfg, None)
+    daemon.apply_stored(db, cfg, None)
+    daemon.apply_stored(db, cfg, None)
+    assert added == [["docs"], ["docs", "area: core"]]
+
+
 def test_a_failed_label_write_skips_only_its_pr(cfg, db, fakes, monkeypatch, caplog):
     def add_labels(client, slug, node_id, labels):
         if node_id == "PR_1":

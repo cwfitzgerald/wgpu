@@ -172,8 +172,11 @@ def apply_stored(db: sqlite3.Connection, cfg: Config, client: github.Client) -> 
             missing = triage.send_labels(cfg, client, pr["repo"], pr["node_id"], found["new"])
             found |= {"applied": True, "missing": missing}
             with store.write(db):
+                # A maintainer can clear the injection verdict during the write: the next poll
+                # then adds the new labels.
                 db.execute(
-                    "UPDATE run SET labels = ? WHERE id = ?", (store.json_text(found), run["id"])
+                    "UPDATE run SET labels = ? WHERE id = ? AND labels = ?",
+                    (store.json_text(found), run["id"], run["labels"]),
                 )
             log.info("%s labels applied", triage.tag(pr["repo"], pr["number"], run["id"]))
 

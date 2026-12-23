@@ -1,15 +1,17 @@
-"""The changes that a maintainer makes: give back, move, assign, unblock and clear, and the run
-requests.
+"""The changes that a maintainer makes: give back, move, assign, unblock and clear, the run
+requests, and the clear of an injection verdict.
 
 Each function runs in one `BEGIN IMMEDIATE` transaction and writes an `audit` row with the login of
 the maintainer for each change. It raises `ValueError` with a message for the user if it refuses,
 and then changes nothing.
 """
 
+import json
 import sqlite3
 from datetime import datetime
 
 from triage_core import store
+from triage_core.config import label_key
 
 from .dispatch import co_reviewer
 from .pool import given_back
@@ -193,6 +195,38 @@ def request_run(
             (repo, number, actor, at),
         )
         audit(db, at, actor, "request", f"{repo}#{number}", None, None, f"run requested by {actor}")
+
+
+def clear_injection(db: sqlite3.Connection, run_id: int, actor: str, now: datetime) -> None:
+    """Set the injection verdict of the run `run_id`, the classification of its PR, to false.
+
+    The withheld labels and drops become normal ones, and `applied` becomes false, so that a poll
+    with `--apply` adds them. The quote stays, and `attempt.raw_output` keeps the verdict.
+    """
+    with store.write(db):
+        row = db.execute("SELECT repo, number FROM run WHERE id = ?", (run_id,)).fetchone()
+        run = row and store.classification(db, row["repo"], row["number"])
+        if run is None or run["id"] != run_id:
+            raise ValueError(f"run {run_id} is not the newest ok run of its PR")
+        output = json.loads(run["output"])
+        if not output["injection"]["verdict"]:
+            raise ValueError(f"run {run_id} has no injection verdict")
+        output["injection"]["verdict"] = False
+        labels = json.loads(run["labels"])
+        by_path, by_model = labels["by_path"], labels["by_model"]
+        dropped = [d["label"] for d in output.get("drop", []) if d["label"] in by_path]
+        pr = find_pr_row(db, run["repo"], run["number"])
+        out = {x["name"] for x in json.loads(pr["labels"])}
+        out = {label_key(x) for x in (*out, *labels["skipped"], *labels["virtual"], *dropped)}
+        new = [x for x in dict.fromkeys(by_path + by_model) if label_key(x) not in out]
+        labels |= {"withheld": False, "dropped": dropped, "new": new, "applied": False}
+        db.execute(
+            "UPDATE run SET output = ?, labels = ? WHERE id = ?",
+            (store.json_text(output), store.json_text(labels), run_id),
+        )
+        subject = f"{run['repo']}#{run['number']}"
+        reason = f"injection verdict of run {run_id} cleared by {actor}"
+        audit(db, store.ts(now), actor, "request", subject, None, None, reason)
 
 
 def _open(db, assignment_id: int) -> dict:

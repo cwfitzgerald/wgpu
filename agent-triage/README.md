@@ -72,7 +72,8 @@ The design assumes that a PR author steers the model. These hold even then:
   descriptions of the labels of the config. The other write adds labels to PRs: only labels of the
   config,
   never a virtual label, never a label that changes a CI guard or the merge
-  (`config.FORBIDDEN_LABELS`), and only the path labels when the model saw an injection.
+  (`config.FORBIDDEN_LABELS`), and only the path labels while the run has an injection
+  verdict.
 - The web process gets a GitHub token that can only read, for its "Refresh" button, and starts no
   model run. Its "Triage now" button only writes a request, and the daemon makes the run.
 - Private fields stay private: the injection, security and serious-fix fields, and the transcript, are
