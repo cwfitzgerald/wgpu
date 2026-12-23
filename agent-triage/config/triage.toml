@@ -322,11 +322,11 @@ description = "A bug of a GPU driver, or a new workaround for one. Not for the r
 
 [[repo.tag]]
 label = "external: fxc issue"
-description = "A problem of FXC, the old HLSL compiler of D3D, or a workaround for one."
+description = "A problem of FXC, the old D3D compiler, or a new workaround for one. Not for the removal of one."
 
 [[repo.tag]]
 label = "external: upstream"
-description = "A bug of an OS, browser, loader or dependency, not of a GPU driver, or a workaround for one."
+description = "A bug of an OS, browser, loader or dependency, or a new workaround. Not GPU drivers, not removals."
 
 # Labels that the overseer adds if a changed file matches.
 [[repo.path_label]]
