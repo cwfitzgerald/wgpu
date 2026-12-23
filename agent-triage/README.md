@@ -119,6 +119,7 @@ when no run is due, when the run budget or the usage limits stop the due runs, a
 | -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
 | `TRIAGE_APP_CLIENT_ID`                             | overseer | The client ID of a GitHub App. Its tokens replace `GH_TOKEN` and `GH_READ_TOKEN`.               |
 | `TRIAGE_APP_KEY_FILE`                              | overseer | The path of the private key of the GitHub App.                                                   |
+| `TRIAGE_APP_KEY`                                   | overseer | The private key itself, in place of `TRIAGE_APP_KEY_FILE`.                                       |
 | `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of the label write.                                                   |
 | `GH_READ_TOKEN`                                    | overseer | The token of the tools, with public read access only. Without it, the tools get the write token. |
 | `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | A client secret of the GitHub App or OAuth App. Needed without `--dev-login`.                    |
@@ -145,6 +146,18 @@ One GitHub App gives the overseer its tokens and the web UI its login.
    export TRIAGE_APP_CLIENT_ID=<client id of the app>
    export TRIAGE_APP_KEY_FILE=<path of the private key>
    ```
+
+To keep the key in 1Password and not on the disk, put references in a file, such as `var/app.env`,
+and start the overseer with `op run`:
+
+```sh
+TRIAGE_APP_CLIENT_ID=<client id of the app>
+TRIAGE_APP_KEY=op://<vault>/<item>/<field>
+```
+
+```sh
+op run --env-file var/app.env -- uv run triage-overseer daemon
+```
 
 For the login of the web UI, generate a client secret and set the variables of "Local web UI".
 

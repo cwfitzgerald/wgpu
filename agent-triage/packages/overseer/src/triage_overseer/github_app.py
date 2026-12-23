@@ -88,19 +88,23 @@ def sign(client_id: str, key: str) -> str:
 def tokens(slugs: list[str], apply: bool) -> tuple[AppToken, AppToken] | None:
     """The tokens of the overseer and of the tools, or None if the environment names no app.
 
-    The token of the overseer can write only with `apply`.
+    The token of the overseer can write only with `apply`. This removes `TRIAGE_APP_KEY` from the
+    environment, so that no child process gets the key.
     """
     client_id, path = os.environ.get("TRIAGE_APP_CLIENT_ID"), os.environ.get("TRIAGE_APP_KEY_FILE")
-    if not client_id and not path:
+    key = os.environ.pop("TRIAGE_APP_KEY", None)
+    if not client_id and not path and not key:
         return None
-    if not client_id or not path:
-        raise SystemExit("set both TRIAGE_APP_CLIENT_ID and TRIAGE_APP_KEY_FILE, or neither")
+    if not client_id or bool(path) == bool(key):
+        raise SystemExit(
+            "set TRIAGE_APP_CLIENT_ID and one of TRIAGE_APP_KEY and TRIAGE_APP_KEY_FILE, or none"
+        )
     try:
-        key = Path(path).read_text()
+        key = key or Path(path).read_text()
         sign(client_id, key)
     # PyJWT gives an error of any of these types for a file that is not an RSA private key.
     except (OSError, ValueError, TypeError, AttributeError, jwt.PyJWTError) as e:
-        raise SystemExit(f"cannot use TRIAGE_APP_KEY_FILE: {e}") from e
+        raise SystemExit(f"cannot use the key of the GitHub App: {e}") from e
     if len({slug.split("/")[0] for slug in slugs}) > 1:
         raise SystemExit("a GitHub App needs the repositories of [[repo]] to have one owner")
     read = AppToken(client_id, key, slugs, READ)

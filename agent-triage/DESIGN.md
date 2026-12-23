@@ -202,22 +202,6 @@ the labels that it would add. `--apply` of `daemon`, `poll` and `triage` refuses
 is in `[[reviewer]]`: the PR facts count a reviewer's labels as human, so a write needs a GitHub App
 or a bot account.
 
-### GitHub tokens
-
-The overseer has two tokens: its own, for the reads and the label writes, and the token of the
-tools. They come from a GitHub App or from the environment.
-
-With `TRIAGE_APP_CLIENT_ID` and `TRIAGE_APP_KEY_FILE`, `triage_overseer.github_app` signs a JWT with
-the private key and gets installation tokens of the app for the repositories of `[[repo]]`, which
-have one owner. The token of the tools can only read, and the token of the overseer can write
-(`issues` and `pull_requests`) only with `--apply`. GitHub makes a token valid for one hour. The
-overseer makes a new one when less than 35 minutes are left, so that the token of a run stays valid
-for its two attempts. A key that cannot sign stops the start. An error of the app stops the poll,
-as a network error does.
-
-With neither variable, the token of the overseer is `GH_TOKEN`, `GITHUB_TOKEN` or the output of
-`gh auth token`, and the token of the tools is `GH_READ_TOKEN`, else the token of the overseer.
-
 Ctrl-C, SIGTERM and SIGHUP stop `daemon`, `poll` and `triage` at once. The `claude` processes are in their own session,
 so SIGINT does not get to them: the overseer sets `claude.STOP`, and each run in flight stops its
 process group within a few seconds and leaves its row `running`, as does a run whose git fetch
@@ -276,6 +260,24 @@ data.
 `triage-web` serves the web UI (see "Web"). A dispatch from a button runs in the web process
 through `triage_assigner`. The "Triage now" button starts no run: it writes a `request` row, and the
 next poll makes the run.
+
+### GitHub tokens
+
+The overseer has two tokens: its own, for the reads and the label writes, and the token of the
+tools. They come from a GitHub App or from the environment.
+
+With `TRIAGE_APP_CLIENT_ID` and one of `TRIAGE_APP_KEY` (the private key) and `TRIAGE_APP_KEY_FILE`
+(its path), `triage_overseer.github_app` signs a JWT with the key and gets installation tokens of
+the app for the repositories of `[[repo]]`, which have one owner. The token of the tools can only
+read, and the token of the overseer can write (`issues` and `pull_requests`) only with `--apply`.
+GitHub makes a token valid for one hour. The overseer makes a new one when less than 35 minutes are
+left, so that the token of a run stays valid for its two attempts. A key that cannot sign stops the
+start. An error of the app stops the poll, as a network error does.
+
+`TRIAGE_APP_KEY` leaves the environment at the start, so that no child process gets it.
+
+With none of these variables, the token of the overseer is `GH_TOKEN`, `GITHUB_TOKEN` or the output of
+`gh auth token`, and the token of the tools is `GH_READ_TOKEN`, else the token of the overseer.
 
 ### Log
 

@@ -23,6 +23,7 @@ def calls(cfg, db, monkeypatch):
     monkeypatch.setenv("GH_READ_TOKEN", "read-token")
     monkeypatch.delenv("TRIAGE_APP_CLIENT_ID", raising=False)
     monkeypatch.delenv("TRIAGE_APP_KEY_FILE", raising=False)
+    monkeypatch.delenv("TRIAGE_APP_KEY", raising=False)
     monkeypatch.setattr(docs, "build", lambda cfg: made.append("docs"))
     monkeypatch.setattr(
         daemon,
