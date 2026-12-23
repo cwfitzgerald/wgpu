@@ -242,11 +242,9 @@ are in the time zone of the reviewer. With `fill`, a button fills the reviewer's
 <div class="board{% if r.paused %} paused{% endif %}">
 <div class="who">
 <b>{{ user(r.login) }}</b>
-<span class="marks">
 {% if r.paused %}<span class="badge warn">paused</span>{% endif %}
 {% if not r.write %}<span class="badge">no write access</span>{% endif %}
-<span class="muted">{{ r.timezone }}, {{ r.local | when(r.timezone, short=True) }}</span>
-</span>
+<span class="clock muted" title="{{ r.timezone }}">{{ r.local | when(r.timezone, short=True) }}</span>
 </div>
 <div class="row">
 <div class="slots" title="{{ r.active }} active of {{ r.queue_limit }}">

@@ -1052,7 +1052,7 @@ form.settings fieldset > .muted {
 
 .board {
   display: grid;
-  grid-template-columns: 13rem minmax(0, 1fr);
+  grid-template-columns: 15rem minmax(0, 1fr);
   gap: 0.3rem 1rem;
   align-items: center;
   background: var(--surface);
@@ -1061,19 +1061,20 @@ form.settings fieldset > .muted {
   padding: 0.6rem 0.9rem;
 }
 
+/* Two rows, so that its height does not move the slots and the dispatches apart. */
 .board .who {
+  grid-row: span 2;
+  align-self: start;
   display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
   min-width: 0;
 }
 
-.board .marks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.4rem;
+.board .clock {
+  flex-basis: 100%;
   font-size: 0.8rem;
-  align-items: center;
 }
 
 .board .row {
@@ -1180,10 +1181,11 @@ form.settings fieldset > .muted {
   }
 
   .board .who {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.25rem 0.6rem;
+    grid-row: auto;
+  }
+
+  .board .clock {
+    flex-basis: auto;
   }
 
   .board .reviewed,
