@@ -1310,7 +1310,25 @@ positive integer, an unknown time zone, a `[defaults]` that does not have exactl
 ## Not built
 
 - The GitHub assignee write. When writes are on, the bot will set the assignee field.
-- Routing rules: which reviewer gets which kind of PR. They are not decided.
+- Routing rules: which reviewer gets which kind of PR. They are not decided. The proposal: a rule in
+  the config gives a label or a path to one or more owners, such as `feature: raytracing`. A PR that
+  matches goes to its owners before the draw, in their queue limit. After some days with no owner,
+  each reviewer can get it, so that no PR waits for one person and the knowledge spreads. A PR of an
+  owner goes to the others. A rule must also read the labels on GitHub: the model mostly leaves out
+  a label that the PR has.
+- A private list of labels that a reviewer does not want.
+- A higher priority for hand-written PRs.
+- An answer to a comment that names the bot.
+- The results of the earlier runs of a PR as input of its next run.
+- A comparison of models and efforts on the same PRs, with a blind check of the labels that differ.
 - Deployment. The web UI will run behind TLS on the operator's host.
 - A message to a reviewer when a dispatch gives them a PR.
 - A view of reviewed PRs with no activity.
+- Better results of `search_github`: about half of its calls find nothing.
+
+Before the launch:
+
+- Make the open PRs with an old prompt run again, before the first `--apply`.
+- Clear the assignees on GitHub, then set `simulate_no_assignments` to false.
+- Set the HTTPS address and the callback URL of the GitHub App.
+- Run the web process, and the tools of the model, as their own Unix users ("Known gaps").
