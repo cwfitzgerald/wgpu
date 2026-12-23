@@ -617,7 +617,7 @@ The evidence comes first in the schema, so the model writes it first.
 | `injection`   | `{verdict, quote}`: text that holds instructions to an AI model. Private                              | 2,000 characters          |
 | `security`    | `{verdict, reach, confidence, reason}`: the PR fixes or reveals a security problem of the base branch, as `SECURITY.md` defines it. `reach` is `web`, `native`, or null when false. Private | 2,000 characters          |
 | `related[]`   | `{repo, number, relation, confidence, reason}`: `duplicate`, `superseded_by`, `supersedes`, `blocked_by`, `fixes` or `related` | 5 items; 2,000 characters |
-| `authorship`  | `{value, confidence, reason}`: who wrote the code, as the PR states it: `hand_written`, `ai_assisted`, `ai_written` or `not_stated` | 2,000 characters          |
+| `authorship`  | `{value, confidence, reason}`: how the code was made, as the PR states it: `hand_written`, `ai_assisted`, `ai_written` or `not_stated` | 2,000 characters          |
 | `type`        | `{value, confidence, reason}`: `bug` or `enhancement`                                                 | 2,000 characters          |
 | `webgpu`      | `{verdict, confidence, reason}`: see the `webgpu` rule below. Not in the schema with `impact`         | 2,000 characters          |
 | `trivial`     | `{verdict, confidence, reason}`: a reviewer can confirm the change at a glance                        | 2,000 characters          |
@@ -655,8 +655,9 @@ uses it. A field that is not marked private is public ("Public view").
 - `authorship`: only what the PR states: the description, the comments of the author and the commit
   trailers, never the style of the code or the text. The checkbox "automatically created by an
   Agent" alone does not tell who wrote the code. AI used only for research, review or text leaves
-  the PR `hand_written`. AI that wrote all or nearly all of the code makes it `ai_written`, also with
-  the direction and the review of a person.
+  the PR `hand_written`. The work of the author on the code tells `ai_assisted` from `ai_written`, not
+  the share of the code that AI wrote: an author who revised or reviewed the code of an AI makes it
+  `ai_assisted`, and one who only gave the task, directed or tested makes it `ai_written`.
 - `type`: `bug` fixes behavior that is wrong. All else is `enhancement`, also refactors, docs and
   dependency bumps.
 - `security`: the threat model of `SECURITY.md`: web content that escapes to the GPU or the host,

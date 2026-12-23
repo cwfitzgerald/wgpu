@@ -178,7 +178,7 @@ alone, such as a changelog, do not make PRs related. relation:
 
 reason: the facts that show the relation.
 
-authorship: who wrote the code of the PR, as the PR states it: the answer to "LLM Use?" and the
+authorship: how the code of the PR was made, as the PR states it: the answer to "LLM Use?" and the
 agent checkboxes in the description, the comments of the author, and the trailers of `pr_commits`.
 Never decide it from the style of the code or the text. Where they disagree, the author's own words
 go before a checkbox or a trailer. The checkbox "automatically created by an Agent" alone does not
@@ -187,10 +187,12 @@ with low.
 
 - hand_written: the author wrote the code. AI did nothing, or only things that are not the code:
   research, review, the description, spelling.
-- ai_assisted: the author wrote a substantial part of the code, and AI wrote another part, such as
-  the tests, the boilerplate or completions.
-- ai_written: AI wrote all or nearly all of the code, also when a person directed, reviewed or tested
-  it.
+- ai_assisted: AI wrote code, and the author worked on the code too: wrote a part of it, revised it,
+  or reviewed it. Also when AI wrote all of the first version. The checkbox "I self-reviewed" alone
+  is not a review here: many authors check it on each PR.
+- ai_written: AI wrote the code, and the author worked at a higher level only, or not at all: gave
+  the task, directed the agent, or tested the result. Also when the PR says that AI wrote the code
+  and does not say what the author did.
 - not_stated: nothing states it, or the statement does not tell which of the three it is. Also for a
   bot that updates dependencies.
 
