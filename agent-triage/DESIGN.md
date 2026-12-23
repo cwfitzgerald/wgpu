@@ -482,9 +482,10 @@ U+2029, U+0085). Each part:
 ## Model process
 
 ```
-claude --print --model MODEL --effort EFFORT --output-format stream-json --verbose
-  --json-schema SCHEMA --system-prompt SYSTEM --tools "" --restricted --setting-sources ""
-  --strict-mcp-config --mcp-config FILE --allowedTools mcp__harness__<each tool>
+claude --print --model MODEL --effort EFFORT --thinking-display summarized
+  --output-format stream-json --verbose --json-schema SCHEMA --system-prompt SYSTEM --tools ""
+  --restricted --setting-sources "" --strict-mcp-config --mcp-config FILE
+  --allowedTools mcp__harness__<each tool>
   --disable-slash-commands --no-session-persistence --permission-mode dontAsk
   --permission-prompts none
 ```
@@ -512,10 +513,11 @@ The overseer keeps each process's transcript from its `assistant` and `user` eve
 when the process fails. It is data only; nothing acts on it. Each entry has a `kind`: `text` or
 `thinking` (with `text`; an empty `thinking` is not kept), `tool_use` (`id`, `tool`, and `input`,
 the JSON text of the arguments), `tool_result` (`id`, `text`, and `error`, true for a tool error),
-or `cut`. Each string of an entry is cut at 200,000 characters, and an entry with a cut string has
-`"cut": true`. One `cut` entry replaces the entries after all strings together reach 4,000,000
-characters. The MCP server's trace gives `tool_calls` and the issues and PRs that the tools
-returned.
+or `cut`. The text of `thinking` is a summary (`--thinking-display`), because the CLI does not give
+the full thinking. `thinking_tokens` of the usage counts the full thinking. Each string of an entry
+is cut at 200,000 characters, and an entry with a cut string has `"cut": true`. One `cut` entry
+replaces the entries after all strings together reach 4,000,000 characters. The MCP server's trace
+gives `tool_calls` and the issues and PRs that the tools returned.
 
 ## Tools
 

@@ -806,10 +806,11 @@ def _section_title(kind: str, meta: dict) -> str:
     return ""
 
 
-# The `usage` keys of the CLI, with the name that the page shows.
+# The `usage` keys of an attempt, with the name that the page shows. The output has the thinking.
 TOKENS = {
     "input_tokens": "input",
     "output_tokens": "output",
+    "thinking_tokens": "thinking",
     "cache_creation_input_tokens": "cache write",
     "cache_read_input_tokens": "cache read",
 }

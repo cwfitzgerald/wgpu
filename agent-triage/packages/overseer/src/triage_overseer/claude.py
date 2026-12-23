@@ -82,6 +82,9 @@ def command(system: str, schema: dict, model: str, effort: str, mcp_config: Path
         model,
         "--effort",
         effort,
+        # Not in `claude --help`. Without it, each `thinking` block is empty.
+        "--thinking-display",
+        "summarized",
         "--output-format",
         "stream-json",
         "--verbose",
@@ -368,11 +371,14 @@ def run(
         raise ClaudeError(f"Claude exited with code {code}")
     if result.get("structured_output") is None:
         raise TaskError("Claude gave no structured output")
+    usage = result.get("usage", {})
+    # `thinking_tokens` is a part of `output_tokens`.
+    counts = usage | (usage.get("output_tokens_details") or {})
     cost = result.get("total_cost_usd")
     duration = result.get("duration_ms")
     return Result(
         output=result["structured_output"],
-        usage={k: v for k, v in result.get("usage", {}).items() if isinstance(v, int)},
+        usage={k: v for k, v in counts.items() if isinstance(v, int)},
         model=next(iter(result.get("modelUsage") or {}), model),
         cost_usd=float(cost) if isinstance(cost, int | float) else None,
         duration_ms=duration if isinstance(duration, int) else None,

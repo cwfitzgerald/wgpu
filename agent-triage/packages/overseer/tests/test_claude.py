@@ -43,7 +43,12 @@ def result(**fields):
     base = {
         "subtype": "success",
         "structured_output": OUTPUT,
-        "usage": {"input_tokens": 5, "output_tokens": 7, "service_tier": "standard"},
+        "usage": {
+            "input_tokens": 5,
+            "output_tokens": 7,
+            "output_tokens_details": {"thinking_tokens": 4},
+            "service_tier": "standard",
+        },
         "modelUsage": {"claude-sonnet-5-5": {}},
     }
     return event("result", **base | fields)
@@ -138,7 +143,7 @@ def test_run_isolates_the_process(fake_cli, monkeypatch):
     out = run()
     assert out == claude.Result(
         output=OUTPUT,
-        usage={"input_tokens": 5, "output_tokens": 7},
+        usage={"input_tokens": 5, "output_tokens": 7, "thinking_tokens": 4},
         model="claude-sonnet-5-5",
         cost_usd=0.5,
         duration_ms=1200,
@@ -153,6 +158,7 @@ def test_run_isolates_the_process(fake_cli, monkeypatch):
     assert args[args.index("--tools") + 1] == args[args.index("--setting-sources") + 1] == ""
     assert json.loads(args[args.index("--json-schema") + 1]) == SCHEMA
     assert {"--restricted", "--strict-mcp-config", "--no-session-persistence"} <= set(args)
+    assert args[args.index("--thinking-display") + 1] == "summarized"
     assert "--safe-mode" not in args
     assert not any("gh-secret" in a for a in args)
     server = config["mcpServers"]["harness"]

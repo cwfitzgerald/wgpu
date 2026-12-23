@@ -40,7 +40,7 @@
 <div class="stat"><b>{{ usd(run.cost_usd) or "–" }}</b><span>cost</span></div>
 <div class="stat"><b>{{ seconds | duration or "–" }}</b><span>wall time{% if usage.seconds is not none %}, {{ usage.seconds | duration }} in the CLI{% endif %}</span></div>
 <div class="stat"><b>{{ "{:,}".format(usage.read_in) }}</b><span>input tokens: {{ "{:,}".format(usage.tokens.input) }} new, {{ "{:,}".format(usage.tokens["cache write"]) }} cache write, {{ "{:,}".format(usage.tokens["cache read"]) }} cache read</span></div>
-<div class="stat"><b>{{ "{:,}".format(usage.tokens.output) }}</b><span>output tokens</span></div>
+<div class="stat"><b>{{ "{:,}".format(usage.tokens.output) }}</b><span>output tokens{% if usage.tokens.thinking %}: {{ "{:,}".format(usage.tokens.thinking) }} thinking{% endif %}</span></div>
 <div class="stat"><b>{% if usage.cached is not none %}{{ (usage.cached * 100) | round | int }}%{% else %}–{% endif %}</b><span>input from the cache</span></div>
 <div class="stat"><b>{{ usage.tool_calls }}</b><span>tool calls, {{ attempts | length }} {{ "attempt" if attempts | length == 1 else "attempts" }}</span></div>
 </div>

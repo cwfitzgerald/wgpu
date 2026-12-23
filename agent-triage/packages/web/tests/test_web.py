@@ -1724,7 +1724,12 @@ def test_input_sections():
 def test_usage():
     attempts = [
         {
-            "usage": {"input_tokens": 10, "cache_read_input_tokens": 30, "output_tokens": 5},
+            "usage": {
+                "input_tokens": 10,
+                "cache_read_input_tokens": 30,
+                "output_tokens": 5,
+                "thinking_tokens": 4,
+            },
             "cost_usd": 0.5,
             "duration_ms": 1500,
             "tool_calls": [{}, {}],
@@ -1733,7 +1738,8 @@ def test_usage():
     ]
     attempts[1]["tool_calls"] = []
     got = views.usage(attempts)
-    assert got["tokens"] == {"input": 10, "output": 5, "cache write": 60, "cache read": 30}
+    tokens = {"input": 10, "output": 5, "thinking": 4, "cache write": 60, "cache read": 30}
+    assert got["tokens"] == tokens
     assert (got["read_in"], got["cached"], got["seconds"], got["tool_calls"]) == (100, 0.3, 1.5, 2)
     assert views.usage([])["cached"] is None
 
