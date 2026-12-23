@@ -66,4 +66,13 @@
 <p class="muted">Limiter off: no usage reading.</p>
 {% endif %}
 </section>
+<section data-live="storage">
+<h2>Storage</h2>
+<div class="stats">
+<div class="stat"><b>{{ storage.database | filesizeformat }}</b><span>database</span></div>
+<div class="stat"><b>{{ storage.git | filesizeformat }}</b><span>Git mirrors</span></div>
+<div class="stat"><b>{{ storage.docs | filesizeformat }}</b><span>docs</span></div>
+<div class="stat"><b>{{ storage.free | filesizeformat }}</b><span>free on the disk</span></div>
+</div>
+</section>
 {% endblock %}

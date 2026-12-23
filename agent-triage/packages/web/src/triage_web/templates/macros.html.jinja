@@ -5,6 +5,12 @@
 <a class="pr-ref" href="/pr/{{ repo }}/{{ number }}">{{ repo }}#{{ number }}</a>{% if title %} <a class="pr-title" href="{{ github_url(repo, number) }}">{{ title }}</a>{% endif %}
 {%- endmacro %}
 
+{# A GitHub user, with its avatar. A bot has none: its login can be the login of another user. The
+actors `daemon` and `config` of the audit log are not users. #}
+{% macro user(login, author_class="") -%}
+{% if author_class == "bot" or login in ("daemon", "config") %}{{ login }}{% elif login %}<span class="login"><img src="https://avatars.githubusercontent.com/{{ login | urlencode }}?s=64" alt="">{{ login }}</span>{% endif %}
+{%- endmacro %}
+
 {% macro run_link(id) -%}
 <a class="nowrap" href="/run/{{ id }}">run {{ id }}</a>
 {%- endmacro %}
@@ -61,7 +67,7 @@
 {# The run request of a PR: the pending request, or the button that makes one. Import it `with
 context`. #}
 {% macro run_request(repo, number, request) -%}
-{% if request %}<span class="muted">Requested by {{ request.actor }} at {{ request.at | when }}</span>{% else %}<div class="act"><button type="button" class="btn small" data-act="/pr/{{ repo }}/{{ number }}/triage">Triage now</button><span class="act-error" role="alert"></span></div>{% endif %}
+{% if request %}<span class="muted">Requested by {{ user(request.actor) }} at {{ request.at | when }}</span>{% else %}<div class="act"><button type="button" class="btn small" data-act="/pr/{{ repo }}/{{ number }}/triage">Triage now</button><span class="act-error" role="alert"></span></div>{% endif %}
 {%- endmacro %}
 
 {% macro empty() -%}
@@ -221,7 +227,7 @@ are in the time zone of the reviewer. With `fill`, a button fills the reviewer's
 {% macro board(r, fill=False) %}
 <div class="board{% if r.paused %} paused{% endif %}">
 <div class="who">
-<b>{{ r.login }}</b>
+<b>{{ user(r.login) }}</b>
 <span class="marks">
 {% if r.paused %}<span class="badge warn">paused</span>{% endif %}
 {% if not r.write %}<span class="badge">no write access</span>{% endif %}

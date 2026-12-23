@@ -213,7 +213,7 @@ def test_move_adds_or_ends_the_co_reviewer(db, cfg, add_pr, add_run, now):
         (1, "dan", "dispatch", "active", None, 2),
         (1, "Bob", "co", "active", None, 1),
     ]
-    cfg.reviewers.append(Reviewer("eve", write=False))
+    cfg.reviewers.append(Reviewer("eve", 4, write=False))
     with pytest.raises(ValueError, match="eve has no write access, so cannot co-review"):
         assigner.move(db, cfg, 2, "eve", "x", now)
     # The co moves to alice; dan keeps the PR.
@@ -236,7 +236,7 @@ def test_move_adds_or_ends_the_co_reviewer(db, cfg, add_pr, add_run, now):
 def test_move_resets_the_clock_of_the_partner(db, cfg, add_pr, add_run, now):
     prs(add_pr, add_run, [1, 2])
     assigner.set_settings(db, {"expire_days": 2}, "a")
-    cfg.reviewers.append(Reviewer("eve", write=False))
+    cfg.reviewers.append(Reviewer("eve", 4, write=False))
     assigner.init(db, cfg)
     main = assigner.assign(db, cfg, "o/r", 1, "dan", "a", now)
     co = assigner.assign(db, cfg, "o/r", 2, "dan", "a", now) + 1

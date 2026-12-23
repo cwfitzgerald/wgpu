@@ -28,8 +28,12 @@ def test_the_shipped_config_loads():
 
 
 def test_defaults_and_reviewers(tmp_path):
-    cfg = load(tmp_path, '[[reviewer]]\nlogin = "a"\n\n[[reviewer]]\nlogin = "b"\nwrite = false\n')
-    assert cfg.reviewers == [config.Reviewer("a"), config.Reviewer("b", write=False)]
+    a, b = (
+        '[[reviewer]]\nlogin = "a"\nid = 1\n',
+        '[[reviewer]]\nlogin = "b"\nid = 2\nwrite = false\n',
+    )
+    cfg = load(tmp_path, a + b)
+    assert cfg.reviewers == [config.Reviewer("a", 1), config.Reviewer("b", 2, write=False)]
     assert set(cfg.defaults) == set(config.SETTINGS)
     assert cfg.web.public_per_ip_per_minute == 60 and cfg.simulate_no_assignments
     assert (cfg.max_output_tokens, cfg.max_thinking_tokens) == (64000, 32000)
@@ -49,8 +53,12 @@ def test_token_limits_are_positive_integers(tmp_path, value):
 @pytest.mark.parametrize(
     "text,match",
     [
-        ('[[reviewer]]\nlogin = "a"\n\n[[reviewer]]\nlogin = "A"\n', "same login"),
-        ('[[reviewer]]\nlogin = "a"\ntimezone = "Mars/Base"\n', "time zone"),
+        ('[[reviewer]]\nlogin = "a"\nid = 1\n[[reviewer]]\nlogin = "A"\nid = 2\n', "same login"),
+        ('[[reviewer]]\nlogin = "a"\nid = 1\n[[reviewer]]\nlogin = "b"\nid = 1\n', "same id"),
+        ('[[reviewer]]\nlogin = "a"\nid = "1"\n', "positive integer"),
+        ('[[reviewer]]\nlogin = "a"\nid = true\n', "positive integer"),
+        ('[[reviewer]]\nlogin = "a"\n', "positive integer"),
+        ('[[reviewer]]\nlogin = "a"\nid = 1\ntimezone = "Mars/Base"\n', "time zone"),
     ],
 )
 def test_bad_reviewers(tmp_path, text, match):

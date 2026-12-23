@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import board with context %}
+{% from "macros.html.jinja" import board, user with context %}
 {% block title %}Queues{% endblock %}
 {% block main %}
 <h1>Queues</h1>
@@ -16,7 +16,7 @@
 <form action="/queues/limits" class="settings">
 {% for r in reviewers %}
 <div class="field">
-<label for="limit-{{ r.login }}">{{ r.login }}</label>
+<label for="limit-{{ r.login }}">{{ user(r.login) }}</label>
 <span class="control"><input id="limit-{{ r.login }}" name="{{ r.login }}" type="number" value="{{ r.queue_limit }}" min="{{ limit.low }}" max="{{ limit.high }}" step="1" required></span>
 </div>
 {% endfor %}

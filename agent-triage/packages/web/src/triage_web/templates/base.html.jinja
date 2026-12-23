@@ -1,4 +1,5 @@
 <!doctype html>
+{% from "macros.html.jinja" import user %}
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -38,9 +39,9 @@
 <span class="act"><button class="btn small" type="button" data-act="/public-view/{{ "stop" if public else "start" }}">{{ "Exit public view" if public else "Public view" }}</button><span class="act-error" role="alert"></span></span>
 {% endif %}
 {% if maintainer %}
-<a href="/me"{% if path == "/me" %} aria-current="page"{% endif %}>{{ login }}</a>
+<a href="/me"{% if path == "/me" %} aria-current="page"{% endif %}>{{ user(login) }}</a>
 {% elif login %}
-<span>{{ login }} <span class="muted">(not a maintainer)</span></span>
+<span>{{ user(login) }} <span class="muted">(not a maintainer)</span></span>
 {% endif %}
 {% if login and not dev_login %}
 <button class="btn small" type="button" data-logout>Log out</button>

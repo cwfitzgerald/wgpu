@@ -6,12 +6,16 @@ model text. The functions read `run.output` and `run.labels` with defaults, as r
 can lack newer keys.
 """
 
+import contextlib
 import functools
 import json
+import os
 import re
+import shutil
 import sqlite3
 import zoneinfo
 from datetime import datetime, time, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import triage_assigner as assigner
@@ -1013,8 +1017,8 @@ def _result(entry: dict | None) -> dict | None:
 
 
 def queue(db, login: str) -> list[dict]:
-    """The assignments of a reviewer that are not ended, with the title, the author, the size and
-    the draft flag of each PR, its `review_status`, the reviewer of its partner, and
+    """The assignments of a reviewer that are not ended, with the title, the author and its class,
+    the size and the draft flag of each PR, its `review_status`, the reviewer of its partner, and
     the summary, the flags and the number of findings of its newest `ok` run, and `outdated`: the PR
     has another head than that run.
     """
@@ -1030,6 +1034,7 @@ def queue(db, login: str) -> list[dict]:
             | {
                 "title": pr["title"] if pr else "",
                 "author": pr["author"] if pr else "",
+                "author_class": pr["author_class"] if pr else "",
                 "size": pr["size"] if pr else None,
                 "draft": bool(pr["draft"]) if pr else False,
                 "partner": partner and partner["reviewer"],
@@ -1193,6 +1198,27 @@ def daemon_jobs(db, cfg: Config, status: dict, due: int, boards: list[dict], now
         for job in jobs:
             job["next"] = None
     return jobs
+
+
+def storage(cfg: Config) -> dict[str, int]:
+    """The bytes of the database, the Git mirrors and the docs in `var`, and of its free disk."""
+
+    def size(path: Path) -> int:
+        total = 0
+        for folder, _, names in os.walk(path):
+            for name in names:
+                # The daemon can delete a file during the walk.
+                with contextlib.suppress(FileNotFoundError):
+                    total += os.lstat(os.path.join(folder, name)).st_size
+        return total
+
+    return {
+        # Also the WAL files of SQLite.
+        "database": sum(p.stat().st_size for p in cfg.var.glob("triage.sqlite*")),
+        "git": size(cfg.var / "git"),
+        "docs": size(cfg.var / "docs"),
+        "free": shutil.disk_usage(cfg.var).free,
+    }
 
 
 def subscription(db, now: datetime) -> dict | None:

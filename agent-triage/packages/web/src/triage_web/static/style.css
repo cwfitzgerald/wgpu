@@ -80,6 +80,27 @@ a:hover {
   text-decoration: underline;
 }
 
+/* The logo of GitHub after a link to it. The word joiner keeps it on the line of the last word. */
+a[href^="https://github.com/"]::after {
+  content: "\2060";
+  padding-left: 1.15em;
+  background: currentColor;
+  mask: url("github.svg") right center / 0.85em no-repeat;
+}
+
+.login {
+  white-space: nowrap;
+}
+
+.login img {
+  width: 1.3em;
+  height: 1.3em;
+  margin-right: 0.35em;
+  border-radius: 50%;
+  background: var(--surface-2);
+  vertical-align: -0.3em;
+}
+
 h1 {
   font-size: 1.5rem;
   line-height: 1.25;
@@ -552,6 +573,7 @@ tbody tr:hover td {
 
 td.title {
   min-width: 13rem;
+  overflow-wrap: anywhere;
 }
 
 .pr-ref {

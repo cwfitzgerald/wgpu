@@ -1,8 +1,8 @@
 """GitHub OAuth login with `state` and PKCE, the session login, and the CSRF token.
 
-The login asks for no scopes. The callback trades the code for a user token, reads the login with
-`GET /user`, and drops the token. The session holds only the login, the login time, the CSRF
-token, the public view flag, and during login the state and the PKCE verifier.
+The login asks for no scopes. The callback trades the code for a user token, reads the login and the
+account ID with `GET /user`, and drops the token. The session holds only the login, the ID, the
+login time, the CSRF token, the public view flag, and during login the state and the PKCE verifier.
 """
 
 import base64
@@ -59,7 +59,7 @@ def start(session: dict, client_id: str, redirect_uri: str) -> str:
 def finish(
     session: dict, query: dict, client_id: str, client_secret: str, redirect_uri: str, send=http
 ) -> str:
-    """Check the callback, read the login from GitHub, and start a new session with it.
+    """Check the callback, read the user from GitHub, and start a new session with it.
 
     Raises `LoginError`. `send` has the signature of `http`.
     """
@@ -100,27 +100,35 @@ def finish(
     login = user.get("login") if isinstance(user, dict) else None
     if not isinstance(login, str) or not LOGIN.fullmatch(login):
         raise LoginError("GitHub gave no valid login.")
+    user_id = user.get("id")
+    if type(user_id) is not int:
+        raise LoginError("GitHub gave no valid account ID.")
     session.clear()
     session["login"] = login
+    session["id"] = user_id
     session["since"] = int(time.time())
     session["csrf"] = secrets.token_urlsafe(32)
     return login
 
 
-def session_login(session: dict, hours: int) -> str | None:
-    """The login of the session, or None. Clears a session that logged in `hours` or more ago."""
+def session_user(session: dict, hours: int) -> tuple[str | None, int | None]:
+    """The login and the account ID of the session, or None for both.
+
+    Clears a session that logged in `hours` or more ago.
+    """
     login = session.get("login")
     if login is None:
-        return None
-    since = session.get("since")
+        return None, None
+    user_id, since = session.get("id"), session.get("since")
     if (
         not isinstance(login, str)
+        or not isinstance(user_id, int)
         or not isinstance(since, int)
         or time.time() - since >= hours * 3600
     ):
         session.clear()
-        return None
-    return login
+        return None, None
+    return login, user_id
 
 
 def csrf_ok(session: dict, given: str | None) -> bool:

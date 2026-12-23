@@ -123,6 +123,9 @@ class Reviewer:
     """A maintainer who reviews PRs."""
 
     login: str
+    id: int = 0
+    """The GitHub account ID, which the config must give. It decides the access to the web UI: after
+    a rename, another user can take the old login."""
     write: bool = True
     """False if each pick of this reviewer needs a co-reviewer with write access."""
     timezone: str = "America/New_York"
@@ -221,10 +224,14 @@ def _check_reviewers(reviewers: list[Reviewer]) -> None:
     if len(set(logins)) != len(logins):
         raise SystemExit("two reviewers have the same login")
     for r in reviewers:
+        if type(r.id) is not int or r.id < 1:
+            raise SystemExit(f"reviewer {r.login}: id must be a positive integer")
         try:
             zoneinfo.ZoneInfo(r.timezone)
         except (ValueError, zoneinfo.ZoneInfoNotFoundError):
             raise SystemExit(f"reviewer {r.login}: unknown time zone {r.timezone!r}") from None
+    if len({r.id for r in reviewers}) != len(reviewers):
+        raise SystemExit("two reviewers have the same id")
 
 
 def load(path: Path) -> Config:

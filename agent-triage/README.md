@@ -47,7 +47,7 @@ For what config and settings are, see `DESIGN.md`, "Config".
 | `[[repo.tag]]` in `config/triage.toml` | Each label and its description, for the prompt and for GitHub (`triage-overseer labels`).  |
 | `[[repo.path_label]]`                  | Labels that a changed path adds. The model can add a tag that no path shows.               |
 | `impact` in `[[repo]]`                 | `"native"`: each PR of the repository is native, and the model gets no `webgpu` field.     |
-| `[[reviewer]]`                         | The maintainers, write access and start time zone.                                         |
+| `[[reviewer]]`                         | The maintainers, their GitHub account IDs, write access and start time zone.              |
 | Top-level keys                         | The run budget, retries, model, effort and token limits.                                   |
 | `[defaults]`                           | The start values of the settings.                                                          |
 | Web UI, `/settings`                    | The settings: priority, queue limit, dispatch hour, expiry, usage limits, parallel runs.   |

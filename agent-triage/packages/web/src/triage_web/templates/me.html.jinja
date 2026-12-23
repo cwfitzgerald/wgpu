@@ -1,8 +1,9 @@
 {% extends "base.html.jinja" %}
+{% from "macros.html.jinja" import user %}
 {% block title %}Me{% endblock %}
 {% block fresh %}{% endblock %}
 {% block main %}
-<h1>{{ me.login }}</h1>
+<h1>{{ user(me.login) }}</h1>
 <form action="/me" class="settings">
 <fieldset class="card">
 <legend>Queue</legend>

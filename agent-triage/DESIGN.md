@@ -112,7 +112,7 @@ parentheses.
 | The web process has no token and only requests runs; it loads no `triage_mcp` or `triage_overseer`                          | `triage_web.app`                                               | (web) `test_moats::test_web_imports_no_model`, `test_web::test_run_request`                                                                                                                                                                                                                                                                   |
 | Public pages show only the public view ("Public view")                                | `triage_web.views.public_pr`                                   | `test_web::test_public_pages_hold_only_the_public_view`, `test_web::test_public_pr_is_an_allowlist`                                                                                                                                                                                                                                                  |
 | Two PRs that differ only in the security verdict or the no-classification reason give the same public pages ("Public view") | `triage_web.views.public_pr`                                   | `test_web::test_security_flag_is_invisible_on_public_pages`, `test_web::test_reason_is_invisible_on_public_pages`                                                                                                                                                                                                                             |
-| Maintainer routes give 404 to others; `[[reviewer]]` checked at each request ("Access")                                     | `triage_web.app.guard`                                         | `test_web::test_maintainer_routes_refuse_others`, `test_web::test_removed_maintainer_loses_access`                                                                                                                                                                                                                                            |
+| Maintainer routes give 404 to others; the account ID checked at each request ("Access")                                     | `triage_web.app.guard`                                         | `test_web::test_maintainer_routes_refuse_others`, `test_web::test_removed_maintainer_loses_access`, `test_web::test_a_maintainer_is_an_account_id`                                                                                                                                                                                            |
 | Escaping, CSP and script rules; links hold only a config slug and an integer ("Access")                                     | `triage_web.app`, `static/app.js`                              | `test_web::test_model_text_is_escaped`, `test_web::test_run_page`, `test_web::test_model_output_links_only_config_repos`, `test_web::test_headers`, (web) `test_moats::test_scripts_come_only_from_the_static_file`                                                                                                                           |
 | CSRF token header and JSON body on each POST ("Access")                                                                     | `triage_web.app`                                               | `test_web::test_post_without_csrf_fails`                                                                                                                                                                                                                                                                                                      |
 | The `usage` row holds no account data ("Processes")                                                                         | `triage_overseer.usage.parse`                                  | (overseer) `test_usage::test_update_stores_the_read_without_the_account`                                                                                                                                                                                                                                                                      |
@@ -1041,17 +1041,19 @@ summary tells what it holds and how much.
 
 - Login is the web flow of a GitHub App or an OAuth App, with no scopes, with `state` and PKCE
   (`S256`). The redirect URI is `<base_url>/auth/callback`. The callback gets the user token, reads
-  `GET /user` for the login, and drops the token. Nothing stores it.
-- A login in `[[reviewer]]` is a maintainer, checked at each request. Any other user, or no user,
-  gets the public view, and a 404 on a maintainer route. The process reads `[[reviewer]]` at start,
-  so a change of the list needs a restart of the web process.
+  `GET /user` for the login and the account ID, and drops the token. Nothing stores it.
+- A user whose account ID is the `id` of a `[[reviewer]]` is a maintainer, checked at each request.
+  The login does not count: after a rename, another user can take the old login. A maintainer acts as
+  the `login` of the config. Any other user, or no user, gets the public view, and a 404 on a
+  maintainer route. The process reads `[[reviewer]]` at start, so a change of the list needs a
+  restart of the web process.
 - A maintainer can turn on the public view ("Public view" on `/` and on a PR page). Until "Exit
   public view", each request of the session has no login: it gets what a visitor gets, also the 404
   on a maintainer route.
 - The session is a cookie signed with `TRIAGE_SESSION_SECRET` (Starlette `SessionMiddleware`),
   `HttpOnly; SameSite=Lax`, and `Secure` if the base URL starts with `https://`. It ends
-  `session_hours` after the login, also if it is in use. It holds the login, the login time, the
-  CSRF token, the public view flag, and during login the state and the PKCE verifier.
+  `session_hours` after the login, also if it is in use. It holds the login, the account ID, the
+  login time, the CSRF token, the public view flag, and during login the state and the PKCE verifier.
 - Dev login, for local development: `triage-web --dev-login LOGIN`. Only this flag turns it on; no
   variable and no config key does. `LOGIN` must be in `[[reviewer]]`, else the process does not
   start. Each request is logged in as `LOGIN`. The process needs no app, no
@@ -1082,10 +1084,13 @@ summary tells what it holds and how much.
   response has these headers:
 
 ```
-Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://avatars.githubusercontent.com; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 X-Content-Type-Options: nosniff
 Referrer-Policy: same-origin
 ```
+
+Each login, but not of a bot, has its avatar, which the browser gets from
+`https://avatars.githubusercontent.com/<login>`. The web process does not read it. A link to `https://github.com/` has the logo of GitHub.
 
 ### Public view
 
@@ -1179,7 +1184,7 @@ regions. `/me` and the error pages have none.
 | `POST /assignment/{id}/give-back`                  | maintainer | `triage_assigner.give_back` of the assignment.                                                                                  |
 | `POST /assignment/{id}/give-to-someone-else`       | maintainer | `triage_assigner.give_back` of the assignment, with `block`.                                                                    |
 | `POST /assignment/{id}/move`                       | maintainer | `triage_assigner.move` of the assignment to the `reviewer` of the body.                                                         |
-| `GET /status`                                      | maintainer | The system state, the daemon and its jobs, the Claude subscription use and the usage limits.                                    |
+| `GET /status`                                      | maintainer | The system state, the daemon and its jobs, the Claude subscription use, the usage limits and the storage.                      |
 | `GET /queues`                                      | maintainer | The queue and the queue limit of each reviewer.                                                                                 |
 | `POST /queues/fill-all`                            | maintainer | The assigner sync, then a `fill` dispatch for each reviewer that is not paused, in the `dispatch_order`, by the logged-in maintainer. |
 | `POST /queues/clear-all`                           | maintainer | `clear`: end all assignments except the `human` ones. The button asks for a second click.                                       |
@@ -1240,7 +1245,7 @@ lists the environment variables.
 
 `config/triage.toml` holds `[[repo]]` (`slug`, `guidance`, `impact`, `bots`, `test_paths`,
 `generated_paths`, `[[repo.tag]]`, `[[repo.path_label]]` with `label` and `paths`, `[[repo.pin]]`
-with `name`, `slug`, `package` and `tag`), `[[reviewer]]` (`login`, `write`, default true, and
+with `name`, `slug`, `package` and `tag`), `[[reviewer]]` (`login`, `id`, `write`, default true, and
 `timezone`, default `America/New_York`), `[defaults]`, `[web]`, and these top-level keys:
 
 | Key                       | Default                 | Content                                                         |
@@ -1264,9 +1269,9 @@ with `name`, `slug`, `package` and `tag`), `[[reviewer]]` (`login`, `write`, def
 
 The config also refuses: an `impact` other than `native`, a field of the repository that is not on
 exactly one tag, a tag with a field that the repository does not have, a pin named `base`, `head`,
-`deps` or like another pin, two reviewers with one login, an unknown time zone, a `[defaults]` that
-does not have exactly the keys of `config.SETTINGS`, a config with no `[web]`, and the label clashes
-of "Labels".
+`deps` or like another pin, two reviewers with one login or one `id`, an `id` that is not a
+positive integer, an unknown time zone, a `[defaults]` that does not have exactly the keys of
+`config.SETTINGS`, a config with no `[web]`, and the label clashes of "Labels".
 
 ## Not built
 

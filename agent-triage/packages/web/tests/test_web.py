@@ -51,10 +51,11 @@ def now(monkeypatch) -> datetime:
 
 
 class FakeGitHub:
-    """The two OAuth calls. `login` is the login that `GET /user` gives."""
+    """The two OAuth calls. `login` is the login that `GET /user` gives, with its ID of `ids`."""
 
     def __init__(self):
         self.login = "alice"
+        self.ids = {"alice": 1, "bob": 2, "dan": 3}
         self.calls = []
         self.fail = False
 
@@ -66,7 +67,7 @@ class FakeGitHub:
             return {"access_token": TOKEN, "token_type": "bearer", "scope": ""}
         assert url == auth.USER_URL
         assert headers["Authorization"] == f"Bearer {TOKEN}"
-        return {"login": self.login, "id": 1}
+        return {"login": self.login, "id": self.ids.get(self.login.lower(), 99)}
 
 
 @pytest.fixture
@@ -87,9 +88,9 @@ def cfg(tmp_path) -> Config:
         defaults=dict(DEFAULTS),
         web=Web("https://triage.test", "client-id"),
         reviewers=[
-            Reviewer("alice", timezone="UTC"),
-            Reviewer("Bob", timezone="Asia/Tokyo"),
-            Reviewer("dan", write=False),
+            Reviewer("alice", 1, timezone="UTC"),
+            Reviewer("Bob", 2, timezone="Asia/Tokyo"),
+            Reviewer("dan", 3, write=False),
         ],
     )
 
@@ -115,6 +116,12 @@ def client(cfg, db, github):
     app = web.create_app(cfg, store.path(cfg), env=ENV, http=github)
     with TestClient(app, base_url="https://testserver") as c:
         yield c
+
+
+def user(login) -> str:
+    """The HTML of the `user` macro."""
+    src = f"https://avatars.githubusercontent.com/{login}?s=64"
+    return f'<span class="login"><img src="{src}" alt="">{login}</span>'
 
 
 def add_pr(db, number, **over):
@@ -407,7 +414,7 @@ def test_public_pages_hold_only_the_public_view(client, github, db, cfg):
     assert "crash" in body and "webgpu bug · AI-written</p>" in body
     for field in ("summary", "rel", "authorship", "type", "webgpu", "trivial", "tag", "drop"):
         assert f"The {field}" in body, field
-    assert '<li><b>Bob</b> <span class="badge warn">Review requested</span></li>' in body
+    assert f'<li><b>{user("Bob")}</b> <span class="badge warn">Review requested</span></li>' in body
     assert "Finding title" in body and "Finding text." in body
     assert "<h2>Priority" not in client.get(f"/pr/{REPO}/2").text
     # The same pages hold the private text for a maintainer.
@@ -698,7 +705,7 @@ def test_model_text_is_escaped(client, github, db):
         log_in(client, github, login)
         for path in ["/", f"/pr/{REPO}/1", f"/run/{run_id}", "/security", "/needs-look"]:
             body = client.get(path).text
-            assert "<script>" not in body and "<img" not in body, path
+            assert "<script>" not in body and "<img src=x" not in body, path
             assert 'href="javascript' not in body, path
             assert "\u202e" not in body, path
     body = client.get(f"/run/{run_id}").text
@@ -723,8 +730,9 @@ def test_headers(client, github, db):
     responses.append(client.get("/queue"))
     for r in responses:
         assert r.headers["content-security-policy"] == (
-            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';"
-            " connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+            " https://avatars.githubusercontent.com; connect-src 'self'; form-action 'self';"
+            " base-uri 'none'; frame-ancestors 'none'"
         ), r.url
         assert r.headers["x-content-type-options"] == "nosniff"
         assert r.headers["referrer-policy"] == "same-origin"
@@ -784,6 +792,27 @@ def test_removed_maintainer_loses_access(client, github, cfg, db):
     assert 'href="/queue"' not in client.get("/").text
 
 
+def test_a_maintainer_is_an_account_id(client, github, db):
+    github.ids = {"mallory": 7, "alice": 99, "alice-new": 1, "none": None}
+    # Another user took the login of a maintainer.
+    log_in(client, github, "alice")
+    assert client.get("/queue").status_code == 404
+    # The maintainer renamed the account, and acts as the login of the config.
+    log_in(client, github, "alice-new")
+    assert client.get("/queue").status_code == 200
+    assert "<h1>" + user("alice") in client.get("/me").text
+    r = client.get("/login", follow_redirects=False)
+    state = parse_qs(urlparse(r.headers["location"]).query)["state"][0]
+    github.login = "none"
+    r = client.get("/auth/callback", params={"code": "c", "state": state})
+    assert r.status_code == 400 and "account ID" in r.text
+
+
+def test_a_session_with_no_id_ends():
+    session = {"login": "alice", "since": int(auth.time.time())}
+    assert auth.session_user(session, 12) == (None, None) and session == {}
+
+
 def test_oauth_flow(client, github):
     query = log_in(client, github)
     assert query["client_id"] == ["client-id"]
@@ -795,8 +824,8 @@ def test_oauth_flow(client, github):
     assert data["client_secret"] == "client-secret"
     assert auth.challenge(data["code_verifier"]) == query["code_challenge"][0]
     assert data["redirect_uri"] == "https://triage.test/auth/callback"
-    # The session holds the login, the login time and the CSRF token only, never the user token.
-    assert set(session(client)) == {"login", "since", "csrf"}
+    # The session holds these only, never the user token.
+    assert set(session(client)) == {"login", "id", "since", "csrf"}
     assert TOKEN not in client.cookies["session"]
     assert TOKEN not in json.dumps(session(client))
     assert "alice" in client.get("/").text
@@ -1007,8 +1036,7 @@ def test_dispatch_buttons_dispatch_for_the_session_login(client, github, db, mon
     ]
     page = client.get("/dispatches/2").text
     assert "gives the stored picks" in page
-    # The free slots and the settings at the dispatch are `key: value` lines.
-    assert re.search(r'<dd class="fields">(\w+: \d+\n)+\w+: \d+</dd>', page)
+    assert f"<div>{user('alice')}: 2</div>" in page
     assert "size_half: 400\n" in page
     queue = client.get("/queue").text
     picked = picks(1) + picks(2)
@@ -1249,7 +1277,7 @@ def test_maintainer_pages(client, github, db):
     add_run(db, 4)
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
-    for text in ["Triage now", "<b>Bob</b>", f"{MARK}audit"]:
+    for text in ["Triage now", user("Bob"), f"{MARK}audit"]:
         assert text in page, text
     page = client.get("/run/2").text
     for field in [
@@ -1441,8 +1469,8 @@ def test_pr_page_names_the_partner(client, github, db):
     db.execute("UPDATE assignment SET partner_id = ? WHERE id = ?", (first, second))
     log_in(client, github)
     page = client.get(f"/pr/{REPO}/1").text
-    assert "<h2>Reviewers</h2>" in page and "<b>alice</b>" in page and "<b>Bob</b>" in page
-    assert "· with Bob</span>" in client.get("/queue").text
+    assert "<h2>Reviewers</h2>" in page and user("alice") in page and user("Bob") in page
+    assert f"· with {user('Bob')}</span>" in client.get("/queue").text
 
 
 def test_queue_slots(client, github, db):
@@ -1628,7 +1656,7 @@ def test_live_regions_are_on_maintainer_pages_only(client, github, db):
             assert "data-live" not in client.get(path).text, (login, path)
     log_in(client, github)
     live = {
-        "/status": ["system", "daemon", "subscription"],
+        "/status": ["system", "daemon", "subscription", "storage"],
         "/queues": ["boards"],
         "/queue": ["count", "free", "next", "assignments"],
     }
@@ -1741,13 +1769,15 @@ def test_index_shows_the_phase_and_the_reviewers_to_maintainers(client, github, 
     assert re.search(r'data-label="Review">(.*?)</td>', page)[1] == f"<div>{phase}</div>"
     assert "Bob" not in page
     page = client.get(f"/pr/{REPO}/1").text
-    assert f"{phase}</p>" in page and '<b>Bob</b> <span class="badge">Commented</span>' in page
+    assert (
+        f"{phase}</p>" in page and f'{user("Bob")}</b> <span class="badge">Commented</span>' in page
+    )
     log_in(client, github)
     assert f"{phase}</p>" in client.get(f"/pr/{REPO}/1").text
     cell = re.search(r'data-label="Review">(.*?)</td>', client.get("/").text)[1]
     assert cell == (
         '<div><span class="badge">Waiting for author</span></div>'
-        '<div>Bob <span class="badge">Commented</span></div>'
+        f'<div>{user("Bob")} <span class="badge">Commented</span></div>'
     )
     assert '<tr role="row" data-state="Waiting for author">' in client.get("/").text
 
@@ -1794,7 +1824,10 @@ def test_the_co_reviewer_approves_for_the_pair(client, github, db):
     page = client.get("/").text
     assert 'data-state="Approved"' in page
     cell = re.search(r'data-label="Review">(.*?)</td>', page)[1]
-    assert cell == '<div>alice </div><div>Bob <span class="badge ok">Approved</span></div>'
+    assert cell == (
+        f"<div>{user('alice')} </div>"
+        f'<div>{user("Bob")} <span class="badge ok">Approved</span></div>'
+    )
 
 
 def test_queue_groups_put_new_commits_first():
@@ -2015,7 +2048,10 @@ def test_assignment_changes(client, github, db):
     actors = db.execute("SELECT DISTINCT actor FROM audit WHERE kind = 'assignment'").fetchall()
     assert [x[0] for x in actors] == ["Bob"]
     audit = client.get("/audit").text
-    assert f'href="/pr/{REPO}/1">{REPO}#1</a> · dan <span class="muted">(assignment {a})' in audit
+    assert (
+        f'href="/pr/{REPO}/1">{REPO}#1</a> · {user("dan")} <span class="muted">(assignment {a})'
+        in audit
+    )
     # The PR has no open assignment: the page offers "Assign to", with the login first chosen.
     page = client.get(f"/pr/{REPO}/1").text
     assert f'data-act="/pr/{REPO}/1/assign"' in page and "<option selected>Bob</option>" in page
@@ -2086,10 +2122,12 @@ def test_run_request(client, github, db):
         ("Bob", "request", f"{REPO}#2"),
     ]
     page = client.get(f"/pr/{REPO}/1").text
-    assert "Requested by Bob at" in page
+    assert f"Requested by {user('Bob')} at" in page
     assert f'data-act="{path}"' not in page
     bottom = client.get("/").text.split("<h2>Not classified</h2>")[1]
-    assert "Requested by Bob" in bottom and f'data-act="/pr/{REPO}/3/triage"' not in bottom
+    assert (
+        f"Requested by {user('Bob')}" in bottom and f'data-act="/pr/{REPO}/3/triage"' not in bottom
+    )
     # Refusals are a 422 with the message, and change nothing.
     for n, message in [
         (1, "Bob requested a run at 2026-12-17T12:00:00Z"),
@@ -2114,6 +2152,27 @@ def test_label_table_matches_github_labels_as_label_key():
     got = views.run_labels(run, [{"name": "area:  core", "by": "x", "human": True}])
     [row] = got["labels"]
     assert row["label"] == "area: Core" and row["human"] is True
+
+
+def test_status_shows_the_storage(client, github, db, cfg):
+    for path, size in [("git/a.git/objects/x", 3_000_000), ("docs/wgsl/y", 5_000)]:
+        file = cfg.var / path
+        file.parent.mkdir(parents=True)
+        file.write_bytes(b"x" * size)
+    log_in(client, github)
+    page = client.get("/status").text
+    assert "<b>3.0 MB</b><span>Git mirrors</span>" in page
+    assert "<b>5.0 kB</b><span>docs</span>" in page
+    assert views.storage(cfg)["database"] >= store.path(cfg).stat().st_size > 0
+
+
+def test_only_users_have_an_avatar(client, github, db):
+    log_in(client, github)
+    page = client.get("/audit").text
+    assert user("alice") in page and 'data-label="Actor">config<' in page
+    macro = client.app.app.state.templates.get_template("macros.html.jinja").module.user
+    assert 'src="https://avatars.githubusercontent.com/a%22%3Eb?s=64"' in macro('a">b')
+    assert macro(None) == "" and macro("renovate", "bot") == "renovate"
 
 
 def test_claude_subscription(client, github, db):
@@ -2293,7 +2352,7 @@ def test_give_to_someone_else_and_clear_the_block(client, github, db):
     assert f'data-act="/assignment/{a}/give-to-someone-else"' in page
     assert post(client, f"/assignment/{a}/give-to-someone-else", {}, token).json() == {"ok": True}
     page = client.get(f"/pr/{REPO}/1").text
-    assert '<b>alice</b> <span class="badge bad">Blocked</span>' in page
+    assert f'{user("alice")}</b> <span class="badge bad">Blocked</span>' in page
     assert f'data-act="/pr/{REPO}/1/unblock/alice"' in page
     assert post(client, f"/pr/{REPO}/1/unblock/alice", {}, token).json() == {"ok": True}
     assert "Blocked</span>" not in client.get(f"/pr/{REPO}/1").text

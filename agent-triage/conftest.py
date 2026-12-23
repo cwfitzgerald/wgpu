@@ -77,7 +77,7 @@ def cfg(tmp_path) -> Config:
         defaults=dict.fromkeys(SETTINGS, 1.0)
         | {"max_session_percent": 80, "max_weekly_percent": 90, "max_concurrent_runs": 2},
         web=Web("https://triage.test", "client"),
-        reviewers=[Reviewer("eve"), Reviewer("Dan", write=False)],
+        reviewers=[Reviewer("eve", 1), Reviewer("Dan", 2, write=False)],
     )
 
 

@@ -503,6 +503,17 @@ function closeBoxes() {
   });
 }
 
+/** A GitHub user with its avatar, as the `user` macro. */
+function user(login) {
+  const span = document.createElement("span");
+  span.className = "login";
+  const avatar = document.createElement("img");
+  avatar.src = `https://avatars.githubusercontent.com/${encodeURIComponent(login)}?s=64`;
+  avatar.alt = "";
+  span.append(avatar, login);
+  return span;
+}
+
 /** Opens `dialog` with the heading `title`, a close button and `content`. */
 function showDialog(dialog, title, ...content) {
   const header = document.createElement("header");
@@ -534,7 +545,7 @@ function showDispatch(dialog, answer) {
     const head = document.createElement("h3");
     const link = document.createElement("a");
     link.href = `/dispatches/${one.dispatch}`;
-    link.textContent = one.reviewer ?? `Dispatch ${one.dispatch}`;
+    link.append(one.reviewer ? user(one.reviewer) : `Dispatch ${one.dispatch}`);
     head.append(link);
     const list = document.createElement("ul");
     for (const pick of one.picks) {
@@ -545,8 +556,8 @@ function showDispatch(dialog, answer) {
       a.textContent = `${pick.repo}#${pick.number}`;
       const with_ = document.createElement("span");
       with_.className = "muted";
-      if (pick.co_reviewer) with_.textContent = ` with ${pick.co_reviewer}`;
-      else if (pick.co_of) with_.textContent = ` co-review for ${pick.reviewer}`;
+      if (pick.co_reviewer) with_.append(" with ", user(pick.co_reviewer));
+      else if (pick.co_of) with_.append(" co-review for ", user(pick.reviewer));
       line.append(a, with_);
       list.append(line);
     }

@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, finding_list, related_list, verdict_rows, sure, verdict_line, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness with context %}
+{% from "macros.html.jinja" import KIND, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, finding_list, related_list, verdict_rows, sure, verdict_line, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness, user with context %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block fresh %}<p class="fresh">{% if maintainer %}<span data-live="read">{{ freshness(fresh) }}</span><span id="updated"></span>{% else %}{{ freshness(fresh) }}{% endif %}</p>{% endblock %}
 {% block main %}
@@ -11,7 +11,7 @@
 {% set labels = private.labels if private else pr.label_table %}
 {% set entry = private.entry if private else pr if pr.classified %}
 {% set phase = phase_badge(pr.phase, pr.reviewers) %}
-<p class="meta">{{ pr.author }} <span class="muted">({{ pr.author_class }}{% if pr.author_merged is not none %}, {{ pr.author_merged }} merged{% endif %})</span> · {{ "draft" if pr.draft else pr.state }} · {{ plural(pr.size, "line") }}{% if not pr.draft %} · ready {{ pr.ready_at | age }} ago{% endif %} · updated {{ pr.updated_at | age }} ago{% if entry %} · {{ entry.impact }} {{ entry.type }}{% endif %}{% if pr.text and pr.text.authorship %} · {{ pr.text.authorship }}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
+<p class="meta">{{ user(pr.author, pr.author_class) }} <span class="muted">({{ pr.author_class }}{% if pr.author_merged is not none %}, {{ pr.author_merged }} merged{% endif %})</span> · {{ "draft" if pr.draft else pr.state }} · {{ plural(pr.size, "line") }}{% if not pr.draft %} · ready {{ pr.ready_at | age }} ago{% endif %} · updated {{ pr.updated_at | age }} ago{% if entry %} · {{ entry.impact }} {{ entry.type }}{% endif %}{% if pr.text and pr.text.authorship %} · {{ pr.text.authorship }}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
 {% if said %}<p class="summary">{{ said.summary }}</p>{% endif %}
 
 {% if private %}
@@ -23,7 +23,7 @@
 {% if current %}
 <ul class="reviewers">
 {% for a in current %}
-<li><b>{{ a.reviewer }}</b> {{ review_badges(a) }} <span class="muted">{% if a.state == "active" %}requested {{ a.active_since | age }} ago · {% endif %}{{ kind_link(KIND[a.source], a.dispatch_id) }}{% if a.waits %} · no co-reviewer yet{% endif %}</span>
+<li><b>{{ user(a.reviewer) }}</b> {{ review_badges(a) }} <span class="muted">{% if a.state == "active" %}requested {{ a.active_since | age }} ago · {% endif %}{{ kind_link(KIND[a.source], a.dispatch_id) }}{% if a.waits %} · no co-reviewer yet{% endif %}</span>
 <div class="acts">{{ assignment_actions(a, logins) }}</div></li>
 {% endfor %}
 </ul>
@@ -37,7 +37,7 @@
 {% endif %}
 {% for b in private.blocked %}
 <div class="act">
-<b>{{ b.login }}</b> <span class="badge bad">Blocked</span> <span class="muted">{{ b.at | when }}</span>
+<b>{{ user(b.login) }}</b> <span class="badge bad">Blocked</span> <span class="muted">{{ b.at | when }}</span>
 <button type="button" class="btn small" data-act="/pr/{{ pr.repo }}/{{ pr.number }}/unblock/{{ b.login }}">Unblock</button>
 <span class="act-error" role="alert"></span>
 </div>
@@ -56,7 +56,7 @@
 {% elif pr.reviewers %}
 <h2>{{ "Reviewer" if pr.reviewers | length < 2 else "Reviewers" }}</h2>
 <ul class="reviewers">
-{% for r in pr.reviewers %}<li><b>{{ r.login }}</b> {{ review_badges(r) }}</li>
+{% for r in pr.reviewers %}<li><b>{{ user(r.login) }}</b> {{ review_badges(r) }}</li>
 {% endfor %}
 </ul>
 {% endif %}
@@ -136,7 +136,7 @@
 {% for a in ended %}
 <tr role="row">
 <td role="cell" class="head">Assignment {{ a.id }}</td>
-<td role="cell" data-label="Reviewer">{{ a.reviewer }}</td>
+<td role="cell" data-label="Reviewer">{{ user(a.reviewer) }}</td>
 <td role="cell" data-label="Kind">{{ kind_link(a.source, a.dispatch_id) }}</td>
 <td role="cell" data-label="Created" class="nowrap">{{ a.created_at | when }}</td>
 <td role="cell" data-label="Ended" class="nowrap">{{ a.ended_at | when }}</td>
@@ -156,7 +156,7 @@
 {% for a in private.audit %}
 <tr role="row">
 <td role="cell" class="head nowrap">{{ a.at | when }}</td>
-<td role="cell" data-label="Actor">{{ a.actor }}</td>
+<td role="cell" data-label="Actor">{{ user(a.actor) }}</td>
 <td role="cell" data-label="Assignment">{{ a.subject }}</td>
 {{ audit_cells(a, columns) }}
 </tr>

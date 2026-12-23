@@ -48,34 +48,44 @@ login_per_ip_per_minute = 10
 public_per_ip_per_minute = 60
 
 # The maintainers. The owner must confirm this list.
+# `id` is the GitHub account ID, which decides who can log in: `gh api users/<login> --jq .id`.
 # Defaults: `write = true`, `timezone = "America/New_York"`. The time zone is a start value: each
 # reviewer changes it at /me.
 [[reviewer]]
 login = "cwfitzgerald"
+id = 7861353
 
 [[reviewer]]
 login = "jimblandy"
+id = 751272
 
 [[reviewer]]
 login = "ErichDonGubler"
+id = 658538
 
 [[reviewer]]
 login = "kpreid"
+id = 779501
 
 [[reviewer]]
 login = "Wumpf"
+id = 1220815
 
 [[reviewer]]
 login = "teoxoy"
+id = 28601907
 
 [[reviewer]]
 login = "andyleiserson"
+id = 114113246
 
 [[reviewer]]
 login = "Vecvec"
+id = 130132884
 
 [[reviewer]]
 login = "inner-daemons"
+id = 85136135
 write = false # each pick needs a write co-reviewer
 
 [[repo]]

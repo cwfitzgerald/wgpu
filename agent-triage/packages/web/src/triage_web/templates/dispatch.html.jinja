@@ -1,16 +1,16 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, run_link, inputs_line, empty %}
+{% from "macros.html.jinja" import pr_link, run_link, inputs_line, empty, user %}
 {% block title %}Dispatch {{ dispatch.id }}{% endblock %}
 {% block main %}
 <h1>Dispatch {{ dispatch.id }}</h1>
-<p class="meta">{{ dispatch.kind }} dispatch for {{ dispatch.reviewer }} by {{ dispatch.actor }} · {{ dispatch.at | when }}</p>
+<p class="meta">{{ dispatch.kind }} dispatch for {{ user(dispatch.reviewer) }} by {{ user(dispatch.actor) }} · {{ dispatch.at | when }}</p>
 <p>{% if dispatch.replays %}<span class="badge ok">Replay gives the stored picks</span>{% else %}<span class="badge bad">Replay does NOT give the stored picks</span>{% endif %}</p>
 <div class="card">
 <dl class="kv">
 {% if dispatch.local_date %}<dt>Local date</dt><dd>{{ dispatch.local_date }}</dd>{% endif %}
 <dt>Seed</dt><dd><code>{{ dispatch.seed }}</code></dd>
 <dt>Wanted</dt><dd>{{ dispatch.wanted }}</dd>
-<dt>Free slots of the write reviewers at the start</dt><dd class="fields">{{ dispatch.write_free | fields }}</dd>
+<dt>Free slots of the write reviewers at the start</dt><dd>{% for login, free in dispatch.write_free.items() %}<div>{{ user(login) }}: {{ free }}</div>{% endfor %}</dd>
 </dl>
 </div>
 
@@ -20,7 +20,7 @@
 <table class="cards" role="table">
 <thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Co-reviewer</th></tr></thead>
 <tbody role="rowgroup">
-{% for p in dispatch.picks %}<tr role="row"><td role="cell" class="head">{{ pr_link(p.repo, p.number) }}</td><td role="cell" data-label="Co-reviewer">{% if p.co_of %}co-reviewer of assignment {{ p.co_of }} of {{ p.reviewer }}, which waited{% elif p.co_reviewer %}{{ p.co_reviewer }}{% elif dispatch.reviewer not in dispatch.write_free %}waits for one{% endif %}</td></tr>{% endfor %}
+{% for p in dispatch.picks %}<tr role="row"><td role="cell" class="head">{{ pr_link(p.repo, p.number) }}</td><td role="cell" data-label="Co-reviewer">{% if p.co_of %}co-reviewer of assignment {{ p.co_of }} of {{ user(p.reviewer) }}, which waited{% elif p.co_reviewer %}{{ user(p.co_reviewer) }}{% elif dispatch.reviewer not in dispatch.write_free %}waits for one{% endif %}</td></tr>{% endfor %}
 </tbody>
 </table>
 </div>
@@ -37,7 +37,7 @@
 {% for e in dispatch.pool %}
 <tr role="row">
 <td role="cell" class="head">{{ pr_link(e.repo, e.number) }}</td>
-<td role="cell" data-label="Author">{{ e.author }}</td>
+<td role="cell" data-label="Author">{{ user(e.author, e.inputs.author_class) }}</td>
 <td role="cell" data-label="Category">{{ e.category }}</td>
 <td role="cell" data-label="Run">{{ run_link(e.run_id) }}</td>
 <td role="cell" data-label="Key" data-sort="{{ e.key }}" class="num">{{ e.key | num }}</td>

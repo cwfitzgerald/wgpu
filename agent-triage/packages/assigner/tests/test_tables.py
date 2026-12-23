@@ -26,8 +26,8 @@ def test_init_inserts_missing_values_and_never_overwrites(db, cfg):
     assigner.set_settings(db, {"queue_limit": 5}, "alice")
     cfg.defaults["size_half"] = 999
     cfg.defaults["new_setting"] = 2
-    cfg.reviewers.append(Reviewer("ALICE", timezone="Europe/Paris"))
-    cfg.reviewers.append(Reviewer("erin"))
+    cfg.reviewers.append(Reviewer("ALICE", 4, timezone="Europe/Paris"))
+    cfg.reviewers.append(Reviewer("erin", 5))
     assigner.init(db, cfg)
     assert assigner.settings(db)["size_half"] == 100
     assert assigner.settings(db)["new_setting"] == 2

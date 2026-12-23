@@ -41,7 +41,8 @@ HERE = Path(__file__).parent
 HEADERS = [
     (
         b"content-security-policy",
-        b"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';"
+        b"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+        b" https://avatars.githubusercontent.com;"
         b" connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     ),
     (b"x-content-type-options", b"nosniff"),
@@ -283,13 +284,6 @@ def templates() -> jinja2.Environment:
     return env
 
 
-def reviewer_login(cfg: Config, login) -> str | None:
-    """The login as `[[reviewer]]` spells it, or None. Case is ignored."""
-    if not isinstance(login, str):
-        return None
-    return next((r.login for r in cfg.reviewers if r.login.casefold() == login.casefold()), None)
-
-
 def client_key(host: str) -> str:
     """The rate-limit key of a client address: the address, or its /64 prefix for IPv6."""
     try:
@@ -324,16 +318,20 @@ async def read_body(request: Request) -> dict[str, str] | None:
 
 
 def identify(request: Request) -> tuple[str | None, str | None]:
-    """The login and the maintainer login of `request`, both None in the public view."""
+    """The login and the maintainer login of `request`, both None in the public view.
+
+    A maintainer has the account ID of a `[[reviewer]]`: another user can take an old login.
+    """
     state = request.app.state
     if state.dev_login:
         request.session.setdefault("csrf", secrets.token_urlsafe(32))
-        login = state.dev_login
+        login = maintainer = state.dev_login
     else:
-        login = auth.session_login(request.session, state.cfg.web.session_hours)
+        login, user_id = auth.session_user(request.session, state.cfg.web.session_hours)
+        maintainer = next((r.login for r in state.cfg.reviewers if r.id == user_id), None)
     if request.session.get("public"):
         return None, None
-    return login, reviewer_login(state.cfg, login)
+    return login, maintainer
 
 
 def guard(handler, who: str):
@@ -608,6 +606,7 @@ def status(page: Page) -> Response:
         "status.html.jinja",
         system=system,
         jobs=views.daemon_jobs(page.db, page.cfg, daemon, system["due"], boards, now),
+        storage=views.storage(page.cfg),
     )
 
 
@@ -840,9 +839,10 @@ def create_app(
     With `dev_login`, a login in `[[reviewer]]`, the app needs no secret and has no OAuth routes.
     """
     if dev_login is not None:
-        dev_login = reviewer_login(cfg, dev_login)
-        if dev_login is None:
+        reviewer = cfg.reviewer(dev_login)
+        if reviewer is None:
             raise SystemExit("--dev-login must be a login of [[reviewer]] in the config")
+        dev_login = reviewer.login
         session_secret = secrets.token_urlsafe(32)
         client_secret = ""
     else:

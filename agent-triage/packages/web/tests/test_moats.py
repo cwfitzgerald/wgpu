@@ -21,7 +21,7 @@ def config_with_alice(tmp_path) -> Config:
         readable=[],
         defaults={"queue_limit": 3},
         web=Web("https://t", "c"),
-        reviewers=[Reviewer("alice")],
+        reviewers=[Reviewer("alice", 1)],
     )
 
 

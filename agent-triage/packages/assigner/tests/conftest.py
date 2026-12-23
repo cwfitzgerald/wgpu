@@ -54,9 +54,9 @@ def cfg(tmp_path) -> Config:
         defaults=dict(DEFAULTS),
         web=Web("https://triage.test", "client"),
         reviewers=[
-            Reviewer("alice", timezone="UTC"),
-            Reviewer("Bob", timezone="Asia/Tokyo"),
-            Reviewer("dan", write=False, timezone="America/New_York"),
+            Reviewer("alice", 1, timezone="UTC"),
+            Reviewer("Bob", 2, timezone="Asia/Tokyo"),
+            Reviewer("dan", 3, write=False, timezone="America/New_York"),
         ],
     )
 
