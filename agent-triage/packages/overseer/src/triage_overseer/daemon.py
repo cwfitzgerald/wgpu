@@ -24,7 +24,7 @@ TRIGGER_RANK = {"manual": 0, "first": 1, "retry": 2, "head": 3}
 # The triggers that the run budget limits and counts.
 BUDGETED = ("retry", "head")
 # The age of the last usage read at which the daemon reads it again before a run.
-USAGE_REREAD = timedelta(minutes=1)
+USAGE_REREAD = timedelta(seconds=30)
 # The longest time in seconds that `make_runs` blocks. Python runs the handler of a SIGINT that a
 # worker thread gets only in the main thread, and only when it wakes.
 TICK = 0.1
@@ -127,10 +127,10 @@ def usage_reader(db: sqlite3.Connection) -> Callable[[bool], None]:
     last = {"at": None, "error": None}
 
     def read(force: bool) -> None:
-        now = store.now()
-        if force or last["at"] is None or now - last["at"] >= USAGE_REREAD:
-            last["at"] = now
+        if force or last["at"] is None or store.now() - last["at"] >= USAGE_REREAD:
             last["error"] = usage.update(db, last["error"])
+            # The time after the read, so that slow reads do not hold each hand-out.
+            last["at"] = store.now()
 
     return read
 
@@ -278,7 +278,12 @@ def make_runs(
                 if errors:
                     break
                 if (found := next_due()) is None:
-                    break
+                    if not running:
+                        break
+                    # A request can come while the last runs are in flight.
+                    new, running = _collect(running, len(running) - 1, order, progress)
+                    errors += new
+                    continue
                 pr, trigger = found
                 if read_usage:
                     read_usage(False)
@@ -409,10 +414,10 @@ def daemon(
     apply: bool,
     sleep=time.sleep,
 ) -> None:
-    """Loop: the docs if `docs.stale`, the Claude usage, refresh, the due runs, the usage again, the
-    assigner steps, then sleep. Never returns.
+    """Loop: the docs if `docs.stale`, the Claude usage, refresh, the due runs, the usage again,
+    refresh, the assigner steps, then sleep. Never returns.
 
-    The assigner steps run only if the PR facts refresh did not raise. The scheduled dispatches wait
+    The assigner steps run only if no refresh raised. The scheduled dispatches wait
     while a `first` run is due, so that they see the full pool.
     Each step, each run handed out, the sleep and the stop are a check-in (`checker`).
     """
@@ -455,6 +460,8 @@ def daemon(
                     make_runs(db, cfg, client, read_token, apply, None, before_run)
                 read_usage(True)
                 with step("dispatches", "the assigner steps stopped"):
+                    # The runs can take hours.
+                    facts.refresh(db, cfg, client, store.now())
                     now = store.now()
                     triage_assigner.sync(db, cfg, now)
                     if all(trigger != "first" for _, trigger in due(db, cfg, now)):

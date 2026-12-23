@@ -168,7 +168,7 @@ def request_run(
 ) -> None:
     """Ask for a `manual` run of an open PR of the config, whatever its other state.
 
-    The daemon makes the run at its next poll. A PR with a `running` run or a request is refused.
+    The daemon makes the run. A PR with a `running` run or a request is refused.
     """
     at = store.ts(now)
     with store.write(db):

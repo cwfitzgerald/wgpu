@@ -100,7 +100,7 @@ uv run triage-overseer poll                       # refresh the PR facts, make t
 uv run triage-overseer poll --max-runs 3          # the same, but at most 3 runs
 uv run triage-overseer poll --max-concurrent-runs 8   # at most 8 runs at one time
 uv run triage-overseer labels                     # compare the label descriptions of GitHub
-uv run triage-overseer daemon                     # poll (60 runs at most), assign, sleep; repeat
+uv run triage-overseer daemon                     # poll, assign, sleep; repeat
 uv run triage-web --port 8000                     # the web UI on 127.0.0.1 (--host to change)
 ```
 

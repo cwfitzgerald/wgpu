@@ -228,14 +228,15 @@ Before step 1, the daemon refreshes the doc store if it is `docs_hours` or more 
 store"). A failure is logged and does not stop the loop.
 
 The daemon runs the assigner steps (`triage_assigner.sync`, then
-`triage_assigner.scheduled_dispatches`) after steps 2 and 3. A failure in step 2 or 3 is logged and
+`triage_assigner.scheduled_dispatches`) after steps 2 and 3. As these can take hours, it refreshes
+the PR facts again first; if that fails, it skips the assigner steps. A failure in step 2 or 3 is logged and
 does not skip the assigner steps. A failed refresh is logged and skips the rest of that loop. Then
 the loop sleeps `poll_minutes`: also when the run budget or the usage limits stop step 3, and when
 the refresh or step 3 raised.
 
 `scheduled_dispatches` waits while a `first` run is due, so that a backlog gives no dispatch from a
-part of the pool. It also waits while a usage limit holds a `first` run. A `retry` or `head` run that the budget stops does not hold it. The buttons of the web UI do not
-wait.
+part of the pool. It also waits while a usage limit holds a `first` run. A `retry` or `head` run
+that the budget stops does not hold it. The buttons of the web UI do not wait.
 
 The daemon checks in at the start of each step, at each run that it hands out, at the sleep and when
 it stops (`daemon.checker`): it writes the step, the time, the time when the next check-in is due
@@ -249,7 +250,7 @@ daemon can be overdue until its next check-in.
 The usage read: `codexbar usage --provider claude --format json` of the CodexBar CLI on `PATH`, with
 a 60 s timeout (`triage_overseer.usage`). A poll reads it at its start and at its end (`poll` also
 after an error), and step 3 reads it again before a run if the last read, good or failed, is
-`daemon.USAGE_REREAD` (1 minute) or more old. `triage` reads it once, before its run.
+`daemon.USAGE_REREAD` (30 s) or more old. `triage` reads it once, before its run.
 `usage.parse` keeps a fixed shape: the plan, the update time, each rate window (key, label, used
 percent from 0 to 100, reset time, window minutes, pace stage and summary) and the cost (used,
 limit, currency, period). It drops each other value, such as the account email, the organization
@@ -259,8 +260,8 @@ the error; it never stops the loop or a run. The model process and the MCP serve
 data.
 
 `triage-web` serves the web UI (see "Web"). A dispatch from a button runs in the web process
-through `triage_assigner`. The "Triage now" button starts no run: it writes a `request` row, and the
-next poll makes the run.
+through `triage_assigner`. The "Triage now" button starts no run: it writes a `request` row, and
+the poll in progress or the next one makes the run.
 
 ### GitHub tokens
 
@@ -356,7 +357,7 @@ Due runs go in this order: by trigger (`manual`, `first`, `retry`, `head`), then
 `manual` and by ready time for the others, oldest first. A poll hands them out in this order to at
 most `max_concurrent_runs` (a setting) runs at one time, so at most that many `claude` processes
 run. The poll reads the setting and the due runs before each hand-out, so a change of the setting
-applies at the next run start, and a new request goes next. The poll ends when no due run is left.
+applies at the next run start, and a new request goes next. The poll ends when no due run is left and none is in flight.
 It makes one run of a PR, and one more for each request, so a failed run is tried again in the next
 poll. `--max-runs` counts the runs handed out. Two runs, or a run and
 `triage --dry-run`, can use the same mirror: an `flock` of `<mirror>.lock` lets one fetch (and the
@@ -386,7 +387,7 @@ the usage, then checks the row and exits with the reason.
 The limits are off with no row, and with a row older than `store.USAGE_STALE_MINUTES` (30): a
 failed read does not stop the runs, and an old read over a limit does not hold them for ever. The
 use can go over a limit by the runs in flight, at most `max_concurrent_runs`, and by the runs that
-start in the minute before a read shows the limit. The `codexbar` read can also lag the real use.
+start in the 30 s before a read shows the limit. The `codexbar` read can also lag the real use.
 
 ### Steps of a run
 

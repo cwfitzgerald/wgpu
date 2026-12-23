@@ -278,16 +278,32 @@ def test_the_daemon_reads_the_usage_again_between_runs(cfg, db, fakes, monkeypat
     monkeypatch.setattr(usage, "update", update)
 
     def hook(number):
-        clock[0] += timedelta(seconds=30)
+        clock[0] += timedelta(seconds=20)
 
     fakes.hook = hook
     read_usage = daemon.usage_reader(db)
     read_usage(True)
     daemon.make_runs(db, cfg, None, "t", False, None, read_usage)
-    # A run starts each 30 seconds, and a read 1 minute or more old is read again. The third read
+    # A run starts each 20 seconds, and a read 30 seconds or more old is read again. The third read
     # is over the weekly limit, so #5 waits.
-    assert reads == [timedelta(minutes=m) for m in (0, 1, 2)]
+    assert reads == [timedelta(seconds=s) for s in (0, 40, 80)]
     assert [r[0] for r in fakes.runs] == [1, 2, 3, 4]
+
+
+def test_a_slow_usage_read_does_not_hold_each_run(cfg, db, fakes, monkeypatch):
+    clock, reads = [NOW], []
+    monkeypatch.setattr(store, "now", lambda: clock[0])
+
+    def update(db, last):
+        reads.append(clock[0])
+        clock[0] += timedelta(seconds=usage.TIMEOUT)
+        return "codexbar took over 60 s"
+
+    monkeypatch.setattr(usage, "update", update)
+    for n in range(1, 6):
+        add_pr(db, n)
+    daemon.make_runs(db, cfg, None, "t", False, None, daemon.usage_reader(db))
+    assert len(fakes.runs) == 5 and len(reads) == 1
 
 
 def test_first_runs_have_no_budget_and_max_runs_stops(cfg, db, fakes):
@@ -475,6 +491,34 @@ def test_a_request_goes_next_and_a_failed_run_waits_for_the_next_poll(cfg, db, f
     ]
 
 
+def test_a_request_of_a_pr_in_flight_waits_for_its_run(cfg, db, fakes):
+    for n in (1, 2):
+        add_pr(db, n)
+    set_runs(db, cfg, 2)
+    active, overlaps, second = set(), [], threading.Event()
+
+    def hook(number):
+        overlaps.append(number in active)
+        active.add(number)
+        if len(fakes.runs) > 2:
+            return
+        if number == 1:
+            # #2 ends after the request, with #1 in flight, so a worker is free.
+            with contextlib.closing(store.connect(store.path(cfg))) as own:
+                request(own, 1, store.ts(NOW))
+            second.set()
+            time.sleep(3 * daemon.TICK)
+        else:
+            second.wait(WAIT)
+        active.discard(number)
+
+    fakes.hook = hook
+    daemon.make_runs(db, cfg, None, "t", False, None)
+    # No other run is due when the request comes. It gets its run in the same poll.
+    assert sorted(r[:2] for r in fakes.runs) == [(1, "first"), (1, "manual"), (2, "first")]
+    assert not any(overlaps)
+
+
 def test_max_runs_counts_the_runs_handed_out(cfg, db, fakes):
     for n in range(1, 6):
         add_pr(db, n)
@@ -592,7 +636,7 @@ def test_daemon_loop(cfg, db, monkeypatch):
         return ["gl"]
 
     monkeypatch.setattr(docs, "build", build)
-    refreshes = iter([None, RuntimeError("GitHub is down"), None, None])
+    refreshes = iter([None, None, RuntimeError("GitHub is down"), *[None] * 4])
     runs = iter([None, claude.ClaudeError("Not logged in"), None])
 
     def refresh(db, cfg, client, now):
@@ -641,10 +685,11 @@ def test_daemon_loop(cfg, db, monkeypatch):
     # assigner. The Claude usage is read before and after the runs, with the error of the previous
     # read.
     assert calls == [
-        *["init", "docs", "usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
+        *["init", "docs", "usage", "refresh", "runs", "usage"],
+        *["refresh", "sync", "dispatches", "sleep"],
         *["usage", "refresh", "sleep"],
-        *["docs", "usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
-        *["usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
+        *["docs", "usage", "refresh", "runs", "usage", "refresh", "sync", "dispatches", "sleep"],
+        *["usage", "refresh", "runs", "usage", "refresh", "sync", "dispatches", "sleep"],
     ]
     assert usage_errors == [None] + ["codexbar is not on PATH"] * 6
 
