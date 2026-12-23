@@ -1062,8 +1062,8 @@ def next_dispatch(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
     """The next scheduled dispatch of a reviewer, as `assigner.scheduled_dispatches` makes it, or
     None if the reviewer is paused.
 
-    `due` is true if the dispatch is due now: the daemon makes it at its next pass. Else `at` is the
-    local time of the dispatch and `hours` the hours until then.
+    `due` is true if the dispatch is due now: the daemon makes it after the due runs. Else `at` is
+    the local time of the dispatch and `hours` the hours until then.
     """
     if reviewer["paused"]:
         return None
@@ -1159,12 +1159,12 @@ def daemon_status(db, now: datetime) -> dict:
     return out | {"status": "Working"}
 
 
-def daemon_jobs(db, cfg: Config, status: dict, due: int, boards: list[dict], now) -> list[dict]:
+def daemon_jobs(db, cfg: Config, status: dict, system: dict, boards: list[dict], now) -> list[dict]:
     """The jobs of the daemon: the step, the last time and the next time of each.
 
-    `status` is of `daemon_status`, and `due` the count of the due runs. A job that is due waits for
-    the next loop. The runs wait for the reset of a usage limit that holds them. Only a daemon that
-    is "Sleeping" or "Working" has next times.
+    `status` is of `daemon_status`, and `system` of `system`. A job that is due waits for the next
+    loop. The runs wait for the reset of a usage limit that holds them, and the dispatches wait for
+    the first runs. Only a daemon that is "Sleeping" or "Working" has next times.
     """
     loop = status["next"]
     read = [f["at"] for f in freshness(db, cfg, now)]
@@ -1176,24 +1176,27 @@ def daemon_jobs(db, cfg: Config, status: dict, due: int, boards: list[dict], now
     docs_next = docs and store.ts(store.parse(docs) + timedelta(hours=cfg.docs_hours))
     usage = subscription(db, now)
     held = bool(usage and usage["held"])
+    runs_next = usage["until"] if held else loop
+    if any(d["due"] for d in coming):
+        dispatch_next = runs_next if system["waiting"]["first"] else loop
+    else:
+        dispatch_next = min(later, default=None)
     jobs = [
         {"step": "PRs", "last": None if None in read else min(read), "next": loop},
         {
             "step": "runs",
             "last": run["at"],
-            "next": usage["until"] if held else loop,
-            "due": due,
+            "next": runs_next if system["due"] else None,
+            "due": system["due"],
             "held": held,
         },
         {
             "step": "dispatches",
             "last": dispatch["at"],
-            "next": loop if any(d["due"] for d in coming) else min(later, default=None),
+            "next": dispatch_next,
         },
         {"step": "docs", "last": docs, "next": max(docs_next, loop or docs_next) if docs else loop},
     ]
-    if not due:
-        jobs[1]["next"] = None
     if status["status"] not in ("Sleeping", "Working"):
         for job in jobs:
             job["next"] = None

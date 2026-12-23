@@ -605,7 +605,7 @@ def status(page: Page) -> Response:
     return page.render(
         "status.html.jinja",
         system=system,
-        jobs=views.daemon_jobs(page.db, page.cfg, daemon, system["due"], boards, now),
+        jobs=views.daemon_jobs(page.db, page.cfg, daemon, system, boards, now),
         storage=views.storage(page.cfg),
     )
 

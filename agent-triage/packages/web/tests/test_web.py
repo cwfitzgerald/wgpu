@@ -2246,8 +2246,8 @@ def test_daemon_jobs(client, github, db, cfg):
 
     def jobs():
         now = store.now()
-        status, due = views.daemon_status(db, now), views.system(db, cfg, now)["due"]
-        found = views.daemon_jobs(db, cfg, status, due, views.boards(db, cfg, now), now)
+        status, system = views.daemon_status(db, now), views.system(db, cfg, now)
+        found = views.daemon_jobs(db, cfg, status, system, views.boards(db, cfg, now), now)
         return {j["step"]: (j["last"], j["next"]) for j in found}
 
     loop = "2026-12-17T12:05:00Z"
@@ -2272,7 +2272,10 @@ def test_daemon_jobs(client, github, db, cfg):
     window = {"key": "primary", "label": "Session", "used_percent": 99, "window_minutes": 300}
     window |= {"resets_at": "2026-12-17T15:00:00Z", "pace_stage": None, "pace_summary": None}
     add_usage(db, windows=[window])
-    assert jobs()["runs"][1] == "2026-12-17T15:00:00Z"
+    assert jobs()["runs"][1] == jobs()["dispatches"][1] == "2026-12-17T15:00:00Z"
+    # The dispatches wait for the first runs only.
+    add_run(db, 1)
+    assert jobs()["runs"][1] is None and jobs()["dispatches"][1] == loop
     # A daemon that does not run has no next times.
     for row in (
         ("2026-12-17T09:00:00Z", "stopped"),

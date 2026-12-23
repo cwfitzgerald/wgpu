@@ -621,17 +621,42 @@ def test_daemon_loop(cfg, db, monkeypatch):
     ]
     row = db.execute("SELECT step, due, started_at FROM daemon").fetchone()
     assert tuple(row) == ("stopped", None, store.ts(NOW))
-    # Due runs remain after the first batch, so no sleep. A failed refresh skips the runs and the
-    # assigner. A failed run step does not skip the assigner. The Claude usage is read before
-    # and after the runs, with the error of the previous read. The read at the start of a loop
-    # is skipped if the last read is less than `USAGE_REREAD` old.
+    # Due runs remain after the first batch, so no dispatches and no sleep. A failed refresh skips
+    # the runs and the assigner. A failed run step does not skip the assigner. The Claude usage is
+    # read before and after the runs, with the error of the previous read. The read at the start of
+    # a loop is skipped if the last read is less than `USAGE_REREAD` old.
     assert calls == [
-        *["init", "docs", "usage", "refresh", "runs", "usage", "sync", "dispatches"],
+        *["init", "docs", "usage", "refresh", "runs", "usage", "sync"],
         *["refresh", "sleep"],
         *["docs", "usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
         *["usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
     ]
     assert usage_errors == [None] + ["codexbar is not on PATH"] * 5
+
+
+def test_the_dispatches_wait_for_the_first_runs(cfg, db, fakes, monkeypatch):
+    calls, noop = [], lambda *args: None
+    assigner = SimpleNamespace(
+        init=noop, sync=noop, scheduled_dispatches=lambda *args: calls.append("dispatches")
+    )
+    monkeypatch.setattr(daemon, "triage_assigner", assigner)
+    monkeypatch.setattr(usage, "update", noop)
+    # No run is made, as while a usage limit holds the runs.
+    monkeypatch.setattr(daemon, "make_runs", lambda *args: False)
+    add_pr(db, 1)
+    add_pr(db, 2)
+    add_run(db, 2, status="failed")
+
+    def sleep(seconds):
+        calls.append("sleep")
+        if calls.count("sleep") == 2:
+            raise Stop
+        add_run(db, 1)
+
+    # The retry of #2 stays due. It does not hold the dispatches.
+    with pytest.raises(Stop):
+        daemon.daemon(db, cfg, None, "t", False, sleep=sleep)
+    assert calls == ["sleep", "dispatches", "sleep"]
 
 
 def test_daemon_sleeps_when_the_budget_blocks_the_next_run(cfg, db, fakes, monkeypatch):

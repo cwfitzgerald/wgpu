@@ -406,10 +406,11 @@ def daemon(
 
     The usage read at the start of a loop is skipped if the read at the end of the last loop is
     less than `USAGE_REREAD` old.
-    The assigner steps run only if the PR facts refresh did not raise. The loop sleeps unless the
-    runs stopped at `BATCH_RUNS` with a due run left. So it also sleeps when the run budget or the
-    usage limits stop the due runs, or when the refresh or the run step raised. Each step, each run
-    handed out, the sleep and the stop are a check-in (`checker`).
+    The assigner steps run only if the PR facts refresh did not raise. The scheduled dispatches wait
+    while a batch leaves due runs or a `first` run is due, so that they see the full pool. The loop
+    sleeps unless the runs stopped at `BATCH_RUNS` with a due run left. So it also sleeps when the
+    run budget or the usage limits stop the due runs, or when the refresh or the run step raised.
+    Each step, each run handed out, the sleep and the stop are a check-in (`checker`).
     """
     triage_assigner.init(db, cfg)
     read_usage = usage_reader(db)
@@ -453,7 +454,8 @@ def daemon(
                 with step("dispatches", "the assigner steps stopped"):
                     now = store.now()
                     triage_assigner.sync(db, cfg, now)
-                    triage_assigner.scheduled_dispatches(db, cfg, now)
+                    if not more and all(trigger != "first" for _, trigger in due(db, cfg, now)):
+                        triage_assigner.scheduled_dispatches(db, cfg, now)
             if not more:
                 log.info("daemon: sleep %d min", cfg.poll_minutes)
                 check_in("sleep", failed)

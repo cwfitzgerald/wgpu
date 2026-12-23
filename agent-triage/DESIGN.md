@@ -232,8 +232,12 @@ The daemon runs the assigner steps (`triage_assigner.sync`, then
 does not skip the assigner steps. A failed refresh is logged and skips the rest of that loop. If
 step 3 stops at `daemon.BATCH_RUNS` and a due run remains, the next loop starts with no sleep. Else
 the loop sleeps `poll_minutes`: also when the run budget or the usage limits stop step 3, and when
-the refresh or step 3 raised. So the assigner steps run after each 10 runs, also during a backlog of
-first runs.
+the refresh or step 3 raised.
+
+`scheduled_dispatches` waits while a batch leaves due runs or a `first` run is due, so that a backlog
+gives no dispatch from a part of the pool. It also waits while a usage limit holds a `first`
+run. A `retry` or `head` run that the budget stops does not hold it. The buttons of the web UI do not
+wait.
 
 The daemon checks in at the start of each step, at each run that it hands out, at the sleep and when
 it stops (`daemon.checker`): it writes the step, the time, the time when the next check-in is due
