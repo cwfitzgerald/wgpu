@@ -23,11 +23,8 @@ log = logging.getLogger(__name__)
 TRIGGER_RANK = {"manual": 0, "first": 1, "retry": 2, "head": 3}
 # The triggers that the run budget limits and counts.
 BUDGETED = ("retry", "head")
-# The most runs that one daemon loop hands out. The loop waits for all of them, so a number near
-# `max_concurrent_runs` leaves workers idle.
-BATCH_RUNS = 60
 # The age of the last usage read at which the daemon reads it again before a run.
-USAGE_REREAD = timedelta(minutes=5)
+USAGE_REREAD = timedelta(minutes=1)
 # The longest time in seconds that `make_runs` blocks. Python runs the handler of a SIGINT that a
 # worker thread gets only in the main thread, and only when it wakes.
 TICK = 0.1
@@ -214,17 +211,17 @@ def make_runs(
     max_runs: int | None,
     read_usage: Callable[[bool], None] | None = None,
     parallel: int | None = None,
-) -> bool:
+) -> None:
     """Steps 2 and 3 of a poll: with `apply`, apply the stored labels; then make the due runs.
 
-    Hand out at most `max_runs` runs, or no limit if None, with at most the `max_concurrent_runs`
-    setting in flight, or `parallel` if given. A change of the setting applies at the next
-    hand-out. First delete the `request` rows of PRs that are not open: they never run. No run
-    starts while the usage limits hold the runs (`usage_hold`). Before each run, call
-    `read_usage(False)` if given (see `usage_reader`). Return True if
-    it stopped at `max_runs` and a due run remains. After an error that is not `triage.Failed`,
-    hand out no more runs, wait for the runs in flight, and raise the error of this thread, else
-    the first error of a run in hand-out order. An error of this thread that is not an
+    Read the due runs again before each hand-out, so that a new request goes next. A PR gets one
+    run, and one more for each request. Hand out at most `max_runs` runs, or no limit if None, with
+    at most the `max_concurrent_runs` setting in flight, or `parallel` if given. A change of the
+    setting applies at the next hand-out. First delete the `request` rows of PRs that are not open:
+    they never run. No run starts while the usage limits hold the runs (`usage_hold`). Before each
+    run, call `read_usage(False)` if given (see `usage_reader`). After an error that is not
+    `triage.Failed`, hand out no more runs, wait for the runs in flight, and raise the error of this
+    thread, else the first error of a run in hand-out order. An error of this thread that is not an
     `Exception`, such as Ctrl-C, sets `claude.STOP`, which stops the runs in flight.
     """
     claude.STOP.clear()
@@ -237,11 +234,10 @@ def make_runs(
         )
     # The rows with a higher id are of the runs of this call, which `budgeted` counts.
     last_id = db.execute("SELECT coalesce(max(id), 0) FROM run").fetchone()[0]
-    made, budgeted, errors, running, more = 0, [], [], set(), False
+    made, budgeted, errors, running = 0, [], [], set()
     # The hand-out index of each run, so that errors come in hand-out order.
     order = {}
-    todo = due(db, cfg, store.now())
-    _log_header(db, cfg, todo, max_runs)
+    _log_header(db, cfg, due(db, cfg, store.now()), max_runs)
     start = time.monotonic()
     # The PR and the start time of each run handed out, for `progress`.
     handed = {}
@@ -262,15 +258,28 @@ def make_runs(
         )
         log.info("%s in progress: %s", store.count(len(busy), "run"), text)
 
+    def next_due() -> tuple[sqlite3.Row, str] | None:
+        """Return the first due run that this call can hand out. A failed run waits for the next
+        poll, and a request waits for the run of its PR in flight."""
+        had_run = {v[:2] for v in handed.values()}
+        busy = {handed[f][:2] for f in running}
+        for pr, trigger in due(db, cfg, store.now()):
+            if (pr["repo"], pr["number"]) not in (busy if trigger == "manual" else had_run):
+                return pr, trigger
+        return None
+
     with ThreadPoolExecutor(MAX_CONCURRENT_RUNS, thread_name_prefix="run") as pool:
         try:
-            for pr, trigger in todo:
+            while True:
                 # Wait for a free worker if all are busy; else only collect the finished runs.
                 limit = parallel or int(triage_assigner.settings(db)["max_concurrent_runs"])
                 new, running = _collect(running, limit - 1, order, progress)
                 errors += new
                 if errors:
                     break
+                if (found := next_due()) is None:
+                    break
+                pr, trigger = found
                 if read_usage:
                     read_usage(False)
                 now = store.now()
@@ -282,7 +291,6 @@ def make_runs(
                     log.info("run budget spent: %s", counts)
                     break
                 if max_runs is not None and made >= max_runs:
-                    more = True
                     break
                 made += 1
                 if trigger in BUDGETED:
@@ -314,7 +322,6 @@ def make_runs(
         )
     if errors:
         raise errors[0]
-    return more
 
 
 def _log_header(db: sqlite3.Connection, cfg: Config, todo: list, max_runs: int | None) -> None:
@@ -402,15 +409,11 @@ def daemon(
     apply: bool,
     sleep=time.sleep,
 ) -> None:
-    """Loop: the docs if `docs.stale`, the Claude usage, refresh, at most `BATCH_RUNS` runs, the
-    usage again, the assigner steps, then sleep. Never returns.
+    """Loop: the docs if `docs.stale`, the Claude usage, refresh, the due runs, the usage again, the
+    assigner steps, then sleep. Never returns.
 
-    The usage read at the start of a loop is skipped if the read at the end of the last loop is
-    less than `USAGE_REREAD` old.
     The assigner steps run only if the PR facts refresh did not raise. The scheduled dispatches wait
-    while a batch leaves due runs or a `first` run is due, so that they see the full pool. The loop
-    sleeps unless the runs stopped at `BATCH_RUNS` with a due run left. So it also sleeps when the
-    run budget or the usage limits stop the due runs, or when the refresh or the run step raised.
+    while a `first` run is due, so that they see the full pool.
     Each step, each run handed out, the sleep and the stop are a check-in (`checker`).
     """
     triage_assigner.init(db, cfg)
@@ -436,7 +439,6 @@ def daemon(
 
     try:
         while True:
-            more = False
             if docs.stale(cfg, store.now()):
                 log.info("daemon: refresh the docs")
                 with step("docs", "the refresh of the docs stopped"):
@@ -450,16 +452,15 @@ def daemon(
             if "PRs" not in failed:
                 # The error can hold the output of the CLI: a repr, and no traceback.
                 with step("runs", "the runs stopped", trace=False):
-                    more = make_runs(db, cfg, client, read_token, apply, BATCH_RUNS, before_run)
+                    make_runs(db, cfg, client, read_token, apply, None, before_run)
                 read_usage(True)
                 with step("dispatches", "the assigner steps stopped"):
                     now = store.now()
                     triage_assigner.sync(db, cfg, now)
-                    if not more and all(trigger != "first" for _, trigger in due(db, cfg, now)):
+                    if all(trigger != "first" for _, trigger in due(db, cfg, now)):
                         triage_assigner.scheduled_dispatches(db, cfg, now)
-            if not more:
-                log.info("daemon: sleep %d min", cfg.poll_minutes)
-                check_in("sleep", failed)
-                sleep(cfg.poll_minutes * 60)
+            log.info("daemon: sleep %d min", cfg.poll_minutes)
+            check_in("sleep", failed)
+            sleep(cfg.poll_minutes * 60)
     finally:
         check_in(None, failed)

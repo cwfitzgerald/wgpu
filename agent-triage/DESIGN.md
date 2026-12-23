@@ -211,7 +211,7 @@ for the row of a run whose end could not be written.
 
 | Command                                                   | Function                                                                                                                                                                |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `daemon [--apply]`                                        | `triage_assigner.init`, then a loop of polls with at most `daemon.BATCH_RUNS` (60) runs, the assigner steps, and a sleep.                                               |
+| `daemon [--apply]`                                        | `triage_assigner.init`, then a loop of a poll, the assigner steps, and a sleep.                                                                                         |
 | `poll [--apply] [--max-runs N] [--max-concurrent-runs N]` | One poll, and no assigner step. `--max-runs N` (0 or more) makes at most N runs of any trigger. `--max-concurrent-runs N` (1 to 16) replaces the setting for this poll. |
 | `triage <owner/name> <n> [--apply \| --dry-run]`          | Refreshes one PR's facts and makes one `manual` run on it, with no due or budget check.                                                                                 |
 | `labels [--apply]`                                        | Prints each label whose description on GitHub is not the one of the config. `--apply` sets it. It takes no lock.                                                        |
@@ -229,14 +229,12 @@ store"). A failure is logged and does not stop the loop.
 
 The daemon runs the assigner steps (`triage_assigner.sync`, then
 `triage_assigner.scheduled_dispatches`) after steps 2 and 3. A failure in step 2 or 3 is logged and
-does not skip the assigner steps. A failed refresh is logged and skips the rest of that loop. If
-step 3 stops at `daemon.BATCH_RUNS` and a due run remains, the next loop starts with no sleep. Else
+does not skip the assigner steps. A failed refresh is logged and skips the rest of that loop. Then
 the loop sleeps `poll_minutes`: also when the run budget or the usage limits stop step 3, and when
 the refresh or step 3 raised.
 
-`scheduled_dispatches` waits while a batch leaves due runs or a `first` run is due, so that a backlog
-gives no dispatch from a part of the pool. It also waits while a usage limit holds a `first`
-run. A `retry` or `head` run that the budget stops does not hold it. The buttons of the web UI do not
+`scheduled_dispatches` waits while a `first` run is due, so that a backlog gives no dispatch from a
+part of the pool. It also waits while a usage limit holds a `first` run. A `retry` or `head` run that the budget stops does not hold it. The buttons of the web UI do not
 wait.
 
 The daemon checks in at the start of each step, at each run that it hands out, at the sleep and when
@@ -251,8 +249,7 @@ daemon can be overdue until its next check-in.
 The usage read: `codexbar usage --provider claude --format json` of the CodexBar CLI on `PATH`, with
 a 60 s timeout (`triage_overseer.usage`). A poll reads it at its start and at its end (`poll` also
 after an error), and step 3 reads it again before a run if the last read, good or failed, is
-`daemon.USAGE_REREAD` (5 minutes) or more old. The daemon skips the read at the start of a loop if
-the last loop's end read is less than 5 minutes old. `triage` reads it once, before its run.
+`daemon.USAGE_REREAD` (1 minute) or more old. `triage` reads it once, before its run.
 `usage.parse` keeps a fixed shape: the plan, the update time, each rate window (key, label, used
 percent from 0 to 100, reset time, window minutes, pace stage and summary) and the cost (used,
 limit, currency, period). It drops each other value, such as the account email, the organization
@@ -358,8 +355,10 @@ a poll deletes the `request` rows of PRs that are not open.
 Due runs go in this order: by trigger (`manual`, `first`, `retry`, `head`), then by request time for
 `manual` and by ready time for the others, oldest first. A poll hands them out in this order to at
 most `max_concurrent_runs` (a setting) runs at one time, so at most that many `claude` processes
-run. The poll reads the setting before each hand-out, so a change applies at the next run start.
-`--max-runs` and `daemon.BATCH_RUNS` count the runs handed out. Two runs, or a run and
+run. The poll reads the setting and the due runs before each hand-out, so a change of the setting
+applies at the next run start, and a new request goes next. The poll ends when no due run is left.
+It makes one run of a PR, and one more for each request, so a failed run is tried again in the next
+poll. `--max-runs` counts the runs handed out. Two runs, or a run and
 `triage --dry-run`, can use the same mirror: an `flock` of `<mirror>.lock` lets one fetch (and the
 resolve of the ref that it fetched) into it at a time. The model process runs outside that lock.
 
@@ -387,7 +386,7 @@ the usage, then checks the row and exits with the reason.
 The limits are off with no row, and with a row older than `store.USAGE_STALE_MINUTES` (30): a
 failed read does not stop the runs, and an old read over a limit does not hold them for ever. The
 use can go over a limit by the runs in flight, at most `max_concurrent_runs`, and by the runs that
-start in the 5 minutes before a read shows the limit. The `codexbar` read can also lag the real use.
+start in the minute before a read shows the limit. The `codexbar` read can also lag the real use.
 
 ### Steps of a run
 

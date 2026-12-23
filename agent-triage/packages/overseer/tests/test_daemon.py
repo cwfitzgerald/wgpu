@@ -278,15 +278,15 @@ def test_the_daemon_reads_the_usage_again_between_runs(cfg, db, fakes, monkeypat
     monkeypatch.setattr(usage, "update", update)
 
     def hook(number):
-        clock[0] += timedelta(minutes=3)
+        clock[0] += timedelta(seconds=30)
 
     fakes.hook = hook
     read_usage = daemon.usage_reader(db)
     read_usage(True)
     daemon.make_runs(db, cfg, None, "t", False, None, read_usage)
-    # A run starts each 3 minutes, and a read 5 minutes or more old is read again. The third read
+    # A run starts each 30 seconds, and a read 1 minute or more old is read again. The third read
     # is over the weekly limit, so #5 waits.
-    assert reads == [timedelta(minutes=m) for m in (0, 6, 12)]
+    assert reads == [timedelta(minutes=m) for m in (0, 1, 2)]
     assert [r[0] for r in fakes.runs] == [1, 2, 3, 4]
 
 
@@ -294,17 +294,15 @@ def test_first_runs_have_no_budget_and_max_runs_stops(cfg, db, fakes):
     for n in range(1, 5):
         add_pr(db, n)
     cfg.max_runs_per_hour = cfg.max_runs_per_day = 0
-    assert daemon.make_runs(db, cfg, None, "t", False, 2) is True
+    daemon.make_runs(db, cfg, None, "t", False, 2)
     assert [r[0] for r in fakes.runs] == [1, 2]
     # #1 and #2 failed, so they are retry runs, which the budget stops.
-    assert daemon.make_runs(db, cfg, None, "t", False, None) is False
+    daemon.make_runs(db, cfg, None, "t", False, None)
     assert [r[0] for r in fakes.runs] == [1, 2, 3, 4]
     fakes.runs.clear()
     cfg.max_runs_per_hour = cfg.max_runs_per_day = 10
     daemon.poll(db, cfg, None, "t", apply=False, max_runs=1)
     assert [r[:2] for r in fakes.runs] == [(1, "retry")]
-    # It stops at `max_runs` only if a due run remains.
-    assert daemon.make_runs(db, cfg, None, "t", False, 4) is False
 
 
 def test_a_pr_that_breaks_the_cli_waits_after_max_failures(cfg, db, fakes):
@@ -352,7 +350,7 @@ def test_runs_are_made_with_max_concurrent_runs_at_once(cfg, db, fakes, limit, f
 
     fakes.hook = hook
     parallel = limit if flag else None
-    assert daemon.make_runs(db, cfg, None, "t", False, None, parallel=parallel) is False
+    daemon.make_runs(db, cfg, None, "t", False, None, parallel=parallel)
     assert sorted(r[0] for r in fakes.runs) == [1, 2, 3, 4, 5, 6]
     assert high[0] == limit
 
@@ -376,7 +374,7 @@ def test_the_budget_counts_runs_in_flight(cfg, db, fakes, monkeypatch, caplog):
 
     fakes.hook = lambda number: checked.wait(WAIT)
     monkeypatch.setattr(daemon, "budget", budget)
-    assert daemon.make_runs(db, cfg, None, "t", False, None) is False
+    daemon.make_runs(db, cfg, None, "t", False, None)
     assert [r[:2] for r in fakes.runs] == [(1, "retry")]
     assert "1 retry and head runs in the last hour (limit 1)" in caplog.text
 
@@ -458,11 +456,30 @@ def test_the_runs_in_progress_are_logged(cfg, db, fakes, monkeypatch, caplog):
     assert any(m.startswith("1 run in progress: o/r#1 (") for m in caplog.messages)
 
 
+def test_a_request_goes_next_and_a_failed_run_waits_for_the_next_poll(cfg, db, fakes):
+    for n in range(1, 5):
+        add_pr(db, n)
+    fakes.fail = {1}
+
+    def hook(number):
+        # In the run of #2: requests of #1, which had its run, and of #4, which waits for one.
+        if len(fakes.runs) == 2:
+            with contextlib.closing(store.connect(store.path(cfg))) as own:
+                for n in (1, 4):
+                    request(own, n, store.ts(NOW))
+
+    fakes.hook = hook
+    daemon.make_runs(db, cfg, None, "t", False, None)
+    assert [r[:2] for r in fakes.runs] == [
+        *[(1, "first"), (2, "first"), (1, "manual"), (4, "manual"), (3, "first")]
+    ]
+
+
 def test_max_runs_counts_the_runs_handed_out(cfg, db, fakes):
     for n in range(1, 6):
         add_pr(db, n)
     set_runs(db, cfg, 2)
-    assert daemon.make_runs(db, cfg, None, "t", False, 3) is True
+    daemon.make_runs(db, cfg, None, "t", False, 3)
     assert sorted(r[0] for r in fakes.runs) == [1, 2, 3]
 
 
@@ -576,7 +593,7 @@ def test_daemon_loop(cfg, db, monkeypatch):
 
     monkeypatch.setattr(docs, "build", build)
     refreshes = iter([None, RuntimeError("GitHub is down"), None, None])
-    runs = iter([True, claude.ClaudeError("Not logged in"), False])
+    runs = iter([None, claude.ClaudeError("Not logged in"), None])
 
     def refresh(db, cfg, client, now):
         calls.append("refresh")
@@ -585,11 +602,9 @@ def test_daemon_loop(cfg, db, monkeypatch):
 
     def make_runs(db, cfg, client, token, apply, max_runs, read_usage):
         calls.append("runs")
-        assert max_runs == daemon.BATCH_RUNS
-        result = next(runs)
-        if isinstance(result, Exception):
-            raise result
-        return result
+        assert max_runs is None
+        if error := next(runs):
+            raise error
 
     clock = [NOW]
     monkeypatch.setattr(store, "now", lambda: clock[0])
@@ -598,7 +613,7 @@ def test_daemon_loop(cfg, db, monkeypatch):
         assert seconds == cfg.poll_minutes * 60
         clock[0] += timedelta(seconds=seconds)
         calls.append("sleep")
-        if calls.count("sleep") == 3:
+        if calls.count("sleep") == 4:
             raise Stop
 
     monkeypatch.setattr(facts, "refresh", refresh)
@@ -615,23 +630,23 @@ def test_daemon_loop(cfg, db, monkeypatch):
         daemon.daemon(db, cfg, None, "t", False, sleep=sleep_and_look)
     # A failed step shows until it ends with no error.
     assert asleep == [
+        ("sleep", cfg.poll_minutes, '["docs"]'),
         ("sleep", cfg.poll_minutes, '["PRs", "docs"]'),
         ("sleep", cfg.poll_minutes, '["docs", "runs"]'),
         ("sleep", cfg.poll_minutes, '["docs"]'),
     ]
     row = db.execute("SELECT step, due, started_at FROM daemon").fetchone()
     assert tuple(row) == ("stopped", None, store.ts(NOW))
-    # Due runs remain after the first batch, so no dispatches and no sleep. A failed refresh skips
-    # the runs and the assigner. A failed run step does not skip the assigner. The Claude usage is
-    # read before and after the runs, with the error of the previous read. The read at the start of
-    # a loop is skipped if the last read is less than `USAGE_REREAD` old.
+    # A failed refresh skips the runs and the assigner. A failed run step does not skip the
+    # assigner. The Claude usage is read before and after the runs, with the error of the previous
+    # read.
     assert calls == [
-        *["init", "docs", "usage", "refresh", "runs", "usage", "sync"],
-        *["refresh", "sleep"],
+        *["init", "docs", "usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
+        *["usage", "refresh", "sleep"],
         *["docs", "usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
         *["usage", "refresh", "runs", "usage", "sync", "dispatches", "sleep"],
     ]
-    assert usage_errors == [None] + ["codexbar is not on PATH"] * 5
+    assert usage_errors == [None] + ["codexbar is not on PATH"] * 6
 
 
 def test_the_dispatches_wait_for_the_first_runs(cfg, db, fakes, monkeypatch):
@@ -642,7 +657,7 @@ def test_the_dispatches_wait_for_the_first_runs(cfg, db, fakes, monkeypatch):
     monkeypatch.setattr(daemon, "triage_assigner", assigner)
     monkeypatch.setattr(usage, "update", noop)
     # No run is made, as while a usage limit holds the runs.
-    monkeypatch.setattr(daemon, "make_runs", lambda *args: False)
+    monkeypatch.setattr(daemon, "make_runs", noop)
     add_pr(db, 1)
     add_pr(db, 2)
     add_run(db, 2, status="failed")
