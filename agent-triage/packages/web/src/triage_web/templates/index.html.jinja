@@ -1,20 +1,19 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, run_link, error_text, run_request, empty, chips, phase_badge, review_badges, rounded, share, share_bars, line_cells, freshness, user with context %}
+{% from "macros.html.jinja" import pr_link, run_link, error_text, run_request, empty, chips, phase_badge, review_badges, rounded, share, line_cells, freshness, user with context %}
 {% block fresh %}<p class="fresh">{% for f in fresh %}{{ freshness(f) }}{% endfor %}</p>{% endblock %}
 {% block main %}
 <h1>Open PRs</h1>
-{{ share_bars(shares) }}
 {% if not prs %}
 {% call empty() %}No PR has a classification yet.{% if maintainer %} Run <code>triage-overseer poll</code>.{% endif %}{% endcall %}
 {% endif %}
 {% if prs or others %}
 <div data-filter="PRs">
-{% for s in [{"key": "maintainer", "name": "maintainer"}] + shares %}
+{% for s in [{"name": "maintainer"}] + shares %}
 {% set items = prs | selectattr("category", "equalto", s.name) | list %}
 {% if items %}
 <section class="category">
-<div class="side">
-<h2><svg aria-hidden="true"><rect class="{{ s.key }}" width="100%" height="100%" rx="2"/></svg>{{ s.name[0] | upper }}{{ s.name[1:] }}</h2>
+<div class="name">
+<h2>{{ s.name[0] | upper }}{{ s.name[1:] }}</h2>
 <div><b>{% if s.percent is defined %}{{ share(s) }}{% else %}First{% endif %}</b> <span class="muted">{{ plural(items | length, "PR") }}</span></div>
 </div>
 <div class="scroll">
@@ -39,7 +38,7 @@
 {% endfor %}
 {% if others %}
 <section class="category">
-<div class="side">
+<div class="name">
 <h2>Not classified</h2>
 <div class="muted">{{ plural(others | length, "PR") }}</div>
 </div>

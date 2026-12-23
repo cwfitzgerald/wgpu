@@ -1243,7 +1243,7 @@ def test_index_groups(client, github, db, cfg):
     assert re.findall(r"HEAVY|LIGHT|ENHANCEMENT", top) == ["HEAVY", "LIGHT", "ENHANCEMENT"]
     # Each category with a PR has its own table, with its share and count.
     groups = re.findall(
-        r'</svg>([^<]+)</h2>\n<div><b>([^<]+)</b> <span class="muted">([^<]+)</span>', top
+        r'<h2>([^<]+)</h2>\n<div><b>([^<]+)</b> <span class="muted">([^<]+)</span>', top
     )
     assert groups == [("WebGPU bug", "33%", "2 PRs"), ("WebGPU enhancement", "17%", "1 PR")]
     assert top.count("<tbody") == 2
@@ -1431,11 +1431,11 @@ def test_shares(client, github, db):
         "min(1.5, 1 + days / 180)",
     ):
         assert f"<code>{formula}</code>" in page
-    # A visitor sees the shares, and no curve.
+    # A visitor sees no curve; test_index_groups has the shares on `/`.
     post(client, "/logout")
     visitor = client.get("/").text
     bar = '<rect class="share_native_bug" x="75.0%" width="25.0%" height="100%" rx="4">'
-    assert bar in page and bar in visitor and "native bug <b>25%</b>" in visitor
+    assert bar in page and "native bug <b>25%</b>" in page
     assert "Log in with GitHub" in visitor and 'class="curve"' not in visitor
 
 

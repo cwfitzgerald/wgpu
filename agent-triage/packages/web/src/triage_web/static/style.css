@@ -598,34 +598,44 @@ td.title {
   margin: 0;
 }
 
-.category h2 svg {
-  width: 10px;
-  height: 10px;
-  margin-right: 0.35rem;
-}
-
-.category .side {
+.category .name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
   margin-bottom: 0.5rem;
 }
 
-/* Wide: the name is beside the table, and it and the column headers stay in view. Fixed widths align
-   the columns of the tables. */
-@media (min-width: 1300px) {
+/* Wide: the name is the top bar of the table, and it and the column headers stay in view. Fixed
+   widths align the columns of the tables. */
+@media (min-width: 1100px) {
+  /* `clip` keeps the round corners, and a sticky row needs a parent that does not scroll. */
   .category {
-    display: grid;
-    grid-template-columns: 10rem minmax(0, 1fr);
-    gap: 1rem;
-    align-items: start;
-  }
-
-  .category .side {
-    position: sticky;
-    top: 0.5rem;
-  }
-
-  /* `clip` keeps the round corners, and a sticky header needs a parent that does not scroll. */
-  .category .scroll {
     overflow: clip;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .category .scroll {
+    overflow: visible;
+    border: 0;
+  }
+
+  .category .name {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: 2.75rem;
+    margin: 0;
+    padding: 0 0.65rem;
+    align-items: center;
+    background: var(--surface);
+  }
+
+  .category thead {
+    position: sticky;
+    top: 2.75rem;
+    z-index: 1;
   }
 
   .category table {
@@ -635,12 +645,6 @@ td.title {
 
   .category .login {
     white-space: normal;
-  }
-
-  .category thead {
-    position: sticky;
-    top: 0;
-    z-index: 1;
   }
 
   .category th:nth-child(2) {
