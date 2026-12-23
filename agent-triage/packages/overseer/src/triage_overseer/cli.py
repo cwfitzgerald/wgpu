@@ -13,7 +13,7 @@ import sys
 import triage_assigner
 from triage_core import config, store
 
-from . import daemon, docs, document, facts, github, triage
+from . import daemon, docs, document, facts, github, github_app, triage
 
 
 def _lock(cfg):
@@ -57,7 +57,8 @@ def _check_apply(cfg, client) -> None:
     login = github.viewer(client)
     if cfg.is_reviewer(login):
         raise SystemExit(
-            f"--apply needs the token of a bot account that is not a reviewer; it is of {login}"
+            "--apply needs the token of a GitHub App or a bot account, not of a reviewer;"
+            f" it is of {login}"
         )
 
 
@@ -161,8 +162,15 @@ def main(argv: list[str] | None = None) -> None:
         if failed := docs.build(cfg):
             raise SystemExit(f"the fetch of these docs failed: {', '.join(failed)}")
         return None
-    token = github.token()
-    client = github.Client(token)
+    app = github_app.tokens([r.slug for r in cfg.repos], args.apply)
+    if app:
+        write_token, read_token = app
+    else:
+        token = github.token()
+        # The tools of the model need only read access. A token with less access is safer.
+        read = os.environ.get("GH_READ_TOKEN")
+        write_token, read_token = (lambda: token), (lambda: read or token)
+    client = github.Client(write_token)
     if args.command == "labels":
         return _labels(cfg, client, args.apply)
     if args.command == "triage" and args.dry_run:
@@ -174,13 +182,10 @@ def main(argv: list[str] | None = None) -> None:
         store.init(db)
         triage_assigner.init(db, cfg)
         daemon.interrupt(db)
-        # The tools of the model need only read access. A token with less access is safer.
-        read_token = os.environ.get("GH_READ_TOKEN")
-        if not read_token:
+        if not app and not read:
             logging.warning(
                 "GH_READ_TOKEN is not set, so the tools of the model get the write token"
             )
-            read_token = token
         try:
             if args.command == "triage":
                 _triage(db, cfg, client, read_token, args)

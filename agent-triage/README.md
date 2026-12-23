@@ -65,9 +65,9 @@ The design assumes that a PR author steers the model. These hold even then:
   mutation.
 - No PR code runs. Git reads objects of bare mirrors, with no hooks, no config of the machine and
   no diff programs.
-- Token split: only the MCP server gets the read token (`GH_READ_TOKEN`), through a 0600 file. The
-  `claude` process gets no token, no built-in tools and no settings. Without `GH_READ_TOKEN`, the
-  MCP server gets the write token.
+- Token split: only the MCP server gets the read token (of the GitHub App, or `GH_READ_TOKEN`),
+  through a 0600 file. The `claude` process gets no token, no built-in tools and no settings. With
+  no app and no `GH_READ_TOKEN`, the MCP server gets the write token.
 - The GitHub writes are only with `--apply`. `labels --apply`, which a maintainer runs, sets the
   descriptions of the labels of the config. The other write adds labels to PRs: only labels of the
   config,
@@ -105,7 +105,7 @@ uv run triage-web --port 8000                     # the web UI on 127.0.0.1 (--h
 ```
 
 `poll`, `daemon` and `triage` take `--apply` to add labels on GitHub. `--apply` refuses the token
-of a reviewer: use a bot account. Deployment of the web UI is not set up.
+of a reviewer: use a GitHub App or a bot account. Deployment of the web UI is not set up.
 
 The daemon refreshes the specs once a day (`docs_hours`). [`../agent-docs`](../agent-docs) has the list of
 the specs and fetches them.
@@ -117,12 +117,36 @@ when no run is due, when the run budget or the usage limits stop the due runs, a
 
 | Variable                                           | Process  | Content                                                                                          |
 | -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
+| `TRIAGE_APP_CLIENT_ID`                             | overseer | The client ID of a GitHub App. Its tokens replace `GH_TOKEN` and `GH_READ_TOKEN`.               |
+| `TRIAGE_APP_KEY_FILE`                              | overseer | The path of the private key of the GitHub App.                                                   |
 | `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token` | overseer | The token of the reads and of the label write.                                                   |
 | `GH_READ_TOKEN`                                    | overseer | The token of the tools, with public read access only. Without it, the tools get the write token. |
-| `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | The secret of the GitHub OAuth App. Needed without `--dev-login`.                                |
+| `TRIAGE_OAUTH_CLIENT_SECRET`                       | web      | A client secret of the GitHub App or OAuth App. Needed without `--dev-login`.                    |
 | `TRIAGE_SESSION_SECRET`                            | web      | The key of the session cookie, 32 characters or more. Needed without `--dev-login`.              |
 | `TRIAGE_BASE_URL`                                  | web      | Replaces `web.base_url` of the config.                                                           |
 | `TRIAGE_OAUTH_CLIENT_ID`                           | web      | Replaces `web.github_client_id` of the config.                                                   |
+
+### GitHub App
+
+One GitHub App gives the overseer its tokens and the web UI its login.
+
+1. Create the app (Developer settings, GitHub Apps) in the settings of the organization that owns the
+   repositories. In your own settings, select "Any account", or it cannot go on the organization.
+   Use these values:
+   - Callback URL: `<base url of the web UI>/auth/callback`. Webhook: not active.
+   - Repository permissions: Issues and Pull requests "Read and write"; Actions, Checks, Commit
+     statuses and Contents "Read-only". No other permissions.
+2. Generate a private key, and make the file readable only by the user of the overseer
+   (`chmod 600`).
+3. Install the app on the repositories of `[[repo]]`.
+4. Set the variables of the overseer:
+
+   ```sh
+   export TRIAGE_APP_CLIENT_ID=<client id of the app>
+   export TRIAGE_APP_KEY_FILE=<path of the private key>
+   ```
+
+For the login of the web UI, generate a client secret and set the variables of "Local web UI".
 
 ### Local web UI
 
@@ -130,8 +154,8 @@ when no run is due, when the run budget or the usage limits stop the due runs, a
 uv run triage-web --port 8000 --dev-login <your login>
 ```
 
-Then open `http://127.0.0.1:8000/`. The login must be in `[[reviewer]]`. Dev login skips the OAuth
-App and the secrets, and logs in each request as that login: each request that reaches the port is a
+Then open `http://127.0.0.1:8000/`. The login must be in `[[reviewer]]`. Dev login skips the
+app and the secrets, and logs in each request as that login: each request that reaches the port is a
 maintainer. The pages show the PRs of `var/triage.sqlite`, so run `poll` first.
 
 `/` lists each open PR: the classified PRs by category and weight, then the others, with the time
@@ -146,7 +170,7 @@ rows.
 
 To test the real login:
 
-1. Create a GitHub OAuth App (Settings, Developer settings, OAuth Apps) with the callback URL
+1. Create a GitHub App (see "GitHub App") or an OAuth App with the callback URL
    `http://127.0.0.1:8000/auth/callback`.
 2. Set the variables, then start the web UI.
 

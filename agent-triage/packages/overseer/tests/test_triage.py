@@ -14,7 +14,7 @@ from triage_core import config, store
 from triage_core.config import Pin
 from triage_mcp.github import URL, GraphQLError, RateLimited
 from triage_mcp.server import Context, Tree
-from triage_overseer import claude, docs, git, github, output, triage
+from triage_overseer import claude, docs, git, github, github_app, output, triage
 
 TOKEN = "gh-secret"
 
@@ -112,7 +112,7 @@ def attempts(db, run_id) -> list:
 
 
 def run(db, cfg, apply=False, trigger="first", **kw) -> int:
-    return triage.run(db, cfg, None, TOKEN, SLUG, 1, trigger, apply, **kw)
+    return triage.run(db, cfg, None, lambda: TOKEN, SLUG, 1, trigger, apply, **kw)
 
 
 @pytest.fixture
@@ -483,6 +483,15 @@ def test_errors_not_of_the_pr_write_nothing(cfg, db, setup, monkeypatch, error):
     monkeypatch.setattr(github, "pull_request", pull_request)
     with pytest.raises(type(error)):
         run(db, cfg)
+    assert runs(db) == []
+
+
+def test_an_error_of_the_app_token_stores_no_run(cfg, db, setup):
+    def token():
+        raise github_app.AppError("no token")
+
+    with pytest.raises(github_app.AppError):
+        triage.run(db, cfg, None, token, SLUG, 1, "first", False)
     assert runs(db) == []
 
 

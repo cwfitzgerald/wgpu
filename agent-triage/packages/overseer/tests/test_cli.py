@@ -8,7 +8,7 @@ import pytest
 import triage_assigner
 from conftest import SLUG, add_pr, add_run, add_usage, make_repo, output_value, pr_node
 from triage_core import config, store
-from triage_overseer import cli, daemon, docs, document, facts, github, triage, usage
+from triage_overseer import cli, daemon, docs, document, facts, github, github_app, triage, usage
 
 
 @pytest.fixture
@@ -21,18 +21,20 @@ def calls(cfg, db, monkeypatch):
     monkeypatch.setattr(github, "Client", lambda token: "client")
     monkeypatch.setattr(github, "viewer", lambda client: "triage-bot")
     monkeypatch.setenv("GH_READ_TOKEN", "read-token")
+    monkeypatch.delenv("TRIAGE_APP_CLIENT_ID", raising=False)
+    monkeypatch.delenv("TRIAGE_APP_KEY_FILE", raising=False)
     monkeypatch.setattr(docs, "build", lambda cfg: made.append("docs"))
     monkeypatch.setattr(
         daemon,
         "poll",
         lambda db, cfg, client, token, apply, max_runs, parallel: made.append(
-            ("poll", client, token, apply, max_runs, parallel)
+            ("poll", client, token(), apply, max_runs, parallel)
         ),
     )
     monkeypatch.setattr(
         daemon,
         "daemon",
-        lambda db, cfg, client, token, apply: made.append(("daemon", client, token, apply)),
+        lambda db, cfg, client, token, apply: made.append(("daemon", client, token(), apply)),
     )
     return made
 
@@ -124,11 +126,39 @@ def test_commands_wait_for_the_lock(cfg, calls):
 def test_apply_refuses_the_token_of_a_reviewer(calls, monkeypatch):
     monkeypatch.setattr(github, "viewer", lambda client: "Eve")
     for argv in (["poll", "--apply"], ["daemon", "--apply"], ["triage", SLUG, "1", "--apply"]):
-        with pytest.raises(SystemExit, match="bot account that is not a reviewer"):
+        with pytest.raises(SystemExit, match="not of a reviewer"):
             cli.main(argv)
     assert calls == []
     cli.main(["poll"])
     assert calls == [("poll", "client", "read-token", False, None, None)]
+
+
+def test_the_tokens_of_a_github_app_replace_the_others(calls, monkeypatch, caplog):
+    asked = []
+
+    def tokens(slugs, apply):
+        asked.append((slugs, apply))
+        return (lambda: "app-write"), (lambda: "app-read")
+
+    monkeypatch.setattr(github_app, "tokens", tokens)
+    monkeypatch.setattr(github, "token", None)
+    monkeypatch.setattr(github, "Client", lambda token: token())
+    monkeypatch.delenv("GH_READ_TOKEN")
+    cli.main(["poll", "--apply"])
+    cli.main(["daemon"])
+    assert calls == [
+        ("poll", "app-write", "app-read", True, None, None),
+        ("daemon", "app-write", "app-read", False),
+    ]
+    assert asked == [([SLUG], True), ([SLUG], False)]
+    assert "GH_READ_TOKEN" not in caplog.text
+
+
+def test_with_no_read_token_the_tools_get_the_write_token(calls, monkeypatch, caplog):
+    monkeypatch.delenv("GH_READ_TOKEN")
+    cli.main(["poll"])
+    assert calls == [("poll", "client", "write-token", False, None, None)]
+    assert "GH_READ_TOKEN is not set" in caplog.text
 
 
 def test_triage(cfg, db, calls, monkeypatch, capsys):
@@ -143,7 +173,7 @@ def test_triage(cfg, db, calls, monkeypatch, capsys):
     )
 
     def run(db, cfg, client, token, slug, number, trigger, apply):
-        given.append((client, token, slug, number, trigger, apply))
+        given.append((client, token(), slug, number, trigger, apply))
         return run_id
 
     monkeypatch.setattr(triage, "run", run)

@@ -97,6 +97,7 @@ parentheses.
 | Read-only client and `python -I` ("Why the MCP server is safe")                                                             | `triage_mcp.github`, `triage_overseer.claude`                  | (mcp) `test_moats::test_the_read_client_refuses_mutations`, (overseer) `test_moats::test_the_server_config_is_isolated`                                                                                                                                                                                                                       |
 | `triage_mcp.server` loads no module outside `triage_mcp`                                                                    | `packages/mcp`                                                 | (mcp) `test_moats::test_the_server_loads_only_triage_mcp`                                                                                                                                                                                                                                                                                     |
 | Token split ("Model process")                                                                                               | `triage_overseer.cli`, `triage_overseer.claude`                | `test_claude::test_run_isolates_the_process`                                                                                                                                                                                                                                                                                                  |
+| The app token of the tools can only read, and that of the overseer writes only with `--apply` ("GitHub tokens")             | `triage_overseer.github_app`                                   | (overseer) `test_github_app::test_only_apply_gets_a_token_that_can_write`                                                                                                                                                                                                                                                                     |
 | Only a section header starts with the marker ("Input")                                                                      | `triage_overseer.document.message`                             | `test_document::test_only_section_headers_start_with_the_marker`                                                                                                                                                                                                                                                                              |
 | A doc read stays in the directory of its doc ("Doc store")                                                                  | `triage_mcp.docs`                                              | (mcp) `test_docs::test_a_read_stays_in_the_directory_of_the_doc`, `test_server::test_doc_tools`                                                                                                                                                                                                                                               |
 | Path caps of `diff.omitted`, `shared` and threads ("Input")                                                                 | `triage_overseer.document`                                     | `test_document::test_build_shape`, `test_overlapping`, `test_conversation_classes_limits_and_threads`                                                                                                                                                                                                                                         |
@@ -144,13 +145,14 @@ parentheses.
 ### Known gaps
 
 - No OS sandbox. The MCP server and git run as the operator's user. Code execution in them (for
-  example a bug in git, httpx or the MCP SDK) could read `~/.config/gh` and the Claude login. Only
-  `sandbox-exec`/`bwrap` or a separate Unix user closes this.
+  example a bug in git, httpx or the MCP SDK) could read `~/.config/gh`, the private key of the
+  GitHub App and the Claude login. Only `sandbox-exec`/`bwrap` or a separate Unix user closes this.
 - The web process has the database, so code execution in it reads all private text, including the
-  security field. If it runs as the operator's user, it can also read `~/.config/gh` and the Claude
-  login. Run it as its own Unix user that can write only `triage.sqlite` and its WAL files.
-- The default token. Without `GH_READ_TOKEN`, the overseer prints a warning and the tools get the
-  write token. A token with public read access only is safer.
+  security field. If it runs as the operator's user, it can also read `~/.config/gh`, the private
+  key of the GitHub App and the Claude login. Run it as its own Unix user that can write only
+  `triage.sqlite` and its WAL files.
+- The default token. Without a GitHub App and without `GH_READ_TOKEN`, the overseer prints a warning
+  and the tools get the write token. A token with public read access only is safer.
 - First runs have no budget, so each new PR costs one model run, also from a user who opens many
   PRs. First runs sort before `retry` and `head` runs, so many new PRs delay the re-runs. The daemon
   does not sleep while first runs are due, so only `max_concurrent_runs` bounds their rate.
@@ -196,8 +198,25 @@ overlapping PRs. It can fetch into the mirror.
 The GitHub writes are only with `--apply`: no label removal, comment, close, approval or assignee
 change. `add_labels` adds labels to a PR. `describe_label` sets the description of a label of the
 repository, only from `labels --apply`, which a maintainer runs. Without `--apply`, each run stores
-the labels that it would add. `--apply` of `daemon`, `poll` and `triage` refuses a token whose login is in `[[reviewer]]`: the PR facts count a reviewer's labels as
-human, so a write needs a bot account.
+the labels that it would add. `--apply` of `daemon`, `poll` and `triage` refuses a token whose login
+is in `[[reviewer]]`: the PR facts count a reviewer's labels as human, so a write needs a GitHub App
+or a bot account.
+
+### GitHub tokens
+
+The overseer has two tokens: its own, for the reads and the label writes, and the token of the
+tools. They come from a GitHub App or from the environment.
+
+With `TRIAGE_APP_CLIENT_ID` and `TRIAGE_APP_KEY_FILE`, `triage_overseer.github_app` signs a JWT with
+the private key and gets installation tokens of the app for the repositories of `[[repo]]`, which
+have one owner. The token of the tools can only read, and the token of the overseer can write
+(`issues` and `pull_requests`) only with `--apply`. GitHub makes a token valid for one hour. The
+overseer makes a new one when less than 35 minutes are left, so that the token of a run stays valid
+for its two attempts. A key that cannot sign stops the start. An error of the app stops the poll,
+as a network error does.
+
+With neither variable, the token of the overseer is `GH_TOKEN`, `GITHUB_TOKEN` or the output of
+`gh auth token`, and the token of the tools is `GH_READ_TOKEN`, else the token of the overseer.
 
 Ctrl-C, SIGTERM and SIGHUP stop `daemon`, `poll` and `triage` at once. The `claude` processes are in their own session,
 so SIGINT does not get to them: the overseer sets `claude.STOP`, and each run in flight stops its
@@ -272,9 +291,9 @@ runs, the count of each end state. The daemon logs each sleep.
 
 ### Errors
 
-- A network error, an HTTP 401, 403 or 429 from GitHub, a GraphQL `RATE_LIMITED` error or a
-  missing program stops the poll. If it comes before the run row, it writes no run; else the run
-  ends as `failed`. `poll` and `triage` exit; the daemon logs it and sleeps.
+- A network error, an HTTP 401, 403 or 429 from GitHub, a GraphQL `RATE_LIMITED` error, an error of
+  the GitHub App or a missing program stops the poll. If it comes before the run row, it writes no
+  run; else the run ends as `failed`. `poll` and `triage` exit; the daemon logs it and sleeps.
 - An error of the label write of a run with `--apply`, of any kind, is logged, and the run ends as
   `ok` (see "Runs", step 7).
 - When an error stops the poll, no more runs start. The runs in flight finish (except at Ctrl-C),
@@ -478,10 +497,10 @@ of another tool stops the process, and it is a failure of the PR.
 The environment holds only `HOME`, `USER`, `LOGNAME`, `PATH`, `LANG`, `LC_ALL`, `TMPDIR` and
 `CLAUDE_CONFIG_DIR` of the overseer (`claude.ENV`), and `CLAUDE_CODE_MAX_OUTPUT_TOKENS` and
 `MAX_THINKING_TOKENS` from `max_output_tokens` and `max_thinking_tokens` of the config. The process
-gets no token: only the MCP server gets the tools token (`GH_READ_TOKEN`, else the write token),
-through a 0600 file. The process stops after 15 minutes or 32 MiB of output. The MCP server allows
-200 tool calls (`triage.TOOL_CALL_LIMIT`), which stops only abuse, and each result of the last ones
-shows the calls left.
+gets no token: only the MCP server gets the tools token (see "GitHub tokens"), through a 0600 file.
+The process stops after 15 minutes or 32 MiB of output. The MCP server allows 200 tool calls
+(`triage.TOOL_CALL_LIMIT`), which stops only abuse, and each result of the last ones shows the calls
+left.
 
 The overseer keeps each process's transcript from its `assistant` and `user` events, in order, also
 when the process fails. It is data only; nothing acts on it. Each entry has a `kind`: `text` or
@@ -1018,9 +1037,9 @@ summary tells what it holds and how much.
 
 ### Access
 
-- Login is a GitHub OAuth App with no scopes, with `state` and PKCE (`S256`). The redirect URI is
-  `<base_url>/auth/callback`. The callback gets the user token, reads `GET /user` for the login,
-  and drops the token. Nothing stores it.
+- Login is the web flow of a GitHub App or an OAuth App, with no scopes, with `state` and PKCE
+  (`S256`). The redirect URI is `<base_url>/auth/callback`. The callback gets the user token, reads
+  `GET /user` for the login, and drops the token. Nothing stores it.
 - A login in `[[reviewer]]` is a maintainer, checked at each request. Any other user, or no user,
   gets the public view, and a 404 on a maintainer route. The process reads `[[reviewer]]` at start,
   so a change of the list needs a restart of the web process.
@@ -1033,7 +1052,7 @@ summary tells what it holds and how much.
   CSRF token, the public view flag, and during login the state and the PKCE verifier.
 - Dev login, for local development: `triage-web --dev-login LOGIN`. Only this flag turns it on; no
   variable and no config key does. `LOGIN` must be in `[[reviewer]]`, else the process does not
-  start. Each request is logged in as `LOGIN`. The process needs no OAuth App, no
+  start. Each request is logged in as `LOGIN`. The process needs no app, no
   `TRIAGE_OAUTH_CLIENT_SECRET` and no `TRIAGE_SESSION_SECRET`: it makes a random session key at
   start. `/login` and `/auth/callback` give 404. The session holds only the CSRF token and the
   public view flag, and the cookie is not `Secure`. The CSRF check, the headers and the route access

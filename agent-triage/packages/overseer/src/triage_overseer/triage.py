@@ -11,6 +11,7 @@ import sqlite3
 import subprocess
 import tempfile
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 from triage_core import store
@@ -143,7 +144,7 @@ def run(
     db: sqlite3.Connection,
     cfg: Config,
     client: github.Client,
-    read_token: str,
+    read_token: Callable[[], str],
     slug: str,
     number: int,
     trigger: str,
@@ -151,8 +152,8 @@ def run(
 ) -> int:
     """Make one run of PR `number` of `slug`, which has a `pr` row. Return the id of the run.
 
-    `read_token` goes to the tools of the model. With `apply`, add the labels to the PR. A failed
-    label write is logged, and the run ends `ok` with `labels.applied` false.
+    The tools of the model get the token that `read_token` gives. With `apply`, add the labels to
+    the PR. A failed label write is logged, and the run ends `ok` with `labels.applied` false.
 
     A failure of this PR stores a failed run and raises `Failed`. An error that `github.stops`
     raises as it is; it stores no run, or marks the started run failed. A `ClaudeError` of the CLI
@@ -368,6 +369,8 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
     p = prepare(db, cfg, client, slug, number, draft=trigger == "manual")
     pr, diff, doc = p["pr"], p["diff"], p["doc"]
     state["head_sha"] = pr["headRefOid"]
+    # Before the run starts, so that an error of the token stores no run.
+    token = read_token()
     system = system_prompt(cfg, repo)
     schema = output.schema(repo, cfg.readable, doc["pr"]["path_labels"])
     text = document.message(doc)
@@ -417,7 +420,7 @@ def _run(db, cfg, client, read_token, pr_row, trigger, apply, state) -> int:
                     cfg.model,
                     cfg.effort,
                     server_args,
-                    read_token,
+                    token,
                     transcript,
                     max_output_tokens=cfg.max_output_tokens,
                     max_thinking_tokens=cfg.max_thinking_tokens,

@@ -9,10 +9,12 @@ import logging
 import os
 import re
 import subprocess
+from collections.abc import Callable
 
 import httpx
 
 from triage_mcp.github import URL, GraphQLError, RateLimited, ReadClient, data
+from triage_overseer.github_app import AppError
 
 log = logging.getLogger(__name__)
 
@@ -214,7 +216,7 @@ def token() -> str:
 
 def stops(error: Exception) -> bool:
     """True if `error` stops the poll: a network error, auth, a rate limit or a missing program."""
-    if isinstance(error, httpx.TransportError | RateLimited | FileNotFoundError):
+    if isinstance(error, httpx.TransportError | RateLimited | AppError | FileNotFoundError):
         return True
     # A 5xx can be of one PR: GitHub can time out on a PR with a very long conversation.
     return isinstance(error, httpx.HTTPStatusError) and error.response.status_code in STOP_STATUS
@@ -237,7 +239,16 @@ def of_one_pr(slug: str, number: int, what: str):
 
 
 class Client(ReadClient):
-    """A `ReadClient` that can also run a mutation."""
+    """A `ReadClient` that can also run a mutation. It calls `token` for each request."""
+
+    def __init__(self, token: Callable[[], str]):
+        super().__init__("")
+
+        def sign(request: httpx.Request) -> httpx.Request:
+            request.headers["Authorization"] = f"bearer {token()}"
+            return request
+
+        self.http.auth = sign
 
     def run(self, query: str, **variables) -> dict:
         """Run a query or a mutation and return its `data`."""
