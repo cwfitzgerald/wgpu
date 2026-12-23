@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS dispatch (
   actor TEXT NOT NULL,             -- the login that pressed the button, or 'daemon'
   at TEXT NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('scheduled', 'one_more', 'fill')),
-  local_date TEXT,                 -- YYYY-MM-DD in the reviewer's time zone; scheduled only
+  local_date TEXT,                 -- YYYY-MM-DD, the day of the schedule; scheduled only
   seed INTEGER NOT NULL,           -- secrets.randbits(63)
   wanted INTEGER NOT NULL,
   settings TEXT NOT NULL,          -- {"key": value} of each setting

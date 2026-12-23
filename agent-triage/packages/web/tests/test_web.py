@@ -1609,9 +1609,13 @@ def test_next_dispatch(db, cfg, now):
     alice = assigner.reviewer(db, cfg, "alice")
     # `now` is 12:00 UTC; alice is in UTC with dispatch_hour 3: today's dispatch is due.
     assert views.next_dispatch(db, alice, 3, now) == {"due": True}
-    # `now` is a Thursday.
-    weekly = views.next_dispatch(db, alice | {"schedule": "weekly"}, 3, now)
-    assert (weekly["due"], weekly["at"].day) == (False, 21)
+    # `now` is a Thursday: a dispatch for Monday is late, and one for Wednesday is not.
+    weekly = alice | {"schedule": "weekly"}
+    assert views.next_dispatch(db, weekly, 3, now) == {"due": True}
+    yesterday = now.replace(day=16)
+    assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", yesterday, seed=1)
+    got = views.next_dispatch(db, weekly, 3, now)
+    assert (got["due"], got["at"].day) == (False, 21)
     later = views.next_dispatch(db, alice, 13, now)
     assert (later["at"].hour, later["hours"]) == (13, 1)
     assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", now, seed=1)
@@ -1625,14 +1629,10 @@ def test_next_dispatch(db, cfg, now):
     tokyo = views.next_dispatch(db, alice | {"timezone": "Asia/Tokyo"}, 3, now)
     assert (tokyo["at"].day, tokyo["at"].hour, tokyo["hours"]) == (18, 3, 6)
     # The 17th is done, and it is still the 16th for a zone that the reviewer goes back to.
-    before = now.replace(hour=1)
-    samoa = views.next_dispatch(db, alice | {"timezone": "Pacific/Pago_Pago"}, 3, before)
-    assert samoa == {"due": True}
-    samoa = views.next_dispatch(db, alice | {"timezone": "Pacific/Pago_Pago"}, 23, before)
-    assert samoa["at"].day == 16
-    assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", now.replace(day=16, hour=13), seed=1)
-    samoa = views.next_dispatch(db, alice | {"timezone": "Pacific/Pago_Pago"}, 3, before)
-    assert samoa["at"].day == 18
+    samoa = views.next_dispatch(
+        db, alice | {"timezone": "Pacific/Pago_Pago"}, 3, now.replace(hour=1)
+    )
+    assert (samoa["due"], samoa["at"].day) == (False, 18)
 
 
 def test_board_with_limit_0(db, cfg, now):
@@ -1686,7 +1686,7 @@ def test_error_pages(client, github):
         assert r.headers["cache-control"] == "no-store"
 
 
-def test_times(client, github, db):
+def test_times(client, github, db, cfg):
     seed_private(db)
     when = web.templates().from_string("{{ t | when }}|{{ t | when('Asia/Tokyo', short=True) }}")
     assert when.render(zone="UTC", t="2026-12-17T00:00:00Z") == (
@@ -1699,6 +1699,8 @@ def test_times(client, github, db):
     assert "2026-12-17 09:00 JST" in client.get("/dispatches").text
     # A row of /queues shows the clock and the next dispatch in the zone of its reviewer.
     assigner.set_settings(db, {"dispatch_hour": 23}, "test")
+    yesterday = datetime(2026, 12, 16, 14, tzinfo=UTC)
+    assigner.dispatch(db, cfg, "Bob", "scheduled", "daemon", yesterday)
     alice, bob, _ = re.split(r'<div class="board[ "]', client.get("/queues").text)[1:]
     assert "UTC, Thu 12:00 UTC" in alice and "2026-12-17 09:00 JST" in alice
     assert "Asia/Tokyo, Thu 21:00 JST" in bob and "Next: Thu 23:00 JST, in 2 h." in bob

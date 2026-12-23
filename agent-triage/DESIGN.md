@@ -952,12 +952,13 @@ several picks, a PR's chance to be in the dispatch is not in proportion to its w
 
 ### Schedule and buttons
 
-- `scheduled_dispatches(db, cfg, now)`: for each reviewer of the config that is not paused, if the
-  local date is a day of its `schedule` (`triage_assigner.SCHEDULES`: `daily`, `weekdays`,
-  `twice a week`, `weekly` or `never`), the local time in its time zone is at or after
-  `dispatch_hour` and it has no scheduled dispatch for the local date, run a `scheduled` dispatch.
-  A day that the daemon misses gets no dispatch later. `dispatch` makes these checks in its own transaction, and returns None with no change if one
-  fails. The reviewers go in the `dispatch_order`: those with no write access first, while the write
+- `scheduled_dispatches(db, cfg, now)`: run a `scheduled` dispatch for each reviewer of the config
+  that is not paused and has a due day (`triage_assigner.due_day`). The due day is the newest day of
+  its `schedule` (`triage_assigner.SCHEDULES`: `daily`, `weekdays`, `twice a week`, `weekly` or
+  `never`) whose `dispatch_hour` is past in its time zone, if no scheduled dispatch is for that day
+  or a later one. So a dispatch is never before its day and hour, a dispatch that the daemon misses
+  runs as soon as it can, and several missed days give one dispatch. `dispatch` makes the check in
+  its own transaction, and returns None with no change if no day is due. The reviewers go in the `dispatch_order`: those with no write access first, while the write
   reviewers have free slots for the co-reviews, then the others. Each of the two groups is in a
   random order, so that no reviewer always gets the first choice of the pool.
 - "One more" and "Fill" in the web UI run a `one_more` or a `fill` dispatch for the

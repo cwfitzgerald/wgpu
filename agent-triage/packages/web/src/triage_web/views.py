@@ -1081,23 +1081,23 @@ def next_dispatch(db, reviewer: dict, hour: int, now: datetime) -> dict | None:
     """The next scheduled dispatch of a reviewer, as `assigner.scheduled_dispatches` makes it, or
     None if the reviewer is paused or has no day in its schedule.
 
-    `due` is true if the dispatch is due now: the daemon makes it after the due runs. Else `at` is
-    the local time of the dispatch and `hours` the hours until then.
+    `due` is true if `assigner.due_day` gives a day: the daemon makes it after the due runs. Else
+    `at` is the local time of the dispatch and `hours` the hours until then.
     """
     days = assigner.SCHEDULES[reviewer["schedule"]]
     if reviewer["paused"] or not days:
         return None
+    if assigner.due_day(db, reviewer, hour, now):
+        return {"due": True}
     zone = ZoneInfo(reviewer["timezone"])
     local = now.astimezone(zone)
-    # A change of the time zone can put a done date after today.
-    query = "SELECT local_date FROM dispatch WHERE kind = 'scheduled' AND reviewer = ?"
-    done = {r[0] for r in db.execute(query, (reviewer["login"],))}
+    query = "SELECT max(local_date) FROM dispatch WHERE kind = 'scheduled' AND reviewer = ?"
+    done = db.execute(query, (reviewer["login"],)).fetchone()[0] or ""
     day = local.date()
-    if local.hour >= hour and day.weekday() in days and day.isoformat() not in done:
-        return {"due": True}
     if local.hour >= hour:
         day += timedelta(days=1)
-    while day.weekday() not in days or day.isoformat() in done:
+    # A change of the time zone can put a done day after today.
+    while day.weekday() not in days or day.isoformat() <= done:
         day += timedelta(days=1)
     at = datetime.combine(day, time(hour), zone)
     return {"due": False, "at": at, "hours": (at - now).total_seconds() / 3600}

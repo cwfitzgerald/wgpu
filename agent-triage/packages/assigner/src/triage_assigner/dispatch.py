@@ -5,7 +5,7 @@ import math
 import random
 import secrets
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from triage_core import store
@@ -111,6 +111,27 @@ def replay(row) -> list[dict]:
     return taken + picks
 
 
+def due_day(db: sqlite3.Connection, me: dict, hour: int, now: datetime) -> date | None:
+    """The day whose scheduled dispatch of the reviewer `me` is due: the newest day of its schedule
+    whose `hour` is past in its time zone. None if that day or a later one has a scheduled dispatch,
+    or if the reviewer is paused.
+    """
+    days = SCHEDULES[me["schedule"]]
+    if me["paused"] or not days:
+        return None
+    local = now.astimezone(ZoneInfo(me["timezone"]))
+    day = local.date()
+    if local.hour < hour:
+        day -= timedelta(days=1)
+    while day.weekday() not in days:
+        day -= timedelta(days=1)
+    done = db.execute(
+        "SELECT 1 FROM dispatch WHERE kind = 'scheduled' AND reviewer = ? AND local_date >= ?",
+        (me["login"], day.isoformat()),
+    ).fetchone()
+    return None if done else day
+
+
 def dispatch(
     db: sqlite3.Connection,
     cfg,
@@ -123,9 +144,7 @@ def dispatch(
 ) -> int | None:
     """Run one dispatch for a reviewer of the config and return the id of its `dispatch` row.
 
-    A `scheduled` dispatch runs only if the reviewer is not paused, its local date is a day of its
-    `schedule`, its local time is at or after `dispatch_hour`, and it has no scheduled dispatch for
-    its local date; else it returns None.
+    A `scheduled` dispatch runs only if the reviewer has a `due_day`; else it returns None.
     `seed` is for tests; else it is `secrets.randbits(63)`.
     """
     if kind not in KINDS:
@@ -136,16 +155,10 @@ def dispatch(
         s = settings(db)
         local_date = None
         if kind == "scheduled":
-            local = now.astimezone(ZoneInfo(me["timezone"]))
-            local_date = local.date().isoformat()
-            done = db.execute(
-                "SELECT 1 FROM dispatch WHERE kind = 'scheduled' AND reviewer = ?"
-                " AND local_date = ?",
-                (me["login"], local_date),
-            ).fetchone()
-            off = me["paused"] or local.weekday() not in SCHEDULES[me["schedule"]]
-            if off or local.hour < s["dispatch_hour"] or done:
+            day = due_day(db, me, s["dispatch_hour"], now)
+            if day is None:
                 return None
+            local_date = day.isoformat()
         wanted = 1 if kind == "one_more" else max(0, me["free"])
         entries, excluded = scan(db, cfg, now, me["login"])
         if seed is None:

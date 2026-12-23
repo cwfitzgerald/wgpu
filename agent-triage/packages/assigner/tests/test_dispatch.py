@@ -290,36 +290,59 @@ def test_scheduled_dispatch_checks_in_its_transaction(db, cfg, now):
     # A new time zone gives the same local date: no second dispatch and no UNIQUE error.
     assigner.set_reviewer(db, cfg, "alice", timezone="Europe/Paris", actor="a")
     assert assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", now) is None
-    assigner.set_settings(db, {"dispatch_hour": 8}, "a")
-    assert assigner.dispatch(db, cfg, "dan", "scheduled", "daemon", now) is None
-    assigner.set_settings(db, {"dispatch_hour": 7}, "a")
     assigner.set_reviewer(db, cfg, "dan", paused=True, actor="a")
     assert assigner.dispatch(db, cfg, "dan", "scheduled", "daemon", now) is None
-    assert db.execute("SELECT count(*) FROM dispatch").fetchone()[0] == 1
+    assigner.set_reviewer(db, cfg, "dan", paused=False, actor="a")
+    # The dispatch of the 16th is late, and that of the 17th is not due before the hour.
+    assigner.set_settings(db, {"dispatch_hour": 8}, "a")
+    late = assigner.dispatch(db, cfg, "dan", "scheduled", "daemon", now)
+    assert row(db, late)["local_date"] == "2026-12-16"
+    assert assigner.dispatch(db, cfg, "dan", "scheduled", "daemon", now) is None
+    assigner.set_settings(db, {"dispatch_hour": 7}, "a")
+    today = assigner.dispatch(db, cfg, "dan", "scheduled", "daemon", now)
+    assert row(db, today)["local_date"] == "2026-12-17"
+    assert db.execute("SELECT count(*) FROM dispatch").fetchone()[0] == 3
     assert not db.in_transaction
 
 
-def test_scheduled_dispatch_only_on_the_days_of_the_schedule(db, cfg):
-    # 2026-12-18 at 20:00 UTC is a Friday for alice and a Saturday for Bob, in Tokyo.
-    friday = datetime(2026, 12, 18, 20, tzinfo=UTC)
-    days = {"daily": 7, "weekdays": 5, "twice a week": 2, "weekly": 1, "never": 0}
-    assert {name: len(d) for name, d in assigner.SCHEDULES.items()} == days
-    for login in ("alice", "Bob"):
-        assigner.set_reviewer(db, cfg, login, schedule="weekdays", actor="a")
-    assert assigner.dispatch(db, cfg, "Bob", "scheduled", "daemon", friday) is None
-    assert assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", friday) is not None
+@pytest.mark.parametrize(
+    "schedule, days",
+    [
+        ("daily", [14, 15, 16, 17, 18, 19, 20, 21]),
+        ("weekdays", [14, 15, 16, 17, 18, 21]),
+        ("twice a week", [14, 17, 21]),
+        ("weekly", [14, 21]),
+        ("never", []),
+    ],
+)
+def test_scheduled_dispatch_on_the_days_of_the_schedule(db, cfg, schedule, days):
+    # Each hour from Monday 2026-12-14 at 03:00, the dispatch hour, to the next Monday.
+    assigner.set_reviewer(db, cfg, "alice", schedule=schedule, actor="a")
+    start = datetime(2026, 12, 14, 3, tzinfo=UTC)
+    hours = [start + timedelta(hours=n) for n in range(7 * 24 + 1)]
+    ran = [at for at in hours if assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", at)]
+    assert ran == [datetime(2026, 12, day, 3, tzinfo=UTC) for day in days]
+
+
+def test_a_missed_scheduled_dispatch_runs_once_and_late(db, cfg):
+    def run(day, hour):
+        at = datetime(2026, 12, day, hour, tzinfo=UTC)
+        i = assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", at)
+        return i and row(db, i)["local_date"]
+
     assigner.set_reviewer(db, cfg, "alice", schedule="weekly", actor="a")
-    got = [
-        assigner.dispatch(db, cfg, "alice", "scheduled", "daemon", friday + timedelta(days=n))
-        for n in range(1, 8)
-    ]
-    assert [n for n, i in enumerate(got, 1) if i is not None] == [3]
-    # A button works on each day.
-    assigner.set_reviewer(db, cfg, "alice", schedule="never", actor="a")
-    assert assigner.dispatch(db, cfg, "alice", "fill", "alice", friday) is not None
+    assert run(7, 3) == "2026-12-07"
+    # Monday the 14th is missed. The next Monday keeps its dispatch.
+    assert run(16, 1) == "2026-12-14"
+    assert (run(16, 5), run(21, 2), run(21, 3)) == (None, None, "2026-12-21")
+    # Several missed days give one dispatch.
+    assigner.set_reviewer(db, cfg, "alice", schedule="daily", actor="a")
+    assert (run(25, 9), run(25, 10)) == ("2026-12-25", None)
 
 
 def test_scheduled_dispatches_once_per_local_date(db, cfg):
+    before = datetime(2026, 12, 16, 3, tzinfo=UTC)
+    assert len(assigner.scheduled_dispatches(db, cfg, before)) == 3
     at = datetime(2026, 12, 17, 2, tzinfo=UTC)
     # alice (UTC) is at 02:00, Bob (Tokyo) at 11:00, dan (New York) at 21:00 of 2026-12-16.
     ids = assigner.scheduled_dispatches(db, cfg, at)
@@ -371,6 +394,7 @@ def test_scheduled_dispatches_on_a_dst_day(db, cfg):
         ids = assigner.scheduled_dispatches(db, cfg, at)
         return [row(db, i)["local_date"] for i in ids if row(db, i)["reviewer"] == "dan"]
 
+    assert dans(datetime(2026, 3, 7, 23, tzinfo=UTC)) == ["2026-03-07"]
     assert dans(datetime(2026, 3, 8, 6, 59, tzinfo=UTC)) == []
     assert dans(datetime(2026, 3, 8, 7, tzinfo=UTC)) == ["2026-03-08"]
     assert dans(datetime(2026, 3, 8, 23, tzinfo=UTC)) == []
