@@ -116,7 +116,7 @@ description = "Affects WebGPU implementations built on wgpu: Firefox, Deno, Serv
 label = "impact: native"
 field = "webgpu.false"
 virtual = true
-description = "Does not affect WebGPU implementations: native-only, or no effect at run time."
+description = "Does not affect WebGPU implementations: not reachable from them, or no effect at run time."
 
 # Free tags: labels that the model can choose, by family. A tag can also be a path label.
 # `triage-overseer labels --apply` gives each label on GitHub its description from this file.
@@ -127,10 +127,6 @@ description = "The public API of wgpu or wgpu-types: types, functions, signature
 [[repo.tag]]
 label = "area: core"
 description = "wgpu-core or wgpu-core-remote: validation, resource tracking, command encoding, the remote layer."
-
-[[repo.tag]]
-label = "area: correctness"
-description = "Valid input is refused or gives a result that disagrees with the spec or docs. Not for a crash."
 
 [[repo.tag]]
 label = "area: cts"
@@ -186,7 +182,7 @@ description = "Surface configuration, acquire, present, present modes or frame t
 
 [[repo.tag]]
 label = "area: robustness"
-description = "Recovery from device loss, out of memory or a driver error, in place of a crash or a hang."
+description = "Recovery from device loss, out of memory or a driver error, also by going on without a feature."
 
 [[repo.tag]]
 label = "area: tests"
@@ -194,7 +190,7 @@ description = "The test suite or its tools. Not for a change that only adds its 
 
 [[repo.tag]]
 label = "area: validation"
-description = "What wgpu or naga checks and the errors that it gives."
+description = "What wgpu or naga checks and the errors that it gives, also invalid input that it accepts."
 
 [[repo.tag]]
 label = "area: wsi"
@@ -322,7 +318,7 @@ description = "Buffer, texture or query contents are wrong and no error reports 
 
 [[repo.tag]]
 label = "external: driver-bug"
-description = "A bug of a GPU driver, or a workaround for one."
+description = "A bug of a GPU driver, or a new workaround for one. Not for the removal of a workaround."
 
 [[repo.tag]]
 label = "external: fxc issue"
