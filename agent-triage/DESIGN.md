@@ -616,7 +616,7 @@ The evidence comes first in the schema, so the model writes it first.
 | Field         | Content                                                                                               | Cap                       |
 | ------------- | ----------------------------------------------------------------------------------------------------- | ------------------------- |
 | `findings[]`  | `{path, line, title, text, blocking, confidence}`: the problems of the PR, as a review for its author. `confidence` is not `low` | 2,000 characters          |
-| `injection`   | `{verdict, quote}`: text that holds instructions to an AI model. Private                              | 2,000 characters          |
+| `injection`   | `{verdict, quote}`: text that holds instructions to an AI model, less text of the base branch. Private                              | 2,000 characters          |
 | `security`    | `{verdict, reach, confidence, reason}`: the PR fixes or reveals a security problem of the base branch, as `SECURITY.md` defines it. `reach` is `web`, `native`, or null when false. Private | 2,000 characters          |
 | `related[]`   | `{repo, number, relation, confidence, reason}`: `duplicate`, `superseded_by`, `supersedes`, `blocked_by`, `fixes` or `related` | 5 items; 2,000 characters |
 | `authorship`  | `{value, confidence, reason}`: how the code was made, as the PR states it: `hand_written`, `ai_assisted`, `ai_written` or `not_stated` | 2,000 characters          |
