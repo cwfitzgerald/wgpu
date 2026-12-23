@@ -84,9 +84,26 @@ context`. #}
 {% if request %}<span class="muted">Requested by {{ user(request.actor) }} at {{ request.at | when }}</span>{% else %}<div class="act"><button type="button" class="btn small" data-act="/pr/{{ repo }}/{{ number }}/triage">Triage now</button><span class="act-error" role="alert"></span></div>{% endif %}
 {%- endmacro %}
 
-{# The button that sets the injection verdict of a run to false. #}
-{% macro clear_injection(run_id) -%}
-<span class="act"><button type="button" class="btn small" data-act="/run/{{ run_id }}/clear-injection" data-confirm="Confirm: not an injection">Not an injection</button><span class="act-error" role="alert"></span></span>
+{# The changed lines of a PR by the class of the file. A closed PR can have only the source lines. #}
+{% macro lines(p) -%}
+{{ p.size }} source{% if p.size_test is not none %}, {{ p.size_test }} test, {{ p.size_generated }} generated{% endif %} lines
+{%- endmacro %}
+
+{# The changed lines of a PR as the cells of the columns Source, Test and Generated. #}
+{% macro line_cells(p) -%}
+<td role="cell" data-label="Source" class="num">{{ p.size }}</td>
+<td role="cell" data-label="Test" class="num">{{ p.size_test if p.size_test is not none }}</td>
+<td role="cell" data-label="Generated" class="num">{{ p.size_generated if p.size_generated is not none }}</td>
+{%- endmacro %}
+
+{# A row of `views.dismissals`, with no PR. Import it `with context`. #}
+{% macro dismissal(d) -%}
+<span class="badge">Injection dismissed</span> {{ d.quote }} <span class="muted">{{ user(d.actor) }} · {{ d.at | when }}</span>
+{%- endmacro %}
+
+{# The button that dismisses the injection verdict of a run. #}
+{% macro dismiss_injection(run_id) -%}
+<span class="act"><button type="button" class="btn small" data-act="/run/{{ run_id }}/dismiss-injection" data-confirm="Confirm: not an injection">Not an injection</button><span class="act-error" role="alert"></span></span>
 {%- endmacro %}
 
 {% macro empty() -%}
@@ -100,7 +117,7 @@ context`. #}
 
 {# The short text of the inputs of a priority entry. #}
 {% macro inputs_line(i) -%}
-{{ i.author_class }}{% if i.author_merged is not none %}, {{ i.author_merged }} merged{% endif %}, {{ i.size }} lines, rank {{ i.rank }}, {{ i.days | num }} days; {{ i.type }} ({{ i.type_source }}), {{ i.impact or "no impact" }}{% if i.impact %} ({{ i.impact_source }}){% endif %}
+{{ i.author_class }}{% if i.author_merged is not none %}, {{ i.author_merged }} merged{% endif %}, {{ i.size }} source lines, rank {{ i.rank }}, {{ i.days | num }} days; {{ i.type }} ({{ i.type_source }}), {{ i.impact or "no impact" }}{% if i.impact %} ({{ i.impact_source }}){% endif %}
 {%- endmacro %}
 
 {# The formula of the factor of a settings group, or of the weight. #}

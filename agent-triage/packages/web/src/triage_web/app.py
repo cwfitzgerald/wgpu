@@ -397,6 +397,7 @@ def index(page: Page) -> Response:
     return page.render(
         "index.html.jinja",
         prs=prs,
+        categories=list(views.CATEGORIES.values()),
         others=others,
         reasons=reasons,
         requests=requests,
@@ -522,11 +523,11 @@ def request_run(page: Page) -> Response:
     return answer({})
 
 
-def clear_injection(page: Page) -> Response:
-    """Set the injection verdict of the run of the path to false."""
+def dismiss_injection(page: Page) -> Response:
+    """Dismiss the injection verdict of the run of the path."""
     run_id = page.request.path_params["id"]
     try:
-        assigner.clear_injection(page.db, run_id, page.maintainer, store.now())
+        assigner.dismiss_injection(page.db, run_id, page.maintainer, store.now())
     except ValueError as e:
         return answer({"run": str(e)})
     return answer({})
@@ -750,7 +751,8 @@ def security(page: Page) -> Response:
 
 def needs_look(page: Page) -> Response:
     items = assigner.needs_look(page.db, page.cfg, store.now())
-    return page.render("needs_look.html.jinja", items=items)
+    dismissed = views.dismissals(page.db)
+    return page.render("needs_look.html.jinja", items=items, dismissed=dismissed)
 
 
 def disagreements(page: Page) -> Response:
@@ -821,7 +823,7 @@ ROUTES = [
     ("POST", "/pr/{owner}/{name}/{number:int}/assign", assign, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/triage", request_run, MAINTAINER),
     ("POST", "/pr/{owner}/{name}/{number:int}/unblock/{login}", unblock, MAINTAINER),
-    ("POST", "/run/{id:int}/clear-injection", clear_injection, MAINTAINER),
+    ("POST", "/run/{id:int}/dismiss-injection", dismiss_injection, MAINTAINER),
     ("POST", "/refresh", refresh, MAINTAINER),
     ("GET", "/status", status, MAINTAINER),
     ("GET", "/queues", queues, MAINTAINER),

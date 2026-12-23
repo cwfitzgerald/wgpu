@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import clear_injection, pr_link, run_link, empty %}
+{% from "macros.html.jinja" import dismiss_injection, pr_link, run_link, empty, user with context %}
 {% block title %}Needs a look{% endblock %}
 {% block main %}
 <h1>Needs a look</h1>
@@ -13,7 +13,7 @@
 <td role="cell" class="head title">{{ pr_link(i.repo, i.number, i.title) }}</td>
 <td role="cell" data-label="Kind"><span class="badge{{ ' bad' if i.kind == 'injection' else ' warn' }}">{{ i.kind }}</span></td>
 <td role="cell" data-label="Run">{{ run_link(i.run_id) }}</td>
-<td role="cell" data-label="Quote or error"><pre class="inline">{{ i.text }}</pre>{% if i.kind == "injection" %} {{ clear_injection(i.run_id) }}{% endif %}</td>
+<td role="cell" data-label="Quote or error"><pre class="inline">{{ i.text }}</pre>{% if i.kind == "injection" %} {{ dismiss_injection(i.run_id) }}{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody>
@@ -21,5 +21,24 @@
 </div>
 {% else %}
 {% call empty() %}None.{% endcall %}
+{% endif %}
+{% if dismissed %}
+<h2>Dismissed <span class="count">{{ dismissed | length }}</span></h2>
+<div class="scroll">
+<table class="cards" role="table" data-filter="dismissed verdicts">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">PR</th><th role="columnheader">Run</th><th role="columnheader">Quote</th><th role="columnheader">By</th><th role="columnheader">At</th></tr></thead>
+<tbody role="rowgroup">
+{% for d in dismissed %}
+<tr role="row">
+<td role="cell" class="head title">{{ pr_link(d.repo, d.number, d.title) }}</td>
+<td role="cell" data-label="Run">{{ run_link(d.run_id) }}</td>
+<td role="cell" data-label="Quote"><pre class="inline">{{ d.quote }}</pre></td>
+<td role="cell" data-label="By">{{ user(d.actor) }}</td>
+<td role="cell" data-label="At" class="nowrap">{{ d.at | when }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
 {% endif %}
 {% endblock %}

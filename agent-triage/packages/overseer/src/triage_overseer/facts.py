@@ -23,6 +23,8 @@ COLUMNS = (
     "author_class",
     "author_merged",
     "size",
+    "size_test",
+    "size_generated",
     "state",
     "draft",
     "ready_at",
@@ -122,7 +124,9 @@ def row(cfg: Config, repo: Repo, node: dict, viewer: str, now: datetime) -> dict
         if e and (e["requestedReviewer"] or {}).get("__typename") == "User"
     ]
     files = (node["files"] or {"nodes": []})["nodes"]
-    source = [f for f in files if document.file_class(repo, f["path"]) == "source"]
+    size = {"source": 0, "test": 0, "generated": 0}
+    for f in files:
+        size[document.file_class(repo, f["path"])] += f["additions"] + f["deletions"]
     ready = node["ready"]["nodes"]
     values = {
         "repo": repo.slug,
@@ -133,7 +137,9 @@ def row(cfg: Config, repo: Repo, node: dict, viewer: str, now: datetime) -> dict
         "author": login(node["author"]),
         "author_class": document.author_class(cfg, repo, node["author"]),
         "author_merged": None,
-        "size": sum(f["additions"] + f["deletions"] for f in source),
+        "size": size["source"],
+        "size_test": size["test"],
+        "size_generated": size["generated"],
         "state": node["state"].lower(),
         "draft": int(node["isDraft"]),
         "ready_at": ready[-1]["createdAt"] if ready else node["createdAt"],
@@ -243,7 +249,7 @@ def _refresh_repo(
 ) -> tuple[int, int]:
     """Refresh the `pr` rows of one repository. Return the count of PR reads and of failed ones."""
     slug = repo.slug
-    query = "SELECT number, node_id, state, updated_at FROM pr WHERE repo = ?"
+    query = "SELECT number, node_id, state, updated_at, size_test FROM pr WHERE repo = ?"
     rows = {r["number"]: r for r in db.execute(query, (slug,))}
     listed = github.open_prs(client, slug)
     stale = [
@@ -252,6 +258,7 @@ def _refresh_repo(
         if (old := rows.get(item["number"])) is None
         or old["updated_at"] != item["updatedAt"]
         or old["state"] != "open"
+        or old["size_test"] is None
     ]
     nodes = _batched(
         slug,

@@ -26,6 +26,15 @@ def test_connect(cfg, db):
     store.init(db)  # Again: the tables exist.
 
 
+def test_init_adds_the_later_columns_to_an_old_pr_table(db):
+    add_pr(db)
+    for name in ("size_test", "size_generated"):
+        db.execute(f"ALTER TABLE pr DROP COLUMN {name}")
+    store.init(db)
+    row = pr_row(db)
+    assert row["size_test"] is None and row["size_generated"] is None
+
+
 def test_write_rolls_back(db):
     add_pr(db)
     with pytest.raises(RuntimeError), store.write(db):

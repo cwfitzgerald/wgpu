@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import pr_link, run_link, usd, status_badge, empty, model_said, label_table %}
+{% from "macros.html.jinja" import pr_link, run_link, usd, status_badge, empty, model_said, label_table, dismissal, user with context %}
 {% block title %}Run {{ run.id }}{% endblock %}
 
 {# A button that copies the text of the element with id `target`. #}
@@ -65,6 +65,7 @@
 <h2>Output</h2>
 {% if said %}
 <div class="card">
+{% for d in dismissed %}<p>{{ dismissal(d) }}</p>{% endfor %}
 {{ model_said(said) }}
 {% if labels %}
 <h3>Labels</h3>
@@ -79,7 +80,7 @@
 
 <h2>Input</h2>
 {{ block("System prompt", run.system_prompt, "system", note="exact text") }}
-{{ block("Schema", run.schema | pretty if run.schema else "", "schema", note="indented here for reading") }}
+{{ block("Schema", run.schema | pretty if run.schema else "", "schema") }}
 {% if sections %}
 <div class="run-input">
 <details class="toc" open>

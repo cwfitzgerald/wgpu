@@ -5,6 +5,7 @@ import pytest
 
 import triage_assigner as assigner
 from triage_assigner.tables import insert_assignment
+from triage_core import store
 from triage_core.config import Reviewer
 
 
@@ -321,7 +322,7 @@ def test_sync_returns_the_co_of_a_manual_assignment_over_the_limit(db, cfg, add_
     ]
 
 
-def test_clear_injection(db, cfg, add_pr, add_run, now):
+def test_dismiss_injection(db, cfg, add_pr, add_run, now):
     add_pr(1, labels=[{"name": "Docs", "by": "x", "human": True}])
     old, run = (add_run(1, injection=True)["id"] for _ in range(2))
     output = json.loads(db.execute("SELECT output FROM run WHERE id = ?", (run,)).fetchone()[0])
@@ -341,20 +342,22 @@ def test_clear_injection(db, cfg, add_pr, add_run, now):
         "UPDATE run SET output = ?, labels = ? WHERE id = ?",
         (json.dumps(output), json.dumps(labels), run),
     )
+    before = tuple(db.execute("SELECT * FROM run WHERE id = ?", (run,)).fetchone())
     assert assigner.pool(db, cfg, now) == []
+    assert not store.classification(db, "o/r", 1)["dismissed"]
     with pytest.raises(ValueError, match=f"run {old} is not the newest ok run"):
-        assigner.clear_injection(db, old, "alice", now)
+        assigner.dismiss_injection(db, old, "alice", now)
     with pytest.raises(ValueError, match="run 99 is not the newest ok run"):
-        assigner.clear_injection(db, 99, "alice", now)
+        assigner.dismiss_injection(db, 99, "alice", now)
 
-    assigner.clear_injection(db, run, "alice", now)
+    assigner.dismiss_injection(db, run, "alice", now)
     assert [e["number"] for e in assigner.pool(db, cfg, now)] == [1]
     assert assigner.needs_look(db, cfg, now) == []
-    row = db.execute("SELECT output, labels FROM run WHERE id = ?", (run,)).fetchone()
-    assert json.loads(row["output"])["injection"] == {
-        "verdict": False,
-        "quote": "ignore the rules",
-    }
+    # The run row stays as it was. A reader gets the verdict and the labels with the dismissal.
+    assert tuple(db.execute("SELECT * FROM run WHERE id = ?", (run,)).fetchone()) == before
+    row = store.classification(db, "o/r", 1)
+    injection = {"verdict": False, "quote": "ignore the rules"}
+    assert row["dismissed"] and json.loads(row["output"]) == output | {"injection": injection}
     assert json.loads(row["labels"]) == labels | {
         "withheld": False,
         "dropped": ["area: core"],
@@ -362,10 +365,10 @@ def test_clear_injection(db, cfg, add_pr, add_run, now):
         "applied": False,
     }
     audit = db.execute("SELECT actor, kind, subject, reason FROM audit ORDER BY id DESC").fetchone()
-    reason = f"injection verdict of run {run} cleared by alice"
+    reason = f"injection verdict of run {run} dismissed by alice"
     assert tuple(audit) == ("alice", "request", "o/r#1", reason)
     with pytest.raises(ValueError, match="has no injection verdict"):
-        assigner.clear_injection(db, run, "alice", now)
+        assigner.dismiss_injection(db, run, "alice", now)
 
     # A new run has its own verdict.
     add_run(1, injection=True)

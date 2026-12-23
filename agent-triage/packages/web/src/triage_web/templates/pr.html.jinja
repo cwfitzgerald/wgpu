@@ -1,5 +1,5 @@
 {% extends "base.html.jinja" %}
-{% from "macros.html.jinja" import KIND, clear_injection, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, finding_list, related_list, verdict_rows, sure, verdict_line, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness, refresh, user with context %}
+{% from "macros.html.jinja" import KIND, dismiss_injection, dismissal, lines, error_text, kind_link, assignment_actions, phase_badge, review_badges, audit_heads, finding_list, related_list, verdict_rows, sure, verdict_line, label_table, audit_cells, factor_tiles, run_link, usd, status_badge, empty, chips, run_request, freshness, refresh, user with context %}
 {% block title %}{{ pr.repo }}#{{ pr.number }}{% endblock %}
 {% block fresh %}<p class="fresh">{% if maintainer %}{{ refresh([fresh], can_refresh) }}{% else %}{{ freshness(fresh) }}{% endif %}</p>{% endblock %}
 {% block main %}
@@ -11,7 +11,7 @@
 {% set labels = private.labels if private else pr.label_table %}
 {% set entry = private.entry if private else pr if pr.classified %}
 {% set phase = phase_badge(pr.phase, pr.reviewers) %}
-<p class="meta">{{ user(pr.author, pr.author_class) }} <span class="muted">({{ pr.author_class }}{% if pr.author_merged is not none %}, {{ pr.author_merged }} merged{% endif %})</span> · {{ "draft" if pr.draft else pr.state }} · {{ plural(pr.size, "line") }}{% if not pr.draft %} · ready {{ pr.ready_at | age }} ago{% endif %} · updated {{ pr.updated_at | age }} ago{% if entry %} · {{ entry.impact }} {{ entry.type }}{% endif %}{% if pr.text and pr.text.authorship %} · {{ pr.text.authorship }}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
+<p class="meta">{{ user(pr.author, pr.author_class) }} <span class="muted">({{ pr.author_class }}{% if pr.author_merged is not none %}, {{ pr.author_merged }} merged{% endif %})</span> · {{ "draft" if pr.draft else pr.state }} · {{ lines(pr) }}{% if not pr.draft %} · ready {{ pr.ready_at | age }} ago{% endif %} · updated {{ pr.updated_at | age }} ago{% if entry %} · {{ entry.impact }} {{ entry.type }}{% endif %}{% if pr.text and pr.text.authorship %} · {{ pr.text.authorship }}{% endif %}{% if phase %} · {{ phase }}{% endif %}</p>
 {% if said %}<p class="summary">{{ said.summary }}</p>{% endif %}
 
 {% if private %}
@@ -42,10 +42,12 @@
 <span class="act-error" role="alert"></span>
 </div>
 {% endfor %}
-{% if said and said.flags %}
+{% if said and said.flags or private.dismissed %}
 <div class="card">
 <ul class="flags">
-{% for x in said.flags %}<li><span class="badge {{ x.tone }}">{{ x.name }}</span>{{ sure(x.confidence) }} {{ x.reason or "" }}{% if x.name == "Injection" %} {{ clear_injection(said.run_id) }}{% endif %}</li>
+{% for x in said.flags %}<li><span class="badge {{ x.tone }}">{{ x.name }}</span>{{ sure(x.confidence) }} {{ x.reason or "" }}{% if x.name == "Injection" %} {{ dismiss_injection(said.run_id) }}{% endif %}</li>
+{% endfor %}
+{% for d in private.dismissed %}<li>{{ dismissal(d) }} {{ run_link(d.run_id) }}</li>
 {% endfor %}
 </ul>
 </div>

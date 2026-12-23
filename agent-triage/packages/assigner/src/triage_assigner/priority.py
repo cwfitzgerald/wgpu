@@ -38,7 +38,7 @@ def human_values(pr, cfg) -> dict[str, str]:
 
 
 def size_factor(s: dict, size: int) -> float:
-    """The factor of a PR of `size` changed lines."""
+    """The factor of a PR of `size` source lines."""
     return s["size_floor"] + (1 - s["size_floor"]) / (1 + size / s["size_half"])
 
 

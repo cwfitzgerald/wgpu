@@ -158,8 +158,8 @@ def due(db: sqlite3.Connection, cfg: Config, now: datetime) -> list[tuple[sqlite
 def apply_stored(db: sqlite3.Connection, cfg: Config, client: github.Client) -> None:
     """Add the labels of each stored run on the current head that `--apply` did not add.
 
-    The run row gets `labels.applied` true and the missing labels. An error of one PR that
-    `github.stops` does not match is logged, and the next poll tries again.
+    The row that has the labels gets `labels.applied` true and the missing labels. An error of one
+    PR that `github.stops` does not match is logged, and the next poll tries again.
     """
     for pr in store.open_prs(db, cfg):
         run = store.classification(db, pr["repo"], pr["number"])
@@ -172,11 +172,10 @@ def apply_stored(db: sqlite3.Connection, cfg: Config, client: github.Client) -> 
             missing = triage.send_labels(cfg, client, pr["repo"], pr["node_id"], found["new"])
             found |= {"applied": True, "missing": missing}
             with store.write(db):
-                # A maintainer can clear the injection verdict during the write: the next poll
-                # then adds the new labels.
+                table, key = ("dismissal", "run_id") if run["dismissed"] else ("run", "id")
                 db.execute(
-                    "UPDATE run SET labels = ? WHERE id = ? AND labels = ?",
-                    (store.json_text(found), run["id"], run["labels"]),
+                    f"UPDATE {table} SET labels = ? WHERE {key} = ?",
+                    (store.json_text(found), run["id"]),
                 )
             log.info("%s labels applied", triage.tag(pr["repo"], pr["number"], run["id"]))
 

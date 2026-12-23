@@ -94,7 +94,7 @@ SCHEDULE_NAMES = {
 # The chart of each settings group with a factor: the factor, the name of x, each x, and the x that
 # have a label.
 CURVES = {
-    "Size": (assigner.size_factor, "changed lines", range(0, 2001, 50), (0, 200, 500, 1000, 2000)),
+    "Size": (assigner.size_factor, "source lines", range(0, 2001, 50), (0, 200, 500, 1000, 2000)),
     "Author": (assigner.author_factor, "merged PRs", range(11), (0, 1, 2, 3, 5, 10)),
     "Concurrency": (
         assigner.concurrency_factor,
@@ -375,6 +375,8 @@ def public_pr(
         "state": str(pr["state"]),
         "draft": bool(pr["draft"]),
         "size": int(pr["size"]),
+        "size_test": None if pr["size_test"] is None else int(pr["size_test"]),
+        "size_generated": None if pr["size_generated"] is None else int(pr["size_generated"]),
         "ready_at": str(pr["ready_at"]),
         "updated_at": str(pr["updated_at"]),
         "reviewers": [],
@@ -487,7 +489,7 @@ def tiles(factors: dict, inputs: dict, settings: dict) -> list[dict]:
     always = f"{inputs['author_class']}: always 1"
     merged = inputs["author_merged"]
     texts = {
-        "size": plural(inputs["size"], "changed line"),
+        "size": plural(inputs["size"], "source line"),
         "author": plural(merged or 0, "merged PR") if contributor else always,
         "concurrency": f"rank {inputs['rank']} of the author's open PRs" if contributor else always,
         "wait": f"{inputs['days']:.1f} days since ready",
@@ -528,9 +530,9 @@ def index(db, cfg: Config, settings: dict, now: datetime) -> tuple[list[dict], l
     """
     # With `GROUP BY`, SQLite takes each bare column from the row that has `max(run.id)`.
     runs = db.execute(
-        "SELECT run.repo, run.number, max(run.id) AS id, run.head_sha, run.output,"
-        f" run.labels, {store.PUBLIC}"
-        " FROM run JOIN pr USING (repo, number)"
+        "SELECT run.repo, run.number, max(run.id) AS id, run.head_sha,"
+        f" {store.JUDGED}, {store.PUBLIC}"
+        f" FROM run JOIN pr USING (repo, number) {store.DISMISSAL}"
         " WHERE run.status = 'ok' AND pr.state = 'open'"
         " GROUP BY run.repo, run.number"
     )
@@ -561,6 +563,19 @@ def freshness(db, cfg: Config, now: datetime) -> list[dict]:
         }
         for r in cfg.repos
     ]
+
+
+def dismissals(db, run: int | None = None, pr: tuple[str, int] | None = None) -> list[dict]:
+    """The dismissed injection verdicts, newest first: all, or those of a run or of a PR."""
+    rows = db.execute(
+        "SELECT d.*, run.repo, run.number, pr.title,"
+        " json_extract(run.output, '$.injection.quote') AS quote"
+        " FROM dismissal d JOIN run ON run.id = d.run_id JOIN pr USING (repo, number)"
+        " WHERE ? IN (run.id, 0) AND ? IN (run.repo, '') AND ? IN (run.number, 0)"
+        " ORDER BY d.at DESC, d.run_id DESC LIMIT ?",
+        (run or 0, *(pr or ("", 0)), LIMIT),
+    )
+    return [dict(r) for r in rows]
 
 
 def not_classified(db, cfg: Config, pr, now: datetime) -> dict:
@@ -625,6 +640,7 @@ def pr_private(db, cfg: Config, pr, run, entry: dict | None, now: datetime) -> d
             for a in assignments
         ],
         "blocked": blocked(assignments),
+        "dismissed": dismissals(db, pr=(repo, number)),
         "can_assign": pr["state"] == "open" and not pr["draft"] and not held,
         "audit": [dict(a) for a in audit_rows],
         "runs": [dict(r) | {"seconds": seconds(r)} for r in reversed(runs)],
@@ -731,6 +747,8 @@ def run_page(db, cfg: Config, run_id: int) -> dict | None:
             attempt["transcript"], attempt["tool_calls"], lambda r, n: pr_href(db, cfg, r, n)
         )
         attempts.append(attempt)
+    dismissed = dismissals(db, run=run_id)
+    judged = dict(run) | ({"labels": dismissed[0]["labels"]} if dismissed else {})
     sections = input_sections(run["input"] or "")
     files = {s["path"]: s["id"] for s in sections if s.get("path")}
     key = (run["repo"], run["number"], run_id)
@@ -745,7 +763,8 @@ def run_page(db, cfg: Config, run_id: int) -> dict | None:
         "attempts": attempts,
         "sections": sections,
         "said": model_said(db, cfg, run, files),
-        "labels": run_labels(run) if run["output"] else None,
+        "labels": run_labels(judged) if run["output"] else None,
+        "dismissed": dismissed,
         "usage": usage(attempts),
         "seconds": seconds(run),
         "before": before,
@@ -1055,6 +1074,8 @@ def queue(db, login: str) -> list[dict]:
                 "author": pr["author"] if pr else "",
                 "author_class": pr["author_class"] if pr else "",
                 "size": pr["size"] if pr else None,
+                "size_test": pr["size_test"] if pr else None,
+                "size_generated": pr["size_generated"] if pr else None,
                 "draft": bool(pr["draft"]) if pr else False,
                 "partner": partner and partner["reviewer"],
                 "summary": output.get("summary", ""),

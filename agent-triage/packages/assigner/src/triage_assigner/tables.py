@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS audit (
   actor TEXT NOT NULL,             -- a login, 'daemon' or 'config'
   kind TEXT NOT NULL CHECK (kind IN ('setting', 'reviewer', 'assignment', 'request')),
   subject TEXT NOT NULL,           -- setting key, reviewer login, assignment id, or owner/name#n
-                                   -- `request`: a run request, or a cleared injection verdict
+                                   -- `request`: a run request, or a dismissed injection verdict
   old TEXT,                        -- JSON
   new TEXT,                        -- JSON
   reason TEXT                      -- for an assignment: the rule and the fact

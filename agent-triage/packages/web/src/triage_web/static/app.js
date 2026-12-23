@@ -95,13 +95,16 @@ function labelColors(root) {
 }
 
 /**
- * Adds a box before the table `target` that hides each row whose text does not hold each word of
- * the box, and shows the count of the rows shown. `data-filter` names the rows. If rows have a
- * `data-state`, a select also hides each row of another state. A table with no row shown gets one
- * row that says so, and keeps the widths of its columns.
+ * Adds a box before the table `target` that hides each row whose text, with that of its `group`
+ * row, does not hold each word of the box, and shows the count of the rows shown. `data-filter`
+ * names the rows. If rows have a `data-state`, a select also hides each row of another state. A
+ * `group` row shows while a row of its `<tbody>` shows. A table with no row shown gets one row that
+ * says so, and keeps the widths of its columns.
  */
 function filter(target) {
-  const items = [...target.tBodies[0].rows];
+  const groups = [...target.querySelectorAll("tr.group")];
+  const items = [...target.tBodies].flatMap((body) => [...body.rows]);
+  for (const group of groups) items.splice(items.indexOf(group), 1);
   const box = document.createElement("div");
   box.className = "filter";
   const input = document.createElement("input");
@@ -130,7 +133,8 @@ function filter(target) {
   const update = () => {
     const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
     const match = items.map((item) => {
-      const text = item.textContent.toLowerCase();
+      const group = item.parentNode.querySelector("tr.group")?.textContent ?? "";
+      const text = `${group} ${item.textContent}`.toLowerCase();
       if (state.value && item.dataset.state !== state.value) return false;
       return words.every((word) => text.includes(word));
     });
@@ -144,6 +148,9 @@ function filter(target) {
     none.hidden = shown > 0;
     cell.textContent = "Nothing matches the filter.";
     items.forEach((item, i) => (item.hidden = !match[i]));
+    for (const group of groups) {
+      group.hidden = !items.some((item) => !item.hidden && item.parentNode === group.parentNode);
+    }
     count.textContent = `${shown} of ${items.length} shown`;
   };
   input.addEventListener("input", update);
@@ -155,13 +162,13 @@ function filter(target) {
 const COLLATOR = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 /**
- * Makes each header of `table` a button that sorts the rows by the column, ascending first, then
- * descending. The key of a cell is its `data-sort`, else the `datetime` of its `<time>`, else its
- * text. Two keys that are numbers compare as numbers. The row of `filter` stays first.
+ * Makes each header of `table` a button that sorts the rows of each `<tbody>` by the column,
+ * ascending first, then descending. The key of a cell is its `data-sort`, else the `datetime` of its
+ * `<time>`, else its text. Two keys that are numbers compare as numbers. A `group` row and the row
+ * of `filter` stay first.
  */
 function sortable(table) {
   const heads = [...table.tHead.rows[0].cells];
-  const body = table.tBodies[0];
   const key = (cell) =>
     cell.dataset.sort ?? cell.querySelector("time")?.dateTime ?? cell.textContent.trim();
   const compare = (a, b) => {
@@ -179,10 +186,12 @@ function sortable(table) {
       const up = head.getAttribute("aria-sort") !== "ascending";
       for (const h of heads) h.removeAttribute("aria-sort");
       head.setAttribute("aria-sort", up ? "ascending" : "descending");
-      const rows = [...body.rows].filter((row) => row.cells.length === heads.length);
-      const keys = new Map(rows.map((row) => [row, key(row.cells[i])]));
-      rows.sort((a, b) => compare(keys.get(a), keys.get(b)) * (up ? 1 : -1));
-      body.append(...rows);
+      for (const body of table.tBodies) {
+        const rows = [...body.rows].filter((row) => row.cells.length === heads.length);
+        const keys = new Map(rows.map((row) => [row, key(row.cells[i])]));
+        rows.sort((a, b) => compare(keys.get(a), keys.get(b)) * (up ? 1 : -1));
+        body.append(...rows);
+      }
     });
   });
 }

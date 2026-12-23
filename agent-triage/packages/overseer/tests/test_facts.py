@@ -115,6 +115,7 @@ def test_row(cfg):
         "requests": [{"by": "alice", "reviewer": "dan", "at": "9"}],
     }
     assert json.loads(row["files"]) == ["core/a.rs", "tests/a.rs", "Cargo.lock", "b.rs"]
+    assert (row["size_test"], row["size_generated"]) == (100, 100)
     assert {k: row[k] for k in ("size", "draft", "ready_at", "author_class", "state")} == {
         "size": 17,
         "draft": 1,
@@ -191,10 +192,11 @@ def listed(number, updated):
 
 def test_refresh(cfg, db, monkeypatch):
     monkeypatch.setattr(github, "FACTS_BATCH", 2)
-    add_pr(db, 1, updated_at="u1", title="old")
-    add_pr(db, 2, updated_at="u0")
+    add_pr(db, 1, updated_at="u1", title="old", size_test=0)
+    add_pr(db, 2, updated_at="u0", size_test=0)
     add_pr(db, 3)
-    add_pr(db, 4, state="closed")
+    # The `updatedAt` of #4 did not change, but it has no `size_test`.
+    add_pr(db, 4, updated_at="u4")
     add_pr(db, 6, state="merged")
     add_pr(db, 8)
     client = Routes(

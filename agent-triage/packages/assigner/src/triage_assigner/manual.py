@@ -1,5 +1,5 @@
 """The changes that a maintainer makes: give back, move, assign, unblock and clear, the run
-requests, and the clear of an injection verdict.
+requests, and the dismissal of an injection verdict.
 
 Each function runs in one `BEGIN IMMEDIATE` transaction and writes an `audit` row with the login of
 the maintainer for each change. It raises `ValueError` with a message for the user if it refuses,
@@ -197,12 +197,14 @@ def request_run(
         audit(db, at, actor, "request", f"{repo}#{number}", None, None, f"run requested by {actor}")
 
 
-def clear_injection(db: sqlite3.Connection, run_id: int, actor: str, now: datetime) -> None:
-    """Set the injection verdict of the run `run_id`, the classification of its PR, to false.
+def dismiss_injection(db: sqlite3.Connection, run_id: int, actor: str, now: datetime) -> None:
+    """Dismiss the injection verdict of the run `run_id`, the classification of its PR.
 
-    The withheld labels and drops become normal ones, and `applied` becomes false, so that a poll
-    with `--apply` adds them. The quote stays, and `attempt.raw_output` keeps the verdict.
+    The run does not change. The labels of the `dismissal` row are those of the run with the
+    withheld labels and drops as normal ones, and `applied` false, so that a poll with `--apply`
+    adds them.
     """
+    at = store.ts(now)
     with store.write(db):
         row = db.execute("SELECT repo, number FROM run WHERE id = ?", (run_id,)).fetchone()
         run = row and store.classification(db, row["repo"], row["number"])
@@ -211,7 +213,6 @@ def clear_injection(db: sqlite3.Connection, run_id: int, actor: str, now: dateti
         output = json.loads(run["output"])
         if not output["injection"]["verdict"]:
             raise ValueError(f"run {run_id} has no injection verdict")
-        output["injection"]["verdict"] = False
         labels = json.loads(run["labels"])
         by_path, by_model = labels["by_path"], labels["by_model"]
         dropped = [d["label"] for d in output.get("drop", []) if d["label"] in by_path]
@@ -221,12 +222,12 @@ def clear_injection(db: sqlite3.Connection, run_id: int, actor: str, now: dateti
         new = [x for x in dict.fromkeys(by_path + by_model) if label_key(x) not in out]
         labels |= {"withheld": False, "dropped": dropped, "new": new, "applied": False}
         db.execute(
-            "UPDATE run SET output = ?, labels = ? WHERE id = ?",
-            (store.json_text(output), store.json_text(labels), run_id),
+            "INSERT INTO dismissal (run_id, actor, at, labels) VALUES (?, ?, ?, ?)",
+            (run_id, actor, at, store.json_text(labels)),
         )
         subject = f"{run['repo']}#{run['number']}"
-        reason = f"injection verdict of run {run_id} cleared by {actor}"
-        audit(db, store.ts(now), actor, "request", subject, None, None, reason)
+        reason = f"injection verdict of run {run_id} dismissed by {actor}"
+        audit(db, at, actor, "request", subject, None, None, reason)
 
 
 def _open(db, assignment_id: int) -> dict:

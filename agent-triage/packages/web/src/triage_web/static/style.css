@@ -570,6 +570,20 @@ th[aria-sort="descending"] button.sort::after {
   content: " ▼";
 }
 
+/* The name of the rows of a `<tbody>`. */
+tr.group th {
+  padding-top: 1.1rem;
+  color: var(--text);
+  font-size: 1rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+tr.group .count {
+  color: var(--muted);
+  font-weight: 400;
+}
+
 tbody tr:last-child td {
   border-bottom: 0;
 }
@@ -615,6 +629,13 @@ td.title {
     border-radius: var(--radius);
     padding: 0.4rem 0.75rem;
     margin-bottom: 0.6rem;
+  }
+
+  table.cards tr.group,
+  table.cards tr.group th {
+    background: none;
+    border: 0;
+    padding: 0;
   }
 
   /* The label floats in the left padding; `flow-root` makes the cell as tall as a wrapped label. */

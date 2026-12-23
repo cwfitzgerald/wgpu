@@ -32,7 +32,9 @@ CREATE TABLE IF NOT EXISTS pr (
   author TEXT NOT NULL,
   author_class TEXT NOT NULL CHECK (author_class IN ('maintainer', 'contributor', 'bot')),
   author_merged INTEGER,           -- merged PRs of the author in repo; NULL for a bot
-  size INTEGER NOT NULL,
+  size INTEGER NOT NULL,           -- changed lines of the source files
+  size_test INTEGER,               -- and of the test files; NULL until a facts read
+  size_generated INTEGER,          -- and of the generated files
   state TEXT NOT NULL CHECK (state IN ('open', 'closed', 'merged')),
   draft INTEGER NOT NULL,          -- 0 or 1
   ready_at TEXT NOT NULL,
@@ -98,6 +100,13 @@ CREATE TABLE IF NOT EXISTS run (
 CREATE INDEX IF NOT EXISTS run_pr ON run (repo, number, id);
 CREATE INDEX IF NOT EXISTS run_started ON run (started_at);
 
+CREATE TABLE IF NOT EXISTS dismissal (
+  run_id INTEGER PRIMARY KEY REFERENCES run (id),  -- the run whose injection verdict is wrong
+  actor TEXT NOT NULL,             -- the maintainer that dismissed the verdict
+  at TEXT NOT NULL,
+  labels TEXT NOT NULL             -- `run.labels` as with no injection verdict
+);
+
 CREATE TABLE IF NOT EXISTS attempt (
   run_id INTEGER NOT NULL REFERENCES run (id),
   n INTEGER NOT NULL,              -- 1 or 2
@@ -149,8 +158,13 @@ def connect(path: Path) -> sqlite3.Connection:
 
 
 def init(db: sqlite3.Connection) -> None:
-    """Create the tables of `SCHEMA` that do not exist."""
+    """Create the tables of `SCHEMA` that do not exist, and the later columns of `pr`."""
     db.executescript(SCHEMA)
+    with write(db):
+        columns = {c["name"] for c in db.execute("PRAGMA table_info(pr)")}
+        for name in ("size_test", "size_generated"):
+            if name not in columns:
+                db.execute(f"ALTER TABLE pr ADD COLUMN {name} INTEGER")
 
 
 @contextlib.contextmanager
@@ -237,6 +251,14 @@ def read_only(path: Path) -> sqlite3.Connection | None:
     return db
 
 
+# The output and the labels of a run, for a query with `DISMISSAL`. A dismissed injection verdict
+# reads as false.
+JUDGED = (
+    "iif(dismissal.run_id IS NULL, run.output,"
+    " json_set(run.output, '$.injection.verdict', json('false'))) AS output,"
+    " coalesce(dismissal.labels, run.labels) AS labels"
+)
+DISMISSAL = "LEFT JOIN dismissal ON dismissal.run_id = run.id"
 # The columns of a `run` query that tell which texts the model wrote as public, from the schema of
 # the run: `reviewed` is 1 for the findings, and `described` is 1 for the other public texts.
 PUBLIC = (
@@ -247,11 +269,12 @@ PUBLIC = (
 def classification(db: sqlite3.Connection, repo: str, number: int) -> sqlite3.Row | None:
     """Return the classification of a PR: its newest `ok` run, on any head.
 
-    The row has the columns that the readers of a classification use, not the large texts, and
-    `PUBLIC`.
+    The row has the columns that the readers of a classification use, not the large texts, with
+    `JUDGED`, `PUBLIC` and `dismissed`: true if its injection verdict is dismissed.
     """
     query = (
-        f"SELECT id, repo, number, head_sha, status, output, labels, {PUBLIC} FROM run"
+        f"SELECT id, repo, number, head_sha, status, {JUDGED}, {PUBLIC},"
+        f" dismissal.run_id IS NOT NULL AS dismissed FROM run {DISMISSAL}"
         " WHERE repo = ? AND number = ? AND status = 'ok' ORDER BY id DESC"
     )
     return db.execute(query, (repo, number)).fetchone()

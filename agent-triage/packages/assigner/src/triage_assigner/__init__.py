@@ -4,7 +4,7 @@ It reads and writes `var/triage.sqlite` only: no network, no GitHub token, no mo
 """
 
 from .dispatch import dispatch, dispatch_order, due_day, replay, scheduled_dispatches
-from .manual import assign, clear, clear_injection, give_back, move, request_run, unblock
+from .manual import assign, clear, dismiss_injection, give_back, move, request_run, unblock
 from .pool import needs_look, pool, pool_reason, rank, waits_on_author
 from .priority import author_factor, concurrency_factor, priority, size_factor, wait_factor
 from .sync import sync
@@ -31,8 +31,8 @@ __all__ = [
     "author_factor",
     "check_setting",
     "clear",
-    "clear_injection",
     "concurrency_factor",
+    "dismiss_injection",
     "dispatch",
     "dispatch_order",
     "due_day",

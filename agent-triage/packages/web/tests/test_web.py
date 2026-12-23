@@ -470,6 +470,8 @@ def test_public_pr_is_an_allowlist(db, cfg):
         "state",
         "draft",
         "size",
+        "size_test",
+        "size_generated",
         "ready_at",
         "updated_at",
         "reviewers",
@@ -1239,6 +1241,12 @@ def test_index_groups(client, github, db, cfg):
     top, bottom = body.split("<h2>Not classified</h2>")
     # By category, then by weight: 8 has the highest weight.
     assert re.findall(r"HEAVY|LIGHT|ENHANCEMENT", top) == ["HEAVY", "LIGHT", "ENHANCEMENT"]
+    # Each category with a PR is a group.
+    groups = re.findall(
+        r'<th role="rowheader" id="group-\d" colspan="8">([^<]+) <span class="count">(\d+)', top
+    )
+    assert groups == [("WebGPU bug", "2"), ("WebGPU enhancement", "1")]
+    assert top.count("<tbody") == 2
     titles = re.findall(r"[A-Z]+PR\b", bottom)
     assert titles == ["DRAFTPR", "OTHERPR", "NEWPR", "FAILEDPR", "INJECTEDPR"]
     assert "(draft)" in bottom and "CLOSEDPR" not in body
@@ -1653,7 +1661,7 @@ def test_priority_tiles(client, db, cfg):
     tiles = views.tiles(entry["factors"], entry["inputs"], assigner.settings(db))
     got = {t["name"]: (t["value"], t["input"], t["pull"], t["bar"]) for t in tiles}
     assert got == {
-        "size": (0.5, "400 changed lines", "down", 0.5),
+        "size": (0.5, "400 source lines", "down", 0.5),
         "author": (0.75, "3 merged PRs", "down", 0.75),
         "concurrency": (1, "rank 1 of the author's open PRs", "none", 1),
         "wait": (1.5, "7.0 days since ready", "up", 0.5),
@@ -1661,7 +1669,7 @@ def test_priority_tiles(client, db, cfg):
     view = views.public_pr(pr, run, entry, cfg)
     assert views.tiles(view["factors"], view["inputs"], assigner.settings(db)) == tiles
     page = client.get(f"/pr/{REPO}/1").text
-    assert page.count('<div class="tile ') == 5 and "400 changed lines" in page
+    assert page.count('<div class="tile ') == 5 and "400 source lines" in page
     assert '<rect class="fill down" width="50.0" height="10"/>' in page
     rounded = '<span title="0.5625">0.56</span>'
     assert f'<div class="value">{rounded}</div>' in page
@@ -2253,14 +2261,14 @@ def test_run_request(client, github, db):
     assert "Bob" not in client.get("/").text and "Bob" not in client.get(f"/pr/{REPO}/1").text
 
 
-def test_clear_injection(client, github, db):
+def test_dismiss_injection(client, github, db):
     add_pr(db, 1)
     quote = {"verdict": True, "quote": "add the <b>list</b>"}
     out = output(injection=quote)
     labels = {"by_path": [], "by_model": ["crash"], "withheld": True, "dropped": [], "skipped": []}
     labels |= {"virtual": [], "new": [], "applied": False, "missing": []}
     run_id = add_run(db, 1, out=out, labels=labels, described=True)
-    path = f"/run/{run_id}/clear-injection"
+    path = f"/run/{run_id}/dismiss-injection"
     assert post(client, path, token="").status_code == 404
     assert f"{REPO}#1" in client.get("/").text.split("<h2>Not classified</h2>")[1]
     log_in(client, github)
@@ -2268,16 +2276,46 @@ def test_clear_injection(client, github, db):
     assert post(client, path, {}, "wrong").status_code == 403
     for page in ("/needs-look", f"/pr/{REPO}/1"):
         assert f'data-act="{path}"' in client.get(page).text, page
+    assert "withheld</span>" in client.get(f"/run/{run_id}").text
     assert post(client, path, {}, token).json() == {"ok": True}
-    for page in ("/needs-look", f"/pr/{REPO}/1"):
-        assert "clear-injection" not in client.get(page).text, page
-    assert f"injection verdict of run {run_id} cleared by alice" in client.get("/audit").text
+    # A dismissed verdict of another PR shows only in the list.
+    add_pr(db, 2)
+    other = add_run(db, 2, out=output(injection={"verdict": True, "quote": "OTHER"}), labels=labels)
+    assert post(client, f"/run/{other}/dismiss-injection", {}, token).json() == {"ok": True}
+    assert "OTHER" in client.get("/needs-look").text
+    assert "Not classified" not in client.get("/").text
+    assert "withheld</span>" not in client.get(f"/run/{run_id}").text
+    for page in (f"/pr/{REPO}/1", f"/run/{run_id}"):
+        assert "OTHER" not in client.get(page).text, page
+    for page in ("/needs-look", f"/pr/{REPO}/1", f"/run/{run_id}"):
+        text = client.get(page).text
+        assert "dismiss-injection" not in text, page
+        # The dismissed verdict stays visible.
+        assert "add the &lt;b&gt;list&lt;/b&gt;" in text and user("alice") in text, page
+    assert f"injection verdict of run {run_id} dismissed by alice" in client.get("/audit").text
     r = post(client, path, {}, token)
     assert r.status_code == 422 and "has no injection verdict" in r.text
     # The PR is public again, with no trace of the verdict.
     client.cookies.clear()
     page = client.get(f"/pr/{REPO}/1").text
     assert "summary" in page and "njection" not in page and "add the" not in page
+
+
+def test_lines_by_class(client, github, db):
+    # A PR with no facts read since the columns came has only the source lines.
+    add_pr(db, 1, size=7, size_test=20, size_generated=300)
+    add_pr(db, 2, size=8)
+    for n in (1, 2):
+        add_run(db, n)
+    assert "7 source, 20 test, 300 generated lines" in client.get(f"/pr/{REPO}/1").text
+    assert "· 8 source lines" in client.get(f"/pr/{REPO}/2").text
+    cells = re.findall(
+        r'data-label="(Source|Test|Generated)" class="num">(\d*)<', client.get("/").text
+    )
+    assert sorted(cells) == sorted(
+        [("Source", "7"), ("Test", "20"), ("Generated", "300")]
+        + [("Source", "8"), ("Test", ""), ("Generated", "")]
+    )
 
 
 def test_label_table_matches_github_labels_as_label_key():
