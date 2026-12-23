@@ -28,7 +28,7 @@ changeButtons();
 closeBoxes();
 document.querySelector("[data-logout]")?.addEventListener("click", logout);
 document.querySelectorAll("[data-filter]").forEach(filter);
-document.querySelectorAll("table[data-filter]").forEach(sortable);
+document.querySelectorAll("table[data-filter], [data-filter] table").forEach(sortable);
 addEventListener("keydown", slashKey);
 copyButtons();
 document.querySelectorAll("[data-find]").forEach(find);
@@ -95,16 +95,19 @@ function labelColors(root) {
 }
 
 /**
- * Adds a box before the table `target` that hides each row whose text, with that of its `group`
- * row, does not hold each word of the box, and shows the count of the rows shown. `data-filter`
- * names the rows. If rows have a `data-state`, a select also hides each row of another state. A
- * `group` row shows while a row of its `<tbody>` shows. A table with no row shown gets one row that
- * says so, and keeps the widths of its columns.
+ * Adds a box before `target` that hides each row whose text does not hold each word of the box, and
+ * shows the count of the rows shown. `target` is a table, or an element with one table in each
+ * child: the `<h2>` of the child then counts as text of its rows. A table or child with no row shown
+ * hides. `data-filter` names the rows. If rows have a `data-state`, a select also hides each row of
+ * another state.
  */
 function filter(target) {
-  const groups = [...target.querySelectorAll("tr.group")];
-  const items = [...target.tBodies].flatMap((body) => [...body.rows]);
-  for (const group of groups) items.splice(items.indexOf(group), 1);
+  const outer = target.closest(".scroll") || target;
+  const parts = target.matches("table") ? [outer] : [...target.children];
+  const items = parts.flatMap((part) => {
+    const name = part.querySelector("h2")?.textContent ?? "";
+    return [...part.querySelectorAll("tbody tr")].map((row) => ({ part, name, row }));
+  });
   const box = document.createElement("div");
   box.className = "filter";
   const input = document.createElement("input");
@@ -115,43 +118,27 @@ function filter(target) {
   count.className = "muted";
   count.setAttribute("aria-live", "polite");
   box.append(input);
-  const states = [...new Set(items.map((item) => item.dataset.state).filter(Boolean))];
+  const states = [...new Set(items.map(({ row }) => row.dataset.state).filter(Boolean))];
   const state = document.createElement("select");
   state.setAttribute("aria-label", "State");
   for (const value of ["", ...states.sort()]) state.add(new Option(value || "All states", value));
   if (states.length) box.append(state);
   box.append(count);
-  (target.closest(".scroll") || target).before(box);
-  const heads = [...target.tHead.rows[0].cells];
-  const none = target.tBodies[0].insertRow(0);
-  none.setAttribute("role", "row");
-  const cell = none.insertCell();
-  cell.setAttribute("role", "cell");
-  cell.className = "head muted";
-  cell.colSpan = heads.length;
-  none.hidden = true;
+  const none = document.createElement("p");
+  none.className = "empty";
+  none.textContent = "Nothing matches the filter.";
+  outer.before(box, none);
   const update = () => {
     const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const match = items.map((item) => {
-      const group = item.parentNode.querySelector("tr.group")?.textContent ?? "";
-      const text = `${group} ${item.textContent}`.toLowerCase();
-      if (state.value && item.dataset.state !== state.value) return false;
-      return words.every((word) => text.includes(word));
-    });
-    const shown = match.filter(Boolean).length;
-    // Measure the columns before the rows go.
-    if (shown > 0) {
-      for (const th of heads) th.style.minWidth = "";
-    } else if (none.hidden) {
-      for (const th of heads) th.style.minWidth = `${th.offsetWidth}px`;
+    for (const { name, row } of items) {
+      const text = `${name} ${row.textContent}`.toLowerCase();
+      const other = state.value && row.dataset.state !== state.value;
+      row.hidden = other || !words.every((word) => text.includes(word));
     }
-    none.hidden = shown > 0;
-    cell.textContent = "Nothing matches the filter.";
-    items.forEach((item, i) => (item.hidden = !match[i]));
-    for (const group of groups) {
-      group.hidden = !items.some((item) => !item.hidden && item.parentNode === group.parentNode);
-    }
-    count.textContent = `${shown} of ${items.length} shown`;
+    const shown = items.filter(({ row }) => !row.hidden);
+    for (const part of parts) part.hidden = !shown.some((item) => item.part === part);
+    none.hidden = shown.length > 0;
+    count.textContent = `${shown.length} of ${items.length} shown`;
   };
   input.addEventListener("input", update);
   state.addEventListener("change", update);
@@ -162,10 +149,9 @@ function filter(target) {
 const COLLATOR = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 /**
- * Makes each header of `table` a button that sorts the rows of each `<tbody>` by the column,
- * ascending first, then descending. The key of a cell is its `data-sort`, else the `datetime` of its
- * `<time>`, else its text. Two keys that are numbers compare as numbers. A `group` row and the row
- * of `filter` stay first.
+ * Makes each header of `table` a button that sorts the rows by the column, ascending first, then
+ * descending. The key of a cell is its `data-sort`, else the `datetime` of its `<time>`, else its
+ * text. Two keys that are numbers compare as numbers.
  */
 function sortable(table) {
   const heads = [...table.tHead.rows[0].cells];
@@ -186,12 +172,11 @@ function sortable(table) {
       const up = head.getAttribute("aria-sort") !== "ascending";
       for (const h of heads) h.removeAttribute("aria-sort");
       head.setAttribute("aria-sort", up ? "ascending" : "descending");
-      for (const body of table.tBodies) {
-        const rows = [...body.rows].filter((row) => row.cells.length === heads.length);
-        const keys = new Map(rows.map((row) => [row, key(row.cells[i])]));
-        rows.sort((a, b) => compare(keys.get(a), keys.get(b)) * (up ? 1 : -1));
-        body.append(...rows);
-      }
+      const body = table.tBodies[0];
+      const rows = [...body.rows];
+      const keys = new Map(rows.map((row) => [row, key(row.cells[i])]));
+      rows.sort((a, b) => compare(keys.get(a), keys.get(b)) * (up ? 1 : -1));
+      body.append(...rows);
     });
   });
 }

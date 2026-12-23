@@ -1202,7 +1202,7 @@ of both, and the "Refresh" button.
 
 | Route                                              | Who        | Content                                                                                                                         |
 | -------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /`                                            | all        | The category shares, and the open PRs: the classified ones in a group for each category, by weight, then the others. A `refresh` older than 3 × `poll_minutes` is stale. |
+| `GET /`                                            | all        | The category shares, and the open PRs: a table for each category with its share, by weight, then one for the PRs that are not classified. A `refresh` older than 3 × `poll_minutes` is stale. |
 | `GET /pr/{owner}/{name}/{number}`                  | all        | The public view; a maintainer also sees the private verdicts, assignments, runs and `run_state`.                                          |
 | `POST /pr/{owner}/{name}/{number}/assign`          | maintainer | `triage_assigner.assign` of the PR to the `reviewer` of the body.                                                               |
 | `POST /pr/{owner}/{name}/{number}/triage`          | maintainer | `triage_assigner.request_run`: a `request` row and an `audit` row (kind `request`).                                             |

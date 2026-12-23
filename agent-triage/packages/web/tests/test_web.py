@@ -1241,11 +1241,11 @@ def test_index_groups(client, github, db, cfg):
     top, bottom = body.split("<h2>Not classified</h2>")
     # By category, then by weight: 8 has the highest weight.
     assert re.findall(r"HEAVY|LIGHT|ENHANCEMENT", top) == ["HEAVY", "LIGHT", "ENHANCEMENT"]
-    # Each category with a PR is a group.
+    # Each category with a PR has its own table, with its share and count.
     groups = re.findall(
-        r'<th role="rowheader" id="group-\d" colspan="8">([^<]+) <span class="count">(\d+)', top
+        r'</svg>([^<]+)</h2>\n<div><b>([^<]+)</b> <span class="muted">([^<]+)</span>', top
     )
-    assert groups == [("WebGPU bug", "2"), ("WebGPU enhancement", "1")]
+    assert groups == [("WebGPU bug", "33%", "2 PRs"), ("WebGPU enhancement", "17%", "1 PR")]
     assert top.count("<tbody") == 2
     titles = re.findall(r"[A-Z]+PR\b", bottom)
     assert titles == ["DRAFTPR", "OTHERPR", "NEWPR", "FAILEDPR", "INJECTEDPR"]
@@ -1720,7 +1720,7 @@ def test_filter_boxes(client, github, db):
     add_run(db, 4)
     log_in(client, github)
     pages = {
-        "/": 2,
+        "/": 1,
         "/runs": 1,
         "/audit": 1,
         "/dispatches": 1,

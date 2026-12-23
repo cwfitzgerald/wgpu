@@ -397,7 +397,6 @@ def index(page: Page) -> Response:
     return page.render(
         "index.html.jinja",
         prs=prs,
-        categories=list(views.CATEGORIES.values()),
         others=others,
         reasons=reasons,
         requests=requests,

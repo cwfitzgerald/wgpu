@@ -570,20 +570,6 @@ th[aria-sort="descending"] button.sort::after {
   content: " ▼";
 }
 
-/* The name of the rows of a `<tbody>`. */
-tr.group th {
-  padding-top: 1.1rem;
-  color: var(--text);
-  font-size: 1rem;
-  letter-spacing: normal;
-  text-transform: none;
-}
-
-tr.group .count {
-  color: var(--muted);
-  font-weight: 400;
-}
-
 tbody tr:last-child td {
   border-bottom: 0;
 }
@@ -601,6 +587,85 @@ td.title {
   font-family: var(--mono);
   font-size: 0.85em;
   white-space: nowrap;
+}
+
+/* A category of the PR list: its name, share and count, and its table. */
+.category {
+  margin-top: 1.5rem;
+}
+
+.category h2 {
+  margin: 0;
+}
+
+.category h2 svg {
+  width: 10px;
+  height: 10px;
+  margin-right: 0.35rem;
+}
+
+.category .side {
+  margin-bottom: 0.5rem;
+}
+
+/* Wide: the name is beside the table, and it and the column headers stay in view. Fixed widths align
+   the columns of the tables. */
+@media (min-width: 1300px) {
+  .category {
+    display: grid;
+    grid-template-columns: 10rem minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+
+  .category .side {
+    position: sticky;
+    top: 0.5rem;
+  }
+
+  /* `clip` keeps the round corners, and a sticky header needs a parent that does not scroll. */
+  .category .scroll {
+    overflow: clip;
+  }
+
+  .category table {
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+  }
+
+  .category .login {
+    white-space: normal;
+  }
+
+  .category thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  .category th:nth-child(2) {
+    width: 10rem;
+  }
+
+  .category th:nth-child(3),
+  .category th:nth-child(4),
+  .category th:nth-child(6),
+  .category th:nth-child(8) {
+    width: 5.5rem;
+  }
+
+  .category th:nth-child(5) {
+    width: 6.5rem;
+  }
+
+  .category th:nth-child(7),
+  .category th.state {
+    width: 11rem;
+  }
+
+  .category th.state:last-child {
+    width: 22rem;
+  }
 }
 
 /* Phone: each row of a `cards` table is a card, each cell a line with its column name. */
@@ -629,13 +694,6 @@ td.title {
     border-radius: var(--radius);
     padding: 0.4rem 0.75rem;
     margin-bottom: 0.6rem;
-  }
-
-  table.cards tr.group,
-  table.cards tr.group th {
-    background: none;
-    border: 0;
-    padding: 0;
   }
 
   /* The label floats in the left padding; `flow-root` makes the cell as tall as a wrapped label. */
